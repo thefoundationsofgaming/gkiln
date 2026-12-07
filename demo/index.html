@@ -1,0 +1,66 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>gKILN walking skeleton</title>
+<style>
+  body { margin: 0; background: #101318; color: #e0e5ea; font: 16px system-ui; }
+  main { max-width: 720px; margin: 8vh auto; padding: 0 20px; }
+  h1 { font-size: clamp(1.25rem, 4vw, 1.8rem); font-weight: 600; }
+  canvas { display: block; width: 100%; height: auto; background: #171e26; border-radius: 10px; }
+  p { color: #a4b1bf; font-size: .8rem; font-variant-numeric: tabular-nums; }
+</style>
+<main>
+  <h1>gKILN walking skeleton</h1>
+  <!-- Canvas attributes set drawing coordinates; CSS only scales the display. -->
+  <canvas id="stage" width="720" height="320" aria-label="A circle moving horizontally">A moving circle on a dark canvas.</canvas>
+  <p id="fps">FPS: measuring…</p>
+</main>
+<script type="module">
+/**
+ * gKILN walking skeleton, pre-canon. The founding scene model ruling
+ * may reshape or replace this module. Nothing here is canon.
+ * Connect the clock, scene state, and renderer without a build step.
+ */
+import { createLoop } from '../src/loop.js';
+import { Node } from '../src/node.js';
+import { createRenderer2D } from '../src/renderer2d.js';
+
+const canvas = document.querySelector('#stage');
+const fps = document.querySelector('#fps');
+const renderer = createRenderer2D(canvas);
+const dot = new Node('Ember');
+dot.shape = { kind: 'circle', r: 22, color: '#ffc384' };
+dot.transform.position.y = canvas.height / 2;
+
+let elapsed = 0;
+let sampleTime = 0;
+let sampleFrames = 0;
+const loop = createLoop({
+  update(dt) {
+    // Motion uses time, not frame count. Cosine turns gently at each edge.
+    elapsed += dt;
+    const margin = dot.shape.r + 20;
+    dot.transform.position.x = canvas.width / 2
+      - (canvas.width / 2 - margin) * Math.cos(elapsed * 1.1);
+    dot.update(dt);
+
+    // Average a short window so the readout doesn't flicker every frame.
+    if (dt > 0) {
+      sampleTime += dt;
+      sampleFrames++;
+      if (sampleTime >= 0.5) {
+        fps.textContent = 'FPS: ' + Math.round(sampleFrames / sampleTime);
+        sampleTime = 0;
+        sampleFrames = 0;
+      }
+    }
+  },
+  draw() {
+    // The renderer reads the position just written by the update.
+    renderer.draw(dot);
+  },
+});
+loop.start();
+</script>
+</html>
