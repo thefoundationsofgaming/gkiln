@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>gKILN editor v0</title>
+  <link rel="stylesheet" href="./editor.css">
+</head>
+<body>
+  <header><h1>gKILN <small>editor v0</small></h1></header>
+  <main>
+    <!-- The tree is a view of the same node references the viewport edits. -->
+    <section class="tree" aria-labelledby="tree-title">
+      <h2 id="tree-title">Scene tree</h2>
+      <ul id="tree"></ul>
+    </section>
+    <!-- A fixed backing size keeps world coordinates stable on resize.
+         CSS fits the canvas without changing a node's position. -->
+    <section class="view" aria-labelledby="view-title">
+      <h2 id="view-title">Viewport</h2>
+      <canvas id="viewport" width="960" height="600" tabindex="0" aria-label="Scene viewport" aria-describedby="help"></canvas>
+      <p id="help">Drag in a shape. Select it to move it, nudge with arrows, or remove it with Delete.</p>
+    </section>
+    <!-- The inspector only offers fields supported by the selected shape. -->
+    <section class="details" aria-labelledby="details-title">
+      <h2 id="details-title">Inspector</h2>
+      <div id="inspector"></div>
+    </section>
+    <!-- Buttons avoid native HTML drag and drop so touch and mouse share
+         pointer events. Keyboard activation adds at the viewport center. -->
+    <section id="palette" aria-labelledby="palette-title">
+      <h2 id="palette-title">Palette</h2>
+      <button type="button" data-shape="rect">Rectangle</button>
+      <button type="button" data-shape="circle">Circle</button>
+    </section>
+  </main>
+  <!-- The entry point imports editor modules and the existing engine by
+       relative URL. No bundler or asset host is needed. -->
+  <script type="module" src="./js/editor-main.js"></script>
+</body>
+</html>
