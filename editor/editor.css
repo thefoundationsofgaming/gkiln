@@ -1,0 +1,35 @@
+/* Quiet, warm chrome around one stable scene surface. The grid reflows
+   on phones without altering the backing pixel coordinates. */
+:root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #1b1917; color: #f3e8dc; }
+* { box-sizing: border-box; }
+body { margin: 0; }
+header { padding: .8rem 1.2rem; border-bottom: 1px solid #51453e; }
+h1 { margin: 0; font-size: 1.4rem; }
+small { margin-left: .5rem; color: #cbb7a7; font-size: .8rem; font-weight: normal; }
+main { display: grid; grid-template-columns: minmax(9rem, 1fr) minmax(0, 4fr) minmax(10rem, 1fr); gap: .75rem; padding: .75rem; }
+section { min-width: 0; border: 1px solid #51453e; border-radius: 8px; background: #25211e; padding: .75rem; }
+h2 { margin: 0 0 .65rem; font-size: .9rem; color: #eaccb4; }
+ul { list-style: none; padding: 0; margin: 0; }
+button, input { color: inherit; font: inherit; background: #322b26; border: 1px solid #63544a; border-radius: 5px; }
+button { padding: .55rem .75rem; cursor: pointer; }
+button:focus-visible, input:focus-visible, canvas:focus-visible { outline: 2px solid #ffe0a6; outline-offset: 2px; }
+#tree button { width: 100%; text-align: left; margin-bottom: .25rem; overflow-wrap: anywhere; }
+#tree button[aria-pressed="true"] { background: #604634; border-color: #cda277; }
+canvas { display: block; width: 100%; height: auto; background: #171514; }
+/* Restrict scroll suppression to the surfaces that start a drag. */
+canvas, #palette button { touch-action: none; user-select: none; }
+#palette button { cursor: grab; }
+#palette button:active { cursor: grabbing; }
+#palette { grid-column: 1 / -1; }
+#palette h2 { display: inline-block; margin-right: .75rem; }
+label { display: grid; gap: .25rem; margin-bottom: .65rem; font-size: .85rem; }
+input { min-width: 0; width: 100%; padding: .4rem; }
+input[type="color"] { min-height: 2.5rem; }
+#help, #inspector { font-size: .85rem; color: #d4c0b0; }
+#help { margin-bottom: 0; }
+@media (max-width: 690px) {
+  main { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
+  .view { grid-column: 1 / -1; grid-row: 1; }
+  /* Keep the palette close to the canvas for short touch drags. */
+  #palette { grid-row: 2; }
+}
