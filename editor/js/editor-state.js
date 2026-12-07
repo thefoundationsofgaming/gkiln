@@ -1,0 +1,77 @@
+import { Node } from '../../src/node.js';
+
+/**
+ * Create a document and its selection without depending on a browser.
+ * Positions are local to the parent, just as in the renderer. The scene
+ * root is a container rather than an editable object.
+ */
+export function createEditorState() {
+  const root = new Node('Scene');
+  let selection = null;
+  const defaults = {
+    rect: { w: 100, h: 64, color: '#ca8766' },
+    circle: { r: 36, color: '#7fae9b' },
+  };
+  /** Return editable nodes in draw order, with parent and depth for the tree. */
+  function listNodes() {
+    const rows = [];
+    function visit(parent, depth) {
+      for (const node of parent.children) {
+        rows.push({ node, parent, depth });
+        visit(node, depth + 1);
+      }
+    }
+    visit(root, 0);
+    return rows;
+  }
+  const contains = node => listNodes().some(row => row.node === node);
+  return {
+    root,
+    get selection() { return selection; },
+    listNodes,
+    /** Add a fresh shape at a local position under an existing parent. */
+    addNode(kind, { x = 0, y = 0 } = {}, parent = root) {
+      if (!Object.hasOwn(defaults, kind) || ![x, y].every(Number.isFinite)
+          || (parent !== root && !contains(parent))) return null;
+      const node = new Node(kind === 'rect' ? 'Rectangle' : 'Circle');
+      // Copy defaults so inspector edits cannot change future shapes.
+      node.shape = { kind, ...defaults[kind] };
+      Object.assign(node.transform.position, { x, y });
+      parent.addChild(node);
+      return node;
+    },
+    /** Select an attached node by reference, or clear selection with null. */
+    selectNode(node) {
+      if (node !== null && !contains(node)) return false;
+      selection = node;
+      return true;
+    },
+    /** Set XY while preserving the dimension-agnostic transform's Z. */
+    moveNode(node, { x, y }) {
+      if (!contains(node) || ![x, y].every(Number.isFinite)) return false;
+      Object.assign(node.transform.position, { x, y });
+      return true;
+    },
+    /** Change the human-readable label without changing identity. */
+    renameNode(node, name) {
+      if (!contains(node) || typeof name !== 'string') return false;
+      node.name = name;
+      return true;
+    },
+    /** Update a size or color field that belongs to this shape. */
+    setShapeProperty(node, key, value) {
+      if (!contains(node) || !node.shape || key === 'kind' || !Object.hasOwn(node.shape, key)) return false;
+      if (key === 'color' ? !/^#[0-9a-f]{6}$/i.test(value) : !Number.isFinite(value) || value <= 0) return false;
+      node.shape[key] = value;
+      return true;
+    },
+    /** Detach a subtree and clear selection if it was inside that subtree. */
+    deleteNode(node) {
+      const row = listNodes().find(entry => entry.node === node);
+      if (!row) return false;
+      row.parent.children.splice(row.parent.children.indexOf(node), 1);
+      if (selection && !contains(selection)) selection = null;
+      return true;
+    },
+  };
+}
