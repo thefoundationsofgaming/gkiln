@@ -33,3 +33,26 @@ input[type="color"] { min-height: 2.5rem; }
   /* Keep the palette close to the canvas for short touch drags. */
   #palette { grid-row: 2; }
 }
+
+/* Keep workspace actions together, but let them wrap on narrow screens. */
+.project-controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  margin-block-start: 10px;
+}
+.project-controls label, #project-status { color: #e2c4ac; }
+.project-controls input[type="text"], .project-controls button {
+  font: inherit;
+  color: #f7eadb;
+  background: #352824;
+  border: 1px solid #886653;
+  border-radius: 6px;
+  padding: 6px 10px;
+}
+.project-controls input[type="text"] { width: min(12rem, 100%); }
+.project-controls button { cursor: pointer; }
+.project-controls button:hover { background: #50382e; }
+.project-controls :focus-visible { outline: 2px solid #ffe0a6; outline-offset: 2px; }
+#project-status { font-size: .85rem; }
