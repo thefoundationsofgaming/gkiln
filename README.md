@@ -13,3 +13,5 @@ The founding canon is in [DESIGN.md](DESIGN.md).
 ## Walking skeleton
 
 The pre-canon walking skeleton runs a minimal frame loop, scene node, and Canvas 2D renderer. Open the [live demo](https://thefoundationsofgaming.github.io/gkiln/demo/) to watch the engine move a single shape.
+
+Editor shell v0: https://thefoundationsofgaming.github.io/gkiln/editor/
