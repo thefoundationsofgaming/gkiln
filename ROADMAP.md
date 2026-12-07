@@ -66,3 +66,14 @@ These phases are in working order, not on a calendar. The scene model is the nex
 ## A note from the workshop
 
 The Gaming Kiln is only days old as we write this. We founded it on December 7, 2026, and that same evening the walking skeleton moved its first shape. One shape is not much of a world, but it was good to see it move. The road is long, and the kiln is warm.
+
+## Destination Platforms
+
+**December 7, 2026.** We want games made with gKILN to be played everywhere people play. Browser games come first. This phase is browser only, by decision. In the long run that means games on the mobile web and in native mobile apps, and phone apps that can open and view `.gkiln` project files.
+
+Two rules keep those doors open:
+
+- **The world is portable data.** A `.gkiln` file is plain JSON today and stays readable everywhere.
+- **The core stays headless.** The engine's core modules stay free of the DOM so they can follow gKILN to other platforms.
+
+Mobile support is not scheduled in any of the ten phases above. It is a long-run direction, not a near-term promise.
