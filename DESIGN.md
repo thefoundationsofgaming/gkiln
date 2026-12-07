@@ -30,3 +30,11 @@ The full name is The Gaming Kiln, the brandmark is gKILN, and the technical name
 - Export story.
 - Long-term relationship to The RPG Foundation.
 - Business: deferred, by the owner's word.
+
+## Any game
+
+December 7, 2026 — **Any game.** gKILN builds RTS, RPG, FPS, side-scrollers, or anything a maker dreams up.
+
+The law: the engine never knows what a genre is. No RPG rules in the core, no RTS machinery as a special case. The core gives makers only genre-neutral primitives: a scene, rendering, input mapping, collision, audio, UI, scripting, and save and load. Makers build genres out of those primitives.
+
+Genre templates and example projects may ship one day, built **on top** of the engine, never **in** it. An RTS maker and a visual-novel maker are equally first-class.
