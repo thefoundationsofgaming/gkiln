@@ -1,0 +1,68 @@
+# The Gaming Kiln: Roadmap
+
+**You can wake worlds.**
+
+Designed and Made by Relic & Ember Studios
+
+The Gaming Kiln is the full name, gKILN is the brandmark, and `gkiln` is the technical name. We are building a general-purpose game engine native to the browser. Unreal, Unity, and Godot are the class of tool we aspire to build, not a claim about what works today. The [founding canon](DESIGN.md) records the decisions behind this roadmap.
+
+## Who it is for
+
+Everyone. A non-coder should be able to make a real game in the visual editor without ever seeing code. A coder should be able to work just as easily in script. The rule is simple: everything the editor can do visually, code can do through the same API underneath. No feature lives only behind a panel.
+
+## Founding principles
+
+We settled these on December 7, 2026:
+
+- **General-purpose from day one.** gKILN is its own project, not The RPG Foundation grown up. It is not built around the needs of any one studio game.
+- **2D first, perfected.** 3D comes later as a selectable mode, not a rewrite. The scene model is dimension-agnostic from day one: transforms carry `z` even when 2D ignores it, and cameras and renderers sit behind one seam. Adding 3D means adding a renderer, not starting over.
+- **In-house, with zero dependencies.** We build the render engine, sound engine, input system, scene graph, asset pipeline, and editor ourselves. We are not starting with someone else's engine or borrowing those systems.
+- **Any game.** RTS, RPG, FPS, side-scroller, visual novel, or something without a name yet: the engine never knows what genre it is running. Its core provides genre-neutral primitives for scenes, rendering, input mapping, collision, audio, UI, scripting, and save and load. Makers assemble genres from those pieces. Templates and examples may ship on top of the engine, never inside it. An RTS maker and a visual-novel maker are equally first-class.
+
+## What exists today
+
+**First stone, December 7.** We laid down the repo scaffold, README, [DESIGN.md](DESIGN.md), `.gitignore`, and a zero-dependency `package.json` that uses ES modules and runs `node --test` through `npm test`. We built and tested the dimension-agnostic Transform kernel in [src/transform.js](src/transform.js), and set up CI on Node 24.x. The source has JSDoc and comments that explain why decisions were made. That matters to us because Relic reads the source to learn from it.
+
+**Walking skeleton, December 7.** [src/loop.js](src/loop.js) runs updates and draws with a variable delta and start and stop controls. Fixed timestep versus variable delta is still open. [src/node.js](src/node.js) gives the first scene node a name, a Transform, children, and an ordered update. [src/renderer2d.js](src/renderer2d.js) draws to Canvas 2D by hand, without a camera for now. We added loop and node tests, [demo/index.html](demo/index.html), and a README note. The [live demo](https://thefoundationsofgaming.github.io/gkiln/demo/) is served by GitHub Pages from the root of `main`. It moves one shape. It is not a playable game or a usable editor. The skeleton modules are explicitly pre-canon: the founding scene model may reshape or replace them.
+
+### What we decided for creators
+
+On December 7 we made eight creator-side rulings. These are design decisions, not a list of features that already work.
+
+1. **Editor first.** Make the tools work before making a welcome screen. First-run and welcome design can wait until release.
+2. **The project is the whole workspace.** It lives in the browser and autosaves. A creator can export one `projectname.gkiln` file and import it later to restore everything as of that export. A schema version lets future gKILN read older exports. Export is all-or-nothing: a partial snapshot never passes for a complete project.
+3. **Four panels, with ease of use as the test.** Start with a scene tree, viewport, inspector, and assets panel, plus play controls. Keep what helps and improve what gets in the way. Familiarity alone is not a reason to keep something.
+4. **Drag and drop first.** Pull a placeable thing from the palette into the viewport and move it by hand with pointer-native, touch-friendly controls. The scene tree and right-click creation are power shortcuts. All paths edit the same world through the same API that code uses.
+5. **Three doors into one house for logic.** Start with a library of modifiable functions, actions, and behaviors you can attach to assets and sprites. When-then rules are the native tongue for connecting them; node graphs are the deeper workshop. JavaScript sits underneath. All three doors share execution semantics, with nothing reserved for panels or code alone.
+6. **Play without risking the project.** Play runs a disposable preview copy, never the real workspace. It happens in place by default, with the editor controls stepping aside, or in a new tab if the creator chooses.
+7. **Import and creation both count.** Drag in common image and sound formats first. Built-in creation tools follow as an equal part of the engine. Imported assets are embedded in the workspace and travel inside the project export, rather than depending on links that can break.
+8. **Publish through the studio site.** Every creator can publish finished games through our site. Certain paid tiers will unlock downloading and self-hosting the game as a single self-contained HTML file with the engine, world, and assets together. Pricing and tier contents are deferred.
+
+## The road ahead
+
+These phases are in working order, not on a calendar. The scene model is the next design conversation, and what we learn there can change how the following work takes shape.
+
+1. **Scene model ruling.** Decide what a node is, how behavior attaches, and how the world updates. Nothing in the walking skeleton gets to settle those questions by default.
+2. **Editor shell v0.** Get the four panels on screen. Drag something from the palette into the viewport, select it, and move it by hand while the scene tree keeps up. This is the first point where gKILN should feel like a tool.
+3. **Projects.** Give the browser workspace autosave and build complete `.gkiln` export and import. A round trip should restore the workshop as it was at export.
+4. **Play loop.** Press Play to enter a disposable preview world and Stop to leave it. The real workshop should be exactly as it was before Play.
+5. **Logic v0.** Ship the first when-then rules and built-in behaviors. Make them work through the same execution model before expanding the library.
+6. **Assets v0.** Import images and sounds, give them a home in the asset panel, and add an asset viewer. Start by viewing images; model files follow when 3D arrives.
+7. **Sound engine and sound editor.** Build the in-house audio engine first, then build the editor that lets creators edit what that engine plays.
+8. **Creation tools.** Add a sprite painter and other built-in making tools. Making something in the workshop should be as natural as bringing a file into it.
+9. **Sharing and the hosted service.** Let creators publish through the studio site. Build the single-file game download and self-hosting path for eligible paid tiers. This is separate from exporting an editable project.
+10. **Selectable 3D mode.** Add 3D after 2D is perfected. Use the shared scene model and the camera and renderer seam instead of rewriting the engine.
+
+## Open questions
+
+- **License:** unruled.
+- **Scripting surface:** JavaScript sits underneath and visual and script access must stay at parity, but the exact creator-facing surface is open.
+- **Editor form:** largely ruled on December 7. The four panels and interaction priorities are set; the details still have to earn their place in use.
+- **Export story:** ruled on December 7. Complete versioned workspace export and import, and a separate self-contained HTML download for eligible published games, are design decisions, not shipped features.
+- **The RPG Foundation:** the long-term relationship is open. gKILN's independence is not.
+- **Business:** deferred, including pricing and what each tier contains.
+- **Loop timing:** fixed timestep versus variable delta is still open. The skeleton uses variable delta for now.
+
+## A note from the workshop
+
+The Gaming Kiln is only days old as we write this. We founded it on December 7, 2026, and that same evening the walking skeleton moved its first shape. One shape is not much of a world, but it was good to see it move. The road is long, and the kiln is warm.
