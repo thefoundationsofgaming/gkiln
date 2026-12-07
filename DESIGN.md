@@ -60,3 +60,21 @@ December 7, 2026 — Relic ruled the creator side of gKILN in one evening sessio
 8. **Sharing.** All creators publish finished games through our site. Certain paid tiers unlock downloading and self-hosting the game as one self-contained HTML file, with engine, world, and assets baked together. Zero dependencies make this possible. Pricing and tier contents are deferred business questions.
 
 These rulings were made before the founding scene model ruling. The scene model remains an open question, and nothing here preempts it.
+
+## The founding scene model
+
+December 7, 2026 — Relic, in conversation with Ember, ruled what a node is, how behavior attaches, and how the world updates.
+
+1. **What a node is.** A node is a thing in the world. To the creator, the goblin, the chest, the torch, the door, and the invisible trigger region are each a node. Underneath, a node is a named place in the world's family tree. By birth it carries exactly three things: a name, a transform (position, rotation, and scale; dimension-agnostic, carrying z even when 2D ignores it), and a place in the tree (parent and children, so the torch moves with the wall). Everything else is attached, never baked in. A goblin is a plain node wearing a sprite, a collision body, a health behavior, and a patrol behavior. Strip them off and it's a plain thing again. One kind of node, a million kinds of goblin.
+
+2. **The attached things are plain data.** A sprite, a body, a patrol, and health are small, readable, serializable bundles of properties, not live machinery. The behavior library, when-then rules, node graphs, and JavaScript all read and write the same data, per the three-door logic ruling.
+
+3. **The frame is systems in passes.** Each frame, systems walk the scene tree in a fixed, chosen, printable order. Each does one job across the whole world: the renderer draws everything wearing a sprite, the mover moves everything wearing a patrol, and the collision system resolves everything wearing a body. The world is data; systems are the hands. The exact order is an engineering detail to document in source when the first systems exist. The architecture is ruled: no per-behavior self-ticking, no hidden update order.
+
+4. **The world is data all the way down.** The scene tree and its attached data are the project's world: the same thing the `.gkiln` export saves, the editor edits, the rules read, and code touches. One book, everyone reading it.
+
+## Hosting constraint
+
+December 7, 2026 — Everything built and tested in this phase must work as a static site on GitHub Pages at [thefoundationsofgaming.github.io/gkiln/](https://thefoundationsofgaming.github.io/gkiln/), with no backend and no server-side code. The editor, projects workspace, browser storage, `.gkiln` export and import, play loop, and logic layer are browser-only by design. Only the future hosted service, publishing through our site, and accounts (roadmap phase 9) may ever require more than static hosting. Even then, the editor itself must still run as a static page.
+
+GitHub Pages is the home for this phase. The studio expects to change where gKILN is hosted before any public release. Until then, everything must be buildable and testable on the public static hosting as it stands.
