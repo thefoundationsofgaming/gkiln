@@ -7,7 +7,20 @@
   <link rel="stylesheet" href="./editor.css">
 </head>
 <body>
-  <header><h1>gKILN <small>editor v0</small></h1></header>
+  <header>
+    <h1>gKILN <small>editor v0</small></h1>
+    <!-- The picker is opened by the visible Import button. Export always
+         packages the entire named world as one project file. -->
+    <div class="project-controls" role="group" aria-label="Project workspace">
+      <label for="project-name">Project name</label>
+      <input type="text" id="project-name" value="untitled" autocomplete="off">
+      <button type="button" id="project-export">Export</button>
+      <button type="button" id="project-import">Import</button>
+      <button type="button" id="project-new">New World</button>
+      <input type="file" id="project-file" accept=".gkiln" hidden>
+      <span id="project-status" role="status"></span>
+    </div>
+  </header>
   <main>
     <!-- The tree is a view of the same node references the viewport edits. -->
     <section class="tree" aria-labelledby="tree-title">
@@ -36,6 +49,6 @@
   </main>
   <!-- The entry point imports editor modules and the existing engine by
        relative URL. No bundler or asset host is needed. -->
-  <script type="module" src="./js/editor-main.js"></script>
+  <script type="module" src="./js/editor-main.js?v=projects-v0"></script>
 </body>
 </html>
