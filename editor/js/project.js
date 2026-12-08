@@ -1,5 +1,5 @@
 /**
- * Project schema 1 stores one named workspace and its complete ordered world.
+ * Project schema 2 stores one named workspace and its complete ordered world.
  * This module does not construct engine objects or touch storage until asked.
  * Rotation and scale travel with position whenever the transform supplies them.
  */
@@ -15,18 +15,20 @@ export function serializeScene(sceneRoot, name = 'untitled') {
       ...(rotation && { rotation: { ...rotation } }),
       ...(scale && { scale: { ...scale } }),
       ...(node.shape != null && { shape: { ...node.shape } }),
+      behaviors: Object.values(node.behaviors ?? {}).map(behavior => ({ ...behavior })),
       children: node.children.map(encode),
     };
   }
-  const project = { kind: 'gkiln-project', schemaVersion: 1, name, world: encode(sceneRoot) };
+  const project = { kind: 'gkiln-project', schemaVersion: 2, name, world: encode(sceneRoot) };
   return validateProject(project);
 }
 
 /** Validate the envelope and all nodes before a caller can replace a world. */
 export function validateProject(project) {
   if (project?.kind !== 'gkiln-project') throw new Error('Not a gKILN project.');
-  if (project.schemaVersion !== 1) {
-    throw new Error('Unsupported gKILN project schema version. This editor supports version 1 only.');
+  const legacy = project.schemaVersion === 1;
+  if (!legacy && project.schemaVersion !== 2) {
+    throw new Error('Unsupported gKILN project schema version. This editor supports schemas 1 and 2 only.');
   }
   const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
   const vector = value => object(value) && ['x', 'y', 'z'].every(key => Number.isFinite(value[key]));
@@ -41,10 +43,25 @@ export function validateProject(project) {
           || !(shape.kind === 'rect' ? positive(shape.w) && positive(shape.h)
             : shape.kind === 'circle' && positive(shape.r))) return false;
     }
+    if (!legacy) {
+      if (!Array.isArray(node.behaviors)) return false;
+      const kinds = new Set();
+      for (const behavior of node.behaviors) {
+        if (!object(behavior) || !['drift', 'bounce'].includes(behavior.kind)
+            || !Number.isFinite(behavior.vx) || !Number.isFinite(behavior.vy)
+            || kinds.has(behavior.kind)) return false;
+        kinds.add(behavior.kind);
+      }
+    }
     return node.children.every(validNode);
   }
   if (typeof project.name !== 'string' || !validNode(project.world)) {
     throw new Error('Invalid gKILN project name or world data.');
+  }
+  // Schema 1 never stored behaviors. Upgrade without inventing any or mutating the input.
+  if (legacy) {
+    const upgrade = node => ({ ...node, behaviors: [], children: node.children.map(upgrade) });
+    return { ...project, schemaVersion: 2, world: upgrade(project.world) };
   }
   return project;
 }
@@ -58,6 +75,9 @@ export function deserializeScene(json, nodeFactory) {
       if (data[key]) Object.assign(node.transform[key], data[key]);
     }
     if (data.shape) node.shape = { ...data.shape };
+    if (data.behaviors.length) {
+      node.behaviors = Object.fromEntries(data.behaviors.map(behavior => [behavior.kind, { ...behavior }]));
+    }
     // Use the engine API so decoded and freshly made trees behave alike.
     for (const child of data.children) node.addChild(decode(child));
     return node;
