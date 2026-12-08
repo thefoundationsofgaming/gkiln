@@ -1,3 +1,4 @@
+import { TOUCH_SPAWN_COOLDOWN } from '../../src/systems/rules.js';
 import { hitTest, screenToWorld, worldToScreen, zoomAt } from './workspace-tools.js';
 import { assignAsset, importAsset, listAssets, removeAsset, renameAsset } from '../../src/assets.js';
 
@@ -296,7 +297,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     title.textContent = 'Rules';
     section.append(title);
     const actions = [['changeColor', 'Change color'], ['destroy', 'Destroy'], ['stop', 'Stop'],
-      ['reverse', 'Reverse'], ['push', 'Push']];
+      ['reverse', 'Reverse'], ['push', 'Push'], ['spawn', 'Spawn']];
     const others = state.listNodes().map(row => row.node).filter(other => other !== node);
     function button(panel, label, apply) {
       const control = doc.createElement('button');
@@ -338,12 +339,29 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           rule.when.mode, mode => updateKey({ mode }));
         if (rule.when.code) button(panel, 'Clear key', () => updateKey({ code: '', label: '' }));
       }
-      select(panel, 'Then', actions, rule.then.kind, kind => edit({ then: kind === 'push' ? { kind, vx: 0, vy: 0 }
+      select(panel, 'Then', actions, rule.then.kind, kind => edit({ then: kind === 'spawn' ? state.makeSpawnAction(node)
+        : kind === 'push' ? { kind, vx: 0, vy: 0 }
         : kind === 'changeColor' ? { kind, color: node.shape?.color ?? '#000000' } : { kind } }));
       if (rule.then.kind === 'changeColor') field('Color', 'color', rule.then.color,
         color => edit({ then: { kind: 'changeColor', color } }), panel);
       if (rule.then.kind === 'push') for (const axis of ['vx', 'vy']) {
         field(axis, 'number', rule.then[axis], value => edit({ then: { ...current().then, [axis]: value } }), panel);
+      }
+      if (rule.then.kind === 'spawn') {
+        // Replacing the source takes a new snapshot; ordinary edits never recapture it.
+        const sources = state.listNodes().map(row => row.node);
+        select(panel, 'Spawn source', [['', 'Snapshot: ' + rule.then.template.name],
+          ...sources.map((source, i) => [String(i), source.name])], '', value => value !== ''
+          && edit({ then: state.makeSpawnAction(sources[Number(value)], current().then) }));
+        for (const [key, label] of [['x', 'Spawn X offset'], ['y', 'Spawn Y offset'], ['cooldown', 'Spawn cooldown (ms)']]) {
+          const fallback = key === 'cooldown' && rule.when.kind === 'touch' ? TOUCH_SPAWN_COOLDOWN : 0;
+          field(label, 'number', rule.then[key] ?? fallback, value => {
+            const then = { ...current().then };
+            if (Number.isNaN(value)) delete then[key];
+            else then[key] = value;
+            return edit({ then });
+          }, panel);
+        }
       }
       button(panel, 'Remove rule', () => state.removeRule(node, rule.id));
       section.append(panel);
