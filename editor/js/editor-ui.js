@@ -10,6 +10,29 @@ export function createEditorUI(doc, state) {
   const tree = doc.querySelector('#tree');
   const inspector = doc.querySelector('#inspector');
   const palette = doc.querySelector('#palette');
+  const toolbar = doc.querySelector('.toolbar');
+  const status = doc.querySelector('#tool-status');
+  const help = doc.querySelector('#help');
+  const tools = { select: 'Click a shape to select it.', move: 'Drag a shape to move it.',
+    rotate: 'Drag a shape around its center to rotate it.', scale: 'Drag toward or away from a shape center to resize it.' };
+  let tool = 'select';
+  /** Keep toolbar, instructions and selection name in sync. */
+  function refreshTools() {
+    for (const button of toolbar.querySelectorAll('[data-tool]')) {
+      button.setAttribute('aria-pressed', String(button.dataset.tool === tool));
+      button.disabled = playing;
+    }
+    const label = tool[0].toUpperCase() + tool.slice(1);
+    status.textContent = label + ' | ' + (state.selection ? state.selection.name || '(unnamed)' : 'No selection');
+    help.textContent = playing ? 'Stop the preview to edit.' : tools[tool] + ' Drag shapes in from Palette. Arrow keys nudge; Delete removes.';
+  }
+  // Delegate through the mount scope so a new project removes old listeners.
+  doc.addEventListener('click', e => {
+    const chosen = e.target.closest('.toolbar [data-tool]')?.dataset.tool;
+    if (playing || drag || !Object.hasOwn(tools, chosen)) return;
+    tool = chosen;
+    refreshTools();
+  });
   let drag = null;
   let playing = false;
   const point = e => {
@@ -17,28 +40,31 @@ export function createEditorUI(doc, state) {
     return { x: (e.clientX - box.left) * canvas.width / box.width,
       y: (e.clientY - box.top) * canvas.height / box.height };
   };
-  // Match renderer traversal. In v0 all edited transforms have unit scale
-  // and zero rotation, so nested local positions simply add together.
+  /** Compose exactly the same local matrices as the canvas renderer. */
   function entries() {
-    const positions = new Map([[state.root, { x: 0, y: 0 }]]);
+    function local(parent, node) {
+      const { position, rotation, scale } = node.transform;
+      return parent.translate(position.x, position.y).rotate(rotation.z * 180 / Math.PI).scale(scale.x, scale.y);
+    }
+    const matrices = new Map([[state.root, local(new DOMMatrix(), state.root)]]);
     return state.listNodes().map(row => {
-      const origin = positions.get(row.parent);
-      const p = row.node.transform.position;
-      const x = origin.x + p.x, y = origin.y + p.y;
-      positions.set(row.node, { x, y });
-      return { ...row, x, y };
+      const parent = matrices.get(row.parent);
+      const matrix = local(parent, row.node);
+      matrices.set(row.node, matrix);
+      return { ...row, parent, matrix };
     });
   }
-  function hit(x, y) {
-    // Last drawn is visually on top, so give it first refusal.
+  /** Pick in local shape coordinates, with the last drawn shape first. */
+  function hit(p) {
     return entries().reverse().find(row => {
       const s = row.node.shape;
-      const dx = x - row.x, dy = y - row.y;
-      return s?.kind === 'circle' ? Math.hypot(dx, dy) <= s.r
-        : s?.kind === 'rect' && Math.abs(dx) <= s.w / 2 && Math.abs(dy) <= s.h / 2;
-    })?.node ?? null;
+      const { x, y } = row.matrix.inverse().transformPoint(p);
+      return s?.kind === 'circle' ? Math.hypot(x, y) <= s.r
+        : s?.kind === 'rect' && Math.abs(x) <= s.w / 2 && Math.abs(y) <= s.h / 2;
+    });
   }
   function renderTree() {
+    refreshTools();
     tree.replaceChildren();
     for (const { node, depth } of state.listNodes()) {
       const row = doc.createElement('li');
@@ -72,6 +98,10 @@ export function createEditorUI(doc, state) {
     field('Name', 'text', node.name, value => { state.renameNode(node, value); renderTree(); });
     field('X', 'number', pos.x, x => state.moveNode(node, { x, y: pos.y }));
     field('Y', 'number', pos.y, y => state.moveNode(node, { x: pos.x, y }));
+    const { rotation, scale } = node.transform;
+    field('Rotation (deg)', 'number', rotation.z * 180 / Math.PI, value => state.rotateNode(node, value));
+    field('Scale X', 'number', scale.x, value => state.scaleNode(node, value, scale.y));
+    field('Scale Y', 'number', scale.y, value => state.scaleNode(node, scale.x, value));
 
     for (const [key, label] of [['w', 'Width'], ['h', 'Height'], ['r', 'Radius'], ['color', 'Color']]) {
       if (node.shape && Object.hasOwn(node.shape, key)) field(label, key === 'color' ? 'color' : 'number', node.shape[key],
@@ -125,20 +155,38 @@ export function createEditorUI(doc, state) {
     if (drag || e.button !== 0) return;
     canvas.focus({ preventScroll: true });
     const p = point(e);
-    const node = hit(p.x, p.y);
-    state.selectNode(node);
+    const row = hit(p);
+    state.selectNode(row?.node ?? null);
     refresh();
-    if (!node) return;
+    if (!row || tool === 'select') return;
+    const { node, parent } = row;
+    const inverse = parent.inverse();
+    const start = inverse.transformPoint(p);
+    if (!Number.isFinite(start.x) || !Number.isFinite(start.y)) return;
+    const { position: { x, y }, rotation, scale } = node.transform;
+    const radius = Math.hypot(start.x - x, start.y - y);
+    // A point at the pivot has no usable angle or distance ratio.
+    if (tool !== 'move' && radius < 1e-6) return;
     canvas.setPointerCapture(e.pointerId);
-    const { x, y } = node.transform.position;
-    // Preserve the grab offset so a drag does not snap to the center.
-    drag = { id: e.pointerId, node, p, x, y };
+    drag = { id: e.pointerId, node, inverse, start, x, y, radius,
+      angle: Math.atan2(start.y - y, start.x - x), rotation: rotation.z,
+      sx: scale.x, sy: scale.y };
   });
   doc.addEventListener('pointermove', e => {
-    if (playing) return;
-    if (drag?.id !== e.pointerId || !drag.node) return;
-    const p = point(e);
-    state.moveNode(drag.node, { x: drag.x + p.x - drag.p.x, y: drag.y + p.y - drag.p.y });
+    if (playing || drag?.id !== e.pointerId || !drag.node) return;
+    const { node, inverse, start, x, y } = drag;
+    const p = inverse.transformPoint(point(e));
+    // Parent space is where position and angle live, even with nested scale.
+    if (tool === 'move') state.moveNode(node, { x: x + p.x - start.x, y: y + p.y - start.y });
+    if (tool === 'rotate') {
+      const angle = Math.atan2(p.y - y, p.x - x);
+      state.rotateNode(node, (drag.rotation + angle - drag.angle) * 180 / Math.PI);
+    }
+    if (tool === 'scale') {
+      // Uniform drag preserves aspect ratio and any existing reflection.
+      const ratio = Math.max(.01, Math.hypot(p.x - x, p.y - y) / drag.radius);
+      state.scaleNode(node, drag.sx * ratio, drag.sy * ratio);
+    }
     refresh();
   });
   doc.addEventListener('pointerup', e => {
@@ -188,6 +236,7 @@ export function createEditorUI(doc, state) {
       // The canvas stays visible, but its pointer and keyboard handlers ignore play.
       for (const panel of [tree, inspector, palette]) panel.inert = value;
       if (!value) refresh();
+      else refreshTools();
     },
     /** Paint the selection after the scene so the outline stays visible. */
     drawSelection(ctx) {
@@ -196,13 +245,15 @@ export function createEditorUI(doc, state) {
       const s = row?.node.shape;
       if (!s) return;
       ctx.save();
+      const { a, b, c, d, e, f } = row.matrix;
+      ctx.transform(a, b, c, d, e, f);
       ctx.strokeStyle = '#ffe0a6';
       ctx.lineWidth = 2;
       if (s.kind === 'circle') {
         ctx.beginPath();
-        ctx.arc(row.x, row.y, s.r + 3, 0, Math.PI * 2);
+        ctx.arc(0, 0, s.r + 3, 0, Math.PI * 2);
         ctx.stroke();
-      } else ctx.strokeRect(row.x - s.w / 2 - 3, row.y - s.h / 2 - 3, s.w + 6, s.h + 6);
+      } else ctx.strokeRect(-s.w / 2 - 3, -s.h / 2 - 3, s.w + 6, s.h + 6);
       ctx.restore();
     },
   };
