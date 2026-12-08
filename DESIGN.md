@@ -78,3 +78,9 @@ December 7, 2026 — Relic, in conversation with Ember, ruled what a node is, ho
 December 7, 2026 — Everything built and tested in this phase must work as a static site on GitHub Pages at [thefoundationsofgaming.github.io/gkiln/](https://thefoundationsofgaming.github.io/gkiln/), with no backend and no server-side code. The editor, projects workspace, browser storage, `.gkiln` export and import, play loop, and logic layer are browser-only by design. Only the future hosted service, publishing through our site, and accounts (roadmap phase 9) may ever require more than static hosting. Even then, the editor itself must still run as a static page.
 
 GitHub Pages is the home for this phase. The studio expects to change where gKILN is hosted before any public release. Until then, everything must be buildable and testable on the public static hosting as it stands.
+
+## Editor Look and Feel (December 7)
+
+Keep the warm dark identity and polish it with clear panel headers, boundaries, hover and selection states, and a status bar. Use named CSS custom properties so future themes can swap the palette.
+
+Use a Unity-style arrangement: Hierarchy at top left, Palette and future Project at bottom left, Inspector at right, and the world viewport in the center. The top toolbar offers Select, Move, Rotate, and Scale. Floating tool panels wait until tools have settings. The editor remains v0.
