@@ -1,16 +1,19 @@
 /**
  * Start the editor with the same renderer and clock as the walking skeleton.
  * Editing happens through the state API. The play clock only advances a copy.
- * Frame order: 1. Movement pass. 2. Render pass.
+ * Play frame order: 1. Movement. 2. Collision. 3. Rules and destroy sweep. 4. Render.
+ * Edit frames only render the scene and selection overlay.
  */
 import { createRenderer2D } from '../../src/renderer2d.js';
 import { update as movePreview } from '../../src/systems/movement.js';
+import { collectTouches } from '../../src/systems/collision.js';
+import { runRules } from '../../src/systems/rules.js';
 import { createLoop } from '../../src/loop.js';
-import { createEditorState } from './editor-state.js?b=2026-12-07';
-import { createEditorUI } from './editor-ui.js?b=2026-12-07';
+import { createEditorState } from './editor-state.js?phase=5&step=1';
+import { createEditorUI } from './editor-ui.js?phase=5&step=1';
 
 import { Node } from '../../src/node.js';
-import { deserializeScene, serializeScene, exportFile, loadWorkspace, saveWorkspace, validateProject } from './project.js';
+import { deserializeScene, serializeScene, exportFile, loadWorkspace, saveWorkspace, validateProject } from './project.js?phase=5&step=1';
 
 const makeNode = name => new Node(name);
 const nameInput = document.querySelector('#project-name');
@@ -25,8 +28,9 @@ const report = message => {
 let projectName = 'untitled';
 let state, ui, renderer, ctx, bindings;
 let preview = null;
+let firstPlayFrame = false;
 let playRevision = 0;
-const mutations = new Set(['addNode', 'moveNode', 'rotateNode', 'scaleNode', 'attachBehavior', 'detachBehavior', 'renameNode', 'setShapeProperty', 'deleteNode']);
+const mutations = new Set(['addNode', 'moveNode', 'rotateNode', 'scaleNode', 'attachBehavior', 'detachBehavior', 'addRule', 'removeRule', 'renameNode', 'setShapeProperty', 'deleteNode']);
 
 /** Save synchronously after successful edits so a refresh has no pending timer. */
 function autosave() {
@@ -229,6 +233,7 @@ playButton?.addEventListener('click', () => {
     try {
       // The detached copy is the safety boundary. Systems never see state.root.
       preview = deserializeScene(snapshotForPlay(), makeNode);
+      firstPlayFrame = true;
       playRevision += 1;
     } catch (error) {
       report('Could not start Play: ' + error.message);
@@ -246,7 +251,12 @@ playButton?.addEventListener('click', () => {
 
 createLoop({
   update(dt) {
-    if (preview) movePreview(preview, dt);
+    if (!preview) return;
+    // Collect after movement and resolve against one snapshot before drawing.
+    movePreview(preview, dt);
+    const pairs = collectTouches(preview);
+    runRules(preview, pairs, firstPlayFrame);
+    firstPlayFrame = false;
   },
   draw() {
     // Draw the overlay last so selection is legible above every shape.
