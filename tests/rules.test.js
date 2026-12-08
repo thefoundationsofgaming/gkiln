@@ -1,9 +1,13 @@
+import { serializeScene, deserializeScene, snapshotNode } from '../editor/js/project.js';
+import { importAsset } from '../src/assets.js';
+import { createRenderer2D } from '../src/renderer2d.js';
+import { update as move } from '../src/systems/movement.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createKeyState, reduceKey, consumeTaps } from '../src/key-state.js';
 import { Node } from '../src/node.js';
 import { collectTouches } from '../src/systems/collision.js';
-import { runRules } from '../src/systems/rules.js';
+import { spawnAction, SPAWN_CAP, runRules } from '../src/systems/rules.js';
 
 function scene() {
   const world = new Node('Scene');
@@ -115,4 +119,67 @@ test('rules: tapped key fires once per physical press, never on repeat', () => {
   frame();
   frame();
   assert.equal(a.behaviors.drift.vx, 3);
+});
+
+/** Exercise spawn through the same snapshots and passes used by Play. */
+test('spawn: detached template creates a moving, rendered and collidable play node only', () => {
+  const { world, a, b } = scene();
+  importAsset(world, 'Appearance', 'data:image/png;base64,AAAA');
+  b.assetId = 'image-1';
+  b.behaviors = { drift: { kind: 'drift', vx: 2, vy: 0 } };
+  b.rules = [{ id: 'on-touch', ...touch('anything', { kind: 'changeColor', color: '#abcdef' }) },
+    { id: 'on-key', when: { kind: 'key', code: 'KeyD', label: 'D', mode: 'tapped' }, then: { kind: 'destroy' } }];
+  a.rules = [{ id: 'birth', ...start(spawnAction(snapshotNode(b), { x: 1 })) }];
+  b.shape.color = '#111111';
+  world.children.pop();
+  const saved = JSON.stringify(serializeScene(world));
+  const play = deserializeScene(saved, name => new Node(name));
+  runRules(play, [], true);
+  const born = play.children[1];
+  assert.equal(born.assetId, 'image-1');
+  assert.equal(born.shape.color, '#ffffff');
+  assert.equal(born.behaviors.drift.vx, 2);
+  assert.notEqual(born.id, b.id);
+  let circles = 0;
+  const ctx = new Proxy({}, { get: (_, key) => key === 'arc' ? () => circles++ : () => {} });
+  createRenderer2D({ getContext: () => ctx, width: 20, height: 20 }).draw(play);
+  assert.equal(circles, 1);
+  move(play, 0.5);
+  assert.equal(born.transform.position.x, 2);
+  const pairs = collectTouches(play);
+  assert.ok(pairs.some(pair => pair.includes(born)));
+  runRules(play, pairs, false);
+  assert.equal(born.shape.color, '#abcdef');
+  runRules(play, [], false, { held: new Set(), taps: ['KeyD'] });
+  assert.equal(play.children.length, 1);
+  assert.equal(JSON.stringify(serializeScene(world)), saved);
+});
+
+test('spawn: default touch cooldown uses simulation time and touched position', () => {
+  const { world, a, b } = scene();
+  b.transform.position.x = 4;
+  a.rules = [touch(b.id, spawnAction(snapshotNode(b), { x: 3, y: -2 }))];
+  const pairs = [[a, b]];
+  runRules(world, pairs, true);
+  assert.equal(world.children[2].transform.position.x, 7);
+  assert.equal(world.children[2].transform.position.y, -2);
+  runRules(world, pairs, false, undefined, 0.499);
+  assert.equal(world.children.length, 3);
+  runRules(world, pairs, false, undefined, 0.001);
+  assert.equal(world.children.length, 4);
+});
+
+test('spawn: cumulative cap survives removals and IDs are unique', () => {
+  const { world, a, b } = scene();
+  a.id = 'spawn-1';
+  a.rules = [touch(b.id, spawnAction(snapshotNode(b), { cooldown: 0 }))];
+  const ids = new Set([a.id, b.id]);
+  for (let i = 0; i < SPAWN_CAP; i++) {
+    runRules(world, [[a, b]], false);
+    const born = world.children.pop();
+    assert.ok(!ids.has(born.id));
+    ids.add(born.id);
+  }
+  runRules(world, [[a, b]], false);
+  assert.equal(world.children.length, 2);
 });
