@@ -101,3 +101,23 @@ test('older movement projects upgrade with behaviors and no rules', () => {
   assert.deepEqual(upgraded.world, { ...world, rules: [] });
   assert.equal(original.world.rules, undefined);
 });
+
+/** Exercise actual JSON export and import for every library record. */
+test('behavior library survives project JSON round trip', () => {
+  const root = make('Scene');
+  const subject = make('Subject');
+  const target = make('Target');
+  target.id = 'goal';
+  root.addChild(subject);
+  root.addChild(target);
+  subject.behaviors = {
+    wander: { kind: 'wander', speed: 12, turn: 2 },
+    seek: { kind: 'seek', speed: 24, target: 'goal' },
+    follow: { kind: 'follow', speed: 48, target: 'goal', distance: 5 },
+    pulse: { kind: 'pulse', speed: 0.5, amount: 0.4 },
+  };
+  const restored = deserializeScene(exportFile('Library', root), make);
+  assert.deepEqual(restored.children[0].behaviors, subject.behaviors);
+  assert.notEqual(restored.children[0].behaviors.pulse, subject.behaviors.pulse);
+  assert.equal(restored.children[1].id, 'goal');
+});
