@@ -26,7 +26,7 @@ test('project round trip preserves the ordered scene and transforms', () => {
 
 test('validates the current project schema', () => {
   const project = serializeScene(make('Scene'));
-  assert.equal(project.schemaVersion, 2);
+  assert.equal(project.schemaVersion, 3);
   assert.equal(validateProject(project), project);
 });
 
@@ -41,7 +41,7 @@ test('empty workspace survives storage using a fake browser store', () => {
   assert.deepEqual(deserializeScene(project, make), root);
 });
 
-test('schema 2 round trip preserves detached movement behaviors', () => {
+test('Current project round trip preserves detached movement behaviors', () => {
   const root = make('Scene');
   const child = make('Mover');
   root.addChild(child);
@@ -62,8 +62,8 @@ test('schema 1 imports and upgrades without inventing behaviors', () => {
   const legacy = { kind: 'gkiln-project', schemaVersion: 1, name: 'Workshop', world };
   const upgraded = validateProject(legacy);
   assert.equal(legacy.schemaVersion, 1);
-  assert.deepEqual(upgraded, { ...legacy, schemaVersion: 2,
-    world: { ...world, behaviors: [], children: [{ ...child, behaviors: [] }] } });
+  assert.deepEqual(upgraded, { ...legacy, schemaVersion: 3,
+    world: { ...world, behaviors: [], rules: [], children: [{ ...child, behaviors: [], rules: [] }] } });
   const restored = deserializeScene(JSON.stringify(legacy), make);
   assert.equal(restored.children[0].name, child.name);
   assert.deepEqual(restored.children[0].transform.position, child.position);
@@ -72,6 +72,32 @@ test('schema 1 imports and upgrades without inventing behaviors', () => {
 });
 
 test('unknown project schema is rejected honestly', () => {
-  const project = { ...serializeScene(make('Scene')), schemaVersion: 3 };
+  const project = { ...serializeScene(make('Scene')), schemaVersion: 99 };
   assert.throws(() => validateProject(project), /Unsupported gKILN project schema version/);
+});
+
+test('rule round trip preserves targets and detached action parameters', () => {
+  const root = make('Scene');
+  const target = make('Target');
+  target.id = 'target';
+  root.addChild(target);
+  const actor = make('Actor');
+  root.addChild(actor);
+  actor.rules = [
+    { id: 'color', when: { kind: 'worldStart' }, then: { kind: 'changeColor', color: '#abcdef' } },
+    { id: 'push', when: { kind: 'touch', target: target.id }, then: { kind: 'push', vx: -2, vy: 3 } },
+  ];
+  const restored = deserializeScene(exportFile('Workshop', root), make);
+  assert.deepEqual(restored, root);
+  assert.notEqual(restored.children[1].rules[1].then, actor.rules[1].then);
+});
+
+test('older movement projects upgrade with behaviors and no rules', () => {
+  const world = { name: 'Scene', position: { x: 0, y: 0, z: 0 }, children: [],
+    behaviors: [{ kind: 'drift', vx: 4, vy: -1 }] };
+  const original = { kind: 'gkiln-project', schemaVersion: 2, name: 'Workshop', world };
+  const upgraded = validateProject(original);
+  assert.equal(upgraded.schemaVersion, 3);
+  assert.deepEqual(upgraded.world, { ...world, rules: [] });
+  assert.equal(original.world.rules, undefined);
 });
