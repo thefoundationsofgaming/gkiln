@@ -26,7 +26,7 @@ let projectName = 'untitled';
 let state, ui, renderer, ctx, bindings;
 let preview = null;
 let playRevision = 0;
-const mutations = new Set(['addNode', 'moveNode', 'rotateNode', 'scaleNode', 'renameNode', 'setShapeProperty', 'deleteNode']);
+const mutations = new Set(['addNode', 'moveNode', 'rotateNode', 'scaleNode', 'attachBehavior', 'detachBehavior', 'renameNode', 'setShapeProperty', 'deleteNode']);
 
 /** Save synchronously after successful edits so a refresh has no pending timer. */
 function autosave() {
@@ -51,6 +51,7 @@ function mount(world) {
   bindings = new AbortController();
   const model = createEditorState();
   if (world) {
+    // Restored behaviors stay on the nodes read by the inspector.
     // Keep the state API's root identity: its operations close over that root.
     Object.assign(model.root, world);
   }
@@ -73,10 +74,6 @@ function mount(world) {
     createElement: tag => document.createElement(tag),
     addEventListener: (type, listener) => document.addEventListener(type, listener, { signal: bindings.signal }),
   };
-  for (const key of ['attachBehavior', 'detachBehavior']) {
-    // Project schema 1 does not store behaviors. These edits are session only.
-    editing[key] = (...args) => !preview && model[key](...args);
-  }
   ui = createEditorUI(scopedDocument, editing);
   if (nameInput) nameInput.value = projectName;
 }
@@ -161,24 +158,16 @@ document.querySelector('#project-new')?.addEventListener('click', () => {
   autosave();
 });
 
-/** Clone schema 1 data and copy session behaviors in the same preorder. */
+/** Use the project round trip to keep preview behavior changes out of the editor. */
 function makePreview() {
   const snapshot = serializeScene(state.root, projectName);
-  const source = [state.root, ...state.listNodes().map(row => row.node)];
-  let index = 0;
-  return deserializeScene(snapshot, name => {
-    const node = makeNode(name);
-    const behaviors = source[index++].behaviors;
-    if (behaviors) {
-      node.behaviors = {};
-      // Each bundle is detached because bounce changes its velocity in play.
-      // Apply drift first if both exist, so bounce gets the final wall check.
-      for (const kind of ['drift', 'bounce']) {
-        if (behaviors[kind]) node.behaviors[kind] = { ...behaviors[kind] };
-      }
-    }
-    return node;
-  });
+  function orderBehaviors(node) {
+    // Apply drift before bounce so bounce gets the final wall check.
+    node.behaviors.sort((a, b) => Number(a.kind === 'bounce') - Number(b.kind === 'bounce'));
+    node.children.forEach(orderBehaviors);
+  }
+  orderBehaviors(snapshot.world);
+  return deserializeScene(snapshot, makeNode);
 }
 
 playButton?.addEventListener('click', () => {
