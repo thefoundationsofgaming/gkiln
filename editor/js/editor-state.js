@@ -106,6 +106,41 @@ export function createEditorState() {
       if (!Object.keys(node.behaviors).length) delete node.behaviors;
       return true;
     },
+    /**
+     * Attach a detached rule snapshot or replace a rule with the same ID.
+     * @param {Node} node Attached scene node.
+     * @param {object} rule Plain when and then data, with an optional ID.
+     * @returns {boolean} Whether the edit was accepted.
+     */
+    addRule(node, rule) {
+      if (!contains(node) || !rule?.when || !rule.then) return false;
+      const { kind: event, target } = rule.when;
+      const { kind: action, color, vx, vy } = rule.then;
+      if (event !== 'worldStart' && (event !== 'touch' || typeof target !== 'string' || !target)) return false;
+      if (!['changeColor', 'destroy', 'stop', 'reverse', 'push'].includes(action)) return false;
+      if (action === 'changeColor' && (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color))) return false;
+      if (action === 'push' && ![vx, vy].every(Number.isFinite)) return false;
+      const id = rule.id ?? crypto.randomUUID();
+      if (typeof id !== 'string' || !id) return false;
+      // Copy only supported fields so inspector objects never become scene data.
+      const when = event === 'touch' ? { kind: event, target } : { kind: event };
+      const then = action === 'push' ? { kind: action, vx, vy }
+        : action === 'changeColor' ? { kind: action, color } : { kind: action };
+      node.rules ??= [];
+      const index = node.rules.findIndex(entry => entry.id === id);
+      if (index < 0) node.rules.push({ id, when, then });
+      else node.rules[index] = { id, when, then };
+      return true;
+    },
+    /** Remove only the identified rule from an attached node. */
+    removeRule(node, ruleId) {
+      if (!contains(node)) return false;
+      const index = node.rules?.findIndex(rule => rule.id === ruleId) ?? -1;
+      if (index < 0) return false;
+      node.rules.splice(index, 1);
+      if (!node.rules.length) delete node.rules;
+      return true;
+    },
     /** Detach a subtree and clear selection if it was inside that subtree. */
     deleteNode(node) {
       const row = listNodes().find(entry => entry.node === node);
