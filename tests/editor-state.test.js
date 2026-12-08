@@ -80,3 +80,19 @@ test('missing behavior removal and invalid attachment are no-ops', () => {
   assert.equal(state.attachBehavior(null, { kind: 'drift', vx: 1, vy: 2 }), false);
   assert.equal(node.behaviors, undefined);
 });
+
+test('rotate and scale edit only the supported axes', () => {
+  const state = createEditorState();
+  const node = state.addNode('rect');
+  node.transform.rotation.x = 2;
+  node.transform.scale.z = 3;
+  assert.equal(state.rotateNode(node, 90), true);
+  assert.equal(state.scaleNode(node, 2, -.5), true);
+  assert.equal(state.rotateNode(node, NaN), false);
+  assert.equal(state.scaleNode(node, 1, Infinity), false);
+  assert.deepEqual(node.transform.rotation, { x: 2, y: 0, z: Math.PI / 2 });
+  assert.deepEqual(node.transform.scale, { x: 2, y: -.5, z: 3 });
+  state.deleteNode(node);
+  assert.equal(state.rotateNode(node, 0), false);
+  assert.equal(state.scaleNode(node, 1, 1), false);
+});
