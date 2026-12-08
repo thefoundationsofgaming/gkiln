@@ -96,3 +96,19 @@ test('rotate and scale edit only the supported axes', () => {
   assert.equal(state.rotateNode(node, 0), false);
   assert.equal(state.scaleNode(node, 1, 1), false);
 });
+
+test('rule attachments are copied and removal is scoped by ID', () => {
+  const state = createEditorState();
+  const node = state.addNode('circle');
+  const rule = { id: 'first', when: { kind: 'touch', target: 'anything' }, then: { kind: 'push', vx: 8, vy: -2 } };
+  assert.equal(state.addRule(node, rule), true);
+  assert.deepEqual(node.rules, [rule]);
+  rule.then.vx = 0;
+  assert.equal(node.rules[0].then.vx, 8);
+  assert.equal(state.addRule(node, { ...rule, id: 'second' }), true);
+  assert.equal(state.removeRule(node, 'missing'), false);
+  assert.equal(state.removeRule(node, 'first'), true);
+  assert.deepEqual(node.rules.map(entry => entry.id), ['second']);
+  assert.equal(state.removeRule(node, 'second'), true);
+  assert.equal(node.rules, undefined);
+});
