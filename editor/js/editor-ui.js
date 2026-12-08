@@ -144,6 +144,40 @@ export function createEditorUI(doc, state) {
     }
     inspector.append(section);
   }
+  /** Capture only while the binder owns focus, without a global editor listener.
+   * @param {HTMLButtonElement} control Capture button for one rule.
+   * @param {Function} save Accept the physical code and display label.
+   */
+  function bindKey(control, save) {
+    const original = control.textContent;
+    let active = false;
+    control.onclick = () => {
+      if (playing) return;
+      active = !active;
+      control.focus();
+      control.textContent = active ? 'Press a key now (or click to cancel)' : original;
+    };
+    control.onblur = () => {
+      active = false;
+      control.textContent = original;
+    };
+    control.onkeydown = event => {
+      if (!active || playing || !event.code || event.code === 'Unidentified') return;
+      event.preventDefault();
+      event.stopPropagation();
+      // Ignore the activation key's repeats. A fresh press can bind any code.
+      if (event.repeat) return;
+      active = false;
+      const labels = { ' ': 'Space', ArrowUp: 'Up Arrow', ArrowDown: 'Down Arrow',
+        ArrowLeft: 'Left Arrow', ArrowRight: 'Right Arrow' };
+      const visible = event.key && !['Unidentified', 'Dead', 'Process'].includes(event.key);
+      const label = labels[event.key] ?? (visible ? event.key : event.code.replace(/([a-z])([A-Z])/g, '$1 $2'));
+      // Physical code, not the layout-dependent label, is the matching identity.
+      if (save(event.code, label)) refresh();
+      else control.textContent = original;
+    };
+  }
+
   /** Render attached rules and preserve focus during inline parameter edits.
    * @param {object} node Selected scene node.
    * @param {Function} field Shared inspector input builder.
@@ -182,8 +216,9 @@ export function createEditorUI(doc, state) {
       const panel = doc.createElement('fieldset');
       const current = () => node.rules.find(entry => entry.id === rule.id);
       const edit = patch => state.addRule(node, { ...current(), ...patch });
-      select(panel, 'When', [['touch', 'Touches'], ['worldStart', 'When the world starts']], rule.when.kind,
-        kind => edit({ when: kind === 'touch' ? { kind, target: 'anything' } : { kind } }));
+      select(panel, 'When', [['touch', 'Touches'], ['worldStart', 'When the world starts'], ['key', 'Key press']], rule.when.kind,
+        kind => edit({ when: kind === 'touch' ? { kind, target: 'anything' }
+          : kind === 'key' ? { kind, mode: 'held', code: '', label: '' } : { kind } }));
       if (rule.when.kind === 'touch') {
         const target = rule.when.target;
         const index = others.findIndex(other => other.id === target);
@@ -197,6 +232,17 @@ export function createEditorUI(doc, state) {
           if (other) other.id ??= crypto.randomUUID();
           return edit({ when: { kind: 'touch', target: other?.id ?? 'anything' } });
         });
+      }
+      if (rule.when.kind === 'key') {
+        const binder = doc.createElement('button');
+        binder.type = 'button';
+        binder.textContent = rule.when.label ? 'Recapture key: ' + rule.when.label : 'Press a key';
+        const updateKey = patch => edit({ when: { ...current().when, ...patch } });
+        bindKey(binder, (code, label) => updateKey({ code, label }));
+        panel.append(binder);
+        select(panel, 'Key mode', [['held', 'Held'], ['tapped', 'Tapped']],
+          rule.when.mode, mode => updateKey({ mode }));
+        if (rule.when.code) button(panel, 'Clear key', () => updateKey({ code: '', label: '' }));
       }
       select(panel, 'Then', actions, rule.then.kind, kind => edit({ then: kind === 'push' ? { kind, vx: 0, vy: 0 }
         : kind === 'changeColor' ? { kind, color: node.shape?.color ?? '#000000' } : { kind } }));
