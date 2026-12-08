@@ -26,7 +26,7 @@
     import { createRenderer2D } from '../src/renderer2d.js?b=2026-12-07';
     import { update as movePreview } from '../src/systems/movement.js?b=2026-12-07';
     import { collectTouches } from '../src/systems/collision.js';
-    import { runRules } from '../src/systems/rules.js?phase=5&step=2';
+    import { runRules } from '../src/systems/rules.js';
     import { createKeyState, reduceKey, consumeTaps } from '../src/key-state.js';
     import { deserializeScene } from './js/project.js?phase=5&step=2';
 
@@ -97,7 +97,7 @@
             movePreview(world, dt);
             // Use a snapshot of post-movement contacts, just like editor play.
             const pairs = collectTouches(world);
-            runRules(world, pairs, firstFrame, keys);
+            runRules(world, pairs, firstFrame, keys, dt);
             keys = consumeTaps(keys);
             firstFrame = false;
           },
