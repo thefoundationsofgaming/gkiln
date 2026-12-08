@@ -108,6 +108,7 @@ export function createEditorUI(doc, state) {
         value => state.setShapeProperty(node, key, value));
     }
     renderBehaviors(node, field);
+    renderRules(node, field);
   }
   /** Render only working behavior actions for the selected node. */
   function renderBehaviors(node, field) {
@@ -143,6 +144,77 @@ export function createEditorUI(doc, state) {
     }
     inspector.append(section);
   }
+  /** Render attached rules and preserve focus during inline parameter edits.
+   * @param {object} node Selected scene node.
+   * @param {Function} field Shared inspector input builder.
+   */
+  function renderRules(node, field) {
+    const section = doc.createElement('section');
+    section.className = 'behaviors';
+    const title = doc.createElement('h3');
+    title.textContent = 'Rules';
+    section.append(title);
+    const actions = [['changeColor', 'Change color'], ['destroy', 'Destroy'], ['stop', 'Stop'],
+      ['reverse', 'Reverse'], ['push', 'Push']];
+    const others = state.listNodes().map(row => row.node).filter(other => other !== node);
+    function button(panel, label, apply) {
+      const control = doc.createElement('button');
+      control.type = 'button';
+      control.textContent = label;
+      control.onclick = () => { if (!playing && apply()) refresh(); };
+      panel.append(control);
+    }
+    function select(panel, label, choices, value, apply) {
+      const wrapper = doc.createElement('label');
+      const control = doc.createElement('select');
+      for (const [key, text] of choices) {
+        const option = doc.createElement('option');
+        option.value = key;
+        option.textContent = text;
+        control.append(option);
+      }
+      control.value = value;
+      control.onchange = () => { if (!playing && apply(control.value)) refresh(); };
+      wrapper.append(label, control);
+      panel.append(wrapper);
+    }
+    for (const rule of node.rules ?? []) {
+      const panel = doc.createElement('fieldset');
+      const current = () => node.rules.find(entry => entry.id === rule.id);
+      const edit = patch => state.addRule(node, { ...current(), ...patch });
+      select(panel, 'When', [['touch', 'Touches'], ['worldStart', 'When the world starts']], rule.when.kind,
+        kind => edit({ when: kind === 'touch' ? { kind, target: 'anything' } : { kind } }));
+      if (rule.when.kind === 'touch') {
+        const target = rule.when.target;
+        const index = others.findIndex(other => other.id === target);
+        const selected = target === 'anything' ? 'anything' : index < 0 ? 'missing' : String(index);
+        const choices = [['anything', 'anything'], ...others.map((other, i) => [String(i), other.name || '(unnamed)'])];
+        if (selected === 'missing') choices.push(['missing', '(missing target)']);
+        select(panel, 'Target', choices, selected, value => {
+          if (value === 'missing') return false;
+          const other = others[Number(value)];
+          // Give a referenced node a stable ID only when needed, then save both in one edit.
+          if (other) other.id ??= crypto.randomUUID();
+          return edit({ when: { kind: 'touch', target: other?.id ?? 'anything' } });
+        });
+      }
+      select(panel, 'Then', actions, rule.then.kind, kind => edit({ then: kind === 'push' ? { kind, vx: 0, vy: 0 }
+        : kind === 'changeColor' ? { kind, color: node.shape?.color ?? '#000000' } : { kind } }));
+      if (rule.then.kind === 'changeColor') field('Color', 'color', rule.then.color,
+        color => edit({ then: { kind: 'changeColor', color } }), panel);
+      if (rule.then.kind === 'push') for (const axis of ['vx', 'vy']) {
+        field(axis, 'number', rule.then[axis], value => edit({ then: { ...current().then, [axis]: value } }), panel);
+      }
+      button(panel, 'Remove rule', () => state.removeRule(node, rule.id));
+      section.append(panel);
+    }
+    button(section, 'Add rule', () => state.addRule(node, {
+      when: { kind: 'touch', target: 'anything' },
+      then: { kind: 'changeColor', color: node.shape?.color ?? '#000000' },
+    }));
+    inspector.append(section);
+  }
+
   palette.addEventListener('pointerdown', e => {
     if (playing) return;
     const button = e.target.closest('[data-shape]');
