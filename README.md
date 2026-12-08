@@ -61,3 +61,9 @@ In Assets, choose **Import image** and select a PNG, JPEG, GIF, WebP, or SVG. Ed
 Scripts use the same operations from `src/assets.js`: `importAsset(root, name, dataURL)` takes a base64 image data URL and returns its record; `listAssets(root)` returns copies; `renameAsset(root, id, name)` and `removeAsset(root, id)` edit the catalog; `assignAsset(root, node, id)` applies an image and `assignAsset(root, node, null)` clears it. The editor autosaves these edits; scripts can use the existing project export and storage functions.
 
 The complete catalog and appearances travel inside readable `.gkiln` JSON, with no external image files or links. Base64 uses roughly one third more space than the original image bytes. If browser storage fills up, export a complete project file to keep the edits.
+
+## Editor history and viewport
+
+Use **Undo** and **Redo** in the scene toolbar to step through recent project edits. On Windows and Linux use Ctrl+Z to undo, and Ctrl+Y or Ctrl+Shift+Z to redo. On Mac use Command+Z and Command+Shift+Z. Text inputs keep their native undo shortcuts while focused. A transform drag is one history step. Up to 64 edit steps are kept in memory for the current editor session; a new edit after undo discards the redo branch. History is not exported and cannot be used during Play.
+
+Roll the wheel over the viewport to zoom toward the pointer. Middle-drag to pan, or use Shift+wheel to pan horizontally. **Reset view** returns to the default framing. View navigation does not edit the project, and Play uses its own scale.
