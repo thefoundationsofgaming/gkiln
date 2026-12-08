@@ -16,6 +16,7 @@
   <main>
     <h1>gKILN player</h1>
     <button id="fullscreen" type="button" disabled>Fullscreen</button>
+    <button id="stop" type="button" disabled>Stop</button>
     <p id="status" role="status">No world loaded. Open a world in the gKILN editor and choose Play in new tab.</p>
     <canvas id="viewport" width="960" height="600" aria-label="Play viewport" hidden></canvas>
   </main>
@@ -25,8 +26,9 @@
     import { createRenderer2D } from '../src/renderer2d.js?b=2026-12-07';
     import { update as movePreview } from '../src/systems/movement.js?b=2026-12-07';
     import { collectTouches } from '../src/systems/collision.js';
-    import { runRules } from '../src/systems/rules.js';
-    import { deserializeScene } from './js/project.js?phase=5&step=1';
+    import { runRules } from '../src/systems/rules.js?phase=5&step=2';
+    import { createKeyState, reduceKey, consumeTaps } from '../src/key-state.js';
+    import { deserializeScene } from './js/project.js?phase=5&step=2';
 
     const canvas = document.querySelector('#viewport');
     const status = document.querySelector('#status');
@@ -46,6 +48,35 @@
       fullscreen.textContent = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen';
     });
 
+    /** Arm keyboard input for one disposable world and return its cleanup.
+     * @param {object} world The live play copy, never the editable tree.
+     * @param {Function} setInput Publish a replacement input snapshot.
+     * @returns {Function} Disarm and clear input.
+     */
+    function armKeys(world, setInput) {
+      const controller = new AbortController();
+      const options = { signal: controller.signal };
+      // Check live rules so a destroyed node no longer claims its key.
+      function isBound(node, code) {
+        return node.rules?.some(({ when }) => when.kind === 'key' && when.code === code)
+          || node.children.some(child => isBound(child, code));
+      }
+      const reset = () => setInput(() => createKeyState());
+      window.addEventListener('keydown', event => {
+        if (!event.code || !isBound(world, event.code)) return;
+        event.preventDefault();
+        setInput(state => reduceKey(state, { type: 'press', code: event.code, repeat: event.repeat }));
+      }, options);
+      window.addEventListener('keyup', event => {
+        if (event.code && isBound(world, event.code)) event.preventDefault();
+        // Release even if the last rule using this code was just destroyed.
+        setInput(state => reduceKey(state, { type: 'release', code: event.code }));
+      }, options);
+      // A tab switch can hide keyup from this document, so never retain stale input.
+      window.addEventListener('blur', reset, options);
+      return () => { controller.abort(); reset(); };
+    }
+
     /** Accept a single snapshot from the opening editor and run only its copy.
      * The ready message avoids racing module loading. Checking origin and sender
      * keeps other windows from supplying worlds. Nothing is written to storage.
@@ -60,16 +91,31 @@
         const renderer = createRenderer2D(canvas);
         let firstFrame = true;
         // Play frame order: 1. Movement. 2. Collision. 3. Rules and destroy sweep. 4. Render.
-        createLoop({
+        let keys = createKeyState();
+        const loop = createLoop({
           update(dt) {
             movePreview(world, dt);
             // Use a snapshot of post-movement contacts, just like editor play.
             const pairs = collectTouches(world);
-            runRules(world, pairs, firstFrame);
+            runRules(world, pairs, firstFrame, keys);
+            keys = consumeTaps(keys);
             firstFrame = false;
           },
           draw() { renderer.draw(world); },
-        }).start();
+        });
+        const disarmKeys = armKeys(world, update => { keys = update(keys); });
+        const stop = document.querySelector('#stop');
+        const stopPlay = () => {
+          disarmKeys();
+          loop.stop();
+          window.removeEventListener('pagehide', stopPlay);
+          stop.disabled = true;
+          status.textContent = 'Preview stopped. Open a new preview from the editor to play again.';
+        };
+        stop.addEventListener('click', stopPlay, { once: true });
+        window.addEventListener('pagehide', stopPlay, { once: true });
+        stop.disabled = false;
+        loop.start();
         canvas.hidden = false;
         fullscreen.disabled = !document.fullscreenEnabled;
         status.textContent = 'Playing a disposable preview.';
