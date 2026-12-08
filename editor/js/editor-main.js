@@ -7,13 +7,14 @@
 import { createRenderer2D } from '../../src/renderer2d.js';
 import { update as movePreview } from '../../src/systems/movement.js';
 import { collectTouches } from '../../src/systems/collision.js';
-import { runRules } from '../../src/systems/rules.js';
+import { runRules } from '../../src/systems/rules.js?phase=5&step=2';
+import { createKeyState, reduceKey, consumeTaps } from '../../src/key-state.js';
 import { createLoop } from '../../src/loop.js';
-import { createEditorState } from './editor-state.js?phase=5&step=1';
-import { createEditorUI } from './editor-ui.js?phase=5&step=1';
+import { createEditorState } from './editor-state.js?phase=5&step=2';
+import { createEditorUI } from './editor-ui.js?phase=5&step=2';
 
 import { Node } from '../../src/node.js';
-import { deserializeScene, serializeScene, exportFile, loadWorkspace, saveWorkspace, validateProject } from './project.js?phase=5&step=1';
+import { deserializeScene, serializeScene, exportFile, loadWorkspace, saveWorkspace, validateProject } from './project.js?phase=5&step=2';
 
 const makeNode = name => new Node(name);
 const nameInput = document.querySelector('#project-name');
@@ -28,6 +29,8 @@ const report = message => {
 let projectName = 'untitled';
 let state, ui, renderer, ctx, bindings;
 let preview = null;
+let keys = createKeyState();
+let disarmKeys;
 let firstPlayFrame = false;
 let playRevision = 0;
 const mutations = new Set(['addNode', 'moveNode', 'rotateNode', 'scaleNode', 'attachBehavior', 'detachBehavior', 'addRule', 'removeRule', 'renameNode', 'setShapeProperty', 'deleteNode']);
@@ -225,14 +228,46 @@ fullscreen?.addEventListener('click', async () => {
 });
 document.addEventListener('fullscreenchange', updateFullscreenControl);
 
+/** Arm keyboard input for one disposable world and return its cleanup.
+ * @param {object} world The live play copy, never the editable tree.
+ * @param {Function} setInput Publish a replacement input snapshot.
+ * @returns {Function} Disarm and clear input.
+ */
+function armKeys(world, setInput) {
+  const controller = new AbortController();
+  const options = { signal: controller.signal };
+  // Check live rules so a destroyed node no longer claims its key.
+  function isBound(node, code) {
+    return node.rules?.some(({ when }) => when.kind === 'key' && when.code === code)
+      || node.children.some(child => isBound(child, code));
+  }
+  const reset = () => setInput(() => createKeyState());
+  window.addEventListener('keydown', event => {
+    if (!event.code || !isBound(world, event.code)) return;
+    event.preventDefault();
+    setInput(state => reduceKey(state, { type: 'press', code: event.code, repeat: event.repeat }));
+  }, options);
+  window.addEventListener('keyup', event => {
+    if (event.code && isBound(world, event.code)) event.preventDefault();
+    // Release even if the last rule using this code was just destroyed.
+    setInput(state => reduceKey(state, { type: 'release', code: event.code }));
+  }, options);
+  // A tab switch can hide keyup from this document, so never retain stale input.
+  window.addEventListener('blur', reset, options);
+  return () => { controller.abort(); reset(); };
+}
+
 playButton?.addEventListener('click', () => {
   if (preview) {
     // The original never left the editor, so there is nothing to roll back.
+    disarmKeys?.();
+    disarmKeys = undefined;
     preview = null;
   } else {
     try {
       // The detached copy is the safety boundary. Systems never see state.root.
       preview = deserializeScene(snapshotForPlay(), makeNode);
+      disarmKeys = armKeys(preview, update => { keys = update(keys); });
       firstPlayFrame = true;
       playRevision += 1;
     } catch (error) {
@@ -255,7 +290,8 @@ createLoop({
     // Collect after movement and resolve against one snapshot before drawing.
     movePreview(preview, dt);
     const pairs = collectTouches(preview);
-    runRules(preview, pairs, firstPlayFrame);
+    runRules(preview, pairs, firstPlayFrame, keys);
+    keys = consumeTaps(keys);
     firstPlayFrame = false;
   },
   draw() {
