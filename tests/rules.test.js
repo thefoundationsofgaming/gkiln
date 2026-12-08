@@ -1,5 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { createKeyState, reduceKey, consumeTaps } from '../src/key-state.js';
 import { Node } from '../src/node.js';
 import { collectTouches } from '../src/systems/collision.js';
 import { runRules } from '../src/systems/rules.js';
@@ -68,4 +69,50 @@ test('rules: no matching condition leaves the world untouched', () => {
   const before = JSON.stringify(world);
   runRules(world, collectTouches(world), false);
   assert.equal(JSON.stringify(world), before);
+});
+
+/** Advance the same input snapshot used by both play surfaces. */
+function keyboardScene(mode) {
+  const { world, a, b } = scene();
+  a.rules = [{ when: { kind: 'key', code: 'ArrowUp', label: 'Up Arrow', mode },
+    then: { kind: 'push', vx: 1, vy: 0 } }];
+  let keys = createKeyState();
+  return { a, b, event(type, repeat) { keys = reduceKey(keys, { type, code: 'ArrowUp', repeat }); },
+    frame() {
+      runRules(world, collectTouches(world), false, keys);
+      keys = consumeTaps(keys);
+    } };
+}
+
+test('rules: held key pushes each frame until release and coexists with touch', () => {
+  const { a, b, event, frame } = keyboardScene('held');
+  b.rules = [touch('anything', { kind: 'changeColor', color: '#112233' })];
+  frame();
+  assert.equal(a.behaviors?.drift, undefined);
+  assert.equal(b.shape.color, '#112233');
+  event('press');
+  frame();
+  frame();
+  assert.equal(a.behaviors.drift.vx, 2);
+  event('release');
+  frame();
+  assert.equal(a.behaviors.drift.vx, 2);
+});
+
+test('rules: tapped key fires once per physical press, never on repeat', () => {
+  const { a, event, frame } = keyboardScene('tapped');
+  frame();
+  assert.equal(a.behaviors?.drift, undefined);
+  event('press');
+  frame();
+  event('press', true);
+  frame();
+  assert.equal(a.behaviors.drift.vx, 1);
+  event('release');
+  event('press');
+  event('release');
+  event('press');
+  frame();
+  frame();
+  assert.equal(a.behaviors.drift.vx, 3);
 });
