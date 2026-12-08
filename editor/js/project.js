@@ -1,9 +1,16 @@
 /**
- * Project schema 2 stores one named workspace and its complete ordered world.
+ * The project stores one named workspace and its complete ordered world.
  * This module does not construct engine objects or touch storage until asked.
  * Rotation and scale travel with position whenever the transform supplies them.
  */
 export const WORKSPACE_KEY = 'gkiln.workspace';
+
+/** Copy supported rule fields so saved snapshots cannot alias editor state. */
+function copyRule({ id, when, then }) {
+  return { id, when: when.kind === 'touch' ? { kind: when.kind, target: when.target } : { kind: when.kind },
+    then: then.kind === 'push' ? { kind: then.kind, vx: then.vx, vy: then.vy }
+      : then.kind === 'changeColor' ? { kind: then.kind, color: then.color } : { kind: then.kind } };
+}
 
 /** Copy a live tree into a detached, JSON-ready project envelope. */
 export function serializeScene(sceneRoot, name = 'untitled') {
@@ -16,10 +23,12 @@ export function serializeScene(sceneRoot, name = 'untitled') {
       ...(scale && { scale: { ...scale } }),
       ...(node.shape != null && { shape: { ...node.shape } }),
       behaviors: Object.values(node.behaviors ?? {}).map(behavior => ({ ...behavior })),
+      ...(node.id !== undefined && { id: node.id }),
+      rules: (node.rules ?? []).map(copyRule),
       children: node.children.map(encode),
     };
   }
-  const project = { kind: 'gkiln-project', schemaVersion: 2, name, world: encode(sceneRoot) };
+  const project = { kind: 'gkiln-project', schemaVersion: 3, name, world: encode(sceneRoot) };
   return validateProject(project);
 }
 
@@ -27,12 +36,14 @@ export function serializeScene(sceneRoot, name = 'untitled') {
 export function validateProject(project) {
   if (project?.kind !== 'gkiln-project') throw new Error('Not a gKILN project.');
   const legacy = project.schemaVersion === 1;
-  if (!legacy && project.schemaVersion !== 2) {
-    throw new Error('Unsupported gKILN project schema version. This editor supports schemas 1 and 2 only.');
+  const hasRules = project.schemaVersion === 3;
+  if (!legacy && project.schemaVersion !== 2 && !hasRules) {
+    throw new Error('Unsupported gKILN project schema version. This editor supports schemas 1, 2 and 3 only.');
   }
   const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
   const vector = value => object(value) && ['x', 'y', 'z'].every(key => Number.isFinite(value[key]));
   const positive = n => Number.isFinite(n) && n > 0;
+  const nodeIds = new Set();
   function validNode(node) {
     if (!object(node) || typeof node.name !== 'string' || !vector(node.position)
         || (node.rotation !== undefined && !vector(node.rotation))
@@ -53,15 +64,34 @@ export function validateProject(project) {
         kinds.add(behavior.kind);
       }
     }
+    if (hasRules) {
+      if (node.id !== undefined) {
+        if (typeof node.id !== 'string' || !node.id || node.id === 'anything' || nodeIds.has(node.id)) return false;
+        nodeIds.add(node.id);
+      }
+      if (!Array.isArray(node.rules)) return false;
+      const ids = new Set();
+      for (const rule of node.rules) {
+        if (!object(rule) || typeof rule.id !== 'string' || !rule.id || ids.has(rule.id)
+            || !object(rule.when) || !object(rule.then)) return false;
+        ids.add(rule.id);
+        const { when, then } = rule;
+        if (when.kind !== 'worldStart' && (when.kind !== 'touch' || typeof when.target !== 'string' || !when.target)) return false;
+        if (!['changeColor', 'destroy', 'stop', 'reverse', 'push'].includes(then.kind)) return false;
+        if (then.kind === 'changeColor' && (typeof then.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(then.color))) return false;
+        if (then.kind === 'push' && ![then.vx, then.vy].every(Number.isFinite)) return false;
+      }
+    }
     return node.children.every(validNode);
   }
   if (typeof project.name !== 'string' || !validNode(project.world)) {
     throw new Error('Invalid gKILN project name or world data.');
   }
-  // Schema 1 never stored behaviors. Upgrade without inventing any or mutating the input.
-  if (legacy) {
-    const upgrade = node => ({ ...node, behaviors: [], children: node.children.map(upgrade) });
-    return { ...project, schemaVersion: 2, world: upgrade(project.world) };
+  // Older projects never stored rules. Preserve existing movement without mutating the input.
+  if (!hasRules) {
+    const upgrade = ({ id, ...node }) => ({ ...node, behaviors: legacy ? [] : node.behaviors,
+      rules: [], children: node.children.map(upgrade) });
+    return { ...project, schemaVersion: 3, world: upgrade(project.world) };
   }
   return project;
 }
@@ -74,6 +104,8 @@ export function deserializeScene(json, nodeFactory) {
     for (const key of ['position', 'rotation', 'scale']) {
       if (data[key]) Object.assign(node.transform[key], data[key]);
     }
+    if (data.id !== undefined) node.id = data.id;
+    if (data.rules.length) node.rules = data.rules.map(copyRule);
     if (data.shape) node.shape = { ...data.shape };
     if (data.behaviors.length) {
       node.behaviors = Object.fromEntries(data.behaviors.map(behavior => [behavior.kind, { ...behavior }]));
