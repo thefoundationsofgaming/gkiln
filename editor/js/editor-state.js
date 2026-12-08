@@ -114,16 +114,21 @@ export function createEditorState() {
      */
     addRule(node, rule) {
       if (!contains(node) || !rule?.when || !rule.then) return false;
-      const { kind: event, target } = rule.when;
+      const { kind: event, target, code, label, mode } = rule.when;
       const { kind: action, color, vx, vy } = rule.then;
-      if (event !== 'worldStart' && (event !== 'touch' || typeof target !== 'string' || !target)) return false;
+      // The existing rule shape grows by an event kind, not a schema change.
+      const validKey = ['held', 'tapped'].includes(mode) && typeof code === 'string' && typeof label === 'string'
+        && (code === '' ? label === '' : code !== 'Unidentified' && label.trim() !== '');
+      if (event === 'key' ? !validKey : event !== 'worldStart'
+          && (event !== 'touch' || typeof target !== 'string' || !target)) return false;
       if (!['changeColor', 'destroy', 'stop', 'reverse', 'push'].includes(action)) return false;
       if (action === 'changeColor' && (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color))) return false;
       if (action === 'push' && ![vx, vy].every(Number.isFinite)) return false;
       const id = rule.id ?? crypto.randomUUID();
       if (typeof id !== 'string' || !id) return false;
       // Copy only supported fields so inspector objects never become scene data.
-      const when = event === 'touch' ? { kind: event, target } : { kind: event };
+      const when = event === 'key' ? { kind: event, code, label, mode }
+        : event === 'touch' ? { kind: event, target } : { kind: event };
       const then = action === 'push' ? { kind: action, vx, vy }
         : action === 'changeColor' ? { kind: action, color } : { kind: action };
       node.rules ??= [];
