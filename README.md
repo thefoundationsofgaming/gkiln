@@ -23,3 +23,5 @@ Play Loop v0: Play/Stop runs a disposable preview world, with movement as the fi
 Editor redesign v0: a professional docked layout, four working scene tools, and a warm dark theme built on named CSS values.
 
 Movement behaviors persist in `.gkiln` files (schema 2); schema 1 files still import and upgrade without behaviors.
+
+phase 5 step 1: When-then rules respond to touch or world start with change color, destroy, stop, reverse, or push; projects save as schema 3.
