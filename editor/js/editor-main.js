@@ -1,18 +1,22 @@
 /**
  * Start the editor with the same renderer and clock as the walking skeleton.
- * Editing happens through the state API, not through gameplay updates.
+ * Editing happens through the state API. The play clock only advances a copy.
+ * Frame order: 1. Movement pass. 2. Render pass.
  */
 import { createRenderer2D } from '../../src/renderer2d.js';
+import { update as movePreview } from '../../src/systems/movement.js';
 import { createLoop } from '../../src/loop.js';
 import { createEditorState } from './editor-state.js';
 import { createEditorUI } from './editor-ui.js';
 
 import { Node } from '../../src/node.js';
-import { deserializeScene, exportFile, loadWorkspace, saveWorkspace, validateProject } from './project.js';
+import { deserializeScene, serializeScene, exportFile, loadWorkspace, saveWorkspace, validateProject } from './project.js';
 
 const makeNode = name => new Node(name);
 const nameInput = document.querySelector('#project-name');
 const fileInput = document.querySelector('#project-file');
+const playButton = document.querySelector('#play-toggle');
+const projectControls = document.querySelector('.project-controls');
 const status = document.querySelector('#project-status');
 const report = message => {
   if (status) status.textContent = message;
@@ -20,10 +24,13 @@ const report = message => {
 };
 let projectName = 'untitled';
 let state, ui, renderer, ctx, bindings;
+let preview = null;
+let playRevision = 0;
 const mutations = new Set(['addNode', 'moveNode', 'renameNode', 'setShapeProperty', 'deleteNode']);
 
 /** Save synchronously after successful edits so a refresh has no pending timer. */
 function autosave() {
+  if (preview) return;
   try {
     saveWorkspace(projectName, state.root);
     report('Saved in this browser.');
@@ -51,6 +58,7 @@ function mount(world) {
   const editing = Object.create(model);
   for (const key of mutations) {
     editing[key] = (...args) => {
+      if (preview) return null;
       const result = model[key](...args);
       if (result) autosave();
       return result;
@@ -64,6 +72,10 @@ function mount(world) {
     createElement: tag => document.createElement(tag),
     addEventListener: (type, listener) => document.addEventListener(type, listener, { signal: bindings.signal }),
   };
+  for (const key of ['attachBehavior', 'detachBehavior']) {
+    // Project schema 1 does not store behaviors. These edits are session only.
+    editing[key] = (...args) => !preview && model[key](...args);
+  }
   ui = createEditorUI(scopedDocument, editing);
   if (nameInput) nameInput.value = projectName;
 }
@@ -82,10 +94,12 @@ try {
 mount(initialWorld);
 
 nameInput?.addEventListener('input', () => {
+  if (preview) return;
   projectName = nameInput.value || 'untitled';
   autosave();
 });
 document.querySelector('#project-export')?.addEventListener('click', () => {
+  if (preview) return;
   try {
     // Create a download only after the complete file has been serialized.
     const text = exportFile(projectName, state.root);
@@ -105,10 +119,13 @@ document.querySelector('#project-export')?.addEventListener('click', () => {
 
 /** Stage and validate the complete import before touching the active workspace. */
 async function importProject(file) {
-  if (!file) return;
+  if (!file || preview) return;
+  const revision = playRevision;
   try {
     if (!/\.gkiln$/i.test(file.name)) throw new Error('Choose a .gkiln file.');
     const project = validateProject(JSON.parse(await file.text()));
+    // Do not let an import started before Play replace the preserved scene.
+    if (preview || revision !== playRevision) return;
     const world = deserializeScene(project, makeNode);
     projectName = project.name;
     mount(world);
@@ -131,21 +148,67 @@ document.addEventListener('drop', event => {
   const files = event.dataTransfer?.files;
   if (!files?.length) return;
   event.preventDefault();
+  if (preview) return;
   if (files.length !== 1) { report('Drop one .gkiln file at a time.'); return; }
   void importProject(files[0]);
 });
 document.querySelector('#project-new')?.addEventListener('click', () => {
+  if (preview) return;
   if (!confirm('Replace this workspace with an empty world? Export first to keep a copy.')) return;
   projectName = 'untitled';
   mount();
   autosave();
 });
 
+/** Clone schema 1 data and copy session behaviors in the same preorder. */
+function makePreview() {
+  const snapshot = serializeScene(state.root, projectName);
+  const source = [state.root, ...state.listNodes().map(row => row.node)];
+  let index = 0;
+  return deserializeScene(snapshot, name => {
+    const node = makeNode(name);
+    const behaviors = source[index++].behaviors;
+    if (behaviors) {
+      node.behaviors = {};
+      // Each bundle is detached because bounce changes its velocity in play.
+      // Apply drift first if both exist, so bounce gets the final wall check.
+      for (const kind of ['drift', 'bounce']) {
+        if (behaviors[kind]) node.behaviors[kind] = { ...behaviors[kind] };
+      }
+    }
+    return node;
+  });
+}
+
+playButton?.addEventListener('click', () => {
+  if (preview) {
+    // The original never left the editor, so there is nothing to roll back.
+    preview = null;
+  } else {
+    try {
+      // The detached copy is the safety boundary. Systems never see state.root.
+      preview = makePreview();
+      playRevision += 1;
+    } catch (error) {
+      report('Could not start Play: ' + error.message);
+      return;
+    }
+  }
+  const playing = preview !== null;
+  ui.setPlaying(playing);
+  if (projectControls) projectControls.inert = playing;
+  document.body.classList.toggle('is-playing', playing);
+  playButton.textContent = playing ? 'Stop' : 'Play';
+  report(playing ? 'Playing a preview.' : 'Editing the original world.');
+});
+
 createLoop({
-  update() {},
+  update(dt) {
+    if (preview) movePreview(preview, dt);
+  },
   draw() {
     // Draw the overlay last so selection is legible above every shape.
-    renderer.draw(state.root);
-    ui.drawSelection(ctx);
+    renderer.draw(preview ?? state.root);
+    if (!preview) ui.drawSelection(ctx);
   },
 }).start();
