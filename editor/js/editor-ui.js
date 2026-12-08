@@ -11,6 +11,7 @@ export function createEditorUI(doc, state) {
   const inspector = doc.querySelector('#inspector');
   const palette = doc.querySelector('#palette');
   let drag = null;
+  let playing = false;
   const point = e => {
     const box = canvas.getBoundingClientRect();
     return { x: (e.clientX - box.left) * canvas.width / box.width,
@@ -57,33 +58,70 @@ export function createEditorUI(doc, state) {
     const node = state.selection;
     if (!node) { inspector.textContent = 'Select a shape to edit it.'; return; }
     const pos = node.transform.position;
-    function field(label, type, value, apply) {
+    function field(label, type, value, apply, panel = inspector) {
       const wrapper = doc.createElement('label');
       const input = doc.createElement('input');
       input.type = type;
       if (type === 'number') input.step = 'any';
       input.value = value;
       // Update the model without replacing the focused field on every keystroke.
-      input.oninput = () => apply(type === 'number' ? input.valueAsNumber : input.value);
+      input.oninput = () => !playing && apply(type === 'number' ? input.valueAsNumber : input.value);
       wrapper.append(label, input);
-      inspector.append(wrapper);
+      panel.append(wrapper);
     }
     field('Name', 'text', node.name, value => { state.renameNode(node, value); renderTree(); });
     field('X', 'number', pos.x, x => state.moveNode(node, { x, y: pos.y }));
     field('Y', 'number', pos.y, y => state.moveNode(node, { x: pos.x, y }));
-    if (!node.shape) return;
+
     for (const [key, label] of [['w', 'Width'], ['h', 'Height'], ['r', 'Radius'], ['color', 'Color']]) {
-      if (Object.hasOwn(node.shape, key)) field(label, key === 'color' ? 'color' : 'number', node.shape[key],
+      if (node.shape && Object.hasOwn(node.shape, key)) field(label, key === 'color' ? 'color' : 'number', node.shape[key],
         value => state.setShapeProperty(node, key, value));
     }
+    renderBehaviors(node, field);
+  }
+  /** Render only working behavior actions for the selected node. */
+  function renderBehaviors(node, field) {
+    const section = doc.createElement('section');
+    section.className = 'behaviors';
+    const title = doc.createElement('h3');
+    title.textContent = 'Behaviors';
+    section.append(title);
+    if (!node.behaviors) {
+      const empty = doc.createElement('p');
+      empty.textContent = 'No movement behavior attached. Add Drift or Bounce to make this node move.';
+      section.append(empty);
+    }
+    function button(label, action) {
+      const control = doc.createElement('button');
+      control.type = 'button';
+      control.textContent = label;
+      control.onclick = () => { if (!playing && action()) refresh(); };
+      section.append(control);
+    }
+    for (const [kind, label] of [['drift', 'Drift'], ['bounce', 'Bounce']]) {
+      const behavior = node.behaviors?.[kind];
+      if (!behavior) {
+        button('Attach ' + label, () => state.attachBehavior(node, { kind, vx: 80, vy: 45 }));
+        continue;
+      }
+      for (const axis of ['vx', 'vy']) {
+        // Read the latest data so editing the second axis keeps the first edit.
+        field(label + ' ' + axis, 'number', behavior[axis], value =>
+          state.attachBehavior(node, { ...node.behaviors[kind], [axis]: value }), section);
+      }
+      button('Remove ' + label, () => state.detachBehavior(node, kind));
+    }
+    inspector.append(section);
   }
   palette.addEventListener('pointerdown', e => {
+    if (playing) return;
     const button = e.target.closest('[data-shape]');
     if (!button || drag || e.button !== 0) return;
     button.setPointerCapture(e.pointerId);
     drag = { id: e.pointerId, kind: button.dataset.shape };
   });
   canvas.addEventListener('pointerdown', e => {
+    if (playing) return;
     if (drag || e.button !== 0) return;
     canvas.focus({ preventScroll: true });
     const p = point(e);
@@ -97,12 +135,14 @@ export function createEditorUI(doc, state) {
     drag = { id: e.pointerId, node, p, x, y };
   });
   doc.addEventListener('pointermove', e => {
+    if (playing) return;
     if (drag?.id !== e.pointerId || !drag.node) return;
     const p = point(e);
     state.moveNode(drag.node, { x: drag.x + p.x - drag.p.x, y: drag.y + p.y - drag.p.y });
     refresh();
   });
   doc.addEventListener('pointerup', e => {
+    if (playing) return;
     if (drag?.id !== e.pointerId) return;
     const kind = drag.kind;
     drag = null;
@@ -114,10 +154,12 @@ export function createEditorUI(doc, state) {
     canvas.focus({ preventScroll: true });
   });
   for (const type of ['pointercancel', 'lostpointercapture']) doc.addEventListener(type, e => {
+    if (playing) return;
     if (drag?.id === e.pointerId) drag = null;
   });
   // Keyboard activation is an alternative to dragging from the palette.
   palette.addEventListener('click', e => {
+    if (playing) return;
     const kind = e.target.closest('[data-shape]')?.dataset.shape;
     if (!kind || e.detail !== 0) return;
     state.selectNode(state.addNode(kind, { x: canvas.width / 2, y: canvas.height / 2 }));
@@ -125,6 +167,7 @@ export function createEditorUI(doc, state) {
     canvas.focus({ preventScroll: true });
   });
   doc.addEventListener('keydown', e => {
+    if (playing) return;
     const node = state.selection;
     if (!node || drag || e.altKey || e.ctrlKey || e.metaKey || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
     const delta = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
@@ -138,6 +181,14 @@ export function createEditorUI(doc, state) {
   });
   refresh();
   return {
+    /** Lock controls and drop any unfinished drag while the live world plays. */
+    setPlaying(value) {
+      playing = value;
+      drag = null;
+      // The canvas stays visible, but its pointer and keyboard handlers ignore play.
+      for (const panel of [tree, inspector, palette]) panel.inert = value;
+      if (!value) refresh();
+    },
     /** Paint the selection after the scene so the outline stays visible. */
     drawSelection(ctx) {
       if (!state.selection) return;
