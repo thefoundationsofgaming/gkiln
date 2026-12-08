@@ -6,8 +6,8 @@
 import { createRenderer2D } from '../../src/renderer2d.js';
 import { update as movePreview } from '../../src/systems/movement.js';
 import { createLoop } from '../../src/loop.js';
-import { createEditorState } from './editor-state.js?v=tools-v0';
-import { createEditorUI } from './editor-ui.js?v=tools-v0';
+import { createEditorState } from './editor-state.js?b=2026-12-07';
+import { createEditorUI } from './editor-ui.js?b=2026-12-07';
 
 import { Node } from '../../src/node.js';
 import { deserializeScene, serializeScene, exportFile, loadWorkspace, saveWorkspace, validateProject } from './project.js';
@@ -159,7 +159,7 @@ document.querySelector('#project-new')?.addEventListener('click', () => {
 });
 
 /** Use the project round trip to keep preview behavior changes out of the editor. */
-function makePreview() {
+function snapshotForPlay() {
   const snapshot = serializeScene(state.root, projectName);
   function orderBehaviors(node) {
     // Apply drift before bounce so bounce gets the final wall check.
@@ -167,8 +167,59 @@ function makePreview() {
     node.children.forEach(orderBehaviors);
   }
   orderBehaviors(snapshot.world);
-  return deserializeScene(snapshot, makeNode);
+  return snapshot;
 }
+
+/** Open a fresh same-origin player and send its snapshot only after it is ready.
+ * A short-lived listener avoids leaking state or leaving a pending handoff.
+ */
+document.querySelector('#play-new-tab')?.addEventListener('click', () => {
+  let project;
+  try {
+    project = snapshotForPlay();
+  } catch (error) {
+    report('Could not prepare the preview: ' + error.message);
+    return;
+  }
+  let player;
+  const stopListening = () => window.removeEventListener('message', sendWorld);
+  function sendWorld(event) {
+    // Ignore other tabs, even when several previews are opening at once.
+    if (event.source !== player || event.origin !== location.origin
+        || event.data?.type !== 'gkiln-play-ready') return;
+    window.clearTimeout(timeout);
+    stopListening();
+    player.postMessage({ type: 'gkiln-play-world', project }, location.origin);
+  }
+  window.addEventListener('message', sendWorld);
+  player = window.open(new URL('./play.html', import.meta.url), '_blank');
+  if (!player) {
+    stopListening();
+    report('The browser blocked the new tab. Allow pop-ups to open a preview.');
+    return;
+  }
+  const timeout = window.setTimeout(() => {
+    stopListening();
+    report('The new player did not respond. Try opening it again.');
+  }, 15000);
+});
+
+/** Keep the Play, Stop and fullscreen controls available in fullscreen. */
+const fullscreen = document.querySelector('#play-fullscreen');
+function updateFullscreenControl() {
+  if (!fullscreen) return;
+  fullscreen.disabled = !document.fullscreenElement && (!preview || !document.fullscreenEnabled);
+  fullscreen.textContent = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen';
+}
+fullscreen?.addEventListener('click', async () => {
+  try {
+    if (document.fullscreenElement) await document.exitFullscreen();
+    else if (preview) await document.documentElement.requestFullscreen();
+  } catch {
+    report('Could not change fullscreen mode.');
+  }
+});
+document.addEventListener('fullscreenchange', updateFullscreenControl);
 
 playButton?.addEventListener('click', () => {
   if (preview) {
@@ -177,7 +228,7 @@ playButton?.addEventListener('click', () => {
   } else {
     try {
       // The detached copy is the safety boundary. Systems never see state.root.
-      preview = makePreview();
+      preview = deserializeScene(snapshotForPlay(), makeNode);
       playRevision += 1;
     } catch (error) {
       report('Could not start Play: ' + error.message);
@@ -189,6 +240,7 @@ playButton?.addEventListener('click', () => {
   if (projectControls) projectControls.inert = playing;
   document.body.classList.toggle('is-playing', playing);
   playButton.textContent = playing ? 'Stop' : 'Play';
+  updateFullscreenControl();
   report(playing ? 'Playing a preview.' : 'Editing the original world.');
 });
 
