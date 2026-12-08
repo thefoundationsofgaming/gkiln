@@ -165,13 +165,18 @@ export function createEditorUI(doc, state) {
         continue;
       }
       if (Object.hasOwn(defaults, 'target')) {
-        const choices = [['', 'None'], ...state.listNodes()
-          .map(row => row.node).filter(other => other !== node && other.id)
-          .map(other => [other.id, other.name])];
-        // Keep a dangling reference visible until the creator clears or replaces it.
-        if (!choices.some(([id]) => id === behavior.target)) choices.push([behavior.target, 'Missing node']);
-        select(section, label + ' target', choices, behavior.target, target =>
-          state.attachBehavior(node, { ...node.behaviors[kind], target }));
+        const others = state.listNodes().map(row => row.node).filter(other => other !== node);
+        const choices = [['', 'None'], ...others.map((other, i) => [String(i), other.name])];
+        const selected = others.findIndex(other => other.id === behavior.target);
+        // Assign an ID only when a creator chooses a target, as with rules.
+        if (behavior.target && selected < 0) choices.push(['missing', 'Missing node']);
+        select(section, label + ' target', choices,
+          selected >= 0 ? String(selected) : behavior.target ? 'missing' : '', value => {
+            if (value === 'missing') return false;
+            const other = value === '' ? null : others[Number(value)];
+            if (other) other.id ??= crypto.randomUUID();
+            return state.attachBehavior(node, { ...node.behaviors[kind], target: other?.id ?? '' });
+          });
       }
       for (const axis of Object.keys(defaults).filter(key => typeof defaults[key] === 'number')) {
         // Read the latest data so editing the second axis keeps the first edit.
