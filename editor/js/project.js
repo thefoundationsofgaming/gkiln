@@ -7,7 +7,8 @@ export const WORKSPACE_KEY = 'gkiln.workspace';
 
 /** Copy supported rule fields so saved snapshots cannot alias editor state. */
 function copyRule({ id, when, then }) {
-  return { id, when: when.kind === 'touch' ? { kind: when.kind, target: when.target } : { kind: when.kind },
+  return { id, when: when.kind === 'key' ? { kind: when.kind, code: when.code, label: when.label, mode: when.mode }
+    : when.kind === 'touch' ? { kind: when.kind, target: when.target } : { kind: when.kind },
     then: then.kind === 'push' ? { kind: then.kind, vx: then.vx, vy: then.vy }
       : then.kind === 'changeColor' ? { kind: then.kind, color: then.color } : { kind: then.kind } };
 }
@@ -76,7 +77,12 @@ export function validateProject(project) {
             || !object(rule.when) || !object(rule.then)) return false;
         ids.add(rule.id);
         const { when, then } = rule;
-        if (when.kind !== 'worldStart' && (when.kind !== 'touch' || typeof when.target !== 'string' || !when.target)) return false;
+        // The rule shape was built to grow. This adds an event kind, not a schema change.
+        const { code, label, mode } = when;
+        const validKey = ['held', 'tapped'].includes(mode) && typeof code === 'string' && typeof label === 'string'
+          && (code === '' ? label === '' : code !== 'Unidentified' && label.trim() !== '');
+        if (when.kind === 'key' ? !validKey : when.kind !== 'worldStart'
+            && (when.kind !== 'touch' || typeof when.target !== 'string' || !when.target)) return false;
         if (!['changeColor', 'destroy', 'stop', 'reverse', 'push'].includes(then.kind)) return false;
         if (then.kind === 'changeColor' && (typeof then.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(then.color))) return false;
         if (then.kind === 'push' && ![then.vx, then.vy].every(Number.isFinite)) return false;
