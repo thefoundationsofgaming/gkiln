@@ -1,6 +1,7 @@
 /** Exercise the project format with real engine nodes and no browser. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { importAsset, listAssets, assignAsset, renameAsset, removeAsset } from '../src/assets.js';
 import { Node } from '../src/node.js';
 import { serializeScene, deserializeScene, validateProject, exportFile,
   loadWorkspace, saveWorkspace } from '../editor/js/project.js';
@@ -26,7 +27,7 @@ test('project round trip preserves the ordered scene and transforms', () => {
 
 test('validates the current project schema', () => {
   const project = serializeScene(make('Scene'));
-  assert.equal(project.schemaVersion, 3);
+  assert.equal(project.schemaVersion, 4);
   assert.equal(validateProject(project), project);
 });
 
@@ -62,7 +63,7 @@ test('schema 1 imports and upgrades without inventing behaviors', () => {
   const legacy = { kind: 'gkiln-project', schemaVersion: 1, name: 'Workshop', world };
   const upgraded = validateProject(legacy);
   assert.equal(legacy.schemaVersion, 1);
-  assert.deepEqual(upgraded, { ...legacy, schemaVersion: 3,
+  assert.deepEqual(upgraded, { ...legacy, schemaVersion: 4, assets: [],
     world: { ...world, behaviors: [], rules: [], children: [{ ...child, behaviors: [], rules: [] }] } });
   const restored = deserializeScene(JSON.stringify(legacy), make);
   assert.equal(restored.children[0].name, child.name);
@@ -97,7 +98,7 @@ test('older movement projects upgrade with behaviors and no rules', () => {
     behaviors: [{ kind: 'drift', vx: 4, vy: -1 }] };
   const original = { kind: 'gkiln-project', schemaVersion: 2, name: 'Workshop', world };
   const upgraded = validateProject(original);
-  assert.equal(upgraded.schemaVersion, 3);
+  assert.equal(upgraded.schemaVersion, 4);
   assert.deepEqual(upgraded.world, { ...world, rules: [] });
   assert.equal(original.world.rules, undefined);
 });
@@ -120,4 +121,46 @@ test('behavior library survives project JSON round trip', () => {
   assert.deepEqual(restored.children[0].behaviors, subject.behaviors);
   assert.notEqual(restored.children[0].behaviors.pulse, subject.behaviors.pulse);
   assert.equal(restored.children[1].id, 'goal');
+});
+
+/** A tiny embedded PNG exercises the full JSON path without browser globals. */
+const image = 'data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+j/q0AAAAASUVORK5CYII=';
+
+test('embedded image and appearance survive the project file round trip', () => {
+  const root = make('Scene');
+  const node = make('Sprite');
+  root.addChild(node);
+  const asset = importAsset(root, 'Sprite', image);
+  assert.equal(assignAsset(root, node, asset.id), true);
+  const json = exportFile('Art', root);
+  const project = JSON.parse(json);
+  assert.deepEqual(validateProject(project).assets, [asset]);
+  assert.deepEqual(listAssets(deserializeScene(json, make)), [asset]);
+  assert.equal(deserializeScene(json, make).children[0].assetId, asset.id);
+  assert.throws(() => validateProject({ ...project, assets: [] }), /Invalid gKILN/);
+});
+
+test('older rule projects upgrade to an empty image catalog', () => {
+  const { assets, ...old } = serializeScene(make('Old'));
+  old.schemaVersion = 3;
+  assert.deepEqual(validateProject(old).assets, []);
+  assert.equal(Object.hasOwn(old, 'assets'), false);
+});
+
+test('image assignment preserves shapes and removal clears references', () => {
+  const root = make('Scene');
+  const node = make('Sprite');
+  node.shape = { kind: 'circle', r: 10, color: '#ffffff' };
+  root.addChild(node);
+  const asset = importAsset(root, 'Old', image);
+  assert.equal(assignAsset(root, node, 'missing'), false);
+  assert.equal(assignAsset(root, node, asset.id), true);
+  assert.equal(renameAsset(root, asset.id, 'New'), true);
+  assert.equal(node.assetId, asset.id);
+  assert.equal(assignAsset(root, node, null), true);
+  assert.equal(node.assetId, undefined);
+  assert.equal(assignAsset(root, node, asset.id), true);
+  assert.equal(removeAsset(root, asset.id), true);
+  assert.equal(node.assetId, undefined);
+  assert.equal(node.shape.r, 10);
 });
