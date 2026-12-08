@@ -1,3 +1,4 @@
+import { isImageDataURL, listAssets } from '../../src/assets.js';
 import { copyBehavior } from '../../src/systems/movement.js';
 
 /**
@@ -27,11 +28,12 @@ export function serializeScene(sceneRoot, name = 'untitled') {
       ...(node.shape != null && { shape: { ...node.shape } }),
       behaviors: Object.values(node.behaviors ?? {}).map(behavior => ({ ...behavior })),
       ...(node.id !== undefined && { id: node.id }),
+      ...(node.assetId !== undefined && { assetId: node.assetId }),
       rules: (node.rules ?? []).map(copyRule),
       children: node.children.map(encode),
     };
   }
-  const project = { kind: 'gkiln-project', schemaVersion: 3, name, world: encode(sceneRoot) };
+  const project = { kind: 'gkiln-project', schemaVersion: 4, assets: listAssets(sceneRoot), name, world: encode(sceneRoot) };
   return validateProject(project);
 }
 
@@ -39,18 +41,31 @@ export function serializeScene(sceneRoot, name = 'untitled') {
 export function validateProject(project) {
   if (project?.kind !== 'gkiln-project') throw new Error('Not a gKILN project.');
   const legacy = project.schemaVersion === 1;
-  const hasRules = project.schemaVersion === 3;
+  const hasAssets = project.schemaVersion === 4;
+  const hasRules = hasAssets || project.schemaVersion === 3;
   if (!legacy && project.schemaVersion !== 2 && !hasRules) {
-    throw new Error('Unsupported gKILN project schema version. This editor supports schemas 1, 2 and 3 only.');
+    throw new Error('Unsupported gKILN project schema version.');
   }
   const object = value => value !== null && typeof value === 'object' && !Array.isArray(value);
   const vector = value => object(value) && ['x', 'y', 'z'].every(key => Number.isFinite(value[key]));
   const positive = n => Number.isFinite(n) && n > 0;
+  // Check the catalog before traversing references in the world.
+  const assetIds = new Set();
+  if (hasAssets) {
+    if (!Array.isArray(project.assets)) throw new Error('Invalid image asset catalog.');
+    for (const asset of project.assets) {
+      if (!object(asset) || typeof asset.id !== 'string' || !asset.id.trim()
+          || assetIds.has(asset.id) || typeof asset.name !== 'string' || !asset.name.trim()
+          || !isImageDataURL(asset.dataURL)) throw new Error('Invalid image asset record.');
+      assetIds.add(asset.id);
+    }
+  }
   const nodeIds = new Set();
   function validNode(node) {
     if (!object(node) || typeof node.name !== 'string' || !vector(node.position)
         || (node.rotation !== undefined && !vector(node.rotation))
         || (node.scale !== undefined && !vector(node.scale)) || !Array.isArray(node.children)) return false;
+    if (node.assetId !== undefined && !assetIds.has(node.assetId)) return false;
     if (node.shape !== undefined) {
       const shape = node.shape;
       if (!object(shape) || typeof shape.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(shape.color)
@@ -98,9 +113,9 @@ export function validateProject(project) {
   if (!hasRules) {
     const upgrade = ({ id, ...node }) => ({ ...node, behaviors: legacy ? [] : node.behaviors,
       rules: [], children: node.children.map(upgrade) });
-    return { ...project, schemaVersion: 3, world: upgrade(project.world) };
+    return { ...project, schemaVersion: 4, assets: [], world: upgrade(project.world) };
   }
-  return project;
+  return hasAssets ? project : { ...project, schemaVersion: 4, assets: [] };
 }
 
 /** Rebuild with a factory (name => Node), retaining engine prototypes. */
@@ -113,6 +128,7 @@ export function deserializeScene(json, nodeFactory) {
     }
     if (data.id !== undefined) node.id = data.id;
     if (data.rules.length) node.rules = data.rules.map(copyRule);
+    if (data.assetId !== undefined) node.assetId = data.assetId;
     if (data.shape) node.shape = { ...data.shape };
     if (data.behaviors.length) {
       node.behaviors = Object.fromEntries(data.behaviors.map(behavior => [behavior.kind, { ...behavior }]));
@@ -121,7 +137,9 @@ export function deserializeScene(json, nodeFactory) {
     for (const child of data.children) node.addChild(decode(child));
     return node;
   }
-  return decode(project.world);
+  const root = decode(project.world);
+  if (project.assets.length) root.assets = listAssets(project);
+  return root;
 }
 
 /** Produce the whole file before handing it to a download or storage. */
