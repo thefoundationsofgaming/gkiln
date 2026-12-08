@@ -67,3 +67,14 @@ The complete catalog and appearances travel inside readable `.gkiln` JSON, with 
 Use **Undo** and **Redo** in the scene toolbar to step through recent project edits. On Windows and Linux use Ctrl+Z to undo, and Ctrl+Y or Ctrl+Shift+Z to redo. On Mac use Command+Z and Command+Shift+Z. Text inputs keep their native undo shortcuts while focused. A transform drag is one history step. Up to 64 edit steps are kept in memory for the current editor session; a new edit after undo discards the redo branch. History is not exported and cannot be used during Play.
 
 Roll the wheel over the viewport to zoom toward the pointer. Middle-drag to pan, or use Shift+wheel to pan horizontally. **Reset view** returns to the default framing. View navigation does not edit the project, and Play uses its own scale.
+
+
+## Spawn rules
+
+Spawn copies the chosen node and its child tree into the rule as plain data, including appearance, behaviors, and rules. Editing or deleting the source does not change the snapshot. Image references use the project's embedded catalog; deleting an image clears its appearances in both the scene and templates.
+
+In the inspector, add a rule, choose its event, choose **Spawn** under **Then**, and select the **Spawn source**. Spawn initially captures the ruling node. Selecting a source captures it again; editing offsets or cooldown does not. In script, pass `state.makeSpawnAction(source, { x, y, cooldown })` as `then` to `state.addRule(node, { when, then })`. For raw node data, use `spawnAction(template, { x, y, cooldown })` from the rules module with a serialized node record such as `snapshotNode(source)` from the project module.
+
+The new subtree attaches to the play root and gets fresh node IDs. For touch, its root lands at the first matching touched node in collision order. For other events, it lands at the ruling node. Positions follow collision's translation-only world coordinates and optional X/Y offsets default to zero. Births render this frame and enter the other passes next frame. The saved project never receives them.
+
+Cooldown is per rule in simulation milliseconds and defaults to 500 for touch and zero for world start or key events. A held key can fire every frame unless a cooldown is set. The cumulative limit is 500 born nodes per play session, including children and nodes later destroyed. A birth that would exceed the limit quietly does nothing. Spawn extends the accepted action kinds in the existing project format; earlier projects still load, but an older editor without spawn support rejects a project containing a spawn rule.
