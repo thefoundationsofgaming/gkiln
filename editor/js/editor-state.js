@@ -65,6 +65,23 @@ export function createEditorState() {
       node.shape[key] = value;
       return true;
     },
+    /** Attach a snapshot of one movement behavior to an editable node. */
+    attachBehavior(node, behaviorData) {
+      if (!contains(node) || !behaviorData) return false;
+      const { kind, vx, vy } = behaviorData;
+      if (!['drift', 'bounce'].includes(kind) || ![vx, vy].every(Number.isFinite)) return false;
+      // Like shape, this is an own property with plain data, not an engine object.
+      node.behaviors ??= {};
+      node.behaviors[kind] = { kind, vx, vy };
+      return true;
+    },
+    /** Remove only the requested behavior, without changing the shape. */
+    detachBehavior(node, kind) {
+      if (!contains(node) || !node.behaviors || !Object.hasOwn(node.behaviors, kind)) return false;
+      delete node.behaviors[kind];
+      if (!Object.keys(node.behaviors).length) delete node.behaviors;
+      return true;
+    },
     /** Detach a subtree and clear selection if it was inside that subtree. */
     deleteNode(node) {
       const row = listNodes().find(entry => entry.node === node);
