@@ -25,3 +25,5 @@ Editor redesign v0: a professional docked layout, four working scene tools, and 
 Movement behaviors persist in `.gkiln` files (schema 2); schema 1 files still import and upgrade without behaviors.
 
 phase 5 step 1: When-then rules respond to touch or world start with change color, destroy, stop, reverse, or push; projects save as schema 3.
+
+phase 5 step 2: Key press rules support all physical key codes in held and tapped modes, independent of keyboard layout. The rule shape was built to grow: this adds an event kind, and schema 3 is unchanged.
