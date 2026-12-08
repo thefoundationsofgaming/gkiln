@@ -1,8 +1,34 @@
 /**
- * Movement is the first entry in the frame's printed order: movement, render.
+ * Behavior library. Saved records contain only parameters; transient phase and
+ * starting scale belong to disposable play nodes, never to project JSON.
+ */
+const runtime = new WeakMap();
+
+/**
+ * Copy and validate one supported behavior record for code and inspector edits.
+ * @param {object} data Plain behavior settings.
+ * @returns {object|null} Detached parameters, or null for invalid settings.
+ */
+export function copyBehavior(data) {
+  const { kind, vx, vy, speed, turn, target, distance, amount } = data ?? {};
+  const nonnegative = n => Number.isFinite(n) && n >= 0;
+  if (kind === 'drift' || kind === 'bounce') {
+    return [vx, vy].every(Number.isFinite) ? { kind, vx, vy } : null;
+  }
+  if (!nonnegative(speed)) return null;
+  if (kind === 'wander' && nonnegative(turn)) return { kind, speed, turn };
+  if (kind === 'pulse' && nonnegative(amount) && amount < 1) return { kind, speed, amount };
+  if (typeof target !== 'string') return null;
+  if (kind === 'seek') return { kind, target, speed };
+  if (kind === 'follow' && nonnegative(distance)) return { kind, target, speed, distance };
+  return null;
+}
+
+/**
+ * Movement is the first entry in the frame's printed order: movement, collision, rules, render.
  * Each system gets a separate pass over the ordered scene tree and does one job.
  * This pass reads attached behavior data and updates preview transforms only.
- * The v0 world is fixed at the launch canvas backing size, 960 by 600 world
+ * The preview world is fixed at the launch canvas backing size, 960 by 600 world
  * units. CSS resizing does not move its walls. Bounds assume editor-authored
  * transforms (translation only); imported scaling and rotation are not modeled.
  * @param {import('../node.js').Node} world Root of the disposable scene tree.
@@ -11,10 +37,23 @@
 export function update(world, dt) {
   if (!(dt > 0) || !Number.isFinite(dt)) return;
 
+  // Capture target positions before anyone moves so traversal order cannot bias pursuit.
+  const targets = new Map();
+  function index(node, x, y) {
+    x += node.transform.position.x;
+    y += node.transform.position.y;
+    if (node.id) targets.set(node.id, { node, x, y });
+    for (const child of node.children) index(child, x, y);
+  }
+  index(world, 0, 0);
+
   function visit(node, parentX, parentY) {
     const p = node.transform.position;
     for (const behavior of Object.values(node.behaviors ?? {})) {
-      if (behavior.kind !== 'drift' && behavior.kind !== 'bounce') continue;
+      if (behavior.kind !== 'drift' && behavior.kind !== 'bounce') {
+        applyBehavior(node, behavior, dt, targets, parentX, parentY);
+        continue;
+      }
       p.x += behavior.vx * dt;
       p.y += behavior.vy * dt;
       if (behavior.kind === 'bounce') {
@@ -47,4 +86,42 @@ function bounceAxis(p, axis, behavior, speed, origin, radius, size) {
   if (phase === 0) behavior[speed] = Math.abs(behavior[speed]);
   else if (phase === span) behavior[speed] = -Math.abs(behavior[speed]);
   else if (phase > span) behavior[speed] *= -1;
+}
+
+/**
+ * Apply one library behavior in the movement pass. Pulse updates scale here
+ * alongside position so downstream systems see the same frame transform.
+ * Pursuit uses translated world origins, matching the preview movement bounds.
+ */
+function applyBehavior(node, data, dt, targets, parentX, parentY) {
+  const { position, scale } = node.transform;
+  if (data.kind === 'seek' || data.kind === 'follow') {
+    const target = targets.get(data.target);
+    if (!target || target.node === node) return;
+    const dx = target.x - parentX - position.x;
+    const dy = target.y - parentY - position.y;
+    const gap = Math.hypot(dx, dy);
+    const step = Math.min(data.speed * dt, gap - (data.distance ?? 0));
+    // Follow trails behind: it does not push away when already inside the gap.
+    if (step > 0) {
+      position.x += dx / gap * step;
+      position.y += dy / gap * step;
+    }
+    return;
+  }
+  if (data.kind !== 'wander' && data.kind !== 'pulse') return;
+  if (!runtime.has(node)) runtime.set(node, { elapsed: 0, baseX: scale.x, baseY: scale.y });
+  const state = runtime.get(node);
+  if (data.kind === 'wander') {
+    // Sample a smooth deterministic heading at the midpoint of the frame.
+    const heading = Math.PI * Math.sin((state.wander ?? 0) * data.turn + dt * data.turn / 2);
+    position.x += Math.cos(heading) * data.speed * dt;
+    position.y += Math.sin(heading) * data.speed * dt;
+    state.wander = (state.wander ?? 0) + dt;
+  } else {
+    state.elapsed += dt;
+    const factor = 1 + data.amount * Math.sin(2 * Math.PI * data.speed * state.elapsed);
+    scale.x = state.baseX * factor;
+    scale.y = state.baseY * factor;
+  }
 }
