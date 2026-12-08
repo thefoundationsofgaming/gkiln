@@ -11,6 +11,7 @@ import { runRules } from '../../src/systems/rules.js?phase=5&step=2';
 import { createKeyState, reduceKey, consumeTaps } from '../../src/key-state.js';
 import { createLoop } from '../../src/loop.js';
 import { createEditorState } from './editor-state.js?phase=5&step=2';
+import { createHistory } from './workspace-tools.js';
 import { createEditorUI } from './editor-ui.js';
 
 import { Node } from '../../src/node.js';
@@ -33,6 +34,71 @@ let keys = createKeyState();
 let disarmKeys;
 let firstPlayFrame = false;
 let playRevision = 0;
+// The camera belongs to the editor session, never the serialized project.
+const view = { x: 0, y: 0, zoom: 1 };
+const history = createHistory();
+let baseline;
+let gesture = false;
+const toolbar = document.querySelector('.toolbar');
+
+/** Keep navigation controls synchronized with the transaction state. */
+function syncHistory() {
+  const undo = document.querySelector('#workspace-undo');
+  const redo = document.querySelector('#workspace-redo');
+  const reset = document.querySelector('#workspace-reset');
+  if (undo) undo.disabled = !!preview || gesture || !history.canUndo;
+  if (redo) redo.disabled = !!preview || gesture || !history.canRedo;
+  if (reset) reset.disabled = !!preview || gesture;
+}
+
+/** Commit the complete workspace once, after a discrete edit or drag. */
+function workspaceChanged() {
+  if (preview || gesture) return;
+  const next = JSON.stringify(serializeScene(state.root, projectName));
+  if (baseline !== undefined) history.record(baseline, next);
+  baseline = next;
+  syncHistory();
+  autosave();
+}
+
+/** Restore through the same codec used by the portable project file. */
+function restore(direction) {
+  if (preview || gesture) return;
+  const snapshot = history[direction]();
+  if (snapshot === null) return;
+  const project = JSON.parse(snapshot);
+  projectName = project.name;
+  baseline = snapshot;
+  mount(deserializeScene(project, makeNode));
+  syncHistory();
+  autosave();
+}
+
+for (const [key, label] of [['undo', 'Undo'], ['redo', 'Redo'], ['reset', 'Reset view']]) {
+  const button = document.createElement('button');
+  button.type = 'button';
+  button.id = 'workspace-' + key;
+  button.textContent = label;
+  toolbar?.append(button);
+}
+// Delegate clicks because a restored workspace replaces the panel DOM.
+document.addEventListener('click', event => {
+  if (preview || gesture) return;
+  const key = event.target.closest?.('button')?.id;
+  if (key === 'workspace-undo') restore('undo');
+  if (key === 'workspace-redo') restore('redo');
+  if (key === 'workspace-reset') Object.assign(view, { x: 0, y: 0, zoom: 1 });
+});
+document.addEventListener('keydown', event => {
+  if (preview || gesture || event.defaultPrevented || event.altKey || !(event.ctrlKey || event.metaKey)) return;
+  // Preserve native text-field undo and key capture in the inspector.
+  if (event.target.closest?.('input, textarea, select, [contenteditable]')) return;
+  const key = event.key.toLowerCase();
+  if (key !== 'z' && key !== 'y') return;
+  event.preventDefault();
+  restore(key === 'y' || event.shiftKey ? 'redo' : 'undo');
+});
+
 const mutations = new Set(['addNode', 'moveNode', 'rotateNode', 'scaleNode', 'attachBehavior', 'detachBehavior', 'addRule', 'removeRule', 'renameNode', 'setShapeProperty', 'deleteNode']);
 
 /** Save synchronously after successful edits so a refresh has no pending timer. */
@@ -69,7 +135,7 @@ function mount(world) {
     editing[key] = (...args) => {
       if (preview) return null;
       const result = model[key](...args);
-      if (result) autosave();
+      if (result) workspaceChanged();
       return result;
     };
   }
@@ -85,7 +151,14 @@ function mount(world) {
   const mountSignal = bindings.signal;
   ui = createEditorUI(scopedDocument, editing, {
     active: () => !mountSignal.aborted && !preview,
-    changed: autosave,
+    view,
+    beginGesture() { gesture = true; syncHistory(); },
+    endGesture() {
+      if (!gesture) return;
+      gesture = false;
+      workspaceChanged();
+    },
+    changed: workspaceChanged,
     error: report,
   });
   if (nameInput) nameInput.value = projectName;
@@ -103,11 +176,13 @@ try {
   report('Could not restore the saved workspace: ' + error.message);
 }
 mount(initialWorld);
+baseline = JSON.stringify(serializeScene(state.root, projectName));
+syncHistory();
 
-nameInput?.addEventListener('input', () => {
+nameInput?.addEventListener('change', () => {
   if (preview) return;
   projectName = nameInput.value || 'untitled';
-  autosave();
+  workspaceChanged();
 });
 document.querySelector('#project-export')?.addEventListener('click', () => {
   if (preview) return;
@@ -139,8 +214,9 @@ async function importProject(file) {
     if (preview || revision !== playRevision) return;
     const world = deserializeScene(project, makeNode);
     projectName = project.name;
+    gesture = false;
     mount(world);
-    autosave();
+    workspaceChanged();
   } catch (error) {
     report('Could not import the project: ' + error.message);
   }
@@ -167,8 +243,9 @@ document.querySelector('#project-new')?.addEventListener('click', () => {
   if (preview) return;
   if (!confirm('Replace this workspace with an empty world? Export first to keep a copy.')) return;
   projectName = 'untitled';
+  gesture = false;
   mount();
-  autosave();
+  workspaceChanged();
 });
 
 /** Use the project round trip to keep preview behavior changes out of the editor. */
@@ -270,6 +347,7 @@ playButton?.addEventListener('click', () => {
     disarmKeys = undefined;
     preview = null;
   } else {
+    if (gesture) return;
     try {
       // The detached copy is the safety boundary. Systems never see state.root.
       preview = deserializeScene(snapshotForPlay(), makeNode);
@@ -283,6 +361,7 @@ playButton?.addEventListener('click', () => {
   }
   const playing = preview !== null;
   ui.setPlaying(playing);
+  syncHistory();
   if (projectControls) projectControls.inert = playing;
   document.body.classList.toggle('is-playing', playing);
   playButton.textContent = playing ? 'Stop' : 'Play';
@@ -302,7 +381,7 @@ createLoop({
   },
   draw() {
     // Draw the overlay last so selection is legible above every shape.
-    renderer.draw(preview ?? state.root);
+    renderer.draw(preview ?? state.root, preview ? undefined : view);
     if (!preview) ui.drawSelection(ctx);
   },
 }).start();
