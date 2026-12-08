@@ -15,6 +15,9 @@ export function createRenderer2D(canvas) {
     const shape = node.shape;
     // Save and restore so a node's local canvas state cannot leak to siblings.
     ctx.save();
+    // Canvas postmultiplies these calls: vertices scale about local zero,
+    // rotate around that same pivot, then translate into parent space.
+    // Children inherit the composed transform; siblings start from the parent.
     ctx.translate(position.x, position.y);
     ctx.rotate(rotation.z);
     ctx.scale(scale.x, scale.y);
