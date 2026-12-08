@@ -1,3 +1,4 @@
+import { copyBehavior } from '../../src/systems/movement.js';
 import { Node } from '../../src/node.js';
 
 /**
@@ -89,14 +90,19 @@ export function createEditorState() {
       node.shape[key] = value;
       return true;
     },
-    /** Attach a snapshot of one movement behavior to an editable node. */
+    /**
+     * Attach or replace a behavior using the same API as the inspector.
+     * @param {Node} node Editable node in this scene.
+     * @param {object} behaviorData Plain library settings, copied on attach.
+     * @returns {boolean} Whether the record was accepted.
+     */
     attachBehavior(node, behaviorData) {
       if (!contains(node) || !behaviorData) return false;
-      const { kind, vx, vy } = behaviorData;
-      if (!['drift', 'bounce'].includes(kind) || ![vx, vy].every(Number.isFinite)) return false;
+      const behavior = copyBehavior(behaviorData);
+      if (!behavior) return false;
       // Like shape, this is an own property with plain data, not an engine object.
       node.behaviors ??= {};
-      node.behaviors[kind] = { kind, vx, vy };
+      node.behaviors[behavior.kind] = behavior;
       return true;
     },
     /** Remove only the requested behavior, without changing the shape. */
