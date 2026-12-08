@@ -1,0 +1,79 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>gKILN player</title>
+  <style>
+    body { margin: 1rem; background: #171923; color: #f5f5f5; font: 1rem system-ui; }
+    canvas { display: block; max-width: 100%; height: auto; margin: 1rem auto; background: #10121a; }
+    canvas[hidden] { display: none; }
+    :fullscreen { background: #171923; overflow: auto; }
+    :fullscreen canvas { max-height: calc(100dvh - 9rem); width: auto; object-fit: contain; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>gKILN player</h1>
+    <button id="fullscreen" type="button" disabled>Fullscreen</button>
+    <p id="status" role="status">No world loaded. Open a world in the gKILN editor and choose Play in new tab.</p>
+    <canvas id="viewport" width="960" height="600" aria-label="Play viewport" hidden></canvas>
+  </main>
+  <script type="module">
+    import { Node } from '../src/node.js?b=2026-12-07';
+    import { createLoop } from '../src/loop.js?b=2026-12-07';
+    import { createRenderer2D } from '../src/renderer2d.js?b=2026-12-07';
+    import { update as movePreview } from '../src/systems/movement.js?b=2026-12-07';
+    import { deserializeScene } from './js/project.js?b=2026-12-07';
+
+    const canvas = document.querySelector('#viewport');
+    const status = document.querySelector('#status');
+    const fullscreen = document.querySelector('#fullscreen');
+    const player = document.querySelector('main');
+
+    /** Toggle fullscreen without hiding the control used to leave it. */
+    fullscreen.addEventListener('click', async () => {
+      try {
+        if (document.fullscreenElement) await document.exitFullscreen();
+        else await player.requestFullscreen();
+      } catch {
+        status.textContent = 'Could not change fullscreen mode.';
+      }
+    });
+    document.addEventListener('fullscreenchange', () => {
+      fullscreen.textContent = document.fullscreenElement ? 'Exit fullscreen' : 'Fullscreen';
+    });
+
+    /** Accept a single snapshot from the opening editor and run only its copy.
+     * The ready message avoids racing module loading. Checking origin and sender
+     * keeps other windows from supplying worlds. Nothing is written to storage.
+     * @param {MessageEvent} event Candidate snapshot from the opener.
+     */
+    function receiveWorld(event) {
+      if (event.origin !== location.origin || event.source !== openerWindow
+          || event.data?.type !== 'gkiln-play-world') return;
+      window.removeEventListener('message', receiveWorld);
+      try {
+        const world = deserializeScene(event.data.project, name => new Node(name));
+        const renderer = createRenderer2D(canvas);
+        createLoop({
+          update(dt) { movePreview(world, dt); },
+          draw() { renderer.draw(world); },
+        }).start();
+        canvas.hidden = false;
+        fullscreen.disabled = !document.fullscreenEnabled;
+        status.textContent = 'Playing a disposable preview.';
+      } catch {
+        status.textContent = 'Could not load this world. Open a new preview from the editor.';
+      }
+    }
+
+    // A direct visit keeps the static empty state and never starts a loop.
+    const openerWindow = window.opener;
+    if (openerWindow) {
+      window.addEventListener('message', receiveWorld);
+      openerWindow.postMessage({ type: 'gkiln-play-ready' }, location.origin);
+    }
+  </script>
+</body>
+</html>
