@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>gKILN editor v0</title>
-  <link rel="stylesheet" href="./editor.css">
+  <link rel="stylesheet" href="./editor.css?v=play-v0">
 </head>
 <body>
   <header>
@@ -20,6 +20,7 @@
       <input type="file" id="project-file" accept=".gkiln" hidden>
       <span id="project-status" role="status"></span>
     </div>
+    <button type="button" id="play-toggle">Play</button>
   </header>
   <main>
     <!-- The tree is a view of the same node references the viewport edits. -->
@@ -49,6 +50,6 @@
   </main>
   <!-- The entry point imports editor modules and the existing engine by
        relative URL. No bundler or asset host is needed. -->
-  <script type="module" src="./js/editor-main.js?v=projects-v0"></script>
+  <script type="module" src="./js/editor-main.js?v=play-v0"></script>
 </body>
 </html>
