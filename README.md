@@ -19,3 +19,5 @@ Editor shell v0: https://thefoundationsofgaming.github.io/gkiln/editor/
 Projects v0: autosave in the browser, plus .gkiln export and import.
 
 Play Loop v0: Play/Stop runs a disposable preview world, with movement as the first system and Drift and Bounce as its first behaviors.
+
+Editor redesign v0: a professional docked layout, four working scene tools, and a warm dark theme built on named CSS values.
