@@ -56,3 +56,25 @@ input[type="color"] { min-height: 2.5rem; }
 .project-controls button:hover { background: #50382e; }
 .project-controls :focus-visible { outline: 2px solid #ffe0a6; outline-offset: 2px; }
 #project-status { font-size: .85rem; }
+
+/* The viewport edge and Stop label mark play without replacing the canvas. */
+#play-toggle, .behaviors button {
+  font: inherit;
+  color: #f7eadb;
+  background: #442e26;
+  border: 1px solid #ac7c60;
+  border-radius: 6px;
+  padding: 6px 10px;
+  cursor: pointer;
+}
+#play-toggle { margin-block-start: 10px; min-width: 4rem; }
+#play-toggle:hover, .behaviors button:hover { background: #5c3e30; }
+#play-toggle:focus-visible, .behaviors button:focus-visible {
+  outline: 2px solid #ffe0a6;
+  outline-offset: 2px;
+}
+.is-playing #play-toggle { background: #694231; }
+.is-playing #viewport { outline: 2px solid #d99a6b; outline-offset: -2px; }
+.behaviors { border-block-start: 1px solid #644b3e; margin-block-start: 1rem; padding-block-start: .65rem; }
+.behaviors h3 { margin: 0 0 .5rem; color: #f7eadb; }
+.behaviors button { margin: 0 .3rem .6rem 0; }
