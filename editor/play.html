@@ -24,7 +24,9 @@
     import { createLoop } from '../src/loop.js?b=2026-12-07';
     import { createRenderer2D } from '../src/renderer2d.js?b=2026-12-07';
     import { update as movePreview } from '../src/systems/movement.js?b=2026-12-07';
-    import { deserializeScene } from './js/project.js?b=2026-12-07';
+    import { collectTouches } from '../src/systems/collision.js';
+    import { runRules } from '../src/systems/rules.js';
+    import { deserializeScene } from './js/project.js?phase=5&step=1';
 
     const canvas = document.querySelector('#viewport');
     const status = document.querySelector('#status');
@@ -56,8 +58,16 @@
       try {
         const world = deserializeScene(event.data.project, name => new Node(name));
         const renderer = createRenderer2D(canvas);
+        let firstFrame = true;
+        // Play frame order: 1. Movement. 2. Collision. 3. Rules and destroy sweep. 4. Render.
         createLoop({
-          update(dt) { movePreview(world, dt); },
+          update(dt) {
+            movePreview(world, dt);
+            // Use a snapshot of post-movement contacts, just like editor play.
+            const pairs = collectTouches(world);
+            runRules(world, pairs, firstFrame);
+            firstFrame = false;
+          },
           draw() { renderer.draw(world); },
         }).start();
         canvas.hidden = false;
