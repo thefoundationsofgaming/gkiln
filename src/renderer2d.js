@@ -54,13 +54,16 @@ export function createRenderer2D(canvas) {
   }
 
   return {
-    draw(root) {
+    draw(root, view) {
       // Clear in canvas coordinates before applying any node transforms.
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       const assets = new Map((root.assets ?? []).map(asset => [asset.id, asset.dataURL]));
       const sources = new Set(assets.values());
       for (const source of images.keys()) if (!sources.has(source)) images.delete(source);
-      drawNode(root, assets);
+      // The editor may supply a view; play and other callers use identity.
+      ctx.save();
+      if (view) ctx.setTransform(view.zoom, 0, 0, view.zoom, view.x, view.y);
+      try { drawNode(root, assets); } finally { ctx.restore(); }
     },
   };
 }
