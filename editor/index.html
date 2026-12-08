@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>gKILN editor v0</title>
-  <link rel="stylesheet" href="./editor.css?v=play-v0">
+  <link rel="stylesheet" href="./editor.css?v=tools-v0">
 </head>
 <body>
   <header>
@@ -18,14 +18,20 @@
       <button type="button" id="project-import">Import</button>
       <button type="button" id="project-new">New World</button>
       <input type="file" id="project-file" accept=".gkiln" hidden>
-      <span id="project-status" role="status"></span>
     </div>
     <button type="button" id="play-toggle">Play</button>
   </header>
+  <!-- The active tool is exclusive and mirrored in the status bar. -->
+  <nav class="toolbar" aria-label="Scene tools">
+    <button type="button" data-tool="select" aria-pressed="true">Select</button>
+    <button type="button" data-tool="move" aria-pressed="false">Move</button>
+    <button type="button" data-tool="rotate" aria-pressed="false">Rotate</button>
+    <button type="button" data-tool="scale" aria-pressed="false">Scale</button>
+  </nav>
   <main>
     <!-- The tree is a view of the same node references the viewport edits. -->
     <section class="tree" aria-labelledby="tree-title">
-      <h2 id="tree-title">Scene tree</h2>
+      <h2 id="tree-title">Hierarchy</h2>
       <ul id="tree"></ul>
     </section>
     <!-- A fixed backing size keeps world coordinates stable on resize.
@@ -33,7 +39,7 @@
     <section class="view" aria-labelledby="view-title">
       <h2 id="view-title">Viewport</h2>
       <canvas id="viewport" width="960" height="600" tabindex="0" aria-label="Scene viewport" aria-describedby="help"></canvas>
-      <p id="help">Drag in a shape. Select it to move it, nudge with arrows, or remove it with Delete.</p>
+      <p id="help">Drag in a shape or pick one in Hierarchy. Choose a tool, then drag the shape to transform it. Arrow keys nudge; Delete removes.</p>
     </section>
     <!-- The inspector only offers fields supported by the selected shape. -->
     <section class="details" aria-labelledby="details-title">
@@ -48,8 +54,12 @@
       <button type="button" data-shape="circle">Circle</button>
     </section>
   </main>
+  <footer aria-label="Editor status">
+    <span id="tool-status">Select | No selection</span>
+    <span id="project-status" role="status"></span>
+  </footer>
   <!-- The entry point imports editor modules and the existing engine by
        relative URL. No bundler or asset host is needed. -->
-  <script type="module" src="./js/editor-main.js?v=play-v0"></script>
+  <script type="module" src="./js/editor-main.js?v=tools-v0"></script>
 </body>
 </html>
