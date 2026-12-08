@@ -53,3 +53,11 @@ nodes, use `target.id ??= crypto.randomUUID()`, then
 Call attach again with the same kind to edit it, or call
 `state.detachBehavior(node, 'seek')` to remove it. Headless scripts can also
 attach the same plain records under `node.behaviors[kind]`.
+
+## Imported images
+
+In Assets, choose **Import image** and select a PNG, JPEG, GIF, WebP, or SVG. Edit the name beside an image to rename it, or choose Remove to clear it from the project and from all nodes wearing it. Select a node and choose the image under **Appearance**. Choose **Plain shape** to unassign it. Images are centered and fitted proportionally inside the shape bounds, then drawn with the node transform. A node without a shape uses the image's natural size. Collision geometry does not change.
+
+Scripts use the same operations from `src/assets.js`: `importAsset(root, name, dataURL)` takes a base64 image data URL and returns its record; `listAssets(root)` returns copies; `renameAsset(root, id, name)` and `removeAsset(root, id)` edit the catalog; `assignAsset(root, node, id)` applies an image and `assignAsset(root, node, null)` clears it. The editor autosaves these edits; scripts can use the existing project export and storage functions.
+
+The complete catalog and appearances travel inside readable `.gkiln` JSON, with no external image files or links. Base64 uses roughly one third more space than the original image bytes. If browser storage fills up, export a complete project file to keep the edits.
