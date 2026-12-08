@@ -7,7 +7,7 @@
 import { createRenderer2D } from '../../src/renderer2d.js';
 import { update as movePreview } from '../../src/systems/movement.js';
 import { collectTouches } from '../../src/systems/collision.js';
-import { runRules } from '../../src/systems/rules.js?phase=5&step=2';
+import { runRules } from '../../src/systems/rules.js';
 import { createKeyState, reduceKey, consumeTaps } from '../../src/key-state.js';
 import { createLoop } from '../../src/loop.js';
 import { createEditorState } from './editor-state.js?phase=5&step=2';
@@ -375,7 +375,7 @@ createLoop({
     // Collect after movement and resolve against one snapshot before drawing.
     movePreview(preview, dt);
     const pairs = collectTouches(preview);
-    runRules(preview, pairs, firstPlayFrame, keys);
+    runRules(preview, pairs, firstPlayFrame, keys, dt);
     keys = consumeTaps(keys);
     firstPlayFrame = false;
   },
