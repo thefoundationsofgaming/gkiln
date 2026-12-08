@@ -9,16 +9,16 @@ import { copyBehavior } from '../../src/systems/movement.js';
 export const WORKSPACE_KEY = 'gkiln.workspace';
 
 /** Copy supported rule fields so saved snapshots cannot alias editor state. */
-function copyRule({ id, when, then }) {
+export function copyRule({ id, when, then }) {
   return { id, when: when.kind === 'key' ? { kind: when.kind, code: when.code, label: when.label, mode: when.mode }
     : when.kind === 'touch' ? { kind: when.kind, target: when.target } : { kind: when.kind },
-    then: then.kind === 'push' ? { kind: then.kind, vx: then.vx, vy: then.vy }
+    then: then.kind === 'spawn' ? JSON.parse(JSON.stringify(then))
+      : then.kind === 'push' ? { kind: then.kind, vx: then.vx, vy: then.vy }
       : then.kind === 'changeColor' ? { kind: then.kind, color: then.color } : { kind: then.kind } };
 }
 
 /** Copy a live tree into a detached, JSON-ready project envelope. */
-export function serializeScene(sceneRoot, name = 'untitled') {
-  function encode(node) {
+export function snapshotNode(node) {
     const { position, rotation, scale } = node.transform;
     return {
       name: node.name,
@@ -30,10 +30,13 @@ export function serializeScene(sceneRoot, name = 'untitled') {
       ...(node.id !== undefined && { id: node.id }),
       ...(node.assetId !== undefined && { assetId: node.assetId }),
       rules: (node.rules ?? []).map(copyRule),
-      children: node.children.map(encode),
+      children: node.children.map(snapshotNode),
     };
-  }
-  const project = { kind: 'gkiln-project', schemaVersion: 4, assets: listAssets(sceneRoot), name, world: encode(sceneRoot) };
+}
+
+/** Serialize and validate the complete workspace. */
+export function serializeScene(sceneRoot, name = 'untitled') {
+  const project = { kind: 'gkiln-project', schemaVersion: 4, assets: listAssets(sceneRoot), name, world: snapshotNode(sceneRoot) };
   return validateProject(project);
 }
 
@@ -61,7 +64,7 @@ export function validateProject(project) {
     }
   }
   const nodeIds = new Set();
-  function validNode(node) {
+  function validNode(node, seen = nodeIds) {
     if (!object(node) || typeof node.name !== 'string' || !vector(node.position)
         || (node.rotation !== undefined && !vector(node.rotation))
         || (node.scale !== undefined && !vector(node.scale)) || !Array.isArray(node.children)) return false;
@@ -83,8 +86,8 @@ export function validateProject(project) {
     }
     if (hasRules) {
       if (node.id !== undefined) {
-        if (typeof node.id !== 'string' || !node.id || node.id === 'anything' || nodeIds.has(node.id)) return false;
-        nodeIds.add(node.id);
+        if (typeof node.id !== 'string' || !node.id || node.id === 'anything' || seen.has(node.id)) return false;
+        seen.add(node.id);
       }
       if (!Array.isArray(node.rules)) return false;
       const ids = new Set();
@@ -99,12 +102,15 @@ export function validateProject(project) {
           && (code === '' ? label === '' : code !== 'Unidentified' && label.trim() !== '');
         if (when.kind === 'key' ? !validKey : when.kind !== 'worldStart'
             && (when.kind !== 'touch' || typeof when.target !== 'string' || !when.target)) return false;
-        if (!['changeColor', 'destroy', 'stop', 'reverse', 'push'].includes(then.kind)) return false;
+        if (!['changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn'].includes(then.kind)) return false;
         if (then.kind === 'changeColor' && (typeof then.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(then.color))) return false;
+        if (then.kind === 'spawn' && (!hasAssets || !validNode(then.template, new Set())
+            || ![then.x, then.y, then.cooldown].every(n => n === undefined || Number.isFinite(n))
+            || then.cooldown < 0)) return false;
         if (then.kind === 'push' && ![then.vx, then.vy].every(Number.isFinite)) return false;
       }
     }
-    return node.children.every(validNode);
+    return node.children.every(child => validNode(child, seen));
   }
   if (typeof project.name !== 'string' || !validNode(project.world)) {
     throw new Error('Invalid gKILN project name or world data.');
