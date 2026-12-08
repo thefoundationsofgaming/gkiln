@@ -24,11 +24,10 @@ test('project round trip preserves the ordered scene and transforms', () => {
   assert.notEqual(restored.children[0].shape, rect.shape);
 });
 
-test('accepts schema version 1 and rejects unknown versions honestly', () => {
+test('validates the current project schema', () => {
   const project = serializeScene(make('Scene'));
-  assert.equal(project.schemaVersion, 1);
+  assert.equal(project.schemaVersion, 2);
   assert.equal(validateProject(project), project);
-  assert.throws(() => validateProject({ ...project, schemaVersion: 2 }), /supports version 1 only/);
 });
 
 test('empty workspace survives storage using a fake browser store', () => {
@@ -40,4 +39,39 @@ test('empty workspace survives storage using a fake browser store', () => {
   const project = loadWorkspace(storage);
   assert.equal(project.name, 'Empty');
   assert.deepEqual(deserializeScene(project, make), root);
+});
+
+test('schema 2 round trip preserves detached movement behaviors', () => {
+  const root = make('Scene');
+  const child = make('Mover');
+  root.addChild(child);
+  const drift = { kind: 'drift', vx: 25, vy: -10 };
+  const bounce = { kind: 'bounce', vx: -80, vy: 45 };
+  child.behaviors = { drift, bounce };
+  const file = exportFile('Workshop', root);
+  assert.deepEqual(JSON.parse(file).world.children[0].behaviors, [drift, bounce]);
+  const restored = deserializeScene(file, make);
+  assert.deepEqual(restored, root);
+  assert.notEqual(restored.children[0].behaviors.drift, drift);
+  assert.notEqual(restored.children[0].behaviors.bounce, bounce);
+});
+
+test('schema 1 imports and upgrades without inventing behaviors', () => {
+  const child = { name: 'Marker', position: { x: 4, y: -8, z: 7 }, children: [] };
+  const world = { name: 'Scene', position: { x: 0, y: 0, z: 0 }, children: [child] };
+  const legacy = { kind: 'gkiln-project', schemaVersion: 1, name: 'Workshop', world };
+  const upgraded = validateProject(legacy);
+  assert.equal(legacy.schemaVersion, 1);
+  assert.deepEqual(upgraded, { ...legacy, schemaVersion: 2,
+    world: { ...world, behaviors: [], children: [{ ...child, behaviors: [] }] } });
+  const restored = deserializeScene(JSON.stringify(legacy), make);
+  assert.equal(restored.children[0].name, child.name);
+  assert.deepEqual(restored.children[0].transform.position, child.position);
+  assert.equal(restored.behaviors, undefined);
+  assert.equal(restored.children[0].behaviors, undefined);
+});
+
+test('unknown project schema is rejected honestly', () => {
+  const project = { ...serializeScene(make('Scene')), schemaVersion: 3 };
+  assert.throws(() => validateProject(project), /Unsupported gKILN project schema version/);
 });
