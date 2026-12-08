@@ -1,3 +1,5 @@
+import { snapshotNode, serializeScene, validateProject } from './project.js';
+import { spawnAction } from '../../src/systems/rules.js';
 import { copyBehavior } from '../../src/systems/movement.js';
 import { Node } from '../../src/node.js';
 
@@ -127,7 +129,7 @@ export function createEditorState() {
         && (code === '' ? label === '' : code !== 'Unidentified' && label.trim() !== '');
       if (event === 'key' ? !validKey : event !== 'worldStart'
           && (event !== 'touch' || typeof target !== 'string' || !target)) return false;
-      if (!['changeColor', 'destroy', 'stop', 'reverse', 'push'].includes(action)) return false;
+      if (!['changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn'].includes(action)) return false;
       if (action === 'changeColor' && (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color))) return false;
       if (action === 'push' && ![vx, vy].every(Number.isFinite)) return false;
       const id = rule.id ?? crypto.randomUUID();
@@ -135,13 +137,27 @@ export function createEditorState() {
       // Copy only supported fields so inspector objects never become scene data.
       const when = event === 'key' ? { kind: event, code, label, mode }
         : event === 'touch' ? { kind: event, target } : { kind: event };
-      const then = action === 'push' ? { kind: action, vx, vy }
+      let then;
+      if (action === 'spawn') {
+        try {
+          then = spawnAction(rule.then.template, rule.then);
+          // Validate in the workspace catalog without mutating the attached rules.
+          const project = serializeScene(root);
+          project.world.rules.push({ id: crypto.randomUUID(), when, then });
+          validateProject(project);
+        } catch { return false; }
+      } else then = action === 'push' ? { kind: action, vx, vy }
         : action === 'changeColor' ? { kind: action, color } : { kind: action };
       node.rules ??= [];
       const index = node.rules.findIndex(entry => entry.id === id);
       if (index < 0) node.rules.push({ id, when, then });
       else node.rules[index] = { id, when, then };
       return true;
+    },
+    /** Capture the selected source subtree now, not when the rule fires. */
+    makeSpawnAction(source, options) {
+      if (!contains(source)) return null;
+      return spawnAction(snapshotNode(source), options);
     },
     /** Remove only the identified rule from an attached node. */
     removeRule(node, ruleId) {
