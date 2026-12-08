@@ -46,3 +46,57 @@ test('nested behavior runs and a zero delta changes nothing', () => {
   assert.equal(child.transform.position.x, 8);
   assert.equal(child.behaviors.bounce.vx, 10);
 });
+
+/** Place a node and attach one plain record without the editor. */
+function libraryNode(world, data, x = 0) {
+  const node = new Node();
+  node.transform.position.x = x;
+  if (data) node.behaviors = { [data.kind]: data };
+  world.addChild(node);
+  return node;
+}
+
+test('wander changes heading while maintaining travel speed', () => {
+  const world = new Node();
+  const node = libraryNode(world, { kind: 'wander', speed: 20, turn: 1 });
+  const p = node.transform.position;
+  update(world, 0.25);
+  const { x, y } = p;
+  update(world, 0.25);
+  assert.ok(Math.abs(Math.hypot(x, y) - 5) < 1e-9);
+  assert.ok(Math.abs(Math.hypot(p.x - x, p.y - y) - 5) < 1e-9);
+  assert.notEqual(p.y - y, y);
+});
+
+test('seek uses a target ID, caps travel and ignores missing targets', () => {
+  const world = new Node();
+  const node = libraryNode(world, { kind: 'seek', speed: 20, target: 'goal' });
+  update(world, 1);
+  assert.equal(node.transform.position.x, 0);
+  libraryNode(world, null, 30).id = 'goal';
+  update(world, 1);
+  assert.equal(node.transform.position.x, 20);
+  update(world, 1);
+  assert.equal(node.transform.position.x, 30);
+});
+
+test('follow closes only the distance beyond the trailing gap', () => {
+  const world = new Node();
+  const node = libraryNode(world, { kind: 'follow', speed: 100, target: 'goal', distance: 15 });
+  libraryNode(world, null, 50).id = 'goal';
+  update(world, 1);
+  update(world, 1);
+  assert.equal(node.transform.position.x, 35);
+});
+
+test('pulse oscillates around the original scale without accumulating drift', () => {
+  const world = new Node();
+  const node = libraryNode(world, { kind: 'pulse', speed: 1, amount: 0.25 });
+  node.transform.scale.x = 2;
+  update(world, 0.25);
+  assert.equal(node.transform.scale.x, 2.5);
+  update(world, 0.5);
+  assert.equal(node.transform.scale.x, 1.5);
+  update(world, 0.25);
+  assert.ok(Math.abs(node.transform.scale.x - 2) < 1e-9);
+});
