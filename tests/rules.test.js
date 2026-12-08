@@ -142,7 +142,7 @@ test('spawn: detached template creates a moving, rendered and collidable play no
   assert.notEqual(born.id, b.id);
   let circles = 0;
   const ctx = new Proxy({}, { get: (_, key) => key === 'arc' ? () => circles++ : () => {} });
-  createRenderer2D({ getContext: () => ctx, width: 20, height: 20 }).draw(play);
+  createRenderer2D({ getContext: () => ctx, ownerDocument: { createElement: () => ({ complete: false }) }, width: 20, height: 20 }).draw(play);
   assert.equal(circles, 1);
   move(play, 0.5);
   assert.equal(born.transform.position.x, 2);
