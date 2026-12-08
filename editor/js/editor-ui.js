@@ -1,8 +1,9 @@
+import { hitTest, screenToWorld, worldToScreen, zoomAt } from './workspace-tools.js';
 import { assignAsset, importAsset, listAssets, removeAsset, renameAsset } from '../../src/assets.js';
 
 /**
- * Bind the scene panels to the headless editor API. The canvas backing
- * pixels are world units; CSS only scales the view. Pointer capture keeps
+ * Bind the scene panels to the headless editor API. The view maps world units
+ * to canvas backing pixels before CSS scales them. Pointer capture keeps
  * a drag alive while the pointer crosses panel boundaries.
  * @param {Document} doc Editor document.
  * @param {ReturnType<import('./editor-state.js').createEditorState>} state Scene API.
@@ -40,11 +41,13 @@ export function createEditorUI(doc, state, assetHooks = {}) {
   });
   let drag = null;
   let playing = false;
-  const point = e => {
+  const view = assetHooks.view ?? { x: 0, y: 0, zoom: 1 };
+  const screen = e => {
     const box = canvas.getBoundingClientRect();
     return { x: (e.clientX - box.left) * canvas.width / box.width,
       y: (e.clientY - box.top) * canvas.height / box.height };
   };
+  const point = e => screenToWorld(view, screen(e));
   /** Compose exactly the same local matrices as the canvas renderer. */
   function entries() {
     function local(parent, node) {
@@ -57,15 +60,6 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       const matrix = local(parent, row.node);
       matrices.set(row.node, matrix);
       return { ...row, parent, matrix };
-    });
-  }
-  /** Pick in local shape coordinates, with the last drawn shape first. */
-  function hit(p) {
-    return entries().reverse().find(row => {
-      const s = row.node.shape;
-      const { x, y } = row.matrix.inverse().transformPoint(p);
-      return s?.kind === 'circle' ? Math.hypot(x, y) <= s.r
-        : s?.kind === 'rect' && Math.abs(x) <= s.w / 2 && Math.abs(y) <= s.h / 2;
     });
   }
   function renderTree() {
@@ -368,12 +362,30 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     button.setPointerCapture(e.pointerId);
     drag = { id: e.pointerId, kind: button.dataset.shape };
   });
+  // Wheel zoom is anchored to the pointer. Shift-wheel translates the view.
+  canvas.addEventListener('wheel', e => {
+    if (playing) return;
+    e.preventDefault();
+    if (drag) return;
+    const unit = e.deltaMode === 1 ? 16 : e.deltaMode === 2 ? canvas.height : 1;
+    if (e.shiftKey) {
+      view.x -= (e.deltaX || e.deltaY) * unit;
+      if (e.deltaX) view.y -= e.deltaY * unit;
+    } else Object.assign(view, zoomAt(view, screen(e), Math.exp(-e.deltaY * unit * .002)));
+  }, { passive: false });
   canvas.addEventListener('pointerdown', e => {
     if (playing) return;
-    if (drag || e.button !== 0) return;
+    if (drag) return;
+    if (e.button === 1) {
+      e.preventDefault();
+      canvas.setPointerCapture(e.pointerId);
+      drag = { id: e.pointerId, pan: screen(e) };
+      return;
+    }
+    if (e.button !== 0) return;
     canvas.focus({ preventScroll: true });
     const p = point(e);
-    const row = hit(p);
+    const row = hitTest(view, screen(e), entries());
     state.selectNode(row?.node ?? null);
     refresh();
     if (!row || tool === 'select') return;
@@ -386,12 +398,21 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     // A point at the pivot has no usable angle or distance ratio.
     if (tool !== 'move' && radius < 1e-6) return;
     canvas.setPointerCapture(e.pointerId);
+    assetHooks.beginGesture?.();
     drag = { id: e.pointerId, node, inverse, start, x, y, radius,
       angle: Math.atan2(start.y - y, start.x - x), rotation: rotation.z,
       sx: scale.x, sy: scale.y };
   });
   doc.addEventListener('pointermove', e => {
-    if (playing || drag?.id !== e.pointerId || !drag.node) return;
+    if (playing || drag?.id !== e.pointerId) return;
+    if (drag.pan) {
+      const next = screen(e);
+      view.x += next.x - drag.pan.x;
+      view.y += next.y - drag.pan.y;
+      drag.pan = next;
+      return;
+    }
+    if (!drag.node) return;
     const { node, inverse, start, x, y } = drag;
     const p = inverse.transformPoint(point(e));
     // Parent space is where position and angle live, even with nested scale.
@@ -412,23 +433,27 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     if (drag?.id !== e.pointerId) return;
     const kind = drag.kind;
     drag = null;
+    assetHooks.endGesture?.();
     if (!kind) return;
-    const p = point(e);
+    const p = screen(e);
     if (p.x < 0 || p.y < 0 || p.x >= canvas.width || p.y >= canvas.height) return;
-    state.selectNode(state.addNode(kind, p));
+    state.selectNode(state.addNode(kind, screenToWorld(view, p)));
     refresh();
     canvas.focus({ preventScroll: true });
   });
   for (const type of ['pointercancel', 'lostpointercapture']) doc.addEventListener(type, e => {
     if (playing) return;
-    if (drag?.id === e.pointerId) drag = null;
+    if (drag?.id === e.pointerId) {
+      drag = null;
+      assetHooks.endGesture?.();
+    }
   });
   // Keyboard activation is an alternative to dragging from the palette.
   palette.addEventListener('click', e => {
     if (playing) return;
     const kind = e.target.closest('[data-shape]')?.dataset.shape;
     if (!kind || e.detail !== 0) return;
-    state.selectNode(state.addNode(kind, { x: canvas.width / 2, y: canvas.height / 2 }));
+    state.selectNode(state.addNode(kind, screenToWorld(view, { x: canvas.width / 2, y: canvas.height / 2 })));
     refresh();
     canvas.focus({ preventScroll: true });
   });
@@ -464,7 +489,8 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       if (!s) return;
       ctx.save();
       const { a, b, c, d, e, f } = row.matrix;
-      ctx.transform(a, b, c, d, e, f);
+      const origin = worldToScreen(view, { x: e, y: f });
+      ctx.transform(a * view.zoom, b * view.zoom, c * view.zoom, d * view.zoom, origin.x, origin.y);
       ctx.strokeStyle = '#ffe0a6';
       ctx.lineWidth = 2;
       if (s.kind === 'circle') {
