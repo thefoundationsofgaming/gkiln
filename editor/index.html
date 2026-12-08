@@ -54,6 +54,12 @@
       <h2 id="palette-title">Palette</h2>
       <button type="button" data-shape="rect">Rectangle</button>
       <button type="button" data-shape="circle">Circle</button>
+      <section aria-labelledby="assets-title">
+        <h2 id="assets-title">Assets</h2>
+        <button type="button" id="asset-import">Import image</button>
+        <input type="file" id="asset-file" accept=".png,.jpg,.jpeg,.gif,.webp,.svg" hidden>
+        <ul id="asset-list" aria-label="Imported images"></ul>
+      </section>
     </section>
   </main>
   <footer aria-label="Editor status">
@@ -62,6 +68,6 @@
   </footer>
   <!-- The entry point imports editor modules and the existing engine by
        relative URL. No bundler or asset host is needed. -->
-  <script type="module" src="./js/editor-main.js?b=2026-12-07"></script>
+  <script type="module" src="./js/editor-main.js"></script>
 </body>
 </html>
