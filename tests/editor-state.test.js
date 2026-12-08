@@ -54,3 +54,29 @@ test('tree order and parenting survive edits and subtree removal', () => {
   assert.equal(state.selection, null);
   assert.deepEqual(state.listNodes(), []);
 });
+
+test('behavior attachments are copied and detach preserves other data', () => {
+  const state = createEditorState();
+  const node = state.addNode('rect');
+  const shape = node.shape;
+  const drift = { kind: 'drift', vx: 8, vy: -2 };
+  const bounce = { kind: 'bounce', vx: -3, vy: 6 };
+  assert.equal(state.attachBehavior(node, drift), true);
+  assert.deepEqual(node.behaviors.drift, drift);
+  assert.notEqual(node.behaviors.drift, drift);
+  assert.equal(state.attachBehavior(node, bounce), true);
+  assert.equal(state.detachBehavior(node, 'drift'), true);
+  assert.deepEqual(node.behaviors, { bounce });
+  assert.equal(node.shape, shape);
+  assert.equal(state.detachBehavior(node, 'bounce'), true);
+  assert.equal(node.behaviors, undefined);
+});
+
+test('missing behavior removal and invalid attachment are no-ops', () => {
+  const state = createEditorState();
+  const node = state.addNode('circle');
+  assert.equal(state.detachBehavior(node, 'drift'), false);
+  assert.equal(state.attachBehavior(node, null), false);
+  assert.equal(state.attachBehavior(null, { kind: 'drift', vx: 1, vy: 2 }), false);
+  assert.equal(node.behaviors, undefined);
+});
