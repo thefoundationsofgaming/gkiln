@@ -27,3 +27,29 @@ Movement behaviors persist in `.gkiln` files (schema 2); schema 1 files still im
 phase 5 step 1: When-then rules respond to touch or world start with change color, destroy, stop, reverse, or push; projects save as schema 3.
 
 phase 5 step 2: Key press rules support all physical key codes in held and tapped modes, independent of keyboard layout. The rule shape was built to grow: this adds an event kind, and schema 3 is unchanged.
+
+## Behavior library, phase 5
+
+Select a node and use the Behaviors section of the Inspector to attach, edit,
+or remove each behavior. Choose a target node for Seek or Follow, then press Play.
+Changes during play only affect the disposable scene. The same behavior records
+persist in the existing project format.
+
+| Behavior | Settings and effect |
+| --- | --- |
+| Wander | `speed` in units per second and `turn` in radians per second for a smoothly varying heading. |
+| Seek | `target` node ID and `speed` in units per second; stops at the target without overshoot. |
+| Follow | Seek settings plus trailing `distance` in world units; stays put when within that distance. |
+| Pulse | `speed` in cycles per second and fractional `amount` from zero up to but not including one; oscillates around the starting XY scale. |
+
+Pulse runs in the movement pass with the other behaviors, so scale is set before
+collision, rules and rendering. Seek and Follow do nothing if their target is
+unset, missing or the same node. Stop and Reverse rules still apply to Drift and
+Bounce velocity; Push still adds or changes velocity independently.
+
+Scripts use the same API as the inspector. With an editor state and two attached
+nodes, use `target.id ??= crypto.randomUUID()`, then
+`state.attachBehavior(node, { kind: 'seek', target: target.id, speed: 80 })`.
+Call attach again with the same kind to edit it, or call
+`state.detachBehavior(node, 'seek')` to remove it. Headless scripts can also
+attach the same plain records under `node.behaviors[kind]`.
