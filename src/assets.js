@@ -51,6 +51,8 @@ export function removeAsset(root, id) {
   root.assets.splice(index, 1);
   function clear(node) {
     if (node.assetId === id) delete node.assetId;
+    // Templates share the workspace catalog, so clear their references too.
+    for (const { then } of node.rules ?? []) if (then.kind === 'spawn') clear(then.template);
     node.children.forEach(clear);
   }
   clear(root);
