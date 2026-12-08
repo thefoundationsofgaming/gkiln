@@ -28,6 +28,14 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0) {
   session.time += Math.max(0, dt) * 1000;
   const pending = [];
   let reserved;
+  const positions = new Map();
+  function locate(node, x, y) {
+    const pos = node.transform.position;
+    const here = { x: x + pos.x, y: y + pos.y };
+    positions.set(node, here);
+    for (const child of node.children) locate(child, here.x, here.y);
+  }
+  locate(world, 0, 0);
   function spawn(rule, anchor) {
     const { when, then } = rule;
     const wait = then.cooldown ?? (when.kind === 'touch' ? TOUCH_SPAWN_COOLDOWN : 0);
@@ -68,9 +76,10 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0) {
       return node;
     }
     const born = build(then.template);
-    const origin = anchor.transform.position;
-    born.transform.position.x = origin.x + (then.x ?? 0);
-    born.transform.position.y = origin.y + (then.y ?? 0);
+    const origin = positions.get(anchor);
+    const rootPosition = positions.get(world);
+    born.transform.position.x = origin.x - rootPosition.x + (then.x ?? 0);
+    born.transform.position.y = origin.y - rootPosition.y + (then.y ?? 0);
     session.count += entries.length;
     session.last.set(rule, session.time);
     pending.push(born);
