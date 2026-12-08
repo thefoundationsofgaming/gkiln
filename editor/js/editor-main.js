@@ -11,10 +11,10 @@ import { runRules } from '../../src/systems/rules.js?phase=5&step=2';
 import { createKeyState, reduceKey, consumeTaps } from '../../src/key-state.js';
 import { createLoop } from '../../src/loop.js';
 import { createEditorState } from './editor-state.js?phase=5&step=2';
-import { createEditorUI } from './editor-ui.js?phase=5&step=2';
+import { createEditorUI } from './editor-ui.js';
 
 import { Node } from '../../src/node.js';
-import { deserializeScene, serializeScene, exportFile, loadWorkspace, saveWorkspace, validateProject } from './project.js?phase=5&step=2';
+import { deserializeScene, serializeScene, exportFile, loadWorkspace, saveWorkspace, validateProject } from './project.js';
 
 const makeNode = name => new Node(name);
 const nameInput = document.querySelector('#project-name');
@@ -81,7 +81,13 @@ function mount(world) {
     createElement: tag => document.createElement(tag),
     addEventListener: (type, listener) => document.addEventListener(type, listener, { signal: bindings.signal }),
   };
-  ui = createEditorUI(scopedDocument, editing);
+  // An asynchronous image import must never write into a replaced workspace.
+  const mountSignal = bindings.signal;
+  ui = createEditorUI(scopedDocument, editing, {
+    active: () => !mountSignal.aborted && !preview,
+    changed: autosave,
+    error: report,
+  });
   if (nameInput) nameInput.value = projectName;
 }
 
