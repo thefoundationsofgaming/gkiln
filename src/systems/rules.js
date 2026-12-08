@@ -1,3 +1,18 @@
+import { Node } from '../node.js';
+
+/** Maximum births per play tree, including children and destroyed births. */
+export const SPAWN_CAP = 500;
+/** Default cooldown for each touch spawn rule, in milliseconds. */
+export const TOUCH_SPAWN_COOLDOWN = 500;
+const sessions = new WeakMap();
+
+/** Build a detached action from a serialized node snapshot and optional controls. */
+export function spawnAction(template, { x, y, cooldown } = {}) {
+  return { kind: 'spawn', template: JSON.parse(JSON.stringify(template)),
+    ...(x !== undefined && { x }), ...(y !== undefined && { y }),
+    ...(cooldown !== undefined && { cooldown }) };
+}
+
 /**
  * Apply attached when and then rules to a disposable play tree only.
  * Nodes and their rules run in tree and array order against the same touch snapshot.
@@ -5,8 +20,61 @@
  * @param {Array<[object, object]>} pairs Touch pairs collected this frame.
  * @param {boolean} firstFrame True only on the first frame of play.
  * @param {{held: Set<string>, taps: string[]}} [keys] Shared keyboard snapshot for this frame.
+ * @param {number} [dt=0] Elapsed simulation time in seconds.
  */
-export function runRules(world, pairs, firstFrame, keys) {
+export function runRules(world, pairs, firstFrame, keys, dt = 0) {
+  if (firstFrame || !sessions.has(world)) sessions.set(world, { count: 0, serial: 0, time: 0, last: new WeakMap() });
+  const session = sessions.get(world);
+  session.time += Math.max(0, dt) * 1000;
+  const pending = [];
+  let reserved;
+  function spawn(rule, anchor) {
+    const { when, then } = rule;
+    const wait = then.cooldown ?? (when.kind === 'touch' ? TOUCH_SPAWN_COOLDOWN : 0);
+    if (session.time - (session.last.get(rule) ?? -Infinity) < wait || session.count >= SPAWN_CAP) return;
+    const entries = [then.template];
+    for (let i = 0; i < entries.length; i++) {
+      if (session.count + entries.length > SPAWN_CAP) return;
+      for (const child of entries[i].children) {
+        if (session.count + entries.length >= SPAWN_CAP) return;
+        entries.push(child);
+      }
+    }
+    if (!reserved) {
+      reserved = new Set();
+      const collect = node => { reserved.add(node.id); node.children.forEach(collect); };
+      collect(world);
+    }
+    // Allocate every ID before rebuilding so internal touch and behavior targets follow the clone.
+    const ids = new Map();
+    const fresh = new Map();
+    for (const data of entries) {
+      let id;
+      do { id = 'spawn-' + (++session.serial); } while (reserved.has(id));
+      reserved.add(id);
+      fresh.set(data, id);
+      if (data.id !== undefined) ids.set(data.id, id);
+    }
+    function build(data) {
+      const node = new Node(data.name);
+      node.id = fresh.get(data);
+      for (const key of ['position', 'rotation', 'scale']) Object.assign(node.transform[key], data[key]);
+      if (data.assetId !== undefined) node.assetId = data.assetId;
+      if (data.shape) node.shape = { ...data.shape };
+      node.behaviors = Object.fromEntries(data.behaviors.map(b => [b.kind, { ...b, ...(ids.has(b.target) && { target: ids.get(b.target) }) }]));
+      node.rules = JSON.parse(JSON.stringify(data.rules));
+      for (const { when } of node.rules) if (ids.has(when.target)) when.target = ids.get(when.target);
+      for (const child of data.children) node.addChild(build(child));
+      return node;
+    }
+    const born = build(then.template);
+    const origin = anchor.transform.position;
+    born.transform.position.x = origin.x + (then.x ?? 0);
+    born.transform.position.y = origin.y + (then.y ?? 0);
+    session.count += entries.length;
+    session.last.set(rule, session.time);
+    pending.push(born);
+  }
   const touches = new Map();
   for (const [a, b] of pairs) {
     if (!touches.has(a)) touches.set(a, []);
@@ -19,14 +87,16 @@ export function runRules(world, pairs, firstFrame, keys) {
   for (const code of keys?.taps ?? []) taps.set(code, (taps.get(code) ?? 0) + 1);
   const destroyed = new Set();
   function visit(node) {
-    for (const { when, then } of node.rules ?? []) {
-      const matches = when.kind === 'worldStart' ? firstFrame : when.kind === 'touch'
-        && touches.get(node)?.some(other => when.target === 'anything' || other.id === when.target);
+    for (const rule of node.rules ?? []) {
+      const { when, then } = rule;
+      const touched = when.kind === 'touch' && touches.get(node)?.find(other => when.target === 'anything' || other.id === when.target);
+      const matches = when.kind === 'worldStart' ? firstFrame : touched;
       // Read the snapshot without consuming it so matching sibling rules also fire.
       const count = when.kind === 'key' && when.code ? (when.mode === 'held'
         ? Number(keys?.held.has(when.code) ?? false) : taps.get(when.code) ?? 0) : Number(Boolean(matches));
       for (let i = 0; i < count; i++) {
-        if (then.kind === 'destroy') {
+        if (then.kind === 'spawn') spawn(rule, touched || node);
+        else if (then.kind === 'destroy') {
           // Mark now and sweep after traversal so no sibling is skipped.
           if (node !== world) destroyed.add(node);
         } else if (then.kind === 'changeColor') {
@@ -57,4 +127,6 @@ export function runRules(world, pairs, firstFrame, keys) {
   }
   visit(world);
   if (destroyed.size) sweep(world);
+  // New nodes render immediately and enter movement, collision, and rules next frame.
+  for (const born of pending) world.addChild(born);
 }
