@@ -10,7 +10,9 @@ export function createRenderer2D(canvas) {
   const ctx = canvas.getContext('2d');
   if (!ctx) throw new Error('Canvas 2D is unavailable');
 
-  function drawNode(node) {
+  // Decoded browser objects are a render cache, never project data.
+  const images = new Map();
+  function drawNode(node, assets) {
     const { position, rotation, scale } = node.transform;
     const shape = node.shape;
     // Save and restore so a node's local canvas state cannot leak to siblings.
@@ -21,7 +23,22 @@ export function createRenderer2D(canvas) {
     ctx.translate(position.x, position.y);
     ctx.rotate(rotation.z);
     ctx.scale(scale.x, scale.y);
-    if (shape) {
+    const source = assets.get(node.assetId);
+    let image = images.get(source);
+    if (source && !image) {
+      image = canvas.ownerDocument.createElement('img');
+      image.src = source;
+      images.set(source, image);
+    }
+    if (image?.complete && image.naturalWidth && image.naturalHeight) {
+      // Contain within the shape bounds without changing collision geometry.
+      const w = shape?.kind === 'rect' ? shape.w : shape?.r * 2 || image.naturalWidth;
+      const h = shape?.kind === 'rect' ? shape.h : shape?.r * 2 || image.naturalHeight;
+      const fit = Math.min(w / image.naturalWidth, h / image.naturalHeight);
+      const width = image.naturalWidth * fit;
+      const height = image.naturalHeight * fit;
+      ctx.drawImage(image, -width / 2, -height / 2, width, height);
+    } else if (shape) {
       ctx.fillStyle = shape.color;
       if (shape.kind === 'rect') {
         ctx.fillRect(-shape.w / 2, -shape.h / 2, shape.w, shape.h);
@@ -32,7 +49,7 @@ export function createRenderer2D(canvas) {
         ctx.fill();
       }
     }
-    for (const child of node.children) drawNode(child);
+    for (const child of node.children) drawNode(child, assets);
     ctx.restore();
   }
 
@@ -40,7 +57,10 @@ export function createRenderer2D(canvas) {
     draw(root) {
       // Clear in canvas coordinates before applying any node transforms.
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      drawNode(root);
+      const assets = new Map((root.assets ?? []).map(asset => [asset.id, asset.dataURL]));
+      const sources = new Set(assets.values());
+      for (const source of images.keys()) if (!sources.has(source)) images.delete(source);
+      drawNode(root, assets);
     },
   };
 }
