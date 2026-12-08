@@ -1,3 +1,5 @@
+import { copyBehavior } from '../../src/systems/movement.js';
+
 /**
  * The project stores one named workspace and its complete ordered world.
  * This module does not construct engine objects or touch storage until asked.
@@ -59,8 +61,7 @@ export function validateProject(project) {
       if (!Array.isArray(node.behaviors)) return false;
       const kinds = new Set();
       for (const behavior of node.behaviors) {
-        if (!object(behavior) || !['drift', 'bounce'].includes(behavior.kind)
-            || !Number.isFinite(behavior.vx) || !Number.isFinite(behavior.vy)
+        if (!object(behavior) || !copyBehavior(behavior)
             || kinds.has(behavior.kind)) return false;
         kinds.add(behavior.kind);
       }
