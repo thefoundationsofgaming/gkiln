@@ -58,6 +58,30 @@ export function createEditorState() {
       node.name = name;
       return true;
     },
+    /**
+     * Set the local 2D angle without modifying the other rotation axes.
+     * @param {Node} node Attached scene node.
+     * @param {number} degrees Clockwise canvas angle in degrees.
+     * @returns {boolean} Whether the edit was accepted.
+     */
+    rotateNode(node, degrees) {
+      if (!contains(node) || !Number.isFinite(degrees)) return false;
+      // The inspector uses degrees, but the engine and project use radians.
+      node.transform.rotation.z = degrees * (Math.PI / 180);
+      return true;
+    },
+    /**
+     * Set local XY size multipliers without changing the shape or scale Z.
+     * @param {Node} node Attached scene node.
+     * @param {number} sx Signed horizontal multiplier.
+     * @param {number} sy Signed vertical multiplier.
+     * @returns {boolean} Whether the edit was accepted.
+     */
+    scaleNode(node, sx, sy) {
+      if (!contains(node) || ![sx, sy].every(Number.isFinite)) return false;
+      Object.assign(node.transform.scale, { x: sx, y: sy });
+      return true;
+    },
     /** Update a size or color field that belongs to this shape. */
     setShapeProperty(node, key, value) {
       if (!contains(node) || !node.shape || key === 'kind' || !Object.hasOwn(node.shape, key)) return false;
