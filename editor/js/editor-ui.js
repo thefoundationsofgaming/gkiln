@@ -110,7 +110,27 @@ export function createEditorUI(doc, state) {
     renderBehaviors(node, field);
     renderRules(node, field);
   }
-  /** Render only working behavior actions for the selected node. */
+  function select(panel, label, choices, value, apply) {
+    const wrapper = doc.createElement('label');
+    const control = doc.createElement('select');
+    for (const [key, text] of choices) {
+      const option = doc.createElement('option');
+      option.value = key;
+      option.textContent = text;
+      control.append(option);
+    }
+    control.value = value;
+    control.onchange = () => { if (!playing && apply(control.value)) refresh(); };
+    wrapper.append(label, control);
+    panel.append(wrapper);
+  }
+
+  /**
+   * Render editable library settings for the selected node. All changes go
+   * through the same attach and detach methods available to scripts.
+   * @param {object} node Selected editable scene node.
+   * @param {Function} field Shared inspector field builder.
+   */
   function renderBehaviors(node, field) {
     const section = doc.createElement('section');
     section.className = 'behaviors';
@@ -119,7 +139,7 @@ export function createEditorUI(doc, state) {
     section.append(title);
     if (!node.behaviors) {
       const empty = doc.createElement('p');
-      empty.textContent = 'No movement behavior attached. Add Drift or Bounce to make this node move.';
+      empty.textContent = 'No behavior attached.';
       section.append(empty);
     }
     function button(label, action) {
@@ -129,13 +149,31 @@ export function createEditorUI(doc, state) {
       control.onclick = () => { if (!playing && action()) refresh(); };
       section.append(control);
     }
-    for (const [kind, label] of [['drift', 'Drift'], ['bounce', 'Bounce']]) {
+    const library = [
+      ['Drift', { kind: 'drift', vx: 80, vy: 45 }],
+      ['Bounce', { kind: 'bounce', vx: 80, vy: 45 }],
+      ['Wander', { kind: 'wander', speed: 80, turn: 1 }],
+      ['Seek', { kind: 'seek', speed: 80, target: '' }],
+      ['Follow', { kind: 'follow', speed: 80, target: '', distance: 60 }],
+      ['Pulse', { kind: 'pulse', speed: 0.5, amount: 0.2 }],
+    ];
+    for (const [label, defaults] of library) {
+      const { kind } = defaults;
       const behavior = node.behaviors?.[kind];
       if (!behavior) {
-        button('Attach ' + label, () => state.attachBehavior(node, { kind, vx: 80, vy: 45 }));
+        button('Attach ' + label, () => state.attachBehavior(node, defaults));
         continue;
       }
-      for (const axis of ['vx', 'vy']) {
+      if (Object.hasOwn(defaults, 'target')) {
+        const choices = [['', 'None'], ...state.listNodes()
+          .map(row => row.node).filter(other => other !== node && other.id)
+          .map(other => [other.id, other.name])];
+        // Keep a dangling reference visible until the creator clears or replaces it.
+        if (!choices.some(([id]) => id === behavior.target)) choices.push([behavior.target, 'Missing node']);
+        select(section, label + ' target', choices, behavior.target, target =>
+          state.attachBehavior(node, { ...node.behaviors[kind], target }));
+      }
+      for (const axis of Object.keys(defaults).filter(key => typeof defaults[key] === 'number')) {
         // Read the latest data so editing the second axis keeps the first edit.
         field(label + ' ' + axis, 'number', behavior[axis], value =>
           state.attachBehavior(node, { ...node.behaviors[kind], [axis]: value }), section);
@@ -198,20 +236,7 @@ export function createEditorUI(doc, state) {
       control.onclick = () => { if (!playing && apply()) refresh(); };
       panel.append(control);
     }
-    function select(panel, label, choices, value, apply) {
-      const wrapper = doc.createElement('label');
-      const control = doc.createElement('select');
-      for (const [key, text] of choices) {
-        const option = doc.createElement('option');
-        option.value = key;
-        option.textContent = text;
-        control.append(option);
-      }
-      control.value = value;
-      control.onchange = () => { if (!playing && apply(control.value)) refresh(); };
-      wrapper.append(label, control);
-      panel.append(wrapper);
-    }
+
     for (const rule of node.rules ?? []) {
       const panel = doc.createElement('fieldset');
       const current = () => node.rules.find(entry => entry.id === rule.id);
