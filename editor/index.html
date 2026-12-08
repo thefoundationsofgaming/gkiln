@@ -3,12 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>gKILN editor v0</title>
-  <link rel="stylesheet" href="./editor.css?v=tools-v0">
+  <title>gKILN editor</title>
+  <link rel="stylesheet" href="./editor.css?b=2026-12-07">
 </head>
 <body>
   <header>
-    <h1>gKILN <small>editor v0</small></h1>
+    <h1>gKILN <small>editor</small></h1>
     <!-- The picker is opened by the visible Import button. Export always
          packages the entire named world as one project file. -->
     <div class="project-controls" role="group" aria-label="Project workspace">
@@ -20,6 +20,8 @@
       <input type="file" id="project-file" accept=".gkiln" hidden>
     </div>
     <button type="button" id="play-toggle">Play</button>
+    <button type="button" id="play-new-tab">Play in new tab</button>
+    <button type="button" id="play-fullscreen" disabled>Fullscreen</button>
   </header>
   <!-- The active tool is exclusive and mirrored in the status bar. -->
   <nav class="toolbar" aria-label="Scene tools">
@@ -60,6 +62,6 @@
   </footer>
   <!-- The entry point imports editor modules and the existing engine by
        relative URL. No bundler or asset host is needed. -->
-  <script type="module" src="./js/editor-main.js?v=tools-v0"></script>
+  <script type="module" src="./js/editor-main.js?b=2026-12-07"></script>
 </body>
 </html>
