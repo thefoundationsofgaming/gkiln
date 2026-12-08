@@ -6,8 +6,8 @@
 import { createRenderer2D } from '../../src/renderer2d.js';
 import { update as movePreview } from '../../src/systems/movement.js';
 import { createLoop } from '../../src/loop.js';
-import { createEditorState } from './editor-state.js';
-import { createEditorUI } from './editor-ui.js';
+import { createEditorState } from './editor-state.js?v=tools-v0';
+import { createEditorUI } from './editor-ui.js?v=tools-v0';
 
 import { Node } from '../../src/node.js';
 import { deserializeScene, serializeScene, exportFile, loadWorkspace, saveWorkspace, validateProject } from './project.js';
@@ -26,7 +26,7 @@ let projectName = 'untitled';
 let state, ui, renderer, ctx, bindings;
 let preview = null;
 let playRevision = 0;
-const mutations = new Set(['addNode', 'moveNode', 'renameNode', 'setShapeProperty', 'deleteNode']);
+const mutations = new Set(['addNode', 'moveNode', 'rotateNode', 'scaleNode', 'renameNode', 'setShapeProperty', 'deleteNode']);
 
 /** Save synchronously after successful edits so a refresh has no pending timer. */
 function autosave() {
@@ -56,6 +56,7 @@ function mount(world) {
   }
   state = model;
   const editing = Object.create(model);
+  // Transform gestures and inspector edits use the same autosave boundary.
   for (const key of mutations) {
     editing[key] = (...args) => {
       if (preview) return null;
