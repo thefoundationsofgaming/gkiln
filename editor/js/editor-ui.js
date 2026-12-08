@@ -1,3 +1,5 @@
+import { assignAsset, importAsset, listAssets, removeAsset, renameAsset } from '../../src/assets.js';
+
 /**
  * Bind the scene panels to the headless editor API. The canvas backing
  * pixels are world units; CSS only scales the view. Pointer capture keeps
@@ -5,11 +7,14 @@
  * @param {Document} doc Editor document.
  * @param {ReturnType<import('./editor-state.js').createEditorState>} state Scene API.
  */
-export function createEditorUI(doc, state) {
+export function createEditorUI(doc, state, assetHooks = {}) {
   const canvas = doc.querySelector('#viewport');
   const tree = doc.querySelector('#tree');
   const inspector = doc.querySelector('#inspector');
   const palette = doc.querySelector('#palette');
+  const assetList = doc.querySelector('#asset-list');
+  const assetFile = doc.querySelector('#asset-file');
+  const assetImport = doc.querySelector('#asset-import');
   const toolbar = doc.querySelector('.toolbar');
   const status = doc.querySelector('#tool-status');
   const help = doc.querySelector('#help');
@@ -78,7 +83,66 @@ export function createEditorUI(doc, state) {
       tree.append(row);
     }
   }
+  /** Render the catalog and route mutations through the shared headless API. */
+  function renderAssets() {
+    if (!assetList) return;
+    assetList.replaceChildren();
+    for (const asset of listAssets(state.root)) {
+      const row = doc.createElement('li');
+      const label = doc.createElement('label');
+      const name = doc.createElement('input');
+      name.type = 'text';
+      name.value = asset.name;
+      label.append('Name ', name);
+      name.onchange = () => {
+        if (!playing && renameAsset(state.root, asset.id, name.value)) assetHooks.changed?.();
+        refresh();
+      };
+      const remove = doc.createElement('button');
+      remove.type = 'button';
+      remove.textContent = 'Remove ' + asset.name;
+      remove.onclick = () => {
+        if (!playing && removeAsset(state.root, asset.id)) {
+          assetHooks.changed?.();
+          refresh();
+        }
+      };
+      row.append(label, remove);
+      assetList.append(row);
+    }
+  }
+
+  // Decode before storing so a renamed or corrupt file does not become an asset.
+  if (assetImport && assetFile) {
+    assetImport.onclick = () => { if (!playing) assetFile.click(); };
+    assetFile.onchange = async () => {
+      const file = assetFile.files[0];
+      assetFile.value = '';
+      if (!file || playing) return;
+      try {
+        const type = { png: 'png', jpg: 'jpeg', jpeg: 'jpeg', gif: 'gif', webp: 'webp', svg: 'svg+xml' }[file.name.split('.').pop().toLowerCase()];
+        if (!type) throw new Error('Choose a PNG, JPEG, GIF, WebP, or SVG file.');
+        const dataURL = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(new Error('The image could not be read.'));
+          reader.readAsDataURL(new Blob([file], { type: 'image/' + type }));
+        });
+        const image = doc.createElement('img');
+        image.src = dataURL;
+        await image.decode();
+        if (playing || assetHooks.active?.() === false) return;
+        importAsset(state.root, file.name, dataURL);
+        assetHooks.changed?.();
+        refresh();
+      } catch (error) {
+        if (!playing && assetHooks.active?.() !== false) assetHooks.error?.('Could not import image: ' + error.message);
+      }
+    };
+  }
+
   function refresh() {
+    renderAssets();
     renderTree();
     inspector.replaceChildren();
     const node = state.selection;
@@ -107,6 +171,12 @@ export function createEditorUI(doc, state) {
       if (node.shape && Object.hasOwn(node.shape, key)) field(label, key === 'color' ? 'color' : 'number', node.shape[key],
         value => state.setShapeProperty(node, key, value));
     }
+    select(inspector, 'Appearance', [['', 'Plain shape'], ...listAssets(state.root).map(asset => [asset.id, asset.name])],
+      node.assetId ?? '', value => {
+        if (!assignAsset(state.root, node, value || null)) return false;
+        assetHooks.changed?.();
+        return true;
+      });
     renderBehaviors(node, field);
     renderRules(node, field);
   }
