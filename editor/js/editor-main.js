@@ -2,6 +2,7 @@
  * Start the editor with the same renderer and clock as the walking skeleton.
  * Editing happens through the state API. The play clock only advances a copy.
  * Play frame order: 1. Movement. 2. Collision. 3. Rules and destroy sweep. 4. Render.
+ * In-place pause gates the shared clock and clears only play input.
  * Edit frames only render the scene and selection overlay.
  */
 import { createAudio } from './audio.js';
@@ -348,7 +349,7 @@ function armKeys(world, setInput) {
   }
   const reset = () => setInput(() => createKeyState());
   window.addEventListener('keydown', event => {
-    if (!event.code || !isBound(world, event.code)) return;
+    if (loop.isPaused() || !event.code || !isBound(world, event.code)) return;
     event.preventDefault();
     setInput(state => reduceKey(state, { type: 'press', code: event.code, repeat: event.repeat }));
   }, options);
@@ -362,12 +363,42 @@ function armKeys(world, setInput) {
   return () => { controller.abort(); reset(); };
 }
 
+const surface = document.querySelector('#viewport');
+const pauseButton = document.createElement('button');
+pauseButton.type = 'button';
+pauseButton.id = 'play-pause';
+pauseButton.textContent = 'Pause';
+pauseButton.style.display = 'none';
+playButton?.after(pauseButton);
+
+/** Toggle only the disposable preview clock, never the project or history. */
+function togglePause() {
+  if (!preview) return;
+  // Clear held keys and queued taps at the boundary, not on the next frame.
+  keys = createKeyState();
+  if (loop.isPaused()) loop.resume();
+  else loop.pause();
+  const paused = loop.isPaused();
+  pauseButton.textContent = paused ? 'Resume' : 'Pause';
+  report(paused ? 'Preview paused.' : 'Playing a preview.');
+}
+pauseButton.addEventListener('click', togglePause);
+surface?.addEventListener('keydown', event => {
+  if (!preview || event.code !== 'Space') return;
+  // Space belongs to the preview control only while the surface has focus.
+  event.preventDefault();
+  event.stopImmediatePropagation();
+  if (!event.repeat) togglePause();
+}, { capture: true });
+
 playButton?.addEventListener('click', () => {
   if (preview) {
     // The original never left the editor, so there is nothing to roll back.
     disarmKeys?.();
     disarmKeys = undefined;
     preview = null;
+    // Restore editing draws even when Stop was pressed from pause.
+    loop.resume();
     audio.stop();
   } else {
     if (gesture) return;
@@ -387,6 +418,9 @@ playButton?.addEventListener('click', () => {
     }
   }
   const playing = preview !== null;
+  pauseButton.style.display = playing ? '' : 'none';
+  pauseButton.textContent = 'Pause';
+  if (playing) surface?.focus();
   ui.setPlaying(playing);
   const recipes = document.querySelector('#sound-recipes');
   if (recipes) recipes.inert = playing;
@@ -398,7 +432,7 @@ playButton?.addEventListener('click', () => {
   report(playing ? 'Playing a preview.' : 'Editing the original world.');
 });
 
-createLoop({
+const loop = createLoop({
   update(dt) {
     if (!preview || audioPending) return;
     // Collect after movement and resolve against one snapshot before drawing.
@@ -413,4 +447,5 @@ createLoop({
     renderer.draw(preview ?? state.root, preview ? undefined : view);
     if (!preview) ui.drawSelection(ctx);
   },
-}).start();
+});
+loop.start();
