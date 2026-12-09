@@ -530,6 +530,11 @@ export function createEditorUI(doc, state, assetHooks = {}) {
    * Form edits call the same guarded state methods used by code. No play values
    * enter these fields. Rebuild only on committed name or start changes.
    */
+  /**
+   * Author fixed-type definitions using literal text or numeric inputs.
+   * No parsing of text as numbers is permitted. Existing types are read-only.
+   * @returns {void}
+   */
   function renderVariables() {
     doc.querySelector('#variables-panel')?.remove();
     const panel = doc.createElement('fieldset');
@@ -539,7 +544,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     title.textContent = 'Variables';
     panel.append(title);
     const hint = doc.createElement('p');
-    hint.textContent = 'Numbers only. Names are case-sensitive, nonempty, with no outer spaces, braces or line breaks.';
+    hint.textContent = 'Numbers and strings. Type is fixed at creation. Names are case-sensitive, nonempty, with no outer spaces, braces or line breaks.';
     panel.append(hint);
     function input(parent, label, type, value) {
       const wrapper = doc.createElement('label'), control = doc.createElement('input');
@@ -557,7 +562,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       control.onclick = () => {
         if (playing) return;
         if (action()) refresh();
-        else assetHooks.error?.('Use a unique legal variable name and a finite number.');
+        else assetHooks.error?.('Use a unique legal variable name and a matching starting value.');
       };
       parent.append(control);
     }
@@ -568,17 +573,30 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         if (!playing && state.renameVariable(entry.name, name.value)) refresh();
         else { name.value = entry.name; assetHooks.error?.('Name already exists or is not legal.'); }
       };
-      const start = input(row, 'Starting value', 'number', entry.start);
+      const type = entry.type ?? 'number';
+      const label = doc.createElement('p');
+      label.textContent = 'Type: ' + type + ' (fixed)';
+      row.append(label);
+      const start = input(row, 'Starting value', type === 'string' ? 'text' : 'number', entry.start);
       start.onchange = () => {
-        if (!playing && state.setVariableStart(entry.name, start.valueAsNumber)) refresh();
+        if (!playing && state.setVariableStart(entry.name, type === 'string' ? start.value : start.valueAsNumber)) refresh();
         else start.value = entry.start;
       };
       button(row, 'Remove variable', () => state.removeVariable(entry.name));
       panel.append(row);
     }
     const name = input(panel, 'New variable name', 'text', '');
+    // Changing the creation draft type resets its literal, never an existing definition.
+    const wrapper = doc.createElement('label'), type = doc.createElement('select');
+    for (const value of ['number', 'string']) {
+      const option = doc.createElement('option'); option.value = value; option.textContent = value;
+      type.append(option);
+    }
+    wrapper.append('New variable type', type); panel.append(wrapper);
     const start = input(panel, 'New variable starting value', 'number', 0);
-    button(panel, 'Add variable', () => state.createVariable(name.value, start.valueAsNumber));
+    type.onchange = () => { start.type = type.value === 'string' ? 'text' : 'number'; start.value = type.value === 'string' ? '' : '0'; };
+    button(panel, 'Add variable', () => state.createVariable(name.value,
+      type.value === 'string' ? start.value : start.valueAsNumber, type.value));
     inspector.parentElement.insertBefore(panel, inspector);
     panel.disabled = playing;
   }
@@ -836,6 +854,12 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       ['reverse', 'Reverse'], ['push', 'Push'], ['spawn', 'Spawn'], ['moveBy', 'Move by'], ['moveTo', 'Move to'],
       ['rotateBy', 'Rotate by'], ['rotateTo', 'Rotate to'], ['scaleTo', 'Scale to'],
       ['setVariable', 'Set variable'], ['changeVariable', 'Change variable']];
+    // Numeric-only actions never offer string targets. A rejected edit restores the UI.
+    const definitions = state.listVariables();
+    const typeOf = name => definitions.find(v => v.name === name)?.type ?? 'number';
+    const literal = name => typeOf(name) === 'string' ? '' : 0;
+    const firstVariable = kind => definitions.find(v => kind !== 'changeVariable' || (v.type ?? 'number') === 'number')?.name ?? 'missing';
+    const defaultCondition = variable => ({ kind: typeOf(variable) === 'string' ? 'isExactly' : 'exactly', variable, value: literal(variable) });
     const sounds = listSounds(state.root);
     if (sounds.length || node.rules?.some(rule => rule.then.kind === 'playSound')) actions.push(['playSound', 'Play sound']);
     const others = state.listNodes().map(row => row.node).filter(other => other !== node);
@@ -859,7 +883,11 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     for (const rule of node.rules ?? []) {
       const panel = doc.createElement('fieldset');
       const current = () => node.rules.find(entry => entry.id === rule.id);
-      const edit = patch => state.addRule(node, { ...current(), ...patch });
+      const edit = patch => {
+        const accepted = state.addRule(node, { ...current(), ...patch });
+        if (!accepted) { assetHooks.error?.('Invalid rule: use matching literal types. Change variable and numeric comparisons require numbers.'); refresh(); }
+        return accepted;
+      };
       select(panel, 'When', [['overlapBegins', 'Overlap begins'], ['overlapEnds', 'Overlap ends'], ['touch', 'Touches'], ['worldStart', 'When the world starts'], ['key', 'Key press'],
         ['every', 'Every N seconds'], ['after', 'Once after N seconds']], rule.when.kind,
         kind => edit({ when: ['overlapBegins', 'overlapEnds'].includes(kind) ? { kind, name: '' }
@@ -900,21 +928,22 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       }
       select(panel, 'Then', actions, rule.then.kind, kind => edit({ then: kind === 'spawn' ? state.makeSpawnAction(node)
         : kind === 'playSound' ? { kind, soundId: sounds[0]?.id ?? 'missing' }
-        : ['setVariable', 'changeVariable'].includes(kind) ? { kind, variable: state.listVariables()[0]?.name ?? 'missing', value: 0 }
+        : ['setVariable', 'changeVariable'].includes(kind) ? { kind, variable: firstVariable(kind), value: literal(firstVariable(kind)) }
         : kind === 'moveBy' ? { kind, dx: 0, dy: 0, seconds: 1, easing: 'linear' }
         : kind === 'moveTo' ? { kind, x: 0, y: 0, seconds: 1, easing: 'linear' }
         : kind === 'rotateBy' || kind === 'rotateTo' ? { kind, degrees: 0, seconds: 1, easing: 'linear' }
         : kind === 'scaleTo' ? { kind, x: 1, y: 1, seconds: 1, easing: 'linear' }
         : kind === 'push' ? { kind, vx: 0, vy: 0 }
         : kind === 'changeColor' ? { kind, color: node.shape?.color ?? '#000000' } : { kind } }));
-      const variables = state.listVariables().map(v => [v.name, v.name]);
-      function variableChoices(name) {
-        return variables.some(([key]) => key === name) ? variables : [...variables, [name, '(missing) ' + name]];
+      function variableChoices(name, numbersOnly = false) {
+        const variables = definitions.filter(v => !numbersOnly || (v.type ?? 'number') === 'number').map(v => [v.name, v.name]);
+        return variables.some(([key]) => key === name) ? variables : [...variables, [name, '(missing or incompatible) ' + name]];
       }
       if (['setVariable', 'changeVariable'].includes(rule.then.kind)) {
-        select(panel, 'Variable', variableChoices(rule.then.variable), rule.then.variable,
-          variable => edit({ then: { ...current().then, variable } }));
-        field('Number', 'number', rule.then.value, value => edit({ then: { ...current().then, value } }), panel);
+        select(panel, 'Variable', variableChoices(rule.then.variable, rule.then.kind === 'changeVariable'), rule.then.variable,
+          variable => edit({ then: { ...current().then, variable, value: literal(variable) } }));
+        const text = typeOf(rule.then.variable) === 'string';
+        field(text ? 'Text literal' : 'Number', text ? 'text' : 'number', rule.then.value, value => edit({ then: { ...current().then, value } }), panel);
       }
       // One mode applies to the whole list. Empty lists always allow a firing.
       select(panel, 'Condition mode', [['ALL', 'ALL conditions'], ['ANY', 'ANY condition']],
@@ -929,16 +958,17 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           overlapFilter(row, condition, update);
         } else {
         select(row, 'If variable', variableChoices(condition.variable), condition.variable,
-          variable => update({ variable }));
-        select(row, 'Comparison', [['exactly', 'is exactly'], ['atLeast', 'is at least'], ['atMost', 'is at most']],
+          variable => update(defaultCondition(variable)));
+        const text = typeOf(condition.variable) === 'string';
+        select(row, 'Comparison', text ? [['isExactly', 'is exactly']] : [['exactly', 'is exactly'], ['atLeast', 'is at least'], ['atMost', 'is at most']],
           condition.kind, kind => update({ kind }));
-        field('Compare number', 'number', condition.value, value => update({ value }), row);
+        field(text ? 'Compare text' : 'Compare number', text ? 'text' : 'number', condition.value, value => update({ value }), row);
         }
         button(row, 'Remove condition', () => edit({ conditions: current().conditions.filter((entry, i) => i !== index) }));
         panel.append(row);
       }
       button(panel, 'Add variable condition', () => edit({ conditions: [...(current().conditions ?? []),
-        { kind: 'exactly', variable: state.listVariables()[0]?.name ?? 'missing', value: 0 }] }));
+        defaultCondition(firstVariable('setVariable'))] }));
       button(panel, 'Add is touching condition', () => edit({ conditions: [...(current().conditions ?? []),
         { kind: 'isTouching', filter: 'any' }] }));
       if (rule.then.kind === 'changeColor') field('Color', 'color', rule.then.color,
