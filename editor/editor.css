@@ -41,3 +41,11 @@ button:disabled, input:disabled { opacity: .55; }
 @media (max-width: 740px) {
   main { grid-template: 'view view' auto 'tree details' minmax(8rem, auto) 'palette details' minmax(6rem, auto) / 1fr 1fr; }
 }
+
+/* Keep project camera labels readable in the narrow Inspector dock.
+   These fields stay separate from selection-dependent shape properties. */
+#play-settings { min-width: 0; margin: var(--gap); border: 1px solid var(--line); border-radius: var(--radius); padding: var(--pad); }
+#play-settings legend { color: var(--accent); padding: 0 var(--gap); }
+#play-settings label { display: grid; gap: var(--gap); margin-bottom: var(--pad); }
+#play-settings input { min-width: 0; width: 100%; }
+#play-settings p { color: var(--muted); font-size: .85rem; line-height: 1.4; margin: 0; }
