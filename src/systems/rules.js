@@ -52,6 +52,60 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
     for (const child of node.children) locate(child, here.x, here.y);
   }
   locate(world, 0, 0);
+import { startMove, cancelMove } from './movement.js';
+import { forgetOverlaps } from './collision.js';
+import { Node } from '../node.js';
+
+/** Maximum births per play tree, including children and destroyed births. */
+export const SPAWN_CAP = 500;
+/** Default cooldown for each touch spawn rule, in milliseconds. */
+export const TOUCH_SPAWN_COOLDOWN = 500;
+const sessions = new WeakMap();
+
+/** Build a detached action from a serialized node snapshot and optional controls. */
+export function spawnAction(template, { x, y, cooldown } = {}) {
+  return { kind: 'spawn', template: JSON.parse(JSON.stringify(template)),
+    ...(x !== undefined && { x }), ...(y !== undefined && { y }),
+    ...(cooldown !== undefined && { cooldown }) };
+}
+
+/** Create a serializable rule action targeting a stable sound catalog ID. */
+export function playSoundAction(soundId, { cooldown } = {}) {
+  if (typeof soundId !== 'string' || !soundId.trim()) throw new TypeError('Expected a sound ID');
+  if (cooldown !== undefined && (!Number.isFinite(cooldown) || cooldown < 0)) {
+    throw new RangeError('Invalid sound cooldown');
+  }
+  return { kind: 'playSound', soundId, ...(cooldown !== undefined && { cooldown }) };
+}
+
+/**
+ * Apply attached when and then rules to a disposable play tree only.
+ * Nodes and their rules run in tree and array order against the same touch snapshot.
+ * @param {object} world Root of the play copy.
+ * @param {Array<[object, object]>} pairs Touch pairs collected this frame.
+ * @param {boolean} firstFrame True only on the first frame of play.
+ * @param {{held: Set<string>, taps: string[]}} [keys] Shared keyboard snapshot for this frame.
+ * @param {number} [dt=0] Elapsed simulation time in seconds.
+ * @param {function(object): void} [scheduleSound] Receives detached playback cues.
+ */
+export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) {
+  if (firstFrame || !sessions.has(world)) {
+    sessions.set(world, { count: 0, serial: 0, time: 0, last: new WeakMap(), timers: new WeakMap() });
+    resetVariableValues(world);
+  }
+  const session = sessions.get(world);
+  const elapsed = Number.isFinite(dt) ? Math.max(0, dt) * 1000 : 0;
+  session.time += elapsed;
+  const pending = [];
+  let reserved;
+  const positions = new Map();
+  function locate(node, x, y) {
+    const pos = node.transform.position;
+    const here = { x: x + pos.x, y: y + pos.y };
+    positions.set(node, here);
+    for (const child of node.children) locate(child, here.x, here.y);
+  }
+  locate(world, 0, 0);
   function spawn(rule, anchor) {
     const { when, then } = rule;
     const wait = then.cooldown ?? (when.kind === 'touch' ? TOUCH_SPAWN_COOLDOWN : 0);
@@ -122,13 +176,24 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
   for (const code of keys?.taps ?? []) taps.set(code, (taps.get(code) ?? 0) + 1);
   const destroyed = new Set();
   function visit(node) {
+    if (destroyed.has(node)) return;
     for (const rule of node.rules ?? []) {
+      if (destroyed.has(node)) break;
       const { when, then } = rule;
       const touched = when.kind === 'touch' && touches.get(node)?.find(other => when.target === 'anything' || other.id === when.target);
       const matches = when.kind === 'worldStart' ? firstFrame : touched;
       // Read the snapshot without consuming it so matching sibling rules also fire.
       let count = when.kind === 'key' && when.code ? (when.mode === 'held'
         ? Number(keys?.held.has(when.code) ?? false) : taps.get(when.code) ?? 0) : Number(Boolean(matches));
+      if (when.kind === 'overlapBegins' || when.kind === 'overlapEnds') {
+        // Consume the collision pass queue, never detect overlaps here.
+        const queue = pairs.edges?.[when.kind === 'overlapBegins' ? 'begins' : 'ends'] ?? [];
+        count = queue.filter(([a, b]) => {
+          if (destroyed.has(a) || destroyed.has(b)) return false;
+          const other = a === node ? b : b === node ? a : null;
+          return other && (!when.name || other.name === when.name);
+        }).length;
+      }
       if (when.kind === 'every' || when.kind === 'after') {
         // Count scheduled boundaries, not frames. Failed conditions still consume
         // an event. Absolute deadlines prevent frame rounding from accumulating.
@@ -144,6 +209,7 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
         timer.fired += count;
       }
       for (let i = 0; i < count; i++) {
+        if (destroyed.has(node)) break;
         // Recheck for each queued tap or timer tick, never cache a whole frame.
         if (!conditionsPass(world, rule.conditions)) continue;
         if (then.kind === 'setVariable') setVariable(world, then.variable, then.value);
@@ -152,8 +218,12 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
         else if (then.kind === 'playSound') playSound(rule);
         else if (['moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo'].includes(then.kind)) startMove(node, then);
         else if (then.kind === 'destroy') {
-          // Mark now and sweep after traversal so no sibling is skipped.
-          if (node !== world) destroyed.add(node);
+          // Mark the entire subtree immediately, sweep after ordered dispatch.
+          if (node !== world) {
+            const mark = item => { destroyed.add(item); item.children.forEach(mark); };
+            mark(node);
+            forgetOverlaps(world, destroyed);
+          }
         } else if (then.kind === 'changeColor') {
           if (node.shape) node.shape.color = then.color;
         } else {
@@ -178,7 +248,7 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
   function sweep(parent) {
     for (let i = parent.children.length - 1; i >= 0; i--) {
       const child = parent.children[i];
-      if (destroyed.has(child)) parent.children.splice(i, 1);
+      if (destroyed.has(child)) { parent.children.splice(i, 1); child.parent = null; }
       else sweep(child);
     }
   }
@@ -187,3 +257,4 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
   // New nodes render immediately and enter movement, collision, and rules next frame.
   for (const born of pending) world.addChild(born);
 }
+  
