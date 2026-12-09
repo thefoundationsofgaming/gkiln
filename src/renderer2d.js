@@ -1,3 +1,4 @@
+import { advanceCamera, cameraView, playCameraSession, readPlaySettings } from './play-camera.js';
 import { playCameraView } from './transform.js';
 
 /**
@@ -55,10 +56,29 @@ export function createRenderer2D(canvas) {
     ctx.restore();
   }
 
+  /** Resolve nested target transforms through the existing hard-lock path. */
+  function targetPoint(root) {
+    const view = playCameraView(root, canvas.width, canvas.height);
+    return view ? { x: canvas.width / 2 - view.x, y: canvas.height / 2 - view.y } : null;
+  }
+
   return {
     /** Draw play using the current canvas dimensions, including fullscreen. */
+    /** Advance only from the unpaused play update, never from drawing.
+     * @param {object} root Disposable world. @param {number} seconds Play step.
+     */
+    updatePlay(root, seconds) {
+      const camera = playCameraSession(root);
+      camera.position = advanceCamera(camera.position, targetPoint(root), seconds,
+        readPlaySettings(root).cameraSmoothing);
+    },
+    /** Draw without advancing time, including while paused. */
     drawPlay(root) {
-      this.draw(root, playCameraView(root, canvas.width, canvas.height));
+      const camera = playCameraSession(root), target = targetPoint(root);
+      // Hard lock stays exact even before the first update or after target removal.
+      const position = !target || readPlaySettings(root).cameraSmoothing === 0
+        ? advanceCamera(camera.position, target, 0, 0) : camera.position;
+      this.draw(root, cameraView(position, target, canvas.width, canvas.height, camera.zoom));
     },
     draw(root, view) {
       // Clear in canvas coordinates before applying any node transforms.
