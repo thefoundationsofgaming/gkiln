@@ -1,11 +1,11 @@
-import { listVariables, createVariable, renameVariable, removeVariable, setVariableStart, getVariable, setVariable, changeVariable, copyConditions, variableAction } from '../../src/variables.js';
+import { listVariables, createVariable, renameVariable, removeVariable, setVariableStart, getVariable, setVariable, changeVariable, copyConditions, variableAction, conditionMode, copyOverlapFilter } from '../../src/variables.js';
 import { setCameraSmoothing, setDefaultPlayZoom } from '../../src/play-camera.js';
 import { setCameraTarget, clearCameraTarget } from '../../src/transform.js';
 import { copyRule, snapshotNode, serializeScene, validateProject } from './project.js';
 import { playSoundAction, spawnAction } from '../../src/systems/rules.js';
 import { copyMoveAction } from '../../src/systems/movement.js';
 import { copyBehavior } from '../../src/systems/movement.js';
-import { Node, reparentNode } from '../../src/node.js';
+import { Node, reparentNode, copyTags, addTag, removeTag } from '../../src/node.js';
 
 /**
  * Create a document and its selection without depending on a browser.
@@ -31,6 +31,7 @@ export function createEditorState() {
   /** Rebuild a detached tree without rewriting references to existing data. */
   function cloneNode(data) {
     const node = new Node(data.name);
+    node.tags = copyTags(data.tags);
     node.id = crypto.randomUUID();
     for (const key of ['position', 'rotation', 'scale']) Object.assign(node.transform[key], data[key]);
     if (data.shape) node.shape = { ...data.shape };
@@ -242,6 +243,10 @@ export function createEditorState() {
       return true;
     },
     /** Change the human-readable label without changing identity. */
+    /** Add a validated filter label to an attached node. */
+    addTag(node, label) { return contains(node) && addTag(node, label); },
+    /** Remove a label, leaving all behaviors and rules untouched. */
+    removeTag(node, label) { return contains(node) && removeTag(node, label); },
     renameNode(node, name) {
       if (!contains(node) || typeof name !== 'string') return false;
       node.name = name;
@@ -322,12 +327,13 @@ export function createEditorState() {
       if (action === 'changeColor' && (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color))) return false;
       if (action === 'push' && ![vx, vy].every(Number.isFinite)) return false;
       let conditions;
-      try { conditions = copyConditions(rule.conditions); } catch { return false; }
+      try { conditions = copyConditions(rule.conditions); conditionMode(rule.conditionMode);
+        if (['overlapBegins', 'overlapEnds'].includes(event)) copyOverlapFilter(rule.when); } catch { return false; }
       const id = rule.id ?? crypto.randomUUID();
       if (typeof id !== 'string' || !id) return false;
       // Copy only supported fields so inspector objects never become scene data.
       const when = event === 'key' ? { kind: event, code, label, mode }
-        : ['overlapBegins', 'overlapEnds'].includes(event) ? { kind: event, name: rule.when.name ?? '' }
+        : ['overlapBegins', 'overlapEnds'].includes(event) ? { kind: event, ...copyOverlapFilter(rule.when) }
         : event === 'touch' ? { kind: event, target }
         : ['every', 'after'].includes(event) ? { kind: event, seconds: rule.when.seconds } : { kind: event };
       let then;
@@ -351,8 +357,8 @@ export function createEditorState() {
         : action === 'changeColor' ? { kind: action, color } : { kind: action };
       node.rules ??= [];
       const index = node.rules.findIndex(entry => entry.id === id);
-      if (index < 0) node.rules.push({ id, when, then, ...(conditions !== undefined && { conditions }) });
-      else node.rules[index] = { id, when, then, ...(conditions !== undefined && { conditions }) };
+      if (index < 0) node.rules.push({ id, when, then, ...(rule.conditionMode !== undefined && { conditionMode: rule.conditionMode }), ...(conditions !== undefined && { conditions }) });
+      else node.rules[index] = { id, when, then, ...(rule.conditionMode !== undefined && { conditionMode: rule.conditionMode }), ...(conditions !== undefined && { conditions }) };
       return true;
     },
     /** Capture the selected source subtree now, not when the rule fires. */
