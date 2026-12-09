@@ -363,3 +363,159 @@ call those exact methods. Low-level hosts call renderer.updatePlay(playRoot, dt)
 after movement and rules on each unpaused update, then renderer.drawPlay(playRoot).
 Drawing alone never advances catch-up. No dependency or new canon ruling was
 needed for this build.
+
+
+## Game logic: numbers, conditions, text and play-clock events
+
+The Variables group in Inspector is project-wide and remains available with no
+selection. Add a name and starting number, edit a name to rename it, change its
+Starting value, or Remove variable. A new definition starts at zero unless given
+a different finite number. The core and visual form reject duplicate names and
+nonfinite numbers rather than coercing them.
+
+Names are case-sensitive strings, like the existing human-readable node labels,
+not JavaScript identifiers. Spaces inside a name are legal. Names must be
+nonempty, have no leading or trailing whitespace, and contain no braces or line
+breaks. Node names have no identifier grammar to reuse, and rule identity uses
+stable IDs rather than a name grammar. Braces are reserved for text tokens.
+Rename preserves matching action, condition and template references, including
+captured spawn templates. Remove leaves references visible: a missing-variable
+action does nothing, a condition on a missing variable is false, and a missing
+text token stays literal. Recreating that name reconnects those references.
+
+Definitions are project data: an ordered variables array of name and start
+records. Runtime numbers are not. Each Play resets a disposable world's number
+map to the starting values; set and change write only that WeakMap session.
+Export, autosave, history and new-tab snapshots retain starting values, never the
+score reached during Play. Editing controls are locked while playing.
+
+### Actions and optional conditions
+
+In a node's Rules inspector, Set variable chooses a definition and writes the
+Number. Change variable adds the Number, including negatives for subtraction.
+Like other rule actions, the rule belongs to a node; the variable catalog itself
+is shared across the whole play world. A number must remain finite.
+
+Add AND condition adds an optional test to that rule: a chosen variable is
+exactly, is at least, or is at most a chosen number. Exactly means numeric equality,
+not approximate equality. Every condition must pass. Removing all conditions or
+loading a rule without a conditions field means always true, as before. The
+condition is checked at each firing in the rules pass before that firing's
+action. If it fails, nothing happens. It does not wait for the number to change;
+a new event must fire. Missing-variable conditions fail closed.
+
+The frame order is still movement, collision, rules, render. Rules visit the
+world in parent-before-child tree order, then each node's rule array order.
+A later rule sees earlier writes in the same pass. If multiple taps or timer
+boundaries are queued in one frame, all firings of one rule run before the next
+rule. Conditions are checked again for each firing, so even that rule can see
+its own earlier writes. This is ordered execution, not a simultaneous snapshot
+of variable values. Existing touch-pair and key snapshots are unchanged.
+
+### Text is attached appearance on a full node
+
+Text in Palette creates a normal named node with a transform, children, rules
+and behaviors, just like Rectangle. It can be dragged, selected, parented,
+rotated, scaled, copied and exported. Its appearance is shape data with kind
+text, template, fontSize and color. Inspector exposes Text template, Font size
+and Color. Canvas draws a centered single line in the browser's sans-serif font.
+Text selection uses browser-measured width and a font-size line box. Text does
+not acquire a collision body from this addition.
+
+A template such as Score: {score} replaces each exact matching name in braces
+with its current number on every render. Repeated tokens work. Unknown names
+render plainly with braces, such as {unknown}, and never crash rendering. Empty
+braces stay as written. Numbers use JavaScript's normal String conversion.
+Editing shows starting-value interpolation; Play shows session values. The
+DOM-free interpolateText function computes the exact same string passed to
+Canvas. The renderer never rewrites a template to store its displayed result.
+
+### Timers use only unpaused play seconds
+
+When offers Every N seconds and Once after N seconds. Interval seconds must be
+finite and greater than zero. The first event is after the whole interval, not
+at Play start. Repeating events stay on absolute interval boundaries rather
+than adding frame delays. A long play step delivers each elapsed boundary in
+the same rules dispatch. A once event fires exactly once. Failed conditions
+consume the event, including a once event; repeating timers try at their next
+scheduled boundary. A newly spawned node starts its timers when it joins the
+next rules pass, with time measured from its birth boundary.
+
+Pause freezes the shared play clock. Resume rebases the animation clock so
+paused wall time never catches up. Stop on the play surface discards all timer
+and number state; a fresh Play starts over. The Stop rule action still stops
+movement channels and velocity, not the world's clock. Both in-place and
+separate-tab play already call the same rules core. No extra timer scheduler
+or wall-clock timeout was added.
+
+### Project format and the shared code API
+
+The project schema advances from 7 to 8. Older schemas migrate through the same
+copy-and-validate path used for camera settings and sounds, gaining an empty
+variables catalog. Existing node data and absent conditions stay unchanged.
+Text appearance, timer event parameters, variable action fields and condition
+lists roundtrip through that codec. Schema identifiers are format metadata,
+not product release numbers.
+
+The visual controls call createEditorState methods, not a second logic engine:
+
+~~~js
+import { createEditorState } from './editor/js/editor-state.js';
+import { variableAction, getVariable, setVariable, changeVariable,
+  resetVariableValues, interpolateText } from './src/variables.js';
+import { runRules } from './src/systems/rules.js';
+
+const state = createEditorState();
+state.createVariable('score');
+state.listVariables(); // Detached [{ name: 'score', start: 0 }].
+state.setVariableStart('score', 10);
+state.renameVariable('score', 'points');
+state.renameVariable('points', 'score');
+const label = state.addNode('text', { x: 240, y: 120 });
+state.setTextTemplate(label, 'Score: {score}');
+state.setShapeProperty(label, 'fontSize', 36);
+state.setShapeProperty(label, 'color', '#ffffff');
+state.addRule(label, {
+  when: { kind: 'key', code: 'KeyS', label: 's', mode: 'tapped' },
+  then: variableAction('changeVariable', 'score', 1),
+});
+state.addRule(label, {
+  when: { kind: 'every', seconds: 2 },
+  conditions: [{ kind: 'atLeast', variable: 'score', value: 3 }],
+  then: { kind: 'changeColor', color: '#00ff00' },
+});
+// Other definitions:
+// when: { kind: 'after', seconds: 5 }
+// then: variableAction('setVariable', 'score', 0)
+// conditions: [{ kind: 'exactly', variable: 'score', value: 3 },
+//              { kind: 'atMost', variable: 'score', value: 10 }]
+// state.removeVariable('score') removes a project definition.
+
+// A host runs these on a disposable playRoot decoded from the project.
+// The normal editor play loop owns reset and calls runRules with firstFrame true.
+// A custom host may initialize values before reading them:
+// resetVariableValues(playRoot);
+// setVariable(playRoot, 'score', 5);
+// changeVariable(playRoot, 'score', -1);
+// getVariable(playRoot, 'score');
+// interpolateText('Score: {score}', playRoot);
+// runRules(playRoot, touchPairs, firstFrame, keySnapshot, dtSeconds, soundSink);
+~~~
+
+The variable module also exports listVariables(root), createVariable(root, name,
+start), renameVariable(root, name, replacement), removeVariable(root, name) and
+setVariableStart(root, name, start), the very operations wrapped by editor state.
+State exposes getVariable, setVariable and changeVariable too. Runtime hosts use
+the disposable play root; writing a value on the editing root does not redirect
+the editor's separate preview. The first rules pass with firstFrame true always
+resets values and timers before firing world-start rules. copyConditions and
+variableAction validate detached rule data; state.addRule validates and copies
+all supported fields and preserves a supplied rule ID for edits. Timer events
+need no separate scheduling API. The normal host must pass only unpaused dt.
+
+Open ground: strings and other variable types, OR conditions, multiline text
+layout, and collision events. Collision events are the named next slice, not
+part of this build. Existing collision implementation is untouched. Text is
+appearance attached to the existing node, and conditions extend existing rule
+data, so no new engine-law ruling was needed. DESIGN.md and ROADMAP.md remain
+unchanged and append-only.
