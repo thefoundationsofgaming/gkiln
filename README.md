@@ -285,13 +285,13 @@ Only the action definitions are saved in rules. Elapsed time, captured endpoints
 
 Import the APIs from src/systems/movement.js. Both rules and these functions call startMove and advance in the same movement pass, before collision, rules and render. Easing defaults to linear in code; definitions stored in rules include an explicit easing.
 
- js
+```js
 import { rotateBy, rotateTo, scaleTo } from './src/systems/movement.js';
 
 rotateBy(playRoot, nodeId, { degrees: 720, seconds: 2, easing: 'smooth' });
 rotateTo(playRoot, nodeId, { degrees: -90, seconds: 1, easing: 'ease-out' });
 scaleTo(playRoot, nodeId, { x: 2, y: 0.5, seconds: 2, easing: 'ease-in' });
- 
+```
 
 Each returns whether a matching owner accepted valid settings. Invalid settings leave current glides untouched. A rule action uses the same settings plus kind: rotateBy, rotateTo, or scaleTo.
 
