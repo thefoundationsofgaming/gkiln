@@ -519,3 +519,88 @@ part of this build. Existing collision implementation is untouched. Text is
 appearance attached to the existing node, and conditions extend existing rule
 data, so no new engine-law ruling was needed. DESIGN.md and ROADMAP.md remain
 unchanged and append-only.
+
+## Collision edges and runtime destruction
+
+Overlap begins and Overlap ends are edge events in the Rules inspector. Set
+Other node name to an exact node name, or leave it blank to match any node.
+Duplicate names match every live node bearing that name. A missing name matches
+nothing. These filters use names, unlike the older Touches event's stable ID.
+Each matching pair contributes one firing. Staying overlapped never repeats a
+begins event; separation fires ends once, and re-touch fires begins again.
+
+Collision uses the existing collectTouches detector unchanged: rect and circle
+appearances have inclusive axis-aligned bounds, including edge contact. Circle
+bounds are boxes, not radial circle tests. Local signed scale becomes absolute
+extents, ancestor offsets use translation only, and rotation is ignored. Nodes
+without these appearances, including text and shapeless containers, do not
+collide. There is no additional body flag or second detector in this feature.
+
+The collision pass compares its current pairs with its previous snapshot and
+queues begins and ends. The rules pass consumes that queue in parent-before-child
+tree order, then rule-array order. Movement, collision, rules, render stays the
+frame order. A later rule sees earlier variable writes. Each firing checks its
+AND conditions anew. A failed condition consumes that touch edge: changing the
+number while contact lingers does not retry it. Separate and re-touch to produce
+another begins event. Pause runs neither collision nor rules and Resume does
+not invent contacts or catch up paused wall time.
+
+Overlap memory belongs to a WeakMap keyed by the disposable play root, never to
+project data or exported JSON. Stop discards that preview. Fresh Play decodes the
+full project and starts with no overlap history, so initially touching shapes
+produce begins on their first collision pass. Custom hosts reusing a play root
+can call resetOverlaps(root) before their first collision pass.
+
+Destroy is the existing shared action, now with immediate rule retirement. It
+removes the owner and its entire subtree from the disposable world. All their
+remaining queued events and later rules in that frame are suppressed, without
+skipping surviving siblings. The scene root remains the protected container.
+The project tree is never edited by runtime destruction; Stop restores the
+original scene, and fresh Play includes every original coin again. Put sound
+and score rules before a destroy rule when building a pickup.
+
+A destroyed camera target follows the existing missing-target resolver: follow
+falls back to the fixed view, without changing the project's target choice.
+Name filters matching nothing do nothing. Destroy frees overlap pairs involving
+the removed subtree without generating synthetic exits. Surviving nodes can
+produce later real edges. Spawned nodes join collision next frame, with fresh
+node identities and no stale history, even when they reuse a destroyed name.
+
+### Shared code door
+
+The visual controls use state.addRule and the same runRules core as code. No
+separate listener system is needed. The generic rule envelope needs no format
+change. The following actions can be added to the same coin in this order:
+
+~~~js
+state.addRule(coin, {
+  when: { kind: 'overlapBegins', name: 'Player' },
+  then: { kind: 'playSound', soundId: pickupSoundId },
+});
+state.addRule(coin, {
+  when: { kind: 'overlapBegins', name: 'Player' },
+  then: { kind: 'changeVariable', variable: 'score', value: 1 },
+});
+state.addRule(coin, {
+  when: { kind: 'overlapBegins', name: 'Player' },
+  then: { kind: 'destroy' },
+});
+// Exit event: when: { kind: 'overlapEnds', name: '' }
+// Custom hosts use a disposable root and unpaused elapsed seconds:
+// move(playRoot, dt, bounds);
+// const pairs = collectTouches(playRoot);
+// runRules(playRoot, pairs, firstFrame, keys, dt, scheduleSound);
+// render(playRoot);
+~~~
+
+collectTouches returns its existing pairs array with a non-enumerable edges
+queue. overlapEdges(previous, current) exposes the pure identity comparison for
+headless tests. forgetOverlaps(root, removedNodes) retires dead pairs; the rules
+core calls it on destroy. These functions live in src/systems/collision.js.
+Ordinary hosts pass the collision result directly to runRules, without cloning
+away its queue or collecting twice in one frame. The existing repeating Touches
+event remains available and unchanged.
+
+Open ground: an is touching condition, tag or group filters, and collision
+response beyond events. No new canon ruling emerged. DESIGN.md and ROADMAP.md
+remain unchanged. This section supersedes the earlier next-slice note above.
