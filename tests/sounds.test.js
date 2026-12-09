@@ -44,6 +44,8 @@ test('touch sound cues obey the cooldown and carry a detached recipe', () => {
 test('code-authored key and start rules use the edited catalog', () => {
   const state = createEditorState();
   const { root } = state;
+  const subject = new Node('Speaker');
+  root.addChild(subject);
   const [starter] = starterSounds();
   defineSound(root, starter);
   const sound = editSound(root, starter.id, { frequency: 550, name: 'Edited' });
@@ -51,8 +53,8 @@ test('code-authored key and start rules use the edited catalog', () => {
   assert.throws(() => editSound(root, sound.id, { duration: -1 }), RangeError);
   assert.deepEqual(listSounds(root), [sound]);
   const then = playSoundAction(sound.id);
-  assert.ok(state.addRule(root, { id: 'start', when: { kind: 'worldStart' }, then }));
-  assert.ok(state.addRule(root, { id: 'key', when: { kind: 'key', mode: 'tapped', code: 'KeyK', label: 'K' }, then }));
+  assert.ok(state.addRule(subject, { id: 'start', when: { kind: 'worldStart' }, then }));
+  assert.ok(state.addRule(subject, { id: 'key', when: { kind: 'key', mode: 'tapped', code: 'KeyK', label: 'K' }, then }));
   const cues = [];
   const schedule = cue => cues.push(cue);
   runRules(root, [], true, undefined, 0, schedule);
