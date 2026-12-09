@@ -1,6 +1,6 @@
 import { listSounds } from '../../src/sounds.js';
 import { TOUCH_SPAWN_COOLDOWN } from '../../src/systems/rules.js';
-import { groupCenter, hitTest, marqueeNodes, parentDelta, transformGroup, screenToWorld, worldToScreen, zoomAt } from './workspace-tools.js';
+import { groupCenter, hitTest, marqueeNodes, parentDelta, transformGroup, screenToWorld, worldToScreen, zoomAt, snapMove } from './workspace-tools.js';
 import { assignAsset, importAsset, listAssets, removeAsset, renameAsset } from '../../src/assets.js';
 
 /**
@@ -81,6 +81,9 @@ export function commitPainterShape(ctx, history, drag, end) {
  * @param {Document} doc Editor document.
  * @param {ReturnType<import('./editor-state.js').createEditorState>} state Scene API.
  */
+// Keep tool preferences across workspace mounts without serializing them.
+const snap = { enabled: false, size: 16 };
+
 export function createEditorUI(doc, state, assetHooks = {}) {
   const canvas = doc.querySelector('#viewport');
   const tree = doc.querySelector('#tree');
@@ -90,9 +93,40 @@ export function createEditorUI(doc, state, assetHooks = {}) {
   const assetFile = doc.querySelector('#asset-file');
   const assetImport = doc.querySelector('#asset-import');
   const toolbar = doc.querySelector('.toolbar');
+  // The toolbar outlives workspace mounts. Reuse controls and replace their handlers.
+  let toggle = toolbar.querySelector('#move-snap');
+  let spacing = toolbar.querySelector('#move-snap-size');
+  if (!toggle) {
+    toggle = doc.createElement('button');
+    toggle.id = 'move-snap';
+    toggle.type = 'button';
+    toggle.textContent = 'Snap';
+    spacing = doc.createElement('input');
+    spacing.id = 'move-snap-size';
+    spacing.type = 'number';
+    spacing.step = 'any';
+    spacing.style.width = '5em';
+    spacing.setAttribute('aria-label', 'Snap size in world units');
+    spacing.setAttribute('list', 'move-snap-sizes');
+    const sizes = doc.createElement('datalist');
+    sizes.id = 'move-snap-sizes';
+    for (const size of [4, 8, 16, 32]) {
+      const option = doc.createElement('option');
+      option.value = size;
+      sizes.append(option);
+    }
+    toolbar.append(toggle, spacing, sizes);
+  }
+  toggle.onclick = () => { snap.enabled = !snap.enabled; refreshTools(); };
+  spacing.onchange = () => {
+    const size = spacing.valueAsNumber;
+    if (Number.isFinite(size) && size > 0) snap.size = size;
+    spacing.value = snap.size;
+  };
+  spacing.value = snap.size;
   const status = doc.querySelector('#tool-status');
   const help = doc.querySelector('#help');
-  const tools = { select: 'Click or Shift-click shapes, or drag empty space to select by rectangle.', move: 'Drag a shape to move it.',
+  const tools = { select: 'Click or Shift-click shapes, or drag empty space to select by rectangle.', move: 'Drag a shape to move it. Alt-drag to change its parent.',
     rotate: 'Drag a selection around its shared center to rotate it.', scale: 'Drag toward or away from the selection center to resize it.' };
   let tool = 'select';
   /** Keep toolbar, instructions and selection name in sync. */
@@ -101,6 +135,8 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       button.setAttribute('aria-pressed', String(button.dataset.tool === tool));
       button.disabled = playing;
     }
+    toggle.setAttribute('aria-pressed', String(snap.enabled));
+    toggle.disabled = spacing.disabled = playing;
     const label = tool[0].toUpperCase() + tool.slice(1);
     status.textContent = label + ' | ' + (state.selectionNodes.length > 1 ? state.selectionNodes.length + ' selected' : state.selection ? state.selection.name || '(unnamed)' : 'No selection');
     help.textContent = playing ? 'Stop the preview to edit.' : tools[tool] + ' Drag shapes in from Palette. Arrow keys nudge; Delete removes.';
@@ -689,6 +725,16 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       refresh();
       return;
     }
+    // Alt is sampled at pointerdown; this gesture never changes position.
+    if (tool === 'move' && e.altKey) {
+      e.preventDefault();
+      state.selectNode(row.node);
+      canvas.setPointerCapture(e.pointerId);
+      assetHooks.beginGesture?.();
+      drag = { id: e.pointerId, child: row.node, screenStart: screen(e), target: null };
+      refresh();
+      return;
+    }
     if (!state.selectionNodes.includes(row.node)) state.selectNode(row.node);
     refresh();
     const chosen = new Set(state.selectionNodes);
@@ -702,8 +748,18 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     if (tool !== 'move' && radius < 1e-6) return;
     canvas.setPointerCapture(e.pointerId);
     assetHooks.beginGesture?.();
-    drag = { id: e.pointerId, poses, pivot, start: p, radius };
+    drag = { id: e.pointerId, poses, pivot, start: p, radius, single: chosen.size === 1, grid: snap.enabled ? snap.size : null };
   });
+  /** True only inside the viewport, even while it holds pointer capture. */
+  const inside = p => p.x >= 0 && p.y >= 0 && p.x < canvas.width && p.y < canvas.height;
+  /** Apply a Move sample from the original pose, never from accumulated deltas. */
+  function moveSample(e) {
+    const p = point(e);
+    const { start, pivot, poses, single, grid } = drag;
+    const delta = { x: p.x - start.x, y: p.y - start.y };
+    const change = grid === null ? { dx: delta.x, dy: delta.y } : snapMove(delta, grid, single ? pivot : null);
+    transformGroup(state, poses, pivot, change);
+  }
   doc.addEventListener('pointermove', e => {
     if (playing || drag?.id !== e.pointerId) return;
     if (drag.pan) {
@@ -714,11 +770,22 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       return;
     }
     if (drag.marquee) { drag.marquee.end = point(e); return; }
+    if (drag.child) {
+      const p = screen(e);
+      drag.target = inside(p) ? hitTest(view, p, entries())?.node ?? null : null;
+      drag.cursor = inside(p) ? p : null;
+      return;
+    }
     if (!drag.poses) return;
+    if (tool === 'move') {
+      drag.moved = true;
+      moveSample(e);
+      refresh();
+      return;
+    }
     const { poses, pivot, start, radius } = drag;
     const p = point(e);
-    const change = tool === 'move' ? { dx: p.x - start.x, dy: p.y - start.y }
-      : tool === 'rotate' ? { angle: Math.atan2(p.y - pivot.y, p.x - pivot.x)
+    const change = tool === 'rotate' ? { angle: Math.atan2(p.y - pivot.y, p.x - pivot.x)
         - Math.atan2(start.y - pivot.y, start.x - pivot.x) }
         : { factor: Math.max(.01, Math.hypot(p.x - pivot.x, p.y - pivot.y) / radius) };
     transformGroup(state, poses, pivot, change);
@@ -727,7 +794,27 @@ export function createEditorUI(doc, state, assetHooks = {}) {
   doc.addEventListener('pointerup', e => {
     if (playing) return;
     if (drag?.id !== e.pointerId) return;
-    const { kind, marquee, screenStart } = drag;
+    const { kind, marquee, screenStart, child } = drag;
+    if (child) {
+      const p = screen(e);
+      let result;
+      if (inside(p) && Math.hypot(p.x - screenStart.x, p.y - screenStart.y) >= 3) {
+        const target = hitTest(view, p, entries())?.node ?? null;
+        result = state.reparentSelection(child, target);
+        refresh();
+      }
+      drag = null;
+      assetHooks.endGesture?.();
+      if (result && !result.changed) {
+        console.info(result.reason);
+        assetHooks.error?.(result.reason);
+      }
+      return;
+    }
+    if (tool === 'move' && drag.poses && drag.moved) {
+      moveSample(e);
+      refresh();
+    }
     if (marquee) {
       const end = screen(e);
       if (Math.hypot(end.x - screenStart.x, end.y - screenStart.y) >= 3) {
@@ -837,16 +924,25 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         ctx.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
         ctx.restore();
       }
+      // The drag marker follows the pointer while the actual child stays put.
+      if (drag?.cursor) {
+        ctx.save();
+        ctx.strokeStyle = '#83f6ef';
+        ctx.lineWidth = 2;
+        ctx.strokeRect(drag.cursor.x + 8, drag.cursor.y + 8, 14, 14);
+        ctx.restore();
+      }
       const chosen = new Set(state.selectionNodes);
-      for (const row of entries().filter(entry => chosen.has(entry.node))) {
+      const target = drag?.target;
+      for (const row of entries().filter(entry => chosen.has(entry.node) || entry.node === target)) {
       const s = row?.node.shape;
       if (!s) continue;
       ctx.save();
       const { a, b, c, d, e, f } = row.matrix;
       const origin = worldToScreen(view, { x: e, y: f });
       ctx.transform(a * view.zoom, b * view.zoom, c * view.zoom, d * view.zoom, origin.x, origin.y);
-      ctx.strokeStyle = '#ffe0a6';
-      ctx.lineWidth = 2;
+      ctx.strokeStyle = row.node === target ? '#83f6ef' : '#ffe0a6';
+      ctx.lineWidth = row.node === target ? 4 : 2;
       if (s.kind === 'circle') {
         ctx.beginPath();
         ctx.arc(0, 0, s.r + 3, 0, Math.PI * 2);
