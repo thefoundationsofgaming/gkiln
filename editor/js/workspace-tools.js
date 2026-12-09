@@ -110,19 +110,20 @@ export function parentDelta({ a, b, c, d }, x, y) {
  * @param {object} pivot Shared world center.
  * @param {object} change Optional world translation, radians and uniform scale.
  */
-export function transformGroup(state, poses, pivot, { dx = 0, dy = 0, angle = 0, factor = 1 } = {}) {
+export function transformGroup(state, poses, pivot, { dx = 0, dy = 0, angle = 0, factor = 1, placement = false, rotationGesture = false } = {}) {
   const c = Math.cos(angle), s = Math.sin(angle);
   for (const { node, matrix, parent, rotation, scale } of poses) {
     const x = matrix.e - pivot.x, y = matrix.f - pivot.y;
     const local = parentDelta(parent, pivot.x + dx + factor * (c * x - s * y) - parent.e,
       pivot.y + dy + factor * (s * x + c * y) - parent.f);
     if (!local) continue;
-    state.moveNode(node, local);
+    // Only Move gestures quantize positions; rotating and scaling keep their pivot.
+    state.moveNode(node, local, placement);
     // A rotated axis stays representable even if inherited shear does not.
     const u = parent.a * Math.cos(rotation) + parent.c * Math.sin(rotation);
     const v = parent.b * Math.cos(rotation) + parent.d * Math.sin(rotation);
     const axis = parentDelta(parent, c * u - s * v, s * u + c * v);
-    state.rotateNode(node, (angle ? Math.atan2(axis.y, axis.x) : rotation) * 180 / Math.PI);
+    state.rotateNode(node, (angle ? Math.atan2(axis.y, axis.x) : rotation) * 180 / Math.PI, rotationGesture);
     state.scaleNode(node, scale.x * factor, scale.y * factor);
   }
 }
@@ -151,4 +152,63 @@ export function snapMove(delta, size, origin = null) {
   const { x = 0, y = 0 } = origin ?? {};
   return { dx: snapCoordinate(x + delta.x, size) - x,
     dy: snapCoordinate(y + delta.y, size) - y };
+}
+
+/**
+ * Read detached project-owned editing preferences. Missing fields gain defaults.
+ * Invalid explicit values are rejected before a project or setting can change.
+ * @param {object} root Scene root or project envelope.
+ * @returns {{snapEnabled:boolean,gridSize:number,rotationStep:number}} Plain data.
+ */
+export function readEditorSettings(root = {}) {
+  const data = root.editorSettings ?? {};
+  const { snapEnabled = true, gridSize = 10, rotationStep = 15 } = data;
+  if (typeof data !== 'object' || Array.isArray(data)
+      || typeof snapEnabled !== 'boolean' || !Number.isFinite(gridSize) || gridSize <= 0
+      || !Number.isFinite(rotationStep) || rotationStep < 0) {
+    throw new Error('Invalid editor snap settings.');
+  }
+  return { snapEnabled, gridSize, rotationStep };
+}
+
+/**
+ * Update a workspace choice atomically. Existing positions are never moved.
+ * @param {object} root Editable scene root.
+ * @param {object} patch Any subset of snapEnabled, gridSize and rotationStep.
+ * @returns {boolean} Whether a valid setting changed.
+ */
+export function setEditorSettings(root, patch) {
+  if (!patch || typeof patch !== 'object' || Object.keys(patch).some(key =>
+    !['snapEnabled', 'gridSize', 'rotationStep'].includes(key))) return false;
+  try {
+    const before = readEditorSettings(root);
+    const after = readEditorSettings({ editorSettings: { ...before, ...patch } });
+    if (JSON.stringify(before) === JSON.stringify(after)) return false;
+    root.editorSettings = after;
+    return true;
+  } catch { return false; }
+}
+
+/**
+ * Quantize local XY using the single coordinate quantizer. Never mutate input.
+ * Creation, paste, duplication and Move use this helper; imports do not.
+ * @param {object} root Scene root or project envelope.
+ * @param {{x:number,y:number}} point Parent-local position in pixels.
+ * @returns {{x:number,y:number}} Detached position, free when snap is off.
+ */
+export function snapPosition(root, { x, y }) {
+  const { snapEnabled, gridSize } = readEditorSettings(root);
+  return snapEnabled ? { x: snapCoordinate(x, gridSize), y: snapCoordinate(y, gridSize) } : { x, y };
+}
+
+/**
+ * Quantize an absolute local gesture angle, not an inspector entry or runtime.
+ * Zero step or disabled snapping preserves the supplied angle exactly.
+ * @param {object} root Scene root or project envelope.
+ * @param {number} degrees Local angle in degrees, including negative turns.
+ * @returns {number} Nearest step multiple, with the same tie rule as placement.
+ */
+export function snapRotation(root, degrees) {
+  const { snapEnabled, rotationStep } = readEditorSettings(root);
+  return snapEnabled ? snapCoordinate(degrees, rotationStep) : degrees;
 }
