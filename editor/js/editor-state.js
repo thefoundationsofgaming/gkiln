@@ -296,7 +296,7 @@ export function createEditorState() {
         && (code === '' ? label === '' : code !== 'Unidentified' && label.trim() !== '');
       if (event === 'key' ? !validKey : event !== 'worldStart'
           && (event !== 'touch' || typeof target !== 'string' || !target)) return false;
-      if (!['changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn', 'playSound', 'moveBy', 'moveTo'].includes(action)) return false;
+      if (!['changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn', 'playSound', 'moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo'].includes(action)) return false;
       if (action === 'changeColor' && (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color))) return false;
       if (action === 'push' && ![vx, vy].every(Number.isFinite)) return false;
       const id = rule.id ?? crypto.randomUUID();
@@ -313,7 +313,7 @@ export function createEditorState() {
           project.world.rules.push({ id: crypto.randomUUID(), when, then });
           validateProject(project);
         } catch { return false; }
-      } else if (action === 'moveBy' || action === 'moveTo') {
+      } else if (['moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo'].includes(action)) {
         then = copyMoveAction(rule.then);
         if (!then) return false;
       } else if (action === 'playSound') {
