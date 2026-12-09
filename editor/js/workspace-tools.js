@@ -124,3 +124,29 @@ export function transformGroup(state, poses, pivot, { dx = 0, dy = 0, angle = 0,
     state.scaleNode(node, scale.x * factor, scale.y * factor);
   }
 }
+
+/**
+ * Quantize a world coordinate or delta to the nearest grid line.
+ * @param {number} value Signed world coordinate.
+ * @param {number} size Positive finite grid spacing.
+ * @returns {number} Snapped value; invalid spacing leaves it unchanged.
+ */
+export function snapCoordinate(value, size) {
+  if (!Number.isFinite(size) || size <= 0) return value;
+  const snapped = Math.round(value / size) * size;
+  return Number.isFinite(snapped) ? snapped || 0 : value;
+}
+
+/**
+ * Derive a shared world translation for Move. A lone node lands on the grid;
+ * a group quantizes only the delta so its relative offsets stay intact.
+ * @param {{x:number,y:number}} delta Raw world translation.
+ * @param {number} size Grid spacing.
+ * @param {{x:number,y:number}|null} origin Single node's starting world origin.
+ * @returns {{dx:number,dy:number}} Translation for transformGroup.
+ */
+export function snapMove(delta, size, origin = null) {
+  const { x = 0, y = 0 } = origin ?? {};
+  return { dx: snapCoordinate(x + delta.x, size) - x,
+    dy: snapCoordinate(y + delta.y, size) - y };
+}
