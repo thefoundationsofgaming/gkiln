@@ -734,7 +734,8 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     title.textContent = 'Rules';
     section.append(title);
     const actions = [['changeColor', 'Change color'], ['destroy', 'Destroy'], ['stop', 'Stop'],
-      ['reverse', 'Reverse'], ['push', 'Push'], ['spawn', 'Spawn'], ['moveBy', 'Move by'], ['moveTo', 'Move to']];
+      ['reverse', 'Reverse'], ['push', 'Push'], ['spawn', 'Spawn'], ['moveBy', 'Move by'], ['moveTo', 'Move to'],
+      ['rotateBy', 'Rotate by'], ['rotateTo', 'Rotate to'], ['scaleTo', 'Scale to']];
     const sounds = listSounds(state.root);
     if (sounds.length || node.rules?.some(rule => rule.then.kind === 'playSound')) actions.push(['playSound', 'Play sound']);
     const others = state.listNodes().map(row => row.node).filter(other => other !== node);
@@ -782,6 +783,8 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         : kind === 'playSound' ? { kind, soundId: sounds[0]?.id ?? 'missing' }
         : kind === 'moveBy' ? { kind, dx: 0, dy: 0, seconds: 1, easing: 'linear' }
         : kind === 'moveTo' ? { kind, x: 0, y: 0, seconds: 1, easing: 'linear' }
+        : kind === 'rotateBy' || kind === 'rotateTo' ? { kind, degrees: 0, seconds: 1, easing: 'linear' }
+        : kind === 'scaleTo' ? { kind, x: 1, y: 1, seconds: 1, easing: 'linear' }
         : kind === 'push' ? { kind, vx: 0, vy: 0 }
         : kind === 'changeColor' ? { kind, color: node.shape?.color ?? '#000000' } : { kind } }));
       if (rule.then.kind === 'changeColor') field('Color', 'color', rule.then.color,
@@ -790,8 +793,10 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         field(axis, 'number', rule.then[axis], value => edit({ then: { ...current().then, [axis]: value } }), panel);
       }
       // Reuse inspector fields so inline edits keep the latest sibling values.
-      if (rule.then.kind === 'moveBy' || rule.then.kind === 'moveTo') {
+      if (['moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo'].includes(rule.then.kind)) {
         const axes = rule.then.kind === 'moveBy' ? [['dx', 'Delta X'], ['dy', 'Delta Y']]
+          : rule.then.kind.startsWith('rotate') ? [['degrees', 'Degrees']]
+          : rule.then.kind === 'scaleTo' ? [['x', 'Scale X'], ['y', 'Scale Y']]
           : [['x', 'X'], ['y', 'Y']];
         for (const [key, label] of [...axes, ['seconds', 'Seconds']]) {
           field(label, 'number', rule.then[key], value =>
