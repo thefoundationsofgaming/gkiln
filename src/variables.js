@@ -2,13 +2,31 @@ import { isTouching } from './systems/collision.js';
 import { validTag } from './node.js';
 
 /**
- * Named finite numbers and text templates shared by code, rules and the editor.
+ * Named typed values and text templates shared by code, rules and the editor.
  * Definitions belong to the project root. Values belong only to a play root's
  * WeakMap entry, so exporting a running world cannot leak score into its start.
  * Names are case-sensitive nonempty strings without braces or outer whitespace.
  * Node labels already accept strings; braces are reserved for interpolation.
  */
 const sessions = new WeakMap();
+
+/** Missing type means number for legacy in-memory definitions as well as imports. */
+export function variableType(root, name) {
+  const entry = root.variables?.find(v => v.name === name);
+  return entry ? entry.type ?? 'number' : undefined;
+}
+
+/** Accept only finite numbers or literal strings, including empty text. */
+function validValue(type, value) {
+  return type === 'string' ? typeof value === 'string' : type === 'number' && Number.isFinite(value);
+}
+
+/** Known names reject shape mismatches clearly; missing names still fail closed. */
+function requireType(root, name, value, operation) {
+  const type = variableType(root, name);
+  if (type && typeof value !== type) throw new TypeError(operation + ': variable "' + name + '" requires ' + type + '.');
+  return type;
+}
 
 /** @param {string} name Human-readable variable name. @returns {boolean} */
 export function validVariableName(name) {
@@ -20,17 +38,24 @@ export function listVariables(root) {
   return (root.variables ?? []).map(entry => ({ ...entry }));
 }
 
-/** Create a unique named number. Reject rather than silently coerce input. */
-export function createVariable(root, name, start = 0) {
-  if (!validVariableName(name) || !Number.isFinite(start) || root.variables?.some(v => v.name === name)) return false;
-  (root.variables ??= []).push({ name, start });
+/**
+ * Create a typed project definition. Omitted types preserve number behavior.
+ * Type is fixed at creation; strings default to empty text, numbers to zero.
+ * @param {object} root Project root. @param {string} name Unique legal name.
+ * @param {number|string} [start] Literal starting value, never coerced.
+ * @param {string} [type='number'] Number or string. @returns {boolean} Accepted.
+ */
+export function createVariable(root, name, start, type = 'number') {
+  if (start === undefined) start = type === 'string' ? '' : 0;
+  if (!validVariableName(name) || !validValue(type, start) || root.variables?.some(v => v.name === name)) return false;
+  (root.variables ??= []).push({ name, type, start });
   return true;
 }
 
 /** Change the starting value only; a running score is not a project edit. */
 export function setVariableStart(root, name, start) {
   const entry = root.variables?.find(v => v.name === name);
-  if (!entry || !Number.isFinite(start)) return false;
+  if (!entry || !validValue(requireType(root, name, start, 'Starting value'), start)) return false;
   entry.start = start;
   return true;
 }
@@ -70,7 +95,7 @@ export function removeVariable(root, name) {
   return true;
 }
 
-/** Begin a disposable play session, always from the stored starting numbers. */
+/** Begin a disposable play session, always from the stored starting values. */
 export function resetVariableValues(root) {
   sessions.set(root, new Map(listVariables(root).map(v => [v.name, v.start])));
 }
@@ -81,9 +106,9 @@ export function getVariable(root, name) {
   return values ? values.get(name) : root.variables?.find(v => v.name === name)?.start;
 }
 
-/** Write only known finite numbers; never mutate definitions. */
+/** Write a matching typed literal to session state, never to definitions. */
 export function setVariable(root, name, value) {
-  if (!Number.isFinite(value) || !root.variables?.some(v => v.name === name)) return false;
+  if (!validValue(requireType(root, name, value, 'Set variable'), value)) return false;
   if (!sessions.has(root)) resetVariableValues(root);
   sessions.get(root).set(name, value);
   return true;
@@ -91,12 +116,19 @@ export function setVariable(root, name, value) {
 
 /** Add a signed number through the same guarded write used by set. */
 export function changeVariable(root, name, amount) {
+  if (variableType(root, name) === 'string') throw new TypeError('Change variable requires a number variable: ' + name);
   return Number.isFinite(amount) && setVariable(root, name, getVariable(root, name) + amount);
 }
 
-/** Detached action data for both rule authoring paths. */
-export function variableAction(kind, variable, value) {
-  if (!['setVariable', 'changeVariable'].includes(kind) || !validVariableName(variable) || !Number.isFinite(value)) return null;
+/**
+ * Detached action data for both authoring paths. Supply type for a string set.
+ * @param {string} kind Action kind. @param {string} variable Target name.
+ * @param {number|string} value Literal. @param {string} [type='number'] Target type.
+ * @returns {object|null} Data, or null for an invalid literal or operation.
+ */
+export function variableAction(kind, variable, value, type = 'number') {
+  if (kind === 'changeVariable' && type === 'string') throw new TypeError('Change variable requires a number variable: ' + variable);
+  if (!['setVariable', 'changeVariable'].includes(kind) || !validVariableName(variable) || !validValue(type, value)) return null;
   return { kind, variable, value };
 }
 
@@ -133,11 +165,33 @@ export function copyConditions(conditions) {
   return conditions.map(condition => {
     const { kind, variable, value } = condition;
     if (kind === 'isTouching') return { kind, ...copyOverlapFilter(condition) };
-    if (!['exactly', 'atLeast', 'atMost'].includes(kind) || !validVariableName(variable) || !Number.isFinite(value)) {
+    if (!(kind === 'isExactly' ? typeof value === 'string' : ['exactly', 'atLeast', 'atMost'].includes(kind) && Number.isFinite(value)) || !validVariableName(variable)) {
       throw new TypeError('Invalid variable condition.');
     }
     return { kind, variable, value };
   });
+}
+
+/**
+ * Validate known variable references at authoring and import boundaries.
+ * Missing definitions remain legal dangling references with fail-closed runtime behavior.
+ * @param {object} root Project definitions. @param {object} then Action.
+ * @param {object[]} [conditions=[]] Conditions. @returns {void}
+ * @throws {TypeError} A known variable has an incompatible operation or literal.
+ */
+export function validateVariableRule(root, then, conditions = []) {
+  if (['setVariable', 'changeVariable'].includes(then.kind)) {
+    const type = variableType(root, then.variable);
+    if (type === 'string' && then.kind === 'changeVariable') throw new TypeError('Change variable requires a number variable: ' + then.variable);
+    if (type) requireType(root, then.variable, then.value, 'Set variable');
+  }
+  for (const condition of conditions) {
+    if (condition.kind === 'isTouching') continue;
+    const type = variableType(root, condition.variable);
+    if (type && (condition.kind === 'isExactly' ? type !== 'string' : type !== 'number')) {
+      throw new TypeError('Comparison does not support ' + type + ' variable: ' + condition.variable);
+    }
+  }
 }
 
 /**
@@ -154,7 +208,8 @@ export function conditionsPass(root, conditions = [], mode = 'ALL', owner) {
     const { kind, variable, value } = condition;
     if (kind === 'isTouching') return isTouching(root, owner, condition);
     const actual = getVariable(root, variable);
-    if (!Number.isFinite(actual)) return false;
+    if (kind === 'isExactly') return typeof actual === 'string' && actual === value;
+    if (!Number.isFinite(actual) || !Number.isFinite(value)) return false;
     return kind === 'exactly' ? actual === value : kind === 'atLeast' ? actual >= value : kind === 'atMost' && actual <= value;
   };
   return mode === 'ANY' ? conditions.some(test) : conditions.every(test);
