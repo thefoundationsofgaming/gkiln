@@ -22,6 +22,7 @@
     <canvas id="viewport" width="960" height="600" aria-label="Play viewport" hidden></canvas>
   </main>
   <script type="module">
+    import { bindPlayZoom } from './js/play-camera-controls.js';
     import { Node } from '../src/node.js?b=2026-12-07';
     import { createLoop } from '../src/loop.js?b=2026-12-07';
     import { createRenderer2D } from '../src/renderer2d.js?b=2026-12-07';
@@ -104,12 +105,25 @@
             runRules(world, pairs, firstFrame, keys, dt, audio.schedule);
             keys = consumeTaps(keys);
             firstFrame = false;
+            renderer.updatePlay(world, dt);
           },
           draw() { renderer.drawPlay(world); },
         });
+        const disarmZoom = bindPlayZoom(canvas, world, () => loop.isPaused());
+        const pause = document.createElement('button');
+        pause.type = 'button';
+        pause.textContent = 'Pause';
+        pause.addEventListener('click', () => {
+          keys = createKeyState();
+          if (loop.isPaused()) loop.resume(); else loop.pause();
+          pause.textContent = loop.isPaused() ? 'Resume' : 'Pause';
+        });
+        canvas.before(pause);
         const disarmKeys = armKeys(world, update => { keys = update(keys); });
         const stop = document.querySelector('#stop');
         const stopPlay = () => {
+          disarmZoom();
+          pause.remove();
           disarmKeys();
           loop.stop();
           audio.stop();
