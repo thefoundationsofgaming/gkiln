@@ -106,3 +106,7 @@ In Assets, choose **Draw image**. Choose 64, 128, 256, or 512 pixels per side. U
 Enter an asset name and choose **Save as asset**. Each save creates a new PNG. Rename or remove it in Assets, or assign it with **Appearance**. Closing the dialog keeps the draft for the session, but only saved assets persist through autosave and export. Existing assets cannot be reopened as drafts. Shapes, layers, and filters are future work.
 
 Scripts supply an embedded base64 image data URL directly. Use **importAsset(root, name, dataURL)**, **listAssets(root)**, **renameAsset(root, id, name)**, **removeAsset(root, id)**, and **assignAsset(root, node, id)** from **src/assets.js**. The panel uses the same API. Use the ID returned by importAsset to assign the image.
+
+The painter now also has **Rectangle**, **Ellipse**, and **Line** buttons alongside Brush and Eraser. The active tool is highlighted. Press and drag from one corner to the opposite corner for a filled rectangle or ellipse, or from one endpoint to the other for a line. The shape previews live as you drag and commits when you release. All shapes use the current color; Line uses the current **Brush size** as its stroke width. **Undo drawing** removes each committed shape in one step, sharing the same eight-entry history with freehand strokes, fills, and clears.
+
+Filled shapes have no outline mode or modifier to constrain squares and circles. Fill background is not a bucket for enclosed regions. Layers and filters are not included. Saving still creates a new PNG asset.
