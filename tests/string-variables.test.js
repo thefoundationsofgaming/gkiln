@@ -1,0 +1,219 @@
+/**
+ * Typed variable contracts through the actual project, rule and visual APIs.
+ * Engine time is advanced explicitly. Canvas records rendered strings. A tiny
+ * DOM boundary records controls and invokes their real handlers without a browser,
+ * dependencies, timers or a duplicate implementation of game logic.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Node } from '../src/node.js';
+import { createEditorState } from '../editor/js/editor-state.js';
+import { createEditorUI } from '../editor/js/editor-ui.js';
+import { serializeScene, deserializeScene, validateProject, copyRule } from '../editor/js/project.js';
+import { createRenderer2D } from '../src/renderer2d.js';
+import { runRules } from '../src/systems/rules.js';
+import { createVariable, getVariable, setVariable, changeVariable, resetVariableValues,
+  variableAction, copyConditions, conditionsPass, interpolateText, validateVariableRule } from '../src/variables.js';
+
+const make = name => new Node(name);
+const start = { kind: 'worldStart' };
+const tap = { kind: 'key', mode: 'tapped', code: 'KeyN', label: 'n' };
+const keys = { held: new Set(), taps: ['KeyN'] };
+const setName = value => variableAction('setVariable', 'playerName', value, 'string');
+const eq = value => ({ kind: 'isExactly', variable: 'playerName', value });
+/** Fresh real document with both variable kinds and one text node. */
+function fixture() {
+  const state = createEditorState();
+  state.createVariable('playerName', 'Guest', 'string'); state.createVariable('score', 2);
+  const node = state.addNode('text');
+  state.setTextTemplate(node, 'Hello {playerName}: {score} {unknown}');
+  return { state, node, root: state.root };
+}
+
+test('typed definitions default, roundtrip and reject unsupported starts without coercion', () => {
+  const state = createEditorState();
+  assert.equal(state.createVariable('text', undefined, 'string'), true);
+  assert.equal(state.createVariable('number'), true);
+  assert.deepEqual(state.listVariables(), [{ name: 'text', type: 'string', start: '' }, { name: 'number', type: 'number', start: 0 }]);
+  assert.equal(state.createVariable('wrong', 0, 'string'), false);
+  assert.equal(state.createVariable('wrong', '0', 'number'), false);
+  assert.equal(state.createVariable('wrong', '', 'boolean'), false);
+  assert.equal(state.setVariableStart('text', '007'), true);
+  assert.throws(() => state.setVariableStart('text', 7), /requires string/);
+  assert.throws(() => state.setVariableStart('number', '7'), /requires number/);
+  assert.equal(state.createVariable('text', 1), false);
+  const project = serializeScene(state.root);
+  assert.equal(project.schemaVersion, 10);
+  assert.deepEqual(serializeScene(deserializeScene(project, make)), project);
+  assert.equal(state.listVariables()[0].type, 'string');
+});
+
+for (const schema of [8, 9, 10]) test('absent type migrates as number from schema ' + schema + ' without mutating input', () => {
+  const { state, root, node } = fixture(); state.removeVariable('playerName');
+  state.addRule(node, { id: 'old', when: start, then: variableAction('changeVariable', 'score', 3) });
+  const old = serializeScene(root); old.schemaVersion = schema; delete old.variables[0].type;
+  const before = JSON.stringify(old), next = validateProject(old);
+  assert.equal(JSON.stringify(old), before);
+  assert.deepEqual(next.variables, [{ name: 'score', type: 'number', start: 2 }]);
+  const loaded = deserializeScene(old, make); runRules(loaded, [], true);
+  assert.equal(getVariable(loaded, 'score'), 5);
+});
+
+test('string session reset and exports keep only starts, not runtime text', () => {
+  const { root } = fixture(); const saved = JSON.stringify(serializeScene(root));
+  resetVariableValues(root); setVariable(root, 'playerName', 'Runtime only');
+  assert.equal(getVariable(root, 'playerName'), 'Runtime only');
+  assert.equal(JSON.stringify(serializeScene(root)), saved);
+  runRules(root, [], true); assert.equal(getVariable(root, 'playerName'), 'Guest');
+  const fresh = deserializeScene(JSON.parse(saved), make); runRules(fresh, [], true);
+  assert.equal(getVariable(fresh, 'playerName'), 'Guest');
+});
+
+test('set dispatch and direct code API agree for string and number literals', () => {
+  const { state, root, node } = fixture(); const direct = fixture().state;
+  for (const [name, value, type] of [['playerName', '007', 'string'], ['score', -4, 'number']]) {
+    assert.equal(state.addRule(node, { id: name, when: start, then: variableAction('setVariable', name, value, type) }), true);
+    assert.equal(direct.setVariable(name, value), true);
+  }
+  runRules(root, [], true);
+  assert.equal(getVariable(root, 'playerName'), direct.getVariable('playerName'));
+  assert.equal(getVariable(root, 'score'), direct.getVariable('score'));
+  assert.equal(copyRule(node.rules[0]).then.value, '007');
+});
+
+test('typed API errors and authoring/import rejection cover incompatible operations', () => {
+  const { state, root, node } = fixture();
+  assert.throws(() => changeVariable(root, 'playerName', 1), /requires a number variable/);
+  assert.throws(() => state.changeVariable('playerName', 1), /requires a number variable/);
+  assert.throws(() => variableAction('changeVariable', 'playerName', 1, 'string'), /requires a number variable/);
+  assert.throws(() => setVariable(root, 'playerName', 4), /requires string/);
+  assert.throws(() => state.setVariable('score', '4'), /requires number/);
+  const invalid = [
+    { then: { kind: 'changeVariable', variable: 'playerName', value: 1 } },
+    { then: { kind: 'setVariable', variable: 'playerName', value: 1 } },
+    { then: setName('ok'), conditions: [{ kind: 'isExactly', variable: 'score', value: '2' }] },
+    ...['exactly', 'atLeast', 'atMost'].map(kind => ({ then: setName('ok'), conditions: [{ kind, variable: 'playerName', value: 2 }] }))
+  ];
+  for (const data of invalid) {
+    assert.throws(() => validateVariableRule(root, data.then, data.conditions), TypeError);
+    assert.equal(state.addRule(node, { id: 'bad', when: start, ...data }), false);
+    const project = serializeScene(root); project.world.rules.push({ id: 'bad', when: start, ...data });
+    assert.throws(() => validateProject(project));
+  }
+  assert.throws(() => copyConditions([eq(2)]), /Invalid variable condition/);
+  assert.equal(conditionsPass(root, [{ kind: 'atLeast', variable: 'playerName', value: 0 }]), false);
+  assert.equal(conditionsPass(root, [{ kind: 'exactly', variable: 'score', value: '2' }]), false);
+});
+
+for (const mode of ['ALL', 'ANY']) for (const name of ['Guest', 'guest', '']) for (const numberMatches of [false, true]) {
+  test(mode + ' mixed typed conditions with ' + JSON.stringify(name) + ' and number match ' + numberMatches, () => {
+    const { state, root, node } = fixture();
+    const conditions = [eq(name), { kind: 'exactly', variable: 'score', value: numberMatches ? 2 : 3 }];
+    const expected = mode === 'ALL' ? name === 'Guest' && numberMatches : name === 'Guest' || numberMatches;
+    const data = { id: 'gate', when: tap, then: { kind: 'changeColor', color: '#00ff00' }, conditionMode: mode, conditions };
+    assert.equal(state.addRule(node, data), true);
+    const copy = copyRule(node.rules[0]); copy.conditions[0].value = 'detached';
+    assert.equal(node.rules[0].conditions[0].value, name);
+    runRules(root, [], true); runRules(root, [], false, keys);
+    assert.equal(conditionsPass(root, conditions, mode), expected);
+    assert.equal(node.shape.color, expected ? '#00ff00' : '#fff4e4');
+  });
+}
+
+test('string rename preserves actions, conditions, text and runtime value through codec', () => {
+  const { state, root, node } = fixture();
+  state.addRule(node, { id: 'set', when: tap, then: setName('Ada') });
+  state.addRule(node, { id: 'gate', when: tap, then: { kind: 'changeColor', color: '#00ff00' }, conditions: [eq('Ada')] });
+  resetVariableValues(root); setVariable(root, 'playerName', 'Before rename');
+  assert.equal(state.renameVariable('playerName', 'hero'), true);
+  assert.equal(getVariable(root, 'hero'), 'Before rename');
+  const loaded = deserializeScene(serializeScene(root), make); runRules(loaded, [], true); runRules(loaded, [], false, keys);
+  assert.equal(getVariable(loaded, 'hero'), 'Ada');
+  assert.equal(loaded.children[0].shape.color, '#00ff00');
+  assert.equal(interpolateText(loaded.children[0].shape.template, loaded), 'Hello Ada: 2 {unknown}');
+});
+
+test('string conditions recheck in order and a failed once event is consumed', () => {
+  const { state, root, node } = fixture();
+  state.addRule(node, { id: 'consumed', when: { kind: 'after', seconds: 1 }, then: variableAction('changeVariable', 'score', 100), conditions: [eq('Ada')] });
+  state.addRule(node, { id: 'set', when: { kind: 'after', seconds: 1 }, then: setName('Ada') });
+  state.addRule(node, { id: 'later', when: { kind: 'after', seconds: 1 }, then: variableAction('changeVariable', 'score', 1), conditions: [eq('Ada')] });
+  runRules(root, [], true); runRules(root, [], false, undefined, 1); runRules(root, [], false, undefined, 1);
+  assert.equal(getVariable(root, 'score'), 3);
+});
+
+test('actual renderer interpolates exact mixed strings and unknown names after rule dispatch', () => {
+  const { state, root, node } = fixture(), strings = [];
+  const context = new Proxy({}, { get: (_, key) => key === 'fillText' ? text => strings.push(text) : () => {} });
+  const renderer = createRenderer2D({ width: 960, height: 600, getContext: () => context });
+  state.addRule(node, { id: 'name', when: tap, then: setName('Ada {score}') });
+  const saved = JSON.stringify(serializeScene(root));
+  runRules(root, [], true); renderer.drawPlay(root);
+  runRules(root, [], false, keys); renderer.drawPlay(root);
+  assert.deepEqual(strings, ['Hello Guest: 2 {unknown}', 'Hello Ada {score}: 2 {unknown}']);
+  assert.equal(JSON.stringify(serializeScene(root)), saved);
+});
+
+/**
+ * Minimal DOM boundary, not a UI model. Stores nodes and calls the real handlers.
+ * Only selectors used on mount are supported; unsupported selectors match nothing.
+ */
+class Element {
+  constructor(tag) { this.tag = tag; this.children = []; this.style = {}; this.dataset = {}; this.value = ''; this._text = ''; }
+  get textContent() { return this._text + this.children.map(c => typeof c === 'string' ? c : c.textContent).join(''); }
+  set textContent(value) { this._text = String(value); this.children = []; }
+  get valueAsNumber() { return this.value === '' ? NaN : Number(this.value); }
+  append(...items) { for (const item of items) { this.children.push(item); if (typeof item !== 'string') item.parentElement = this; } }
+  replaceChildren(...items) { this.children = []; this._text = ''; this.append(...items); }
+  remove() { if (this.parentElement) this.parentElement.children = this.parentElement.children.filter(c => c !== this); }
+  insertBefore(child, before) { child.parentElement = this; this.children.splice(this.children.indexOf(before), 0, child); }
+  setAttribute(key, value) { this[key] = value; }
+  addEventListener() {}
+  all() { return this.children.filter(c => typeof c !== 'string').flatMap(c => [c, ...c.all()]); }
+  querySelectorAll(selector) { return this.all().filter(e => selector.startsWith('#') ? e.id === selector.slice(1) : e.tag === selector); }
+  querySelector(selector) { return this.querySelectorAll(selector)[0] ?? null; }
+}
+/** Mount the actual panel with a selected real node and inspect its controls. */
+function visual() {
+  const { state, node } = fixture(), doc = new Element('document'), errors = [];
+  doc.createElement = tag => new Element(tag);
+  const host = new Element('main'); doc.append(host);
+  for (const id of ['viewport', 'tree', 'inspector', 'palette', 'tool-status', 'help']) { const e = new Element('div'); e.id = id; host.append(e); }
+  const toolbar = new Element('div'); host.append(toolbar);
+  const query = doc.querySelector.bind(doc); doc.querySelector = selector => selector === '.toolbar' ? toolbar : query(selector);
+  state.selectNode(node);
+  const controls = createEditorUI(doc, state, { error: message => errors.push(message) });
+  const field = label => doc.all().find(e => e.tag === 'label' && e.children[0] === label)?.children.find(e => typeof e !== 'string' && ['input', 'select'].includes(e.tag));
+  const button = label => doc.all().find(e => e.tag === 'button' && e.textContent === label);
+  return { state, node, doc, errors, controls, field, button };
+}
+
+test('actual visual creation uses literal text, fixed types and numeric input for numbers', () => {
+  const v = visual();
+  assert.equal(v.field('New variable starting value').type, 'number');
+  const type = v.field('New variable type'); type.value = 'string'; type.onchange();
+  assert.equal(v.field('New variable starting value').type, 'text');
+  assert.equal(v.field('New variable starting value').value, '');
+  v.field('New variable name').value = 'code'; v.field('New variable starting value').value = '007';
+  v.button('Add variable').onclick();
+  assert.deepEqual(v.state.listVariables().at(-1), { name: 'code', type: 'string', start: '007' });
+  assert.equal(v.doc.all().filter(e => e.tag === 'select' && e.parentElement.children[0] === 'Variable type').length, 0);
+});
+
+test('actual rule UI has typed literals, string-only comparison and number-only change targets', () => {
+  const v = visual();
+  v.state.addRule(v.node, { id: 'set', when: start, then: setName('Guest'), conditions: [eq('Guest')] }); v.controls.refresh();
+  assert.equal(v.field('Text literal').type, 'text'); assert.equal(v.field('Compare text').type, 'text');
+  assert.deepEqual(v.field('Comparison').children.map(e => e.value), ['isExactly']);
+  v.field('Text literal').value = '007'; v.field('Text literal').oninput();
+  assert.equal(v.node.rules[0].then.value, '007');
+  v.field('Then').value = 'changeVariable'; v.field('Then').onchange();
+  assert.equal(v.node.rules[0].then.variable, 'score');
+  assert.deepEqual(v.field('Variable').children.map(e => e.value), ['score']);
+  assert.equal(v.field('Number').type, 'number');
+  v.state.removeVariable('score'); v.state.removeRule(v.node, 'set');
+  v.state.addRule(v.node, { id: 'string', when: start, then: setName('Guest') }); v.controls.refresh();
+  v.field('Then').value = 'changeVariable'; v.field('Then').onchange();
+  assert.equal(v.node.rules[0].then.kind, 'setVariable');
+  assert.match(v.errors.at(-1), /Change variable.*require numbers/);
+});
