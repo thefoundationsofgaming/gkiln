@@ -1,3 +1,4 @@
+import { readPlaySettings } from '../../src/play-camera.js';
 import { findCameraTarget, setCameraTarget } from '../../src/transform.js';
 import { isImageDataURL, listAssets } from '../../src/assets.js';
 import { defineSound, listSounds } from '../../src/sounds.js';
@@ -41,7 +42,7 @@ export function snapshotNode(node) {
 
 /** Serialize and validate the complete workspace. */
 export function serializeScene(sceneRoot, name = 'untitled') {
-  const project = { kind: 'gkiln-project', schemaVersion: 6, sounds: listSounds(sceneRoot), assets: listAssets(sceneRoot), name, world: snapshotNode(sceneRoot) };
+  const project = { kind: 'gkiln-project', schemaVersion: 7, playSettings: readPlaySettings(sceneRoot), sounds: listSounds(sceneRoot), assets: listAssets(sceneRoot), name, world: snapshotNode(sceneRoot) };
   // A removed target is equivalent to no target in the saved workspace.
   if (findCameraTarget(sceneRoot, sceneRoot.cameraTargetId)) project.cameraTargetId = sceneRoot.cameraTargetId;
   return validateProject(project);
@@ -51,7 +52,9 @@ export function serializeScene(sceneRoot, name = 'untitled') {
 export function validateProject(project) {
   if (project?.kind !== 'gkiln-project') throw new Error('Not a gKILN project.');
   const legacy = project.schemaVersion === 1;
-  const hasClips = project.schemaVersion === 6;
+  const hasPlaySettings = project.schemaVersion === 7;
+  const playSettings = readPlaySettings(hasPlaySettings ? project : {});
+  const hasClips = hasPlaySettings || project.schemaVersion === 6;
   const hasSounds = hasClips || project.schemaVersion === 5;
   const hasAssets = hasSounds || project.schemaVersion === 4;
   // Validate sound records independently of world traversal.
@@ -142,9 +145,9 @@ export function validateProject(project) {
   if (!hasRules) {
     const upgrade = ({ id, ...node }) => ({ ...node, behaviors: legacy ? [] : node.behaviors,
       rules: [], children: node.children.map(upgrade) });
-    return { ...project, schemaVersion: 6, sounds: [], assets: [], world: upgrade(project.world) };
+    return { ...project, schemaVersion: 7, playSettings, sounds: [], assets: [], world: upgrade(project.world) };
   }
-  return { ...project, schemaVersion: 6, sounds: listSounds(soundRoot), assets: hasAssets ? project.assets : [] };
+  return { ...project, schemaVersion: 7, playSettings, sounds: listSounds(soundRoot), assets: hasAssets ? project.assets : [] };
 }
 
 /** Rebuild with a factory (name => Node), retaining engine prototypes. */
@@ -167,6 +170,7 @@ export function deserializeScene(json, nodeFactory) {
     return node;
   }
   const root = decode(project.world);
+  root.playSettings = { ...project.playSettings };
   // Missing or stale ids leave older projects and deleted targets unfollowed.
   setCameraTarget(root, project.cameraTargetId);
   if (project.assets.length) root.assets = listAssets(project);
