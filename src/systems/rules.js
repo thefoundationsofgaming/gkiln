@@ -1,3 +1,4 @@
+import { TARGETED_ACTIONS, resolveActionTargets } from './action-targets.js';
 import { resetVariableValues, conditionsPass, setVariable, changeVariable } from '../variables.js';
 import { startMove, cancelMove } from './movement.js';
 import { forgetOverlaps, matchesOverlap } from './collision.js';
@@ -23,6 +24,50 @@ export function playSoundAction(soundId, { cooldown } = {}) {
     throw new RangeError('Invalid sound cooldown');
   }
   return { kind: 'playSound', soundId, ...(cooldown !== undefined && { cooldown }) };
+}
+
+/**
+ * Execute one node-scoped action through the same core used by visual rules.
+ * Conditions belong to the caller's owner and are not evaluated on recipients.
+ * Destroy retires complete subtrees immediately; ordered rules defer detachment
+ * until their pass ends so removing a sibling cannot skip the next owner.
+ * @param {object} world Disposable play tree, never the authoring workspace.
+ * @param {object} owner Rule owner, used when action.target is absent.
+ * @param {object} action Transform or destroy definition with optional target.
+ * @param {Set<object>} [retired] Internal rule-pass retirement set.
+ * @returns {number} Number of live recipients that accepted the action.
+ */
+export function executeNodeAction(world, owner, action, retired) {
+  if (!TARGETED_ACTIONS.includes(action?.kind)) return 0;
+  const destroyed = retired ?? new Set();
+  let count = 0;
+  for (const target of resolveActionTargets(world, owner, action.target, destroyed)) {
+    // An earlier parent match can retire a later descendant in this same list.
+    if (destroyed.has(target)) continue;
+    if (action.kind !== 'destroy') { count += Number(startMove(target, action)); continue; }
+    if (target === world) continue;
+    const mark = node => {
+      destroyed.add(node);
+      cancelMove(node);
+      node.children.forEach(mark);
+    };
+    mark(target);
+    count++;
+  }
+  if (action.kind === 'destroy' && destroyed.size) {
+    forgetOverlaps(world, destroyed);
+    if (!retired) sweepDestroyed(world, destroyed);
+  }
+  return count;
+}
+
+/** Detach retired subtrees only after ordered dispatch has finished. */
+function sweepDestroyed(parent, destroyed) {
+  for (let i = parent.children.length - 1; i >= 0; i--) {
+    const child = parent.children[i];
+    if (destroyed.has(child)) { parent.children.splice(i, 1); child.parent = null; }
+    else sweepDestroyed(child, destroyed);
+  }
 }
 
 /**
@@ -164,15 +209,8 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
         else if (then.kind === 'changeVariable') changeVariable(world, then.variable, then.value);
         else if (then.kind === 'spawn') spawn(rule, touched || node);
         else if (then.kind === 'playSound') playSound(rule);
-        else if (['moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo'].includes(then.kind)) startMove(node, then);
-        else if (then.kind === 'destroy') {
-          // Mark the entire subtree immediately, sweep after ordered dispatch.
-          if (node !== world) {
-            const mark = item => { destroyed.add(item); item.children.forEach(mark); };
-            mark(node);
-            forgetOverlaps(world, destroyed);
-          }
-        } else if (then.kind === 'changeColor') {
+        else if (TARGETED_ACTIONS.includes(then.kind)) executeNodeAction(world, node, then, destroyed);
+        else if (then.kind === 'changeColor') {
           if (node.shape) node.shape.color = then.color;
         } else {
           // Stop cancels pending position ownership as well as velocity.
@@ -193,15 +231,8 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
     }
     for (const child of node.children) visit(child);
   }
-  function sweep(parent) {
-    for (let i = parent.children.length - 1; i >= 0; i--) {
-      const child = parent.children[i];
-      if (destroyed.has(child)) { parent.children.splice(i, 1); child.parent = null; }
-      else sweep(child);
-    }
-  }
   visit(world);
-  if (destroyed.size) sweep(world);
+  if (destroyed.size) sweepDestroyed(world, destroyed);
   // New nodes render immediately and enter movement, collision, and rules next frame.
   for (const born of pending) world.addChild(born);
 }
