@@ -1,4 +1,4 @@
-import { snapshotNode, serializeScene, validateProject } from './project.js';
+import { copyRule, snapshotNode, serializeScene, validateProject } from './project.js';
 import { playSoundAction, spawnAction } from '../../src/systems/rules.js';
 import { copyBehavior } from '../../src/systems/movement.js';
 import { Node } from '../../src/node.js';
@@ -10,7 +10,32 @@ import { Node } from '../../src/node.js';
  */
 export function createEditorState() {
   const root = new Node('Scene');
-  let selection = null;
+  const selected = new Set();
+  let clipboard = [];
+  // Keep only the outermost selected nodes so descendants are not edited twice.
+  function selectedRoots() {
+    const rows = listNodes();
+    const parents = new Map(rows.map(row => [row.node, row.parent]));
+    return rows.filter(({ node, parent }) => {
+      if (!selected.has(node)) return false;
+      for (let ancestor = parent; ancestor; ancestor = parents.get(ancestor)) {
+        if (selected.has(ancestor)) return false;
+      }
+      return true;
+    });
+  }
+  /** Rebuild a detached tree without rewriting references to existing data. */
+  function cloneNode(data) {
+    const node = new Node(data.name);
+    node.id = crypto.randomUUID();
+    for (const key of ['position', 'rotation', 'scale']) Object.assign(node.transform[key], data[key]);
+    if (data.shape) node.shape = { ...data.shape };
+    if (data.assetId !== undefined) node.assetId = data.assetId;
+    if (data.behaviors.length) node.behaviors = Object.fromEntries(data.behaviors.map(b => [b.kind, { ...b }]));
+    if (data.rules.length) node.rules = data.rules.map(rule => ({ ...copyRule(rule), id: crypto.randomUUID() }));
+    for (const child of data.children) node.addChild(cloneNode(child));
+    return node;
+  }
   const defaults = {
     rect: { w: 100, h: 64, color: '#ca8766' },
     circle: { r: 36, color: '#7fae9b' },
@@ -30,7 +55,63 @@ export function createEditorState() {
   const contains = node => listNodes().some(row => row.node === node);
   return {
     root,
-    get selection() { return selection; },
+    get selection() { return [...selected].at(-1) ?? null; },
+    get selectionNodes() { return [...selected]; },
+    selectedRoots,
+    /** Replace the selection with attached nodes in inspector focus order. */
+    selectNodes(nodes) {
+      selected.clear();
+      for (const node of nodes) if (contains(node)) selected.add(node);
+    },
+    /** Toggle one attached node without dropping existing selections. */
+    toggleNode(node) {
+      if (!contains(node)) return false;
+      if (!selected.delete(node)) selected.add(node);
+      return true;
+    },
+    /** Select all editable objects, excluding the scene container. */
+    selectAll() { this.selectNodes(listNodes().map(row => row.node)); },
+    /** Remove the selected forest, including unselected descendants. */
+    deleteSelection() {
+      for (const { node } of selectedRoots()) this.deleteNode(node);
+    },
+    /** Capture detached JSON-ready records without sharing mutable data. */
+    copySelection() {
+      const rows = selectedRoots();
+      if (!rows.length) return false;
+      clipboard = rows.map(({ node, parent }) => ({ data: snapshotNode(node), parent }));
+      return true;
+    },
+    /** Cut only after a snapshot has been captured. */
+    cutSelection() {
+      if (this.copySelection()) this.deleteSelection();
+    },
+    /** Paste into the source parent if available, otherwise into the scene.
+     * The offset is expressed in parent coordinates by the supplied adapter.
+     * @param {Function} [offset] Convert a world delta to parent coordinates.
+     * @returns {Node[]} New roots in tree order.
+     */
+    pasteSelection(offset = () => ({ x: 20, y: 20 })) {
+      const nodes = clipboard.map(({ data, parent: source }) => {
+        const parent = source === root || contains(source) ? source : root;
+        const node = cloneNode(data);
+        const delta = offset(parent);
+        node.transform.position.x += delta.x;
+        node.transform.position.y += delta.y;
+        parent.addChild(node);
+        return node;
+      });
+      if (nodes.length) this.selectNodes(nodes);
+      return nodes;
+    },
+    /** Duplicate through the same serialized path as copy and paste. */
+    duplicateSelection(offset) {
+      return this.copySelection() ? this.pasteSelection(offset) : [];
+    },
+    /** Preserve the transient clipboard across history restores and imports. */
+    shareClipboardFrom(previous) { clipboard = previous.readClipboard(); },
+    /** Return a reader for the session clipboard rather than project data. */
+    readClipboard() { return clipboard; },
     listNodes,
     /** Add a fresh shape at a local position under an existing parent. */
     addNode(kind, { x = 0, y = 0 } = {}, parent = root) {
@@ -46,7 +127,7 @@ export function createEditorState() {
     /** Select an attached node by reference, or clear selection with null. */
     selectNode(node) {
       if (node !== null && !contains(node)) return false;
-      selection = node;
+      this.selectNodes(node === null ? [] : [node]);
       return true;
     },
     /** Set XY while preserving the dimension-agnostic transform's Z. */
@@ -175,7 +256,7 @@ export function createEditorState() {
       const row = listNodes().find(entry => entry.node === node);
       if (!row) return false;
       row.parent.children.splice(row.parent.children.indexOf(node), 1);
-      if (selection && !contains(selection)) selection = null;
+      for (const item of selected) if (!contains(item)) selected.delete(item);
       return true;
     },
   };
