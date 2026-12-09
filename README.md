@@ -198,3 +198,72 @@ The earlier synthesized-only description is superseded: in **Assets > Sounds**, 
 Imported audio is embedded verbatim as a data URL in the workspace. Export is still all-or-nothing: big files make big projects and big autosaves. There is no compression or app-imposed file size cap. If native decoding fails, the Sounds panel shows an error, the clip remains in the project, and it will not preview or play. Clips have no trimming, looping, pitch, or speed controls.
 
 The project schema has advanced from the recipe-only schema to the tagged sound schema. Older sound libraries load as recipes. Code can call `defineClip(root, { id, name, dataUrl, volume })`, `listClips(root)`, and `removeClip(root, id)` from `src/sounds.js`. Use `editSound` for clip names and volume and the same `playSoundAction(id, options)` for either kind. The headless engine emits timed cues without decoding audio.
+
+
+### Movement over time rules
+
+Move by and Move to act only on the node that owns the rule. Move by captures
+its current local position and adds Delta X and Delta Y. Move to uses absolute
+X and Y in that node's local parent space, not world space. Both offer Seconds
+and an Easing picker in the Rules inspector. Seconds must be finite and
+nonnegative. Zero seconds writes the endpoint immediately.
+
+The easing choices use normalized progress t from zero to one:
+
+- Linear: t.
+- Ease in: t * t.
+- Ease out: t * (2 - t).
+- Smooth (ease in out): t * t * (3 - 2 * t).
+
+Each move captures its start and endpoint when it fires. A second move replaces
+the old one from the current interpolated position. There is no queue. Queueing
+and targeting another node from a rule remain open ground. A held-key rule
+replaces its move every frame while held; use Tapped for a single full glide.
+
+Movement uses the play clock, just like touch cooldowns. Pause freezes progress;
+Resume continues without counting paused wall time. The Stop rule cancels that
+node's glide at its current position and zeros drift and bounce velocity. The
+play surface Stop discards the disposable play world and all pending glides.
+Starting Play again begins with the untouched editor project.
+
+The frame remains movement, collision, rules, render. In the movement pass an
+active glide owns local XY, temporarily skipping drift, bounce, wander, seek and
+follow on that node. Pulse still changes scale. Positional behaviors resume on
+the next movement pass after landing or cancellation, with their saved settings.
+This means bounce bounds do not constrain an active glide. Other code that
+writes XY during a glide can change the current rendered position, but the next
+movement pass writes the captured glide interpolation again. Replacing a move
+captures whatever the current position is at that moment. Rules run after the
+movement pass, so a newly fired timed move first advances on the next frame;
+a zero-second move takes effect in the firing frame. No editor drag edits the
+play copy.
+
+#### Movement code API
+
+Rules and code share the DOM-free implementation in src/systems/movement.js:
+
+~~~js
+import { moveBy, moveTo, update } from './src/systems/movement.js';
+
+// Use the disposable play tree, never the editable workspace.
+moveBy(playWorld, 'hero', { dx: 120, dy: 0, seconds: 2, easing: 'smooth' });
+moveTo(playWorld, 'hero', { x: 240, y: 160, seconds: 1, easing: 'ease-out' });
+// The existing play loop calls this once per unpaused frame.
+update(playWorld, dt);
+~~~
+
+The by-ID functions return false for a missing node or invalid settings and
+leave an existing glide alone. Easing defaults to linear for the code API.
+Both call startMove(node, action), the same core entry used by rule dispatch.
+Serializable rule definitions are plain data:
+
+~~~js
+{ kind: 'moveBy', dx: 120, dy: 0, seconds: 2, easing: 'smooth' }
+{ kind: 'moveTo', x: 240, y: 160, seconds: 2, easing: 'linear' }
+~~~
+
+Use state.addRule(node, { when, then }) to author these through the same API
+as the inspector. copyMoveAction validates and detaches definitions. Runtime
+endpoints and elapsed time live in a WeakMap, not on nodes or rules, and are
+never serialized. Only the action definition is new project data; the existing
+rule envelope and catalogs are unchanged, so this addition needs no schema bump.
