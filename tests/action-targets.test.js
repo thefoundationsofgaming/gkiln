@@ -25,7 +25,8 @@ const named = { kind: 'name', value: 'Door' };
 const tagged = { kind: 'tag', value: 'spinner' };
 const action = (kind, target, seconds = 0) => ({ kind, ...definitions[kind],
   ...(kind !== 'destroy' && { seconds, easing: 'linear' }), ...(target !== undefined && { target }) });
-const rule = then => ({ when: { kind: 'worldStart' }, then });
+let ruleSerial = 0;
+const rule = then => ({ id: 'target-test-' + (++ruleSerial), when: { kind: 'worldStart' }, then });
 function fixture() {
   const state = createEditorState();
   const owner = state.addNode('rect', { x: 0, y: 0 });
@@ -90,6 +91,7 @@ for (const kind of Object.keys(definitions)) {
 
 test('every duplicate match executes in parent-before-child tree order', () => {
   const { world, owner, a, b } = fixture();
+  world.children.splice(world.children.indexOf(b), 1);
   a.addChild(b);
   const seen = [];
   for (const node of [a, b]) {
@@ -198,7 +200,7 @@ test('overlap action destroys a different named node once contact begins', () =>
   bystander.name = 'Contact'; bystander.transform.position.x = bystander.transform.position.y = 0;
   owner.rules = [{ when: { kind: 'overlapBegins', name: 'Contact' }, then: action('destroy', named) }];
   runRules(world, collectTouches(world), true);
-  assert.equal(a.parent, null); assert.equal(b.parent, null); assert.equal(owner.parent, world);
+  assert.equal(a.parent, null); assert.equal(b.parent, null); assert.equal(world.children.includes(owner), true);
 });
 
 test('legacy action envelopes remain byte-for-byte unchanged and schema stays unchanged', () => {
