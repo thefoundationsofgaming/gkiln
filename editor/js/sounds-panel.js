@@ -1,4 +1,4 @@
-import { defineSound, editSound, listSounds, removeSound, starterSounds, waveforms } from '../../src/sounds.js';
+import { defineSound, editSound, listSounds, nearestNote, noteToFrequency, removeSound, starterSounds, waveforms } from '../../src/sounds.js';
 
 /** Render the recipe workshop. Every mutation uses the headless sound catalog. */
 export function mountSoundsPanel(panel, { root, active, changed, preview, report }) {
@@ -42,7 +42,36 @@ export function mountSoundsPanel(panel, { root, active, changed, preview, report
         input.value = sound[key] ?? '';
         fields[key] = input;
         label.append(input);
-        card.append(label, node('br'));
+        card.append(label);
+        if (key === 'frequency' || key === 'endFrequency') {
+          const notes = node('select');
+          notes.setAttribute('aria-label', key === 'frequency' ? 'Start note' : 'End note');
+          notes.add(Object.assign(node('option', 'Choose note'), { value: '' }));
+          // Mirror the recipe range without quantizing direct hertz edits.
+          for (let octave = -4; octave <= 11; octave++) {
+            for (const pitch of ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B']) {
+              const name = pitch + octave;
+              const hz = noteToFrequency(name);
+              if (hz >= 1 && hz <= 24000) notes.add(node('option', name));
+            }
+          }
+          const readout = node('output');
+          readout.setAttribute('aria-live', 'polite');
+          const refresh = () => {
+            const name = nearestNote(input.valueAsNumber);
+            readout.textContent = name ? ' Nearest note: ' + name : ' No note';
+          };
+          notes.onchange = () => {
+            if (!active() || !notes.value) return;
+            input.value = noteToFrequency(notes.value);
+            notes.value = '';
+            refresh();
+          };
+          input.addEventListener('input', refresh);
+          refresh();
+          card.append(notes, readout);
+        }
+        card.append(node('br'));
       }
       // Submit the entire envelope together so interdependent times can be tuned.
       function apply() {
