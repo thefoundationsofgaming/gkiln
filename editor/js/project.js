@@ -1,3 +1,4 @@
+import { copyActionTarget, TARGETED_ACTIONS } from '../../src/systems/action-targets.js';
 import { copyTags } from '../../src/node.js';
 import { listVariables, createVariable, copyConditions, variableAction, conditionMode, copyOverlapFilter, validateVariableRule } from '../../src/variables.js';
 import { readPlaySettings } from '../../src/play-camera.js';
@@ -26,7 +27,7 @@ export function copyRule({ id, when, then, conditions, conditionMode: mode }) {
       : then.kind === 'spawn' ? JSON.parse(JSON.stringify(then))
       : then.kind === 'playSound' ? { kind: then.kind, soundId: then.soundId, cooldown: then.cooldown }
       : then.kind === 'push' ? { kind: then.kind, vx: then.vx, vy: then.vy }
-      : then.kind === 'changeColor' ? { kind: then.kind, color: then.color } : { kind: then.kind } };
+      : then.kind === 'changeColor' ? { kind: then.kind, color: then.color } : { kind: then.kind, ...(then.kind === 'destroy' && then.target !== undefined && { target: copyActionTarget(then.target) }) } };
 }
 
 /** Copy a live tree into a detached, JSON-ready project envelope. */
@@ -138,7 +139,8 @@ export function validateProject(project) {
             || !object(rule.when) || !object(rule.then)) return false;
         ids.add(rule.id);
         const { when, then } = rule;
-        try { copyConditions(rule.conditions); conditionMode(rule.conditionMode);
+        try { if (TARGETED_ACTIONS.includes(then.kind)) copyActionTarget(then.target);
+          copyConditions(rule.conditions); conditionMode(rule.conditionMode);
           validateVariableRule(variableRoot, then, rule.conditions);
           if (['overlapBegins', 'overlapEnds'].includes(when.kind)) copyOverlapFilter(when); } catch { return false; }
         if (['setVariable', 'changeVariable'].includes(then.kind) && !variableAction(then.kind, then.variable, then.value, typeof then.value)) return false;
