@@ -1,3 +1,4 @@
+import { bindPlayZoom, mountPlaySettings } from './play-camera-controls.js';
 /**
  * Start the editor with the same renderer and clock as the walking skeleton.
  * Editing happens through the state API. The play clock only advances a copy.
@@ -110,7 +111,7 @@ document.addEventListener('keydown', event => {
   restore(key === 'y' || event.shiftKey ? 'redo' : 'undo');
 });
 
-const mutations = new Set(['addNode', 'moveNode', 'rotateNode', 'scaleNode', 'attachBehavior', 'detachBehavior', 'addRule', 'removeRule', 'renameNode', 'setShapeProperty', 'applyInspectorProperty', 'deleteNode', 'setCameraTarget', 'clearCameraTarget']);
+const mutations = new Set(['addNode', 'moveNode', 'rotateNode', 'scaleNode', 'attachBehavior', 'detachBehavior', 'addRule', 'removeRule', 'renameNode', 'setShapeProperty', 'applyInspectorProperty', 'deleteNode', 'setCameraTarget', 'clearCameraTarget', 'setCameraSmoothing', 'setDefaultPlayZoom']);
 
 /** Save synchronously after successful edits so a refresh has no pending timer. */
 function autosave() {
@@ -154,6 +155,7 @@ function mount(world) {
       return result;
     };
   }
+  mountPlaySettings(document.querySelector('.details'), editing);
   const canvas = document.querySelector('#viewport');
   renderer = createRenderer2D(canvas);
   ctx = canvas.getContext('2d');
@@ -365,6 +367,7 @@ function armKeys(world, setInput) {
   return () => { controller.abort(); reset(); };
 }
 
+let disarmZoom;
 const surface = document.querySelector('#viewport');
 const pauseButton = document.createElement('button');
 pauseButton.type = 'button';
@@ -396,6 +399,8 @@ surface?.addEventListener('keydown', event => {
 playButton?.addEventListener('click', () => {
   if (preview) {
     // The original never left the editor, so there is nothing to roll back.
+    disarmZoom?.();
+    disarmZoom = undefined;
     disarmKeys?.();
     disarmKeys = undefined;
     preview = null;
@@ -408,6 +413,7 @@ playButton?.addEventListener('click', () => {
       // The detached copy is the safety boundary. Systems never see state.root.
       preview = deserializeScene(snapshotForPlay(), makeNode);
       disarmKeys = armKeys(preview, update => { keys = update(keys); });
+      disarmZoom = bindPlayZoom(surface, preview, () => loop.isPaused());
       firstPlayFrame = true;
       // Resume in the click gesture. Hold the first simulation frame until ready.
       audioPending = true;
@@ -426,6 +432,7 @@ playButton?.addEventListener('click', () => {
   ui.setPlaying(playing);
   const recipes = document.querySelector('#sound-recipes');
   if (recipes) recipes.inert = playing;
+  document.querySelector('#play-settings').disabled = playing;
   syncHistory();
   if (projectControls) projectControls.inert = playing;
   document.body.classList.toggle('is-playing', playing);
@@ -443,6 +450,7 @@ const loop = createLoop({
     runRules(preview, pairs, firstPlayFrame, keys, dt, audio.schedule);
     keys = consumeTaps(keys);
     firstPlayFrame = false;
+    renderer.updatePlay(preview, dt);
   },
   draw() {
     // Draw the overlay last so selection is legible above every shape.
