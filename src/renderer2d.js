@@ -1,7 +1,9 @@
+import { playCameraView } from './transform.js';
+
 /**
  * gKILN walking skeleton, pre-canon. The founding scene model ruling
  * may reshape or replace this module. Nothing here is canon.
- * Build a camera-less Canvas 2D renderer using canvas pixels as coordinates.
+ * Build a Canvas 2D renderer using canvas pixels as coordinates.
  * Shapes are centered: {kind:'rect', w, h, color} or {kind:'circle', r, color}.
  * @param {HTMLCanvasElement} canvas Drawing surface.
  * @returns {{draw:Function}} Draws a node and its children in insertion order.
@@ -54,6 +56,10 @@ export function createRenderer2D(canvas) {
   }
 
   return {
+    /** Draw play using the current canvas dimensions, including fullscreen. */
+    drawPlay(root) {
+      this.draw(root, playCameraView(root, canvas.width, canvas.height));
+    },
     draw(root, view) {
       // Clear in canvas coordinates before applying any node transforms.
       ctx.clearRect(0, 0, canvas.width, canvas.height);
