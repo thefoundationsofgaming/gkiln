@@ -16,6 +16,7 @@
   <main>
     <h1>gKILN player</h1>
     <button id="fullscreen" type="button" disabled>Fullscreen</button>
+    <button id="start-audio" type="button" hidden>Start preview with audio</button>
     <button id="stop" type="button" disabled>Stop</button>
     <p id="status" role="status">No world loaded. Open a world in the gKILN editor and choose Play in new tab.</p>
     <canvas id="viewport" width="960" height="600" aria-label="Play viewport" hidden></canvas>
@@ -26,10 +27,13 @@
     import { createRenderer2D } from '../src/renderer2d.js?b=2026-12-07';
     import { update as movePreview } from '../src/systems/movement.js?b=2026-12-07';
     import { collectTouches } from '../src/systems/collision.js';
+    import { createAudio } from './js/audio.js';
     import { runRules } from '../src/systems/rules.js';
     import { createKeyState, reduceKey, consumeTaps } from '../src/key-state.js';
     import { deserializeScene } from './js/project.js?phase=5&step=2';
 
+    const audio = createAudio();
+    const startAudio = document.querySelector('#start-audio');
     const canvas = document.querySelector('#viewport');
     const status = document.querySelector('#status');
     const fullscreen = document.querySelector('#fullscreen');
@@ -97,7 +101,7 @@
             movePreview(world, dt);
             // Use a snapshot of post-movement contacts, just like editor play.
             const pairs = collectTouches(world);
-            runRules(world, pairs, firstFrame, keys, dt);
+            runRules(world, pairs, firstFrame, keys, dt, audio.schedule);
             keys = consumeTaps(keys);
             firstFrame = false;
           },
@@ -108,17 +112,31 @@
         const stopPlay = () => {
           disarmKeys();
           loop.stop();
+          audio.stop();
           window.removeEventListener('pagehide', stopPlay);
           stop.disabled = true;
           status.textContent = 'Preview stopped. Open a new preview from the editor to play again.';
         };
         stop.addEventListener('click', stopPlay, { once: true });
         window.addEventListener('pagehide', stopPlay, { once: true });
-        stop.disabled = false;
-        loop.start();
-        canvas.hidden = false;
-        fullscreen.disabled = !document.fullscreenEnabled;
-        status.textContent = 'Playing a disposable preview.';
+        const start = () => {
+          startAudio.hidden = true;
+          stop.disabled = false;
+          loop.start();
+          canvas.hidden = false;
+          fullscreen.disabled = !document.fullscreenEnabled;
+          status.textContent = 'Playing a disposable preview.';
+        };
+        // The opener gesture cannot reliably unlock audio in a separate tab.
+        if (world.sounds?.length) {
+          audio.mute(event.data.muted);
+          startAudio.hidden = false;
+          status.textContent = 'Start the preview to enable sound.';
+          startAudio.addEventListener('click', async () => {
+            try { await audio.unlock(); } catch { /* Play is still available without audio. */ }
+            start();
+          }, { once: true });
+        } else start();
       } catch {
         status.textContent = 'Could not load this world. Open a new preview from the editor.';
       }
