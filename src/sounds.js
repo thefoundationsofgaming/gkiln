@@ -26,6 +26,31 @@ export function validateSound(recipe) {
     duration, volume, attack, release };
 }
 
+const pitchNames = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+
+/** Convert a sharp-spelled note and signed octave to equal-tempered hertz.
+ * @param {string} note Scientific pitch notation, such as C#5.
+ * @returns {number} Frequency relative to A4 at 440 Hz.
+ */
+export function noteToFrequency(note) {
+  const match = typeof note === 'string' && /^([A-G]#?)(-?\d+)$/.exec(note.trim().toUpperCase());
+  const pitch = match ? pitchNames.indexOf(match[1]) : -1;
+  if (pitch < 0) throw new RangeError('Invalid note name');
+  const hz = 440 * 2 ** ((12 * (Number(match[2]) - 4) + pitch - 9) / 12);
+  if (!Number.isFinite(hz) || hz <= 0) throw new RangeError('Note octave out of range');
+  return hz;
+}
+
+/** Find the nearest equal-tempered pitch by distance in semitones.
+ * @param {number} hz Positive frequency in hertz.
+ * @returns {string|null} Sharp-spelled note, or null for invalid input.
+ */
+export function nearestNote(hz) {
+  if (!Number.isFinite(hz) || hz <= 0) return null;
+  const step = Math.round(12 * (Math.log2(hz) - Math.log2(440))) + 9;
+  return pitchNames[((step % 12) + 12) % 12] + (4 + Math.floor(step / 12));
+}
+
 /** Make independent starter recipes rather than sharing mutable project data. */
 export function starterSounds() {
   return [
@@ -33,6 +58,12 @@ export function starterSounds() {
     ['Blip', 'square', 700, null, 0.08, 0.12, 0.005, 0.025],
     ['Low thud', 'sine', 110, 42, 0.18, 0.35, 0.005, 0.14],
     ['Short sweep', 'triangle', 220, 880, 0.23, 0.22, 0.01, 0.07],
+    // A recipe has one envelope, so the coin uses a short rising sweep, not two blips.
+    ['Coin pickup', 'square', noteToFrequency('B5'), noteToFrequency('E6'), 0.10, 0.12, 0.003, 0.045],
+    ['Jump', 'triangle', noteToFrequency('C4'), noteToFrequency('G5'), 0.16, 0.20, 0.005, 0.05],
+    ['Hit', 'triangle', noteToFrequency('G2'), noteToFrequency('C2'), 0.075, 0.30, 0.002, 0.025],
+    ['Laser', 'sawtooth', noteToFrequency('E6'), noteToFrequency('A2'), 0.14, 0.10, 0.002, 0.04],
+    ['Success chime', 'sine', noteToFrequency('C5'), noteToFrequency('G5'), 0.32, 0.23, 0.02, 0.17],
   ].map(([name, waveform, frequency, endFrequency, duration, volume, attack, release], index) => ({
     id: 'starter-' + (index + 1), name,
     ...validateSound({ waveform, frequency, endFrequency, duration, volume, attack, release }),
