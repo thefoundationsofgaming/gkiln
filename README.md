@@ -126,3 +126,30 @@ While playing in the editor, click **Pause**, or press **Space** when the scene 
 Pause holds the last rendered frame and skips movement, behaviors, collision, and rules. The simulation clock and touch cooldowns freeze together and continue with the same time remaining. Held keys are treated as released, pending taps are discarded, and presses during pause are ignored. Press a key again after resuming to use it in the game. Pause does not change the project, autosave, or undo history.
 
 The shared headless API is the controller returned by `createLoop`: call `loop.pause()`, `loop.resume()`, or `loop.isPaused()`. Pause and resume are safe to call repeatedly. The first resumed frame gets zero elapsed time, so no paused wall time reaches the simulation.
+
+
+## Move snapping and Alt-drag parenting
+
+Turn on **Snap** in the toolbar and use the size field to pick 4, 8, 16, or
+32 world units, or enter any positive spacing. The default is 16. These
+preferences belong to the editor session, not the project. Snap affects
+positions only during Move-tool drags. A single node lands its world origin
+on the nearest grid intersection. A group snaps its shared world drag delta
+instead, so spacing between nodes stays intact even if they started off grid.
+Rotation snapping and snap-on-create are future work.
+
+With **Move** active, hold **Alt** when starting a drag. The marker follows
+the pointer and the shape under it is highlighted. Release over a node to
+make the dragged node its child, or release over empty canvas to detach it
+to the scene root. The node keeps its world XY origin. The new local XY
+position is computed in the destination's coordinates; local rotation and
+scale are left alone, so appearance can change under a differently
+transformed parent. Dropping onto itself or a descendant is rejected with
+an explanation and leaves the tree untouched. A successful drop is one undo
+step; undo restores the original parent and exact local transform.
+
+In code, call  reparentNode(root, nodeId, newParentId)  from  src/node.js , or
+ state.reparent(nodeId, newParentId)  on the editor state. Use  null  for the
+root. Both use the same headless operation as the gesture and return
+ { changed, reason } . IDs must identify attached nodes. The gesture assigns
+IDs to older nodes without them when a drop succeeds.
