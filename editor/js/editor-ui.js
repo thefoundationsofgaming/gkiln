@@ -1,3 +1,4 @@
+import { listSounds } from '../../src/sounds.js';
 import { TOUCH_SPAWN_COOLDOWN } from '../../src/systems/rules.js';
 import { hitTest, screenToWorld, worldToScreen, zoomAt } from './workspace-tools.js';
 import { assignAsset, importAsset, listAssets, removeAsset, renameAsset } from '../../src/assets.js';
@@ -298,6 +299,8 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     section.append(title);
     const actions = [['changeColor', 'Change color'], ['destroy', 'Destroy'], ['stop', 'Stop'],
       ['reverse', 'Reverse'], ['push', 'Push'], ['spawn', 'Spawn']];
+    const sounds = listSounds(state.root);
+    if (sounds.length || node.rules?.some(rule => rule.then.kind === 'playSound')) actions.push(['playSound', 'Play sound']);
     const others = state.listNodes().map(row => row.node).filter(other => other !== node);
     function button(panel, label, apply) {
       const control = doc.createElement('button');
@@ -340,12 +343,20 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         if (rule.when.code) button(panel, 'Clear key', () => updateKey({ code: '', label: '' }));
       }
       select(panel, 'Then', actions, rule.then.kind, kind => edit({ then: kind === 'spawn' ? state.makeSpawnAction(node)
+        : kind === 'playSound' ? { kind, soundId: sounds[0]?.id ?? 'missing' }
         : kind === 'push' ? { kind, vx: 0, vy: 0 }
         : kind === 'changeColor' ? { kind, color: node.shape?.color ?? '#000000' } : { kind } }));
       if (rule.then.kind === 'changeColor') field('Color', 'color', rule.then.color,
         color => edit({ then: { kind: 'changeColor', color } }), panel);
       if (rule.then.kind === 'push') for (const axis of ['vx', 'vy']) {
         field(axis, 'number', rule.then[axis], value => edit({ then: { ...current().then, [axis]: value } }), panel);
+      }
+      if (rule.then.kind === 'playSound') {
+        const choices = sounds.map(sound => [sound.id, sound.name]);
+        if (!sounds.some(sound => sound.id === rule.then.soundId)) choices.unshift([rule.then.soundId, '(missing sound)']);
+        select(panel, 'Sound', choices, rule.then.soundId, soundId => edit({ then: { ...current().then, soundId } }));
+        field('Sound cooldown (ms)', 'number', rule.then.cooldown ?? (rule.when.kind === 'touch' ? TOUCH_SPAWN_COOLDOWN : 0),
+          cooldown => edit({ then: { ...current().then, cooldown: Number.isNaN(cooldown) ? undefined : cooldown } }), panel);
       }
       if (rule.then.kind === 'spawn') {
         // Replacing the source takes a new snapshot; ordinary edits never recapture it.
@@ -491,6 +502,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
   refresh();
   return {
     /** Lock controls and drop any unfinished drag while the live world plays. */
+    refresh,
     setPlaying(value) {
       playing = value;
       drag = null;
