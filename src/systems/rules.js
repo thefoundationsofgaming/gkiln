@@ -1,7 +1,7 @@
 import { resetVariableValues, conditionsPass, setVariable, changeVariable } from '../variables.js';
 import { startMove, cancelMove } from './movement.js';
-import { forgetOverlaps } from './collision.js';
-import { Node } from '../node.js';
+import { forgetOverlaps, matchesOverlap } from './collision.js';
+import { Node, copyTags } from '../node.js';
 
 /** Maximum births per play tree, including children and destroyed births. */
 export const SPAWN_CAP = 500;
@@ -83,6 +83,7 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
     function build(data) {
       const node = new Node(data.name);
       node.id = fresh.get(data);
+      node.tags = copyTags(data.tags);
       for (const key of ['position', 'rotation', 'scale']) Object.assign(node.transform[key], data[key]);
       if (data.assetId !== undefined) node.assetId = data.assetId;
       if (data.shape) node.shape = { ...data.shape };
@@ -138,7 +139,7 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
         count = queue.filter(([a, b]) => {
           if (destroyed.has(a) || destroyed.has(b)) return false;
           const other = a === node ? b : b === node ? a : null;
-          return other && (!when.name || other.name === when.name);
+          return other && matchesOverlap(other, when);
         }).length;
       }
       if (when.kind === 'every' || when.kind === 'after') {
@@ -158,7 +159,7 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
       for (let i = 0; i < count; i++) {
         if (destroyed.has(node)) break;
         // Recheck for each queued tap or timer tick, never cache a whole frame.
-        if (!conditionsPass(world, rule.conditions)) continue;
+        if (!conditionsPass(world, rule.conditions, rule.conditionMode, node)) continue;
         if (then.kind === 'setVariable') setVariable(world, then.variable, then.value);
         else if (then.kind === 'changeVariable') changeVariable(world, then.variable, then.value);
         else if (then.kind === 'spawn') spawn(rule, touched || node);
