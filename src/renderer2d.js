@@ -1,6 +1,6 @@
 import { interpolateText } from './variables.js';
 import { advanceCamera, cameraView, playCameraSession, readPlaySettings } from './play-camera.js';
-import { playCameraView } from './transform.js';
+import { playCameraView, composeWorldTransform } from './transform.js';
 
 /**
  * gKILN walking skeleton, pre-canon. The founding scene model ruling
@@ -17,17 +17,14 @@ export function createRenderer2D(canvas) {
 
   // Decoded browser objects are a render cache, never project data.
   const images = new Map();
-  function drawNode(node, assets, root) {
-    const { position, rotation, scale } = node.transform;
+  function drawNode(node, assets, root, parent = [1, 0, 0, 1, 0, 0]) {
     const shape = node.shape;
     // Save and restore so a node's local canvas state cannot leak to siblings.
     ctx.save();
     // Canvas postmultiplies these calls: vertices scale about local zero,
     // rotate around that same pivot, then translate into parent space.
     // Children inherit the composed transform; siblings start from the parent.
-    ctx.translate(position.x, position.y);
-    ctx.rotate(rotation.z);
-    ctx.scale(scale.x, scale.y);
+    const world = composeWorldTransform(parent, node.transform, ctx);
     const source = assets.get(node.assetId);
     let image = images.get(source);
     if (source && !image) {
@@ -60,7 +57,7 @@ export function createRenderer2D(canvas) {
         ctx.fill();
       }
     }
-    for (const child of node.children) drawNode(child, assets, root);
+    for (const child of node.children) drawNode(child, assets, root, world);
     ctx.restore();
   }
 
