@@ -137,6 +137,104 @@ export function createEditorState() {
       }
       return changed;
     },
+    /**
+     * Read a detached union for group logic editing, without allocating scene data.
+     * Behaviors match by kind. Rules match by array slot, not by per-node IDs.
+     * Fields show the first available copy; a group patch changes only edited leaves.
+     * @param {string[]} ids Explicit selected nodes, including selected descendants.
+     * @returns {object} Plain representative data for the inspector.
+     */
+    readInspectorGroup(ids) {
+      const nodes = inspectorTargets(ids);
+      const behaviors = {}, rules = [];
+      for (const node of nodes) {
+        for (const [kind, value] of Object.entries(node.behaviors ?? {})) {
+          behaviors[kind] ??= structuredClone(value);
+        }
+        for (const [index, rule] of (node.rules ?? []).entries()) {
+          rules[index] ??= { ...structuredClone(rule), id: 'slot:' + index };
+        }
+      }
+      return { behaviors, rules };
+    },
+    /**
+     * Shift outer selected roots in parent-local coordinates without collapsing them.
+     * Typed deltas are exact. Move gesture samples retain project grid snapping.
+     * @param {{x:number,y:number}} delta Finite relative movement.
+     * @param {boolean} gesture Whether this is a snapped Move sample.
+     * @returns {boolean} True only if at least one position changed.
+     */
+    shiftSelection({ x, y }, gesture = false) {
+      if (![x, y].every(Number.isFinite)) return false;
+      const moves = selectedRoots().map(({ node }) => {
+        const point = { x: node.transform.position.x + x, y: node.transform.position.y + y };
+        return { node, point: gesture ? snapPosition(root, point) : point };
+      });
+      if (moves.some(({ point }) => ![point.x, point.y].every(Number.isFinite))) return false;
+      let changed = false;
+      for (const { node, point } of moves) {
+        changed ||= node.transform.position.x !== point.x || node.transform.position.y !== point.y;
+        Object.assign(node.transform.position, point);
+      }
+      return changed;
+    },
+    /**
+     * Atomically multi-edit plain logic records through the single-node validators.
+     * Missing records are skipped on edit/remove; add writes to every listed node.
+     * Rule identity is a captured array slot; each node retains its own rule ID.
+     * @param {string[]} ids Attached node IDs, independent of current selection.
+     * @param {'addBehavior'|'editBehavior'|'removeBehavior'|'addRule'|'editRule'|'removeRule'} operation Operation.
+     * @param {string|number|null} key Behavior kind or zero-based rule slot.
+     * @param {object} [value] Complete representative settings from the editor.
+     * @param {object} [before] Representative before editing, for leaf-wise patches.
+     * @returns {boolean} Whether the whole valid edit changed data.
+     */
+    editInspectorGroup(ids, operation, key, value, before) {
+      const nodes = inspectorTargets(ids);
+      const allowed = ['addBehavior', 'editBehavior', 'removeBehavior', 'addRule', 'editRule', 'removeRule'];
+      if (!nodes.length || !allowed.includes(operation)) return false;
+      if (operation.endsWith('Rule') && operation !== 'addRule' && (!Number.isInteger(key) || key < 0)) return false;
+      // Replace a changed discriminator as a unit. Otherwise retain each node's
+      // untouched sibling settings, including its own selectors and conditions.
+      function patch(current, old, next) {
+        if (JSON.stringify(old) === JSON.stringify(next)) return structuredClone(current);
+        if (!old || !next || typeof old !== 'object' || typeof next !== 'object'
+          || Array.isArray(old) || Array.isArray(next) || old.kind !== next.kind) return structuredClone(next);
+        const result = structuredClone(current ?? {});
+        for (const name of new Set([...Object.keys(old), ...Object.keys(next)])) {
+          if (name === 'id') continue;
+          if (!Object.hasOwn(next, name)) delete result[name];
+          else if (JSON.stringify(old[name]) !== JSON.stringify(next[name])) result[name] = patch(result[name], old[name], next[name]);
+        }
+        return result;
+      }
+      const saved = nodes.map(node => ({ node, behaviors: node.behaviors, rules: node.rules }));
+      // Work on fresh copies so even a rejected batch preserves original references.
+      for (const { node } of saved) {
+        if (node.behaviors) node.behaviors = structuredClone(node.behaviors);
+        if (node.rules) node.rules = structuredClone(node.rules);
+      }
+      let accepted = true;
+      for (const node of nodes) {
+        if (operation === 'addBehavior') accepted = this.attachBehavior(node, value);
+        if (operation === 'editBehavior' && node.behaviors?.[key]) accepted = this.attachBehavior(node, patch(node.behaviors[key], before, value));
+        if (operation === 'removeBehavior') this.detachBehavior(node, key);
+        if (operation === 'addRule') accepted = this.addRule(node, { ...structuredClone(value), id: crypto.randomUUID() });
+        if (operation === 'editRule' && node.rules?.[key]) {
+          const rule = node.rules[key];
+          accepted = this.addRule(node, { ...patch(rule, before, value), id: rule.id });
+        }
+        if (operation === 'removeRule' && node.rules?.[key]) this.removeRule(node, node.rules[key].id);
+        if (!accepted) break;
+      }
+      const changed = accepted && saved.some(({ node, behaviors, rules }) =>
+        JSON.stringify(behaviors) !== JSON.stringify(node.behaviors) || JSON.stringify(rules) !== JSON.stringify(node.rules));
+      if (!changed) for (const { node, behaviors, rules } of saved) {
+        if (behaviors === undefined) delete node.behaviors; else node.behaviors = behaviors;
+        if (rules === undefined) delete node.rules; else node.rules = rules;
+      }
+      return changed;
+    },
     get selection() { return [...selected].at(-1) ?? null; },
     get selectionNodes() { return [...selected]; },
     selectedRoots,
