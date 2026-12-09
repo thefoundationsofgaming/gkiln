@@ -105,7 +105,7 @@
             keys = consumeTaps(keys);
             firstFrame = false;
           },
-          draw() { renderer.draw(world); },
+          draw() { renderer.drawPlay(world); },
         });
         const disarmKeys = armKeys(world, update => { keys = update(keys); });
         const stop = document.querySelector('#stop');
