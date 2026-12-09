@@ -780,3 +780,109 @@ Open ground: changing an existing type, appending strings, is not exactly,
 concatenation, ordering, searching, formatting and other string operations. None
 of those operations is implied by this slice. No new founding ruling emerged;
 DESIGN.md and ROADMAP.md are unchanged.
+
+
+## Actions on other nodes
+
+Move by, move to, rotate by, rotate to, scale to, and destroy accept an optional
+target field. In the visual rule editor, choose Target matching and enter a
+Target. Blank means this node: clearing the text removes the selector entirely.
+Actions without a target retain their previous owner-only behavior. Other actions,
+including spawn, play sound, set variable and change variable, stay untargeted.
+
+The saved shape is { kind: 'name', value: 'Door' } or
+{ kind: 'tag', value: 'spinner' }. Names and tags match exactly and are
+case-sensitive. No trimming or type coercion occurs. Duplicate names are allowed:
+every matching live node receives one execution, in parent-before-child tree
+order. Tag matching includes every node carrying that tag and excludes untagged
+bystanders. An explicit empty selector, typo, missing tag, or selector whose
+matches have all been destroyed does nothing without an error or console output.
+The visual blank field differs from an explicit empty selector supplied in code:
+the visual field removes the selector, so it addresses the owner.
+
+Each recipient uses the existing transform channel machinery. Position, rotation
+and scale remain independent; no second target animation system exists. A new
+glide replaces that recipient's same-channel glide from its current interpolated
+values, including when different rule owners started the two glides. Pause freezes
+all recipients with the play clock. Stop discards the preview and its runtime
+channels, restoring the unchanged editing workspace. Coordinates remain local to
+the recipient's parent. Rotation inputs are degrees; internal radians remain
+unwrapped. Duration zero writes immediately, while a timed action starts a glide
+that movement advances on later passes.
+
+Targeted destroy follows the same retirement and sweep as owner destroy. It
+immediately retires the recipient and descendants from further rule dispatch and
+target resolution, cancels their glide channels, forgets their overlap memory,
+and detaches them after ordered dispatch. Destroying a followed node causes the
+existing fixed-view camera fallback. The world root cannot be destroyed. Stop
+restores destroyed authoring nodes along with their rules and camera choice.
+
+Conditions always evaluate on the rule owner, never on recipients. Variables
+still belong to the shared world, and an is touching condition reads the owner's
+collision state. One condition check gates the action's complete recipient list;
+each queued event rechecks those conditions. Failed conditions consume the event.
+
+Rules still run in parent-before-child tree order, then rule-array order. Each
+action resolves its recipients fresh. A later rule can observe an earlier action's
+immediate writes, including a targeted move of its own node, and a later glide
+captures the latest current transform. Timed movement does not jump to its final
+value when started. A node destroyed earlier in the pass is not a later match;
+its own remaining rules and its descendants' rules do not fire. The frame order
+remains movement, collision, rules, render. Touch and overlap conditions/events
+use that collision pass's snapshot, not a new collision computation after each
+rule move. Spawn births still join systems on the next frame.
+
+### Targeted action code API
+
+Rule definitions go through state.addRule and the same authoring codec as the
+visual controls. The optional target is plain data in the existing action envelope;
+no project schema change is needed. Copying, exporting and importing retain it
+without saving transient glide state. Omitted targets stay omitted in old projects.
+
+~~~js
+state.addRule(button, {
+  when: { kind: 'key', code: 'KeyO', label: 'o', mode: 'tapped' },
+  then: { kind: 'moveTo', x: 240, y: 100, seconds: 2, easing: 'smooth',
+    target: { kind: 'name', value: 'Door' } }
+});
+state.addRule(button, {
+  when: { kind: 'every', seconds: 3 },
+  then: { kind: 'rotateBy', degrees: 90, seconds: 0, easing: 'linear',
+    target: { kind: 'tag', value: 'spinner' } }
+});
+state.addRule(button, {
+  when: { kind: 'overlapBegins', name: 'Contact' },
+  then: { kind: 'destroy', target: { kind: 'name', value: 'Prize' } }
+});
+~~~
+
+For direct execution on a disposable play tree, import executeNodeAction from
+src/systems/rules.js. It accepts (world, ownerNode, action) for all six targeted
+actions and returns the number of accepted live recipients. No match returns
+zero. It does not evaluate a rule's event or conditions; use state.addRule and
+runRules when those gates are wanted. Both entry points share recipient resolution,
+startMove channels and destroy retirement, not separate implementations.
+
+~~~js
+import { executeNodeAction } from './src/systems/rules.js';
+import { moveBy, moveTo, rotateBy, rotateTo, scaleTo } from './src/systems/movement.js';
+
+executeNodeAction(playWorld, button, {
+  kind: 'destroy', target: { kind: 'name', value: 'Prize' }
+});
+// Existing transform helpers take the owner's stable ID and optional target.
+// They return true if at least one recipient accepted the action, else false.
+moveBy(playWorld, button.id, { dx: 50, dy: 0, seconds: 1,
+  target: { kind: 'name', value: 'Door' } });
+moveTo(playWorld, button.id, { x: 240, y: 100, seconds: 2, easing: 'smooth',
+  target: { kind: 'name', value: 'Door' } });
+rotateBy(playWorld, button.id, { degrees: 90, seconds: 1,
+  target: { kind: 'tag', value: 'spinner' } });
+rotateTo(playWorld, button.id, { degrees: 180, seconds: 1,
+  target: { kind: 'name', value: 'Door' } });
+scaleTo(playWorld, button.id, { x: 2, y: 2, seconds: 1,
+  target: { kind: 'tag', value: 'spinner' } });
+~~~
+
+Open ground: spawning as a child of a target, targeting by rule reference, and
+filters combining name and tag are not implemented or ruled here.
