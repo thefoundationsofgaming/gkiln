@@ -133,6 +133,8 @@ function mount(world) {
   }
   bindings = new AbortController();
   const model = createEditorState();
+  // History and project loads replace the model, not the session clipboard.
+  if (state) model.shareClipboardFrom(state);
   if (world) {
     // Restored behaviors stay on the nodes read by the inspector.
     // Keep the state API's root identity: its operations close over that root.
