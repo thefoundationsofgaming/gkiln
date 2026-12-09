@@ -1,3 +1,6 @@
+import { isTouching } from './systems/collision.js';
+import { validTag } from './node.js';
+
 /**
  * Named finite numbers and text templates shared by code, rules and the editor.
  * Definitions belong to the project root. Values belong only to a play root's
@@ -97,11 +100,39 @@ export function variableAction(kind, variable, value) {
   return { kind, variable, value };
 }
 
-/** Copy an optional AND list. Undefined preserves legacy always-true rules. */
+/**
+ * Normalize one whole-list mode. Empty lists remain unconditional in either mode.
+ * @param {string} mode ALL or ANY. @returns {string} Validated mode.
+ */
+export function conditionMode(mode = 'ALL') {
+  if (!['ALL', 'ANY'].includes(mode)) throw new TypeError('Invalid condition mode.');
+  return mode;
+}
+
+/**
+ * Copy an overlap selector shared by events and state conditions.
+ * Legacy selectors without a filter field are exact names, blank meaning any.
+ * @param {object} selection Input selector. @returns {object} Detached selector.
+ */
+export function copyOverlapFilter(selection = {}) {
+  const { filter = 'name', name = '', tag = '' } = selection;
+  if (!['any', 'name', 'tag'].includes(filter)) throw new TypeError('Invalid overlap filter.');
+  if (filter === 'tag') {
+    if (tag !== '' && !validTag(tag)) throw new TypeError('Invalid tag filter.');
+    return { filter, tag };
+  }
+  if (filter === 'any') return { filter, name: '' };
+  if (typeof name !== 'string') throw new TypeError('Invalid name filter.');
+  return { name };
+}
+
+/** Copy optional condition data without coupling authoring to a play session. */
 export function copyConditions(conditions) {
   if (conditions === undefined) return undefined;
   if (!Array.isArray(conditions)) throw new TypeError('Expected a condition list.');
-  return conditions.map(({ kind, variable, value }) => {
+  return conditions.map(condition => {
+    const { kind, variable, value } = condition;
+    if (kind === 'isTouching') return { kind, ...copyOverlapFilter(condition) };
     if (!['exactly', 'atLeast', 'atMost'].includes(kind) || !validVariableName(variable) || !Number.isFinite(value)) {
       throw new TypeError('Invalid variable condition.');
     }
@@ -109,13 +140,24 @@ export function copyConditions(conditions) {
   });
 }
 
-/** Evaluate afresh at each firing so earlier writes in this pass are visible. */
-export function conditionsPass(root, conditions = []) {
-  return conditions.every(({ kind, variable, value }) => {
+/**
+ * Recheck at each firing so earlier writes and destroyed partners are visible.
+ * Touching is state, not an event: a failed test still consumes the firing.
+ * @param {object} root Play root. @param {object[]} conditions Whole list.
+ * @param {string} mode ALL or ANY. @param {object} owner Rule owner.
+ * @returns {boolean} Whether this firing may execute its action.
+ */
+export function conditionsPass(root, conditions = [], mode = 'ALL', owner) {
+  conditionMode(mode);
+  if (!conditions.length) return true;
+  const test = condition => {
+    const { kind, variable, value } = condition;
+    if (kind === 'isTouching') return isTouching(root, owner, condition);
     const actual = getVariable(root, variable);
     if (!Number.isFinite(actual)) return false;
     return kind === 'exactly' ? actual === value : kind === 'atLeast' ? actual >= value : kind === 'atMost' && actual <= value;
-  });
+  };
+  return mode === 'ANY' ? conditions.some(test) : conditions.every(test);
 }
 
 /** Compute display data without a canvas or DOM. Unknown tokens remain literal. */
