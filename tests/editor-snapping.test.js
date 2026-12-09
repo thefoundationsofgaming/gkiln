@@ -240,3 +240,184 @@ test('editor choices never quantize runtime movement collision rules or renderin
   loop.resume(); frame(6000); frame(6250); close(runtime.children[0].transform.position.x, 111.5);
   loop.stop(); frame(9000); close(runtime.children[0].transform.position.x, 111.5);
 });
+
+/**
+ * Group inspector regression coverage exercises production handlers, not a second UI.
+ * Stable IDs address logic copies; position edits use the established outer roots.
+ */
+function groupFixture() {
+  const ui = uiFixture();
+  const a = ui.state.addNode('rect', { x: 100, y: 100 });
+  const b = ui.state.addNode('rect', { x: 250, y: 180 });
+  const c = ui.state.addNode('circle', { x: 400, y: 250 });
+  a.name = 'First'; b.name = 'Second'; c.name = 'Third';
+  ui.state.selectNodes([a, b, c]); ui.api.refresh();
+  const click = label => {
+    const button = ui.doc.querySelector('#inspector').all().find(n => n.tagName === 'button' && n.textContent === label);
+    assert.ok(button, 'Missing control: ' + label); button.onclick();
+  };
+  return { ...ui, a, b, c, ids: [a.id, b.id, c.id], click };
+}
+
+test('group inspector selection presents honest union and relative move controls', () => {
+  const ui = groupFixture();
+  assert.deepEqual(ui.state.selectionNodes, [ui.a, ui.b, ui.c]);
+  assert.equal(ui.doc.querySelector('#tree').all().filter(n => n.attrs['aria-pressed'] === 'true').length, 3);
+  assert.ok(ui.field('Move group X by')); assert.ok(ui.field('Move group Y by'));
+  assert.equal(ui.field('X'), undefined); assert.equal(ui.field('Name'), undefined);
+  const text = ui.doc.querySelector('#inspector').textContent;
+  assert.match(text, /union/); assert.match(text, /first available copy/); assert.match(text, /missing items are skipped/);
+  assert.equal(ui.a.name, 'First'); assert.equal(ui.b.name, 'Second');
+});
+
+for (const delta of [{ x: -13.25, y: 7.125 }, { x: 0.1, y: -0.5 }, { x: -100, y: -200 }]) {
+  test('group delta preserves every offset without collapsing: ' + JSON.stringify(delta), () => {
+    const ui = groupFixture(), before = [ui.a, ui.b, ui.c].map(xy);
+    assert.equal(ui.state.shiftSelection(delta), true);
+    for (const [index, node] of [ui.a, ui.b, ui.c].entries()) {
+      close(node.transform.position.x, before[index][0] + delta.x);
+      close(node.transform.position.y, before[index][1] + delta.y);
+    }
+    close(ui.b.transform.position.x - ui.a.transform.position.x, before[1][0] - before[0][0]);
+    assert.notDeepEqual(xy(ui.a), xy(ui.b));
+  });
+}
+
+test('actual group delta fields commit once on change, reset, and match code API', () => {
+  const ui = groupFixture(), x = ui.field('Move group X by');
+  assert.equal(x.oninput, undefined); x.value = '-3.75'; x.onchange();
+  assert.deepEqual([xy(ui.a), xy(ui.b), xy(ui.c)], [[96.25,100],[246.25,180],[396.25,250]]);
+  assert.equal(x.value, '0');
+  const y = ui.field('Move group Y by'); y.value = '2.125'; y.onchange();
+  assert.equal(ui.state.shiftSelection({ x: 3.75, y: -2.125 }), true);
+  assert.deepEqual([xy(ui.a), xy(ui.b), xy(ui.c)], [[100,100],[250,180],[400,250]]);
+  const before = serializeScene(ui.state.root);
+  assert.equal(ui.state.shiftSelection({ x: Infinity, y: 0 }), false);
+  assert.deepEqual(serializeScene(ui.state.root), before);
+});
+
+test('group delta edits only outer roots in each parent local frame and preserves Z', () => {
+  const state = createEditorState(), parent = state.addNode('rect', { x: 100, y: 100 });
+  const child = state.addNode('circle', { x: 20, y: 30 }, parent);
+  const otherParent = state.addNode('rect'); state.rotateNode(otherParent, 90); state.scaleNode(otherParent, 2, -1);
+  const cousin = state.addNode('circle', { x: -20, y: 40 }, otherParent);
+  cousin.transform.position.z = 9;
+  state.selectNodes([parent, child, cousin]);
+  assert.equal(state.shiftSelection({ x: -1.5, y: 3.25 }), true);
+  assert.deepEqual(xy(parent), [98.5,103.25]); assert.deepEqual(xy(child), [20,30]);
+  assert.deepEqual(xy(cousin), [-21.5,43.25]); assert.equal(cousin.transform.position.z, 9);
+});
+
+test('actual group Move still snaps each root using project grid settings', () => {
+  const ui = groupFixture(); ui.state.selectNodes([ui.a,ui.b]); ui.api.refresh();
+  ui.state.setEditorSettings({ gridSize: 16 }); ui.choose('move');
+  ui.pointer(ui.canvas, 'pointerdown', 100, 100);
+  ui.pointer(ui.doc, 'pointermove', 107, 93); ui.pointer(ui.doc, 'pointerup', 107, 93);
+  assert.deepEqual([xy(ui.a),xy(ui.b)], [[112,96],[256,176]]);
+  ui.state.setEditorSettings({ snapEnabled: false });
+  ui.state.shiftSelection({ x: -0.5, y: 1.25 }, true);
+  assert.deepEqual([xy(ui.a),xy(ui.b)], [[111.5,97.25],[255.5,177.25]]);
+});
+
+test('group behavior controls add independent copies and runtime moves each owner', () => {
+  const ui = groupFixture(); ui.click('Attach Drift to all');
+  const nodes = [ui.a,ui.b,ui.c];
+  assert.notEqual(ui.a.behaviors.drift, ui.b.behaviors.drift);
+  assert.notEqual(ui.b.behaviors.drift, ui.c.behaviors.drift);
+  const before = nodes.map(xy); update(ui.state.root, 0.5);
+  nodes.forEach((node,i) => assert.deepEqual(xy(node), [before[i][0]+40,before[i][1]+22.5]));
+  const input = ui.field('Drift vx'); assert.equal(input.oninput, null); input.value = '-12.5'; input.onchange();
+  nodes.forEach(node => assert.equal(node.behaviors.drift.vx, -12.5));
+});
+
+test('group behavior union edits preserve differing siblings and skip missing copies', () => {
+  const ui = groupFixture();
+  ui.state.attachBehavior(ui.a, { kind: 'drift', vx: 10, vy: 20 });
+  ui.state.attachBehavior(ui.b, { kind: 'drift', vx: -5, vy: -8 }); ui.api.refresh();
+  const first = ui.state.readInspectorGroup(ui.ids); first.behaviors.drift.vx = 999;
+  assert.equal(ui.a.behaviors.drift.vx, 10);
+  const input = ui.field('Drift vx'); input.value = '7.5'; input.onchange();
+  assert.deepEqual(ui.a.behaviors.drift, { kind: 'drift', vx: 7.5, vy: 20 });
+  assert.deepEqual(ui.b.behaviors.drift, { kind: 'drift', vx: 7.5, vy: -8 }); assert.equal(ui.c.behaviors, undefined);
+  ui.click('Remove Drift'); assert.equal(ui.a.behaviors, undefined); assert.equal(ui.b.behaviors, undefined);
+  assert.equal(ui.c.behaviors, undefined);
+});
+
+test('group rule controls add independent owner rules and each fires at runtime', () => {
+  const ui = groupFixture(); ui.click('Add rule');
+  const [a,b,c] = [ui.a,ui.b,ui.c].map(node => node.rules[0]);
+  assert.notEqual(a,b); assert.notEqual(a.when,b.when); assert.notEqual(a.then,b.then);
+  assert.equal(new Set([a.id,b.id,c.id]).size, 3);
+  const before = ui.state.readInspectorGroup(ui.ids).rules[0];
+  const next = { ...before, when: { kind: 'worldStart' }, then: { kind: 'changeColor', color: '#123456' } };
+  assert.equal(ui.state.editInspectorGroup(ui.ids, 'editRule', 0, next, before), true);
+  const preview = deserializeScene(serializeScene(ui.state.root), make);
+  preview.children.forEach(node => { node.shape.color = '#ffffff'; });
+  runRules(preview, [], true);
+  preview.children.forEach(node => assert.equal(node.shape.color, '#123456'));
+  assert.deepEqual([ui.a.rules[0].id,ui.b.rules[0].id,ui.c.rules[0].id], [a.id,b.id,c.id]);
+});
+
+test('actual shared rule setting edits every slot copy and preserves other settings', () => {
+  const ui = groupFixture();
+  [ui.a,ui.b].forEach((node,i) => ui.state.addRule(node, { when: { kind: 'every', seconds: i+1 }, then: { kind: 'push', vx: i+10, vy: i+20 } }));
+  ui.api.refresh();
+  const vx = ui.field('vx'); vx.value = '-2.5'; vx.onchange();
+  assert.equal(ui.a.rules[0].then.vx, -2.5); assert.equal(ui.b.rules[0].then.vx, -2.5);
+  assert.equal(ui.a.rules[0].then.vy, 20); assert.equal(ui.b.rules[0].then.vy, 21);
+  assert.equal(ui.a.rules[0].when.seconds, 1); assert.equal(ui.b.rules[0].when.seconds, 2);
+  assert.equal(ui.c.rules, undefined);
+  ui.click('Remove rule'); assert.equal(ui.a.rules, undefined); assert.equal(ui.b.rules, undefined); assert.equal(ui.c.rules, undefined);
+});
+
+test('group API rejects invalid edits atomically and leaves unrelated data intact', () => {
+  const ui = groupFixture(); ui.a.tags = ['friend'];
+  ui.state.editInspectorGroup(ui.ids, 'addBehavior', null, { kind: 'drift', vx: 1, vy: 2 });
+  const before = serializeScene(ui.state.root), prior = ui.a.behaviors;
+  assert.equal(ui.state.editInspectorGroup(ui.ids, 'addRule', null, { when: { kind: 'worldStart' }, then: { kind: 'changeColor', color: 'bad' } }), false);
+  assert.deepEqual(serializeScene(ui.state.root), before); assert.equal(ui.a.behaviors, prior);
+  assert.equal(ui.state.editInspectorGroup([...ui.ids,'missing'], 'removeBehavior', 'drift'), false);
+  assert.deepEqual(serializeScene(ui.state.root), before);
+});
+
+for (const operation of ['delta', 'addBehavior', 'editBehavior', 'removeBehavior', 'addRule', 'editRule', 'removeRule']) {
+  test('one group history step restores all and redo reapplies: ' + operation, () => {
+    const ui = groupFixture(), state = ui.state, history = createHistory();
+    state.editInspectorGroup(ui.ids, 'addBehavior', null, { kind: 'drift', vx: 1, vy: 2 });
+    state.editInspectorGroup(ui.ids, 'addRule', null, { when: { kind: 'worldStart' }, then: { kind: 'changeColor', color: '#123456' } });
+    const before = JSON.stringify(serializeScene(state.root));
+    const sample = state.readInspectorGroup(ui.ids);
+    if (operation === 'delta') state.shiftSelection({ x: -2.5, y: 3.125 });
+    if (operation === 'addBehavior') state.editInspectorGroup(ui.ids, operation, null, { kind: 'pulse', speed: 1, amount: 0.2 });
+    if (operation === 'editBehavior') state.editInspectorGroup(ui.ids, operation, 'drift', { ...sample.behaviors.drift, vx: 20 }, sample.behaviors.drift);
+    if (operation === 'removeBehavior') state.editInspectorGroup(ui.ids, operation, 'drift');
+    if (operation === 'addRule') state.editInspectorGroup(ui.ids, operation, null, { when: { kind: 'worldStart' }, then: { kind: 'stop' } });
+    if (operation === 'editRule') state.editInspectorGroup(ui.ids, operation, 0, { ...sample.rules[0], then: { kind: 'changeColor', color: '#abcdef' } }, sample.rules[0]);
+    if (operation === 'removeRule') state.editInspectorGroup(ui.ids, operation, 0);
+    const after = JSON.stringify(serializeScene(state.root)); assert.notEqual(after,before);
+    history.record(before, after); assert.equal(history.undo(), before); assert.equal(history.canUndo, false);
+    assert.equal(history.redo(), after); assert.equal(history.canRedo, false);
+    assert.deepEqual(serializeScene(deserializeScene(after, make)), JSON.parse(after));
+  });
+}
+
+test('single-node inspector retains absolute coordinates names and immediate logic fields', () => {
+  const ui = groupFixture(); ui.state.selectNode(ui.a); ui.api.refresh();
+  assert.equal(ui.field('Move group X by'), undefined);
+  const x = ui.field('X'); x.value = '-1.25'; x.oninput(); assert.deepEqual(xy(ui.a), [-1.25,100]);
+  assert.deepEqual(xy(ui.b), [250,180]);
+  const name = ui.field('Name'); name.value = 'Only first'; name.oninput(); assert.equal(ui.a.name,'Only first'); assert.equal(ui.b.name,'Second');
+  ui.click('Attach Drift'); const vx = ui.field('Drift vx'); assert.equal(typeof vx.oninput,'function');
+  vx.value = '3.25'; vx.oninput(); assert.equal(ui.a.behaviors.drift.vx,3.25); assert.equal(ui.b.behaviors,undefined);
+});
+
+test('group edits round trip without changing schema or untouched older input', () => {
+  const ui = groupFixture(), old = serializeScene(ui.state.root), original = JSON.stringify(old);
+  ui.state.shiftSelection({ x: -1.25, y: 2.5 });
+  ui.click('Attach Pulse to all'); ui.click('Add rule');
+  const project = serializeScene(ui.state.root);
+  assert.equal(project.schemaVersion, old.schemaVersion); assert.equal(JSON.stringify(old), original);
+  assert.deepEqual(serializeScene(deserializeScene(project, make)), project);
+  assert.deepEqual(serializeScene(deserializeScene(old, make)), old);
+  assert.deepEqual(project.world.children.map(node => node.name), ['First','Second','Third']);
+});
