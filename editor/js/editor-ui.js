@@ -884,7 +884,8 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       const panel = doc.createElement('fieldset');
       const current = () => node.rules.find(entry => entry.id === rule.id);
       const edit = patch => {
-        const accepted = state.addRule(node, { ...current(), ...patch });
+        const noNumberTarget = patch.then?.kind === 'changeVariable' && !definitions.some(v => (v.type ?? 'number') === 'number');
+        const accepted = !noNumberTarget && state.addRule(node, { ...current(), ...patch });
         if (!accepted) { assetHooks.error?.('Invalid rule: use matching literal types. Change variable and numeric comparisons require numbers.'); refresh(); }
         return accepted;
       };
