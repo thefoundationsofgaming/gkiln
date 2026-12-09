@@ -141,6 +141,139 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     };
   }
 
+  /** Open a browser-only bitmap draft. Only explicit saves enter the project. */
+  if (assetImport) {
+    const add = (parent, tag, text) => {
+      const element = doc.createElement(tag);
+      if (text) element.textContent = text;
+      parent.append(element);
+      return element;
+    };
+    const button = (parent, text, action) => {
+      const control = add(parent, 'button', text);
+      control.type = 'button';
+      control.onclick = action;
+      return control;
+    };
+    const dialog = add(doc.body, 'dialog');
+    dialog.setAttribute('aria-label', 'Draw image');
+    dialog.style.cssText = 'background:#282018;color:#fff4e4;max-width:92vw;max-height:90vh;overflow:auto';
+    const open = button(assetImport.parentElement, 'Draw image', () => {
+      if (!playing) dialog.showModal();
+    });
+    assetImport.after(open);
+    add(dialog, 'h2', 'Draw image');
+    const field = (text, tag, type) => {
+      const label = add(add(dialog, 'div'), 'label', text + ' ');
+      const control = add(label, tag);
+      if (type) control.type = type;
+      return control;
+    };
+    const size = field('Canvas size', 'select');
+    const tool = field('Tool', 'select');
+    for (const value of ['64', '128', '256', '512']) add(size, 'option', value);
+    for (const value of ['Brush', 'Eraser']) add(tool, 'option', value);
+    size.value = '128';
+    const color = field('Color', 'input', 'color');
+    color.value = '#ffd080';
+    const width = field('Brush size', 'input', 'range');
+    width.min = '1'; width.max = '64'; width.value = '8';
+    const canvas = add(dialog, 'canvas');
+    canvas.style.cssText = 'display:block;width:min(70vw,320px);max-width:100%;height:auto;touch-action:none;background:#999;border:1px solid #fff;image-rendering:pixelated';
+    canvas.setAttribute('aria-label', 'Image drawing canvas');
+    const ctx = canvas.getContext('2d');
+    const history = [];
+    let stroke = null;
+    const undo = button(dialog, 'Undo drawing', () => {
+      if (!stroke && history.length) ctx.putImageData(history.pop(), 0, 0);
+      undo.disabled = !history.length;
+    });
+    /** Capture one bitmap per edit, not per pointer event. */
+    function remember() {
+      history.push(ctx.getImageData(0, 0, canvas.width, canvas.height));
+      if (history.length > 8) history.shift();
+      undo.disabled = false;
+    }
+    function resize() {
+      stroke = null;
+      canvas.width = canvas.height = Number(size.value);
+      history.length = 0;
+      undo.disabled = true;
+    }
+    size.onchange = resize;
+    resize();
+    button(dialog, 'Fill background', () => {
+      if (stroke) return;
+      remember();
+      ctx.save();
+      // Paint behind existing marks, including partially transparent edges.
+      ctx.globalCompositeOperation = 'destination-over';
+      ctx.fillStyle = color.value;
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.restore();
+    });
+    button(dialog, 'Clear drawing', () => {
+      if (stroke) return;
+      remember();
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+    });
+    const name = field('Asset name', 'input', 'text');
+    const status = add(dialog, 'p');
+    status.setAttribute('role', 'status');
+    button(dialog, 'Save as asset', () => {
+      if (playing || stroke) return;
+      try {
+        const asset = importAsset(state.root, name.value, canvas.toDataURL('image/png'));
+        assetHooks.changed?.();
+        refresh();
+        status.textContent = 'Saved ' + asset.name + ' as a new asset.';
+      } catch (error) {
+        status.textContent = error.message;
+      }
+    });
+    button(dialog, 'Close drawing', () => dialog.close());
+    dialog.addEventListener('keydown', event => event.stopPropagation());
+    dialog.addEventListener('close', () => { stroke = null; });
+    /** Convert CSS coordinates to pixels and join samples with a round tip. */
+    function mark(event) {
+      const rect = canvas.getBoundingClientRect();
+      const x = (event.clientX - rect.left - canvas.clientLeft) * canvas.width / canvas.clientWidth;
+      const y = (event.clientY - rect.top - canvas.clientTop) * canvas.height / canvas.clientHeight;
+      ctx.save();
+      ctx.globalCompositeOperation = stroke.erase ? 'destination-out' : 'source-over';
+      ctx.fillStyle = ctx.strokeStyle = stroke.color;
+      ctx.lineWidth = stroke.width;
+      ctx.lineCap = 'round';
+      ctx.beginPath();
+      if (stroke.x === undefined) {
+        ctx.arc(x, y, stroke.width / 2, 0, Math.PI * 2);
+        ctx.fill();
+      } else {
+        ctx.moveTo(stroke.x, stroke.y);
+        ctx.lineTo(x, y);
+        ctx.stroke();
+      }
+      ctx.restore();
+      Object.assign(stroke, { x, y });
+    }
+    canvas.onpointerdown = event => {
+      if (stroke || event.button !== 0) return;
+      canvas.setPointerCapture(event.pointerId);
+      remember();
+      stroke = { id: event.pointerId, erase: tool.value === 'Eraser', color: color.value, width: Number(width.value) };
+      mark(event);
+    };
+    canvas.onpointermove = event => { if (stroke?.id === event.pointerId) mark(event); };
+    canvas.onpointerup = event => {
+      if (stroke?.id !== event.pointerId) return;
+      mark(event);
+      stroke = null;
+    };
+    canvas.onpointercancel = canvas.onlostpointercapture = event => {
+      if (stroke?.id === event.pointerId) stroke = null;
+    };
+  }
+
   function refresh() {
     renderAssets();
     renderTree();
