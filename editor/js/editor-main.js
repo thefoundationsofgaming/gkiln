@@ -4,13 +4,15 @@
  * Play frame order: 1. Movement. 2. Collision. 3. Rules and destroy sweep. 4. Render.
  * Edit frames only render the scene and selection overlay.
  */
+import { createAudio } from './audio.js';
+import { mountSoundsPanel } from './sounds-panel.js';
 import { createRenderer2D } from '../../src/renderer2d.js';
 import { update as movePreview } from '../../src/systems/movement.js';
 import { collectTouches } from '../../src/systems/collision.js';
 import { runRules } from '../../src/systems/rules.js';
 import { createKeyState, reduceKey, consumeTaps } from '../../src/key-state.js';
 import { createLoop } from '../../src/loop.js';
-import { createEditorState } from './editor-state.js?phase=5&step=2';
+import { createEditorState } from './editor-state.js';
 import { createHistory } from './workspace-tools.js';
 import { createEditorUI } from './editor-ui.js';
 
@@ -27,6 +29,14 @@ const report = message => {
   if (status) status.textContent = message;
   else console.warn(message);
 };
+const audio = createAudio();
+const muteButton = document.querySelector('#master-mute');
+muteButton?.addEventListener('click', () => {
+  const muted = muteButton.getAttribute('aria-pressed') !== 'true';
+  audio.mute(muted);
+  muteButton.setAttribute('aria-pressed', String(muted));
+});
+let audioPending = false;
 let projectName = 'untitled';
 let state, ui, renderer, ctx, bindings;
 let preview = null;
@@ -160,6 +170,16 @@ function mount(world) {
     },
     changed: workspaceChanged,
     error: report,
+  });
+  const recipes = document.querySelector('#sound-recipes');
+  if (recipes) mountSoundsPanel(recipes, {
+    root: model.root, active: () => !mountSignal.aborted && !preview,
+    changed() { workspaceChanged(); ui.refresh(); },
+    async preview(sound) {
+      await audio.unlock();
+      if (!mountSignal.aborted && !preview) audio.schedule({ sound });
+    },
+    report,
   });
   if (nameInput) nameInput.value = projectName;
 }
@@ -346,6 +366,7 @@ playButton?.addEventListener('click', () => {
     disarmKeys?.();
     disarmKeys = undefined;
     preview = null;
+    audio.stop();
   } else {
     if (gesture) return;
     try {
@@ -353,6 +374,10 @@ playButton?.addEventListener('click', () => {
       preview = deserializeScene(snapshotForPlay(), makeNode);
       disarmKeys = armKeys(preview, update => { keys = update(keys); });
       firstPlayFrame = true;
+      // Resume in the click gesture. Hold the first simulation frame until ready.
+      audioPending = true;
+      audio.unlock().catch(error => report('Audio unavailable: ' + error.message))
+        .finally(() => { audioPending = false; });
       playRevision += 1;
     } catch (error) {
       report('Could not start Play: ' + error.message);
@@ -361,6 +386,8 @@ playButton?.addEventListener('click', () => {
   }
   const playing = preview !== null;
   ui.setPlaying(playing);
+  const recipes = document.querySelector('#sound-recipes');
+  if (recipes) recipes.inert = playing;
   syncHistory();
   if (projectControls) projectControls.inert = playing;
   document.body.classList.toggle('is-playing', playing);
@@ -371,11 +398,11 @@ playButton?.addEventListener('click', () => {
 
 createLoop({
   update(dt) {
-    if (!preview) return;
+    if (!preview || audioPending) return;
     // Collect after movement and resolve against one snapshot before drawing.
     movePreview(preview, dt);
     const pairs = collectTouches(preview);
-    runRules(preview, pairs, firstPlayFrame, keys, dt);
+    runRules(preview, pairs, firstPlayFrame, keys, dt, audio.schedule);
     keys = consumeTaps(keys);
     firstPlayFrame = false;
   },
