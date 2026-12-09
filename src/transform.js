@@ -91,3 +91,29 @@ export function playCameraView(root, width, height) {
   unwind(root);
   return { zoom: 1, x: width / 2 - x, y: height / 2 - y };
 }
+
+/**
+ * Compose the Canvas local translation, rotation and scale with a parent matrix.
+ * Rendering and collision call this one implementation for every ancestor,
+ * including the root. The optional context receives the same local operations
+ * while its save/restore stack supplies the parent matrix. Camera transforms
+ * are deliberately outside this world-space contract.
+ * @param {number[]} parent Canvas affine matrix [a,b,c,d,x,y].
+ * @param {object} transform Local Transform data, with rotation in radians.
+ * @param {object} [context] Canvas-compatible transform sink for rendering.
+ * @returns {number[]} Detached composed affine matrix, never project state.
+ */
+export function composeWorldTransform(parent, transform, context) {
+  const { position: p, rotation, scale } = transform;
+  const [a,b,c,d,x,y] = parent;
+  const u = Math.cos(rotation.z), v = Math.sin(rotation.z);
+  if (context) {
+    context.translate(p.x, p.y);
+    context.rotate(rotation.z);
+    context.scale(scale.x, scale.y);
+  }
+  // Postmultiplication matches Canvas: local scale, rotation, translation.
+  return [(a*u+c*v)*scale.x, (b*u+d*v)*scale.x,
+    (c*u-a*v)*scale.y, (d*u-b*v)*scale.y,
+    a*p.x+c*p.y+x, b*p.x+d*p.y+y];
+}
