@@ -1,3 +1,4 @@
+import { findCameraTarget, setCameraTarget } from '../../src/transform.js';
 import { isImageDataURL, listAssets } from '../../src/assets.js';
 import { defineSound, listSounds } from '../../src/sounds.js';
 import { copyBehavior } from '../../src/systems/movement.js';
@@ -39,6 +40,8 @@ export function snapshotNode(node) {
 /** Serialize and validate the complete workspace. */
 export function serializeScene(sceneRoot, name = 'untitled') {
   const project = { kind: 'gkiln-project', schemaVersion: 5, sounds: listSounds(sceneRoot), assets: listAssets(sceneRoot), name, world: snapshotNode(sceneRoot) };
+  // A removed target is equivalent to no target in the saved workspace.
+  if (findCameraTarget(sceneRoot, sceneRoot.cameraTargetId)) project.cameraTargetId = sceneRoot.cameraTargetId;
   return validateProject(project);
 }
 
@@ -154,6 +157,8 @@ export function deserializeScene(json, nodeFactory) {
     return node;
   }
   const root = decode(project.world);
+  // Missing or stale ids leave older projects and deleted targets unfollowed.
+  setCameraTarget(root, project.cameraTargetId);
   if (project.assets.length) root.assets = listAssets(project);
   if (project.sounds.length) root.sounds = listSounds(project);
   return root;
