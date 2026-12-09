@@ -155,12 +155,17 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       control.onclick = action;
       return control;
     };
-    const dialog = add(doc.body, 'dialog');
+    // Remounting a workspace replaces controls bound to the old scene.
+    doc.querySelector('#asset-drawing')?.remove();
+    doc.querySelector('#asset-drawing-open')?.remove();
+    const dialog = add(assetImport.ownerDocument.body, 'dialog');
+    dialog.id = 'asset-drawing';
     dialog.setAttribute('aria-label', 'Draw image');
     dialog.style.cssText = 'background:#282018;color:#fff4e4;max-width:92vw;max-height:90vh;overflow:auto';
     const open = button(assetImport.parentElement, 'Draw image', () => {
       if (!playing) dialog.showModal();
     });
+    open.id = 'asset-drawing-open';
     assetImport.after(open);
     add(dialog, 'h2', 'Draw image');
     const field = (text, tag, type) => {
