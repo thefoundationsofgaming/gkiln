@@ -9,6 +9,7 @@ export class Node {
   /** @param {string} [name] Human-readable label. */
   constructor(name = '') {
     this.name = name;
+    this.tags = [];
     this.transform = new Transform();
     this.children = [];
   }
@@ -67,4 +68,38 @@ export function reparentNode(root, nodeId, parentId) {
   destination.addChild(node);
   Object.assign(node.transform.position, { x: lx, y: ly });
   return { changed: true, reason: '' };
+}
+
+/**
+ * Validate a case-sensitive, human-readable filtering label.
+ * Internal spaces are intentional; braces, line breaks and outer spaces are not.
+ * @param {string} label Proposed tag. @returns {boolean} Whether it is valid.
+ */
+export function validTag(label) {
+  return typeof label === 'string' && label.length > 0 && label.trim() === label && !/[{}\r\n]/.test(label);
+}
+
+/**
+ * Copy plain tag data, rejecting malformed lists before any caller mutates a node.
+ * Labels have no ordering or behavior. Duplicate labels collapse on authoring.
+ * @param {string[]} tags Project labels. @returns {string[]} Detached labels.
+ */
+export function copyTags(tags = []) {
+  if (!Array.isArray(tags) || !tags.every(validTag)) throw new TypeError('Invalid tags.');
+  return [...new Set(tags)];
+}
+
+/** Add a label through the same validation used by the inspector. */
+export function addTag(node, label) {
+  if (!validTag(label) || node.tags?.includes(label)) return false;
+  node.tags = [...(node.tags ?? []), label];
+  return true;
+}
+
+/** Remove a label without changing any other node data. */
+export function removeTag(node, label) {
+  const index = node.tags?.indexOf(label) ?? -1;
+  if (index < 0) return false;
+  node.tags.splice(index, 1);
+  return true;
 }
