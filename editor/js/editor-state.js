@@ -56,6 +56,7 @@ export function createEditorState() {
   // Resolve all targets before any write, including explicitly selected descendants.
   function inspectorTargets(ids) {
     const byId = new Map(listNodes().map(({ node }) => [node.id, node]));
+    if (!Array.isArray(ids) || ids.some(id => typeof id !== 'string' || !id)) return [];
     const nodes = [...new Set(ids)].map(id => byId.get(id));
     return nodes.length && nodes.every(Boolean) ? nodes : [];
   }
@@ -66,6 +67,10 @@ export function createEditorState() {
   }
   return {
     root,
+    /** Assign stable IDs to legacy document nodes before inspector binding. */
+    ensureInspectorIds() {
+      for (const { node } of listNodes()) node.id ??= crypto.randomUUID();
+    },
     /**
      * Read a shared inspector property without changing the scene.
      * @param {string[]} ids Attached scene node IDs.
@@ -196,6 +201,7 @@ export function createEditorState() {
       if (!Object.hasOwn(defaults, kind) || ![x, y].every(Number.isFinite)
           || (parent !== root && !contains(parent))) return null;
       const node = new Node(kind === 'rect' ? 'Rectangle' : 'Circle');
+      node.id = crypto.randomUUID();
       // Copy defaults so inspector edits cannot change future shapes.
       node.shape = { kind, ...defaults[kind] };
       Object.assign(node.transform.position, { x, y });
