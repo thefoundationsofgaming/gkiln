@@ -1,5 +1,5 @@
 /**
- * Serializable sound recipes shared by the editor and headless engine.
+ * Serializable sound recipes and clips shared by the editor and headless engine.
  * Frequencies are in hertz, times are in seconds, and volume is linear.
  * Validation returns a detached recipe suitable for project storage.
  */
@@ -65,7 +65,7 @@ export function starterSounds() {
     ['Laser', 'sawtooth', noteToFrequency('E6'), noteToFrequency('A2'), 0.14, 0.10, 0.002, 0.04],
     ['Success chime', 'sine', noteToFrequency('C5'), noteToFrequency('G5'), 0.32, 0.23, 0.02, 0.17],
   ].map(([name, waveform, frequency, endFrequency, duration, volume, attack, release], index) => ({
-    id: 'starter-' + (index + 1), name,
+    id: 'starter-' + (index + 1), name, kind: 'recipe',
     ...validateSound({ waveform, frequency, endFrequency, duration, volume, attack, release }),
   }));
 }
@@ -75,13 +75,47 @@ export function listSounds(root) {
   return (root.sounds ?? []).map(sound => ({ ...sound }));
 }
 
-/** Validate and insert a named recipe with a stable caller-supplied ID. */
+/** Validate embedded audio without decoding it or changing its bytes.
+ * @param {{name:string, dataUrl:string, volume:number}} clip Clip data.
+ * @returns {{kind:string, name:string, dataUrl:string, volume:number}} A detached clip.
+ */
+export function validateClip({ name, dataUrl, volume }) {
+  if (typeof name !== 'string' || !name.trim()) throw new TypeError('A clip needs a name');
+  // Check the data URL envelope only. The browser decides whether it can decode the payload.
+  const comma = typeof dataUrl === 'string' ? dataUrl.indexOf(',') : -1;
+  if (comma < 0 || comma === dataUrl.length - 1 ||
+      !/^data:(?:audio\/[\w.+-]+|application\/octet-stream)?(?:;[^,\s]+)*$/i.test(dataUrl.slice(0, comma))) {
+    throw new TypeError('A clip needs an audio data URL');
+  }
+  if (!Number.isFinite(volume) || volume < 0 || volume > 1) throw new RangeError('Invalid clip volume');
+  return { kind: 'clip', name, dataUrl, volume };
+}
+
+/** List only the clips in the shared catalog, as detached records. */
+export function listClips(root) {
+  return listSounds(root).filter(sound => sound.kind === 'clip');
+}
+
+/** Insert a clip using the same ID namespace and validation as recipes. */
+export function defineClip(root, clip) {
+  return defineSound(root, { ...clip, kind: 'clip' });
+}
+
+/** Remove a clip without removing recipes with an accidentally supplied ID. */
+export function removeClip(root, id) {
+  return root.sounds?.some(sound => sound.id === id && sound.kind === 'clip')
+    ? removeSound(root, id) : false;
+}
+
+/** Validate and insert a named sound with a stable caller-supplied ID. */
 export function defineSound(root, { id, name, ...recipe }) {
   if (typeof id !== 'string' || !id.trim() || typeof name !== 'string' || !name.trim()) {
     throw new TypeError('A sound needs an ID and a name');
   }
   if (listSounds(root).some(sound => sound.id === id)) throw new Error('Duplicate sound ID');
-  const sound = { id, name, ...validateSound(recipe) };
+  const sound = recipe.kind === 'clip'
+    ? { id, ...validateClip({ name, ...recipe }) }
+    : { id, name, kind: 'recipe', ...validateSound(recipe) };
   (root.sounds ??= []).push(sound);
   return { ...sound };
 }
@@ -92,12 +126,15 @@ export function editSound(root, id, patch) {
   if (index < 0) throw new Error('Unknown sound ID');
   const { name, ...recipe } = { ...root.sounds[index], ...patch };
   if (typeof name !== 'string' || !name.trim()) throw new TypeError('A sound needs a name');
-  const sound = { id, name, ...validateSound(recipe) };
+  // Keep the entry kind stable, just like its ID.
+  const sound = root.sounds[index].kind === 'clip'
+    ? { id, ...validateClip({ name, ...recipe }) }
+    : { id, name, kind: 'recipe', ...validateSound(recipe) };
   root.sounds[index] = sound;
   return { ...sound };
 }
 
-/** Remove a recipe. Existing rules targeting its ID will be silent. */
+/** Remove a sound. Existing rules targeting its ID will be silent. */
 export function removeSound(root, id) {
   const index = root.sounds?.findIndex(sound => sound.id === id) ?? -1;
   if (index < 0) return false;
