@@ -1,3 +1,4 @@
+import { interpolateText } from '../../src/variables.js';
 import { listSounds } from '../../src/sounds.js';
 import { TOUCH_SPAWN_COOLDOWN } from '../../src/systems/rules.js';
 import { groupCenter, hitTest, marqueeNodes, parentDelta, transformGroup, screenToWorld, worldToScreen, zoomAt, snapMove } from './workspace-tools.js';
@@ -213,7 +214,15 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       const parent = matrices.get(row.parent);
       const matrix = local(parent, row.node);
       matrices.set(row.node, matrix);
-      return { ...row, parent, matrix };
+      let bounds;
+      if (row.node.shape?.kind === 'text') {
+        const ctx = canvas.getContext('2d'), shape = row.node.shape;
+        ctx.save();
+        ctx.font = shape.fontSize + 'px sans-serif';
+        bounds = { w: Math.max(12, ctx.measureText(interpolateText(shape.template, state.root)).width), h: shape.fontSize * 1.2 };
+        ctx.restore();
+      }
+      return { ...row, parent, matrix, bounds };
     });
   }
   function renderTree() {
@@ -516,8 +525,67 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     };
   }
 
+  /**
+   * Project-wide number definitions, available even with nothing selected.
+   * Form edits call the same guarded state methods used by code. No play values
+   * enter these fields. Rebuild only on committed name or start changes.
+   */
+  function renderVariables() {
+    doc.querySelector('#variables-panel')?.remove();
+    const panel = doc.createElement('fieldset');
+    panel.id = 'variables-panel';
+    panel.className = 'behaviors';
+    const title = doc.createElement('legend');
+    title.textContent = 'Variables';
+    panel.append(title);
+    const hint = doc.createElement('p');
+    hint.textContent = 'Numbers only. Names are case-sensitive, nonempty, with no outer spaces, braces or line breaks.';
+    panel.append(hint);
+    function input(parent, label, type, value) {
+      const wrapper = doc.createElement('label'), control = doc.createElement('input');
+      control.type = type;
+      control.value = value;
+      if (type === 'number') control.step = 'any';
+      wrapper.append(label, control);
+      parent.append(wrapper);
+      return control;
+    }
+    function button(parent, label, action) {
+      const control = doc.createElement('button');
+      control.type = 'button';
+      control.textContent = label;
+      control.onclick = () => {
+        if (playing) return;
+        if (action()) refresh();
+        else assetHooks.error?.('Use a unique legal variable name and a finite number.');
+      };
+      parent.append(control);
+    }
+    for (const entry of state.listVariables()) {
+      const row = doc.createElement('fieldset');
+      const name = input(row, 'Variable name', 'text', entry.name);
+      name.onchange = () => {
+        if (!playing && state.renameVariable(entry.name, name.value)) refresh();
+        else { name.value = entry.name; assetHooks.error?.('Name already exists or is not legal.'); }
+      };
+      const start = input(row, 'Starting value', 'number', entry.start);
+      start.onchange = () => {
+        if (!playing && state.setVariableStart(entry.name, start.valueAsNumber)) refresh();
+        else start.value = entry.start;
+      };
+      button(row, 'Remove variable', () => state.removeVariable(entry.name));
+      panel.append(row);
+    }
+    const name = input(panel, 'New variable name', 'text', '');
+    const start = input(panel, 'New variable starting value', 'number', 0);
+    button(panel, 'Add variable', () => state.createVariable(name.value, start.valueAsNumber));
+    inspector.parentElement.insertBefore(panel, inspector);
+    panel.disabled = playing;
+  }
+
   function refresh() {
     renderAssets();
+    renderVariables();
     renderTree();
     inspector.replaceChildren();
     const node = state.selection;
@@ -603,7 +671,11 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           value => state.setShapeProperty(node, key, value));
       }
     }
-    select(inspector, 'Appearance', [['', 'Plain shape'], ...listAssets(state.root).map(asset => [asset.id, asset.name])],
+    if (node.shape?.kind === 'text') {
+      field('Text template', 'text', node.shape.template, value => state.setTextTemplate(node, value));
+      field('Font size', 'number', node.shape.fontSize, value => state.setShapeProperty(node, 'fontSize', value));
+    }
+    if (node.shape?.kind !== 'text') select(inspector, 'Appearance', [['', 'Plain shape'], ...listAssets(state.root).map(asset => [asset.id, asset.name])],
       node.assetId ?? '', value => {
         if (!assignAsset(state.root, node, value || null)) return false;
         assetHooks.changed?.();
@@ -735,7 +807,8 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     section.append(title);
     const actions = [['changeColor', 'Change color'], ['destroy', 'Destroy'], ['stop', 'Stop'],
       ['reverse', 'Reverse'], ['push', 'Push'], ['spawn', 'Spawn'], ['moveBy', 'Move by'], ['moveTo', 'Move to'],
-      ['rotateBy', 'Rotate by'], ['rotateTo', 'Rotate to'], ['scaleTo', 'Scale to']];
+      ['rotateBy', 'Rotate by'], ['rotateTo', 'Rotate to'], ['scaleTo', 'Scale to'],
+      ['setVariable', 'Set variable'], ['changeVariable', 'Change variable']];
     const sounds = listSounds(state.root);
     if (sounds.length || node.rules?.some(rule => rule.then.kind === 'playSound')) actions.push(['playSound', 'Play sound']);
     const others = state.listNodes().map(row => row.node).filter(other => other !== node);
@@ -751,9 +824,15 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       const panel = doc.createElement('fieldset');
       const current = () => node.rules.find(entry => entry.id === rule.id);
       const edit = patch => state.addRule(node, { ...current(), ...patch });
-      select(panel, 'When', [['touch', 'Touches'], ['worldStart', 'When the world starts'], ['key', 'Key press']], rule.when.kind,
+      select(panel, 'When', [['touch', 'Touches'], ['worldStart', 'When the world starts'], ['key', 'Key press'],
+        ['every', 'Every N seconds'], ['after', 'Once after N seconds']], rule.when.kind,
         kind => edit({ when: kind === 'touch' ? { kind, target: 'anything' }
-          : kind === 'key' ? { kind, mode: 'held', code: '', label: '' } : { kind } }));
+          : kind === 'key' ? { kind, mode: 'held', code: '', label: '' }
+          : ['every', 'after'].includes(kind) ? { kind, seconds: 2 } : { kind } }));
+      if (['every', 'after'].includes(rule.when.kind)) {
+        field('Interval seconds', 'number', rule.when.seconds,
+          seconds => edit({ when: { ...current().when, seconds } }), panel);
+      }
       if (rule.when.kind === 'touch') {
         const target = rule.when.target;
         const index = others.findIndex(other => other.id === target);
@@ -781,12 +860,39 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       }
       select(panel, 'Then', actions, rule.then.kind, kind => edit({ then: kind === 'spawn' ? state.makeSpawnAction(node)
         : kind === 'playSound' ? { kind, soundId: sounds[0]?.id ?? 'missing' }
+        : ['setVariable', 'changeVariable'].includes(kind) ? { kind, variable: state.listVariables()[0]?.name ?? 'missing', value: 0 }
         : kind === 'moveBy' ? { kind, dx: 0, dy: 0, seconds: 1, easing: 'linear' }
         : kind === 'moveTo' ? { kind, x: 0, y: 0, seconds: 1, easing: 'linear' }
         : kind === 'rotateBy' || kind === 'rotateTo' ? { kind, degrees: 0, seconds: 1, easing: 'linear' }
         : kind === 'scaleTo' ? { kind, x: 1, y: 1, seconds: 1, easing: 'linear' }
         : kind === 'push' ? { kind, vx: 0, vy: 0 }
         : kind === 'changeColor' ? { kind, color: node.shape?.color ?? '#000000' } : { kind } }));
+      const variables = state.listVariables().map(v => [v.name, v.name]);
+      function variableChoices(name) {
+        return variables.some(([key]) => key === name) ? variables : [...variables, [name, '(missing) ' + name]];
+      }
+      if (['setVariable', 'changeVariable'].includes(rule.then.kind)) {
+        select(panel, 'Variable', variableChoices(rule.then.variable), rule.then.variable,
+          variable => edit({ then: { ...current().then, variable } }));
+        field('Number', 'number', rule.then.value, value => edit({ then: { ...current().then, value } }), panel);
+      }
+      // Conditions live on the rule, not on an event or action. Empty means always.
+      for (const [index, condition] of (rule.conditions ?? []).entries()) {
+        const row = doc.createElement('fieldset');
+        const update = patch => {
+          const conditions = current().conditions.map((entry, i) => i === index ? { ...entry, ...patch } : entry);
+          return edit({ conditions });
+        };
+        select(row, 'If variable', variableChoices(condition.variable), condition.variable,
+          variable => update({ variable }));
+        select(row, 'Comparison', [['exactly', 'is exactly'], ['atLeast', 'is at least'], ['atMost', 'is at most']],
+          condition.kind, kind => update({ kind }));
+        field('Compare number', 'number', condition.value, value => update({ value }), row);
+        button(row, 'Remove condition', () => edit({ conditions: current().conditions.filter((entry, i) => i !== index) }));
+        panel.append(row);
+      }
+      button(panel, 'Add AND condition', () => edit({ conditions: [...(current().conditions ?? []),
+        { kind: 'exactly', variable: state.listVariables()[0]?.name ?? 'missing', value: 0 }] }));
       if (rule.then.kind === 'changeColor') field('Color', 'color', rule.then.color,
         color => edit({ then: { kind: 'changeColor', color } }), panel);
       if (rule.then.kind === 'push') for (const axis of ['vx', 'vy']) {
@@ -1069,6 +1175,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       drag = null;
       // The canvas stays visible, but its pointer and keyboard handlers ignore play.
       for (const panel of [tree, inspector, palette]) panel.inert = value;
+      doc.querySelector('#variables-panel').disabled = value;
       if (!value) refresh();
       else refreshTools();
     },
@@ -1107,7 +1214,10 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         ctx.beginPath();
         ctx.arc(0, 0, s.r + 3, 0, Math.PI * 2);
         ctx.stroke();
-      } else ctx.strokeRect(-s.w / 2 - 3, -s.h / 2 - 3, s.w + 6, s.h + 6);
+      } else {
+        const box = row.bounds ?? s;
+        ctx.strokeRect(-box.w / 2 - 3, -box.h / 2 - 3, box.w + 6, box.h + 6);
+      }
       ctx.restore();
       }
     },
