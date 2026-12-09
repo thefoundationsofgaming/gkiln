@@ -734,7 +734,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     title.textContent = 'Rules';
     section.append(title);
     const actions = [['changeColor', 'Change color'], ['destroy', 'Destroy'], ['stop', 'Stop'],
-      ['reverse', 'Reverse'], ['push', 'Push'], ['spawn', 'Spawn']];
+      ['reverse', 'Reverse'], ['push', 'Push'], ['spawn', 'Spawn'], ['moveBy', 'Move by'], ['moveTo', 'Move to']];
     const sounds = listSounds(state.root);
     if (sounds.length || node.rules?.some(rule => rule.then.kind === 'playSound')) actions.push(['playSound', 'Play sound']);
     const others = state.listNodes().map(row => row.node).filter(other => other !== node);
@@ -780,12 +780,26 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       }
       select(panel, 'Then', actions, rule.then.kind, kind => edit({ then: kind === 'spawn' ? state.makeSpawnAction(node)
         : kind === 'playSound' ? { kind, soundId: sounds[0]?.id ?? 'missing' }
+        : kind === 'moveBy' ? { kind, dx: 0, dy: 0, seconds: 1, easing: 'linear' }
+        : kind === 'moveTo' ? { kind, x: 0, y: 0, seconds: 1, easing: 'linear' }
         : kind === 'push' ? { kind, vx: 0, vy: 0 }
         : kind === 'changeColor' ? { kind, color: node.shape?.color ?? '#000000' } : { kind } }));
       if (rule.then.kind === 'changeColor') field('Color', 'color', rule.then.color,
         color => edit({ then: { kind: 'changeColor', color } }), panel);
       if (rule.then.kind === 'push') for (const axis of ['vx', 'vy']) {
         field(axis, 'number', rule.then[axis], value => edit({ then: { ...current().then, [axis]: value } }), panel);
+      }
+      // Reuse inspector fields so inline edits keep the latest sibling values.
+      if (rule.then.kind === 'moveBy' || rule.then.kind === 'moveTo') {
+        const axes = rule.then.kind === 'moveBy' ? [['dx', 'Delta X'], ['dy', 'Delta Y']]
+          : [['x', 'X'], ['y', 'Y']];
+        for (const [key, label] of [...axes, ['seconds', 'Seconds']]) {
+          field(label, 'number', rule.then[key], value =>
+            edit({ then: { ...current().then, [key]: value } }), panel);
+        }
+        select(panel, 'Easing', [['linear', 'Linear'], ['ease-in', 'Ease in'],
+          ['ease-out', 'Ease out'], ['smooth', 'Smooth (ease in out)']], rule.then.easing,
+          easing => edit({ then: { ...current().then, easing } }));
       }
       if (rule.then.kind === 'playSound') {
         const choices = sounds.map(sound => [sound.id, sound.name]);
