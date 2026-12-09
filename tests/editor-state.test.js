@@ -116,7 +116,7 @@ test('rule attachments are copied and removal is scoped by ID', () => {
 import { Node } from '../src/node.js';
 import { assignAsset, importAsset, removeAsset, renameAsset } from '../src/assets.js';
 import { deserializeScene, serializeScene } from '../editor/js/project.js';
-import { createHistory, groupCenter, marqueeNodes, transformGroup, HISTORY_LIMIT, hitTest, screenToWorld, worldToScreen, zoomAt } from '../editor/js/workspace-tools.js';
+import { createHistory, snapCoordinate, snapMove, groupCenter, marqueeNodes, transformGroup, HISTORY_LIMIT, hitTest, screenToWorld, worldToScreen, zoomAt } from '../editor/js/workspace-tools.js';
 
 const touchRule = { id: 'sample', when: { kind: 'touch', target: 'anything' }, then: { kind: 'push', vx: 8, vy: 0 } };
 const drift = { kind: 'drift', vx: 8, vy: 0 };
@@ -302,4 +302,89 @@ test('history restores one complete group gesture and one paste per undo', () =>
   assert.deepEqual(restorePositions(history.undo()), [[20, 0], [120, 0]]);
   assert.deepEqual(restorePositions(history.undo()), [[0, 0], [100, 0]]);
   assert.equal(history.undo(), null);
+});
+
+
+/** Create two transformed parents and a stable child for engine and gesture tests. */
+function parentingFixture() {
+  const scene = createEditorState();
+  const from = scene.addNode('rect', { x: 10, y: 20 });
+  const to = scene.addNode('rect', { x: -5, y: 8 });
+  const child = scene.addNode('circle', { x: 3, y: -4 }, from);
+  from.id = 'from'; to.id = 'to'; child.id = 'child';
+  from.transform.scale.x = 2;
+  to.transform.scale.y = 2;
+  return { scene, from, to, child };
+}
+
+test('grid quantizes signed coordinates on a custom spacing', () => {
+  assert.equal(snapCoordinate(-17, 6), -18);
+  assert.equal(snapCoordinate(14, 6), 12);
+  assert.deepEqual(snapMove({ x: 3, y: -5 }, 6, { x: 2, y: 1 }), { dx: 4, dy: -7 });
+});
+
+test('snapped group movement keeps relative world arrangement', () => {
+  const state = createEditorState();
+  const a = state.addNode('rect', { x: 2, y: 3 });
+  const b = state.addNode('circle', { x: 9, y: -2 });
+  const parent = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
+  const poses = [a, b].map(node => ({ node, parent, matrix: { e: node.transform.position.x,
+    f: node.transform.position.y }, rotation: 0, scale: { x: 1, y: 1 } }));
+  transformGroup(state, poses, { x: 0, y: 0 }, snapMove({ x: 7, y: -10 }, 6));
+  assert.deepEqual(a.transform.position, { x: 8, y: -9, z: 0 });
+  assert.deepEqual(b.transform.position, { x: 15, y: -14, z: 0 });
+});
+
+test('reparent keeps world position across non-origin scaled parents', () => {
+  const { scene, from, to, child } = parentingFixture();
+  assert.equal(scene.reparent('child', 'to').changed, true);
+  assert.deepEqual(from.children, []);
+  assert.deepEqual(to.children, [child]);
+  assert.deepEqual(child.transform.position, { x: 21, y: 4, z: 0 });
+});
+
+test('detach to the root keeps world position', () => {
+  const { scene, child } = parentingFixture();
+  assert.equal(scene.reparent('child', null).changed, true);
+  assert.equal(scene.root.children.at(-1), child);
+  assert.deepEqual(child.transform.position, { x: 16, y: 16, z: 0 });
+});
+
+test('descendant and self drops are rejected without modifying the tree', () => {
+  const { scene } = parentingFixture();
+  const before = serializeScene(scene.root);
+  assert.match(scene.reparent('from', 'child').reason, /descendant/);
+  assert.equal(scene.reparent('child', 'child').changed, false);
+  assert.deepEqual(serializeScene(scene.root), before);
+});
+
+test('reparent is one history step restoring the exact local transform', () => {
+  const { scene, to, child } = parentingFixture();
+  child.transform.rotation.z = 0.7;
+  child.transform.scale.x = -3;
+  const history = createHistory();
+  const before = JSON.stringify(serializeScene(scene.root));
+  assert.equal(scene.reparentSelection(child, to).changed, true);
+  history.record(before, JSON.stringify(serializeScene(scene.root)));
+  const restored = deserializeScene(JSON.parse(history.undo()), name => new Node(name));
+  assert.equal(restored.children[0].children[0].id, 'child');
+  assert.equal(JSON.stringify(serializeScene(restored)), before);
+  assert.equal(history.canUndo, false);
+});
+
+test('gesture adapter and ID-based reparent produce the same snapshot', () => {
+  const code = parentingFixture();
+  const gesture = parentingFixture();
+  assert.deepEqual(gesture.scene.reparentSelection(gesture.child, gesture.to), code.scene.reparent('child', 'to'));
+  assert.deepEqual(serializeScene(gesture.scene.root), serializeScene(code.scene.root));
+});
+
+test('reparented hierarchy survives project save and load', () => {
+  const { scene, to, child } = parentingFixture();
+  delete child.id;
+  assert.equal(scene.reparentSelection(child, to).changed, true);
+  const saved = JSON.parse(JSON.stringify(serializeScene(scene.root)));
+  const restored = deserializeScene(saved, name => new Node(name));
+  assert.equal(restored.children[1].children[0].id, child.id);
+  assert.deepEqual(serializeScene(restored), saved);
 });
