@@ -141,6 +141,8 @@ function mount(world) {
     // Keep the state API's root identity: its operations close over that root.
     Object.assign(model.root, world);
   }
+  // Upgrade older workspace identities before binding the group inspector.
+  model.ensureInspectorIds();
   state = model;
   const editing = Object.create(model);
   // Transform gestures and inspector edits use the same autosave boundary.
