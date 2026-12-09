@@ -1,3 +1,4 @@
+import { listVariables, createVariable, renameVariable, removeVariable, setVariableStart, getVariable, setVariable, changeVariable, copyConditions, variableAction } from '../../src/variables.js';
 import { setCameraSmoothing, setDefaultPlayZoom } from '../../src/play-camera.js';
 import { setCameraTarget, clearCameraTarget } from '../../src/transform.js';
 import { copyRule, snapshotNode, serializeScene, validateProject } from './project.js';
@@ -42,6 +43,7 @@ export function createEditorState() {
   const defaults = {
     rect: { w: 100, h: 64, color: '#ca8766' },
     circle: { r: 36, color: '#7fae9b' },
+    text: { template: 'Score: {score}', fontSize: 32, color: '#fff4e4' },
   };
   /** Return editable nodes in draw order, with parent and depth for the tree. */
   function listNodes() {
@@ -70,6 +72,22 @@ export function createEditorState() {
   }
   return {
     root,
+    /** Detached project definitions, shared with the variable panel. */
+    listVariables() { return listVariables(root); },
+    /** Create a named number with a default starting value of zero. */
+    createVariable(name, start = 0) { return createVariable(root, name, start); },
+    /** Rename updates rule references and text tokens throughout the tree. */
+    renameVariable(name, replacement) { return renameVariable(root, name, replacement); },
+    /** Remove a definition; dangling references remain visible to the creator. */
+    removeVariable(name) { return removeVariable(root, name); },
+    /** Edit the project start, never a running score. */
+    setVariableStart(name, value) { return setVariableStart(root, name, value); },
+    /** Read and write session numbers through the same API as rule dispatch. */
+    getVariable(name) { return getVariable(root, name); },
+    setVariable(name, value) { return setVariable(root, name, value); },
+    changeVariable(name, amount) { return changeVariable(root, name, amount); },
+    /** Edit a text template through the same appearance operation as the inspector. */
+    setTextTemplate(node, template) { return this.setShapeProperty(node, 'template', template); },
     /** Assign stable IDs to legacy document nodes before inspector binding. */
     ensureInspectorIds() {
       for (const { node } of listNodes()) node.id ??= crypto.randomUUID();
@@ -203,7 +221,7 @@ export function createEditorState() {
     addNode(kind, { x = 0, y = 0 } = {}, parent = root) {
       if (!Object.hasOwn(defaults, kind) || ![x, y].every(Number.isFinite)
           || (parent !== root && !contains(parent))) return null;
-      const node = new Node(kind === 'rect' ? 'Rectangle' : 'Circle');
+      const node = new Node(kind === 'rect' ? 'Rectangle' : kind === 'text' ? 'Text' : 'Circle');
       node.id = crypto.randomUUID();
       // Copy defaults so inspector edits cannot change future shapes.
       node.shape = { kind, ...defaults[kind] };
@@ -256,7 +274,8 @@ export function createEditorState() {
     /** Update a size or color field that belongs to this shape. */
     setShapeProperty(node, key, value) {
       if (!contains(node) || !node.shape || key === 'kind' || !Object.hasOwn(node.shape, key)) return false;
-      if (key === 'color' ? !/^#[0-9a-f]{6}$/i.test(value) : !Number.isFinite(value) || value <= 0) return false;
+      if (key === 'template' ? typeof value !== 'string'
+        : key === 'color' ? !/^#[0-9a-f]{6}$/i.test(value) : !Number.isFinite(value) || value <= 0) return false;
       node.shape[key] = value;
       return true;
     },
@@ -295,18 +314,25 @@ export function createEditorState() {
       // The existing rule shape grows by an event kind, not a schema change.
       const validKey = ['held', 'tapped'].includes(mode) && typeof code === 'string' && typeof label === 'string'
         && (code === '' ? label === '' : code !== 'Unidentified' && label.trim() !== '');
-      if (event === 'key' ? !validKey : event !== 'worldStart'
+      if (['every', 'after'].includes(event) ? !Number.isFinite(rule.when.seconds) || rule.when.seconds <= 0
+        : event === 'key' ? !validKey : event !== 'worldStart'
           && (event !== 'touch' || typeof target !== 'string' || !target)) return false;
-      if (!['changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn', 'playSound', 'moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo'].includes(action)) return false;
+      if (!['changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn', 'playSound', 'moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'setVariable', 'changeVariable'].includes(action)) return false;
       if (action === 'changeColor' && (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color))) return false;
       if (action === 'push' && ![vx, vy].every(Number.isFinite)) return false;
+      let conditions;
+      try { conditions = copyConditions(rule.conditions); } catch { return false; }
       const id = rule.id ?? crypto.randomUUID();
       if (typeof id !== 'string' || !id) return false;
       // Copy only supported fields so inspector objects never become scene data.
       const when = event === 'key' ? { kind: event, code, label, mode }
-        : event === 'touch' ? { kind: event, target } : { kind: event };
+        : event === 'touch' ? { kind: event, target }
+        : ['every', 'after'].includes(event) ? { kind: event, seconds: rule.when.seconds } : { kind: event };
       let then;
-      if (action === 'spawn') {
+      if (['setVariable', 'changeVariable'].includes(action)) {
+        then = variableAction(action, rule.then.variable, rule.then.value);
+        if (!then) return false;
+      } else if (action === 'spawn') {
         try {
           then = spawnAction(rule.then.template, rule.then);
           // Validate in the workspace catalog without mutating the attached rules.
@@ -323,7 +349,7 @@ export function createEditorState() {
         : action === 'changeColor' ? { kind: action, color } : { kind: action };
       node.rules ??= [];
       const index = node.rules.findIndex(entry => entry.id === id);
-      if (index < 0) node.rules.push({ id, when, then });
+      if (index < 0) node.rules.push({ id, when, then, ...(conditions !== undefined && { conditions }) });
       else node.rules[index] = { id, when, then };
       return true;
     },
