@@ -4,7 +4,9 @@ import assert from 'node:assert/strict';
 import { Node } from '../src/node.js';
 import { playSoundAction, runRules } from '../src/systems/rules.js';
 import { createEditorState } from '../editor/js/editor-state.js';
-import { defineSound, editSound, listSounds, removeSound, starterSounds, validateSound } from '../src/sounds.js';
+import { defineSound, editSound, listSounds, nearestNote, noteToFrequency, removeSound, starterSounds, validateSound } from '../src/sounds.js';
+
+import { deserializeScene, serializeScene } from '../editor/js/project.js';
 
 test('starter sound recipes survive a JSON round trip', () => {
   const sounds = starterSounds();
@@ -62,4 +64,36 @@ test('code-authored key and start rules use the edited catalog', () => {
   assert.ok(removeSound(root, sound.id));
   runRules(root, [], false, { held: new Set(), taps: ['KeyK'] }, 0.25, schedule);
   assert.deepEqual(cues, [{ sound, time: 0 }, { sound, time: 0.25 }]);
+});
+
+/** Check pitch math without rounding values stored in recipes. */
+test('note names convert to equal-tempered hertz', () => {
+  assert.equal(noteToFrequency('A4'), 440);
+  assert.ok(Math.abs(noteToFrequency('C5') - 523.25) < 0.01);
+  assert.equal(noteToFrequency('A5'), 2 * noteToFrequency('A4'));
+  assert.ok(Math.abs(noteToFrequency('F#4') - 369.99) < 0.01);
+  assert.throws(() => noteToFrequency('H4'), RangeError);
+});
+
+test('nearest note uses semitone distance and handles empty input', () => {
+  assert.equal(nearestNote(523.25), 'C5');
+  assert.equal(nearestNote(450), 'A4');
+  assert.equal(nearestNote(455), 'A#4');
+  assert.equal(nearestNote(30), 'A#0');
+  assert.equal(nearestNote(NaN), null);
+});
+
+/** Put each new starter through the same catalog and project path as a custom sound. */
+test('game event starters validate and round trip through project data', () => {
+  const root = new Node('Scene');
+  const names = ['Coin pickup', 'Jump', 'Hit', 'Laser', 'Success chime'];
+  const starters = starterSounds().filter(sound => names.includes(sound.name));
+  assert.deepEqual(starters.map(sound => sound.name), names);
+  for (const { id, name, ...recipe } of starters) {
+    assert.deepEqual(validateSound(recipe), recipe);
+    assert.deepEqual(defineSound(root, { id, name, ...recipe }), { id, name, ...recipe });
+  }
+  assert.deepEqual(listSounds(root), starters);
+  const restored = deserializeScene(serializeScene(root), name => new Node(name));
+  assert.deepEqual(listSounds(restored), starters);
 });
