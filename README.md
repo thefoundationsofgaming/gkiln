@@ -110,3 +110,11 @@ Scripts supply an embedded base64 image data URL directly. Use **importAsset(roo
 The painter now also has **Rectangle**, **Ellipse**, and **Line** buttons alongside Brush and Eraser. The active tool is highlighted. Press and drag from one corner to the opposite corner for a filled rectangle or ellipse, or from one endpoint to the other for a line. The shape previews live as you drag and commits when you release. All shapes use the current color; Line uses the current **Brush size** as its stroke width. **Undo drawing** removes each committed shape in one step, sharing the same eight-entry history with freehand strokes, fills, and clears.
 
 Filled shapes have no outline mode or modifier to constrain squares and circles. Fill background is not a bucket for enclosed regions. Layers and filters are not included. Saving still creates a new PNG asset.
+
+## Synthesized sounds: note helpers and game event starters
+
+In **Assets > Sounds**, use **Start note** or **End note** to fill the corresponding hertz field. The adjacent **Nearest note** display updates as you type or choose a note. Pitch uses equal temperament with A4 at 440 Hz and sharp spelling. The hertz fields remain editable and the project still stores only numeric frequencies. Clear the end frequency for a sound without a sweep. Use **Save recipe** or **Preview** to apply edits. Scripts can use `noteToFrequency(note)` and `nearestNote(hz)` from `src/sounds.js`.
+
+Five more options in **Starter recipe** are Coin pickup, Jump, Hit, Laser, and Success chime. Choose one and use **Add starter** to copy it into the project. Coin pickup uses one short rising blip with a sweep. A recipe has one oscillator and one envelope, so it cannot express two separate blips. Multi-event sounds remain future work.
+
+These values were chosen by pitch math and sound-effect conventions, not by listening. They are starting points for the owner to tune by ear.
