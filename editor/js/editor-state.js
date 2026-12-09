@@ -350,7 +350,7 @@ export function createEditorState() {
       node.rules ??= [];
       const index = node.rules.findIndex(entry => entry.id === id);
       if (index < 0) node.rules.push({ id, when, then, ...(conditions !== undefined && { conditions }) });
-      else node.rules[index] = { id, when, then };
+      else node.rules[index] = { id, when, then, ...(conditions !== undefined && { conditions }) };
       return true;
     },
     /** Capture the selected source subtree now, not when the rule fires. */
