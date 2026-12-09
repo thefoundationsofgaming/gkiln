@@ -13,6 +13,15 @@ export function spawnAction(template, { x, y, cooldown } = {}) {
     ...(cooldown !== undefined && { cooldown }) };
 }
 
+/** Create a serializable rule action targeting a stable sound catalog ID. */
+export function playSoundAction(soundId, { cooldown } = {}) {
+  if (typeof soundId !== 'string' || !soundId.trim()) throw new TypeError('Expected a sound ID');
+  if (cooldown !== undefined && (!Number.isFinite(cooldown) || cooldown < 0)) {
+    throw new RangeError('Invalid sound cooldown');
+  }
+  return { kind: 'playSound', soundId, ...(cooldown !== undefined && { cooldown }) };
+}
+
 /**
  * Apply attached when and then rules to a disposable play tree only.
  * Nodes and their rules run in tree and array order against the same touch snapshot.
@@ -21,8 +30,9 @@ export function spawnAction(template, { x, y, cooldown } = {}) {
  * @param {boolean} firstFrame True only on the first frame of play.
  * @param {{held: Set<string>, taps: string[]}} [keys] Shared keyboard snapshot for this frame.
  * @param {number} [dt=0] Elapsed simulation time in seconds.
+ * @param {function(object): void} [scheduleSound] Receives detached playback cues.
  */
-export function runRules(world, pairs, firstFrame, keys, dt = 0) {
+export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) {
   if (firstFrame || !sessions.has(world)) sessions.set(world, { count: 0, serial: 0, time: 0, last: new WeakMap() });
   const session = sessions.get(world);
   session.time += Math.max(0, dt) * 1000;
@@ -84,6 +94,16 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0) {
     session.last.set(rule, session.time);
     pending.push(born);
   }
+  function playSound(rule) {
+    const { when, then } = rule;
+    const wait = then.cooldown ?? (when.kind === 'touch' ? TOUCH_SPAWN_COOLDOWN : 0);
+    if (session.time - (session.last.get(rule) ?? -Infinity) < wait) return;
+    const sound = world.sounds?.find(entry => entry.id === then.soundId);
+    if (!sound) return;
+    session.last.set(rule, session.time);
+    // Simulation time and the detached recipe are sufficient for any audio backend.
+    scheduleSound?.({ sound: { ...sound }, time: session.time / 1000 });
+  }
   const touches = new Map();
   for (const [a, b] of pairs) {
     if (!touches.has(a)) touches.set(a, []);
@@ -105,6 +125,7 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0) {
         ? Number(keys?.held.has(when.code) ?? false) : taps.get(when.code) ?? 0) : Number(Boolean(matches));
       for (let i = 0; i < count; i++) {
         if (then.kind === 'spawn') spawn(rule, touched || node);
+        else if (then.kind === 'playSound') playSound(rule);
         else if (then.kind === 'destroy') {
           // Mark now and sweep after traversal so no sibling is skipped.
           if (node !== world) destroyed.add(node);
