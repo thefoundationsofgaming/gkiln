@@ -1,3 +1,4 @@
+import { setCameraSmoothing, setDefaultPlayZoom } from '../../src/play-camera.js';
 import { setCameraTarget, clearCameraTarget } from '../../src/transform.js';
 import { copyRule, snapshotNode, serializeScene, validateProject } from './project.js';
 import { playSoundAction, spawnAction } from '../../src/systems/rules.js';
@@ -340,6 +341,10 @@ export function createEditorState() {
       if (!node.rules.length) delete node.rules;
       return true;
     },
+    /** Set project catch-up seconds through the shared camera API. */
+    setCameraSmoothing(seconds) { return setCameraSmoothing(root, seconds); },
+    /** Set project starting zoom through the shared camera API. */
+    setDefaultPlayZoom(zoom) { return setDefaultPlayZoom(root, zoom); },
     /** Mark a live node as the sole play target by id. */
     setCameraTarget(id) { return setCameraTarget(root, id); },
     /** Clear the current play target, optionally matching a supplied id. */
