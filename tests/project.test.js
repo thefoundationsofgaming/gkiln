@@ -188,3 +188,95 @@ test('legacy asset projects acquire an empty sound library', () => {
   assert.equal(old.schemaVersion, 4);
   assert.equal('sounds' in old, false);
 });
+
+/** Exercise camera controls with real nodes and a deterministic frame clock. */
+import { setCameraTarget, clearCameraTarget, playCameraView } from '../src/transform.js';
+import { createLoop } from '../src/loop.js';
+import { update as moveForCamera } from '../src/systems/movement.js';
+
+function cameraWorld() {
+  const root = make('World');
+  const a = make('A');
+  const b = make('B');
+  a.id = 'a';
+  b.id = 'b';
+  a.transform.position.x = -40;
+  a.transform.position.y = 80;
+  a.behaviors = [{ kind: 'wander', speed: 42, turn: 1 }];
+  root.addChild(a);
+  a.addChild(b);
+  return { root, a, b };
+}
+
+test('play camera centers negative and parented positions across viewport sizes', () => {
+  const { root, a, b } = cameraWorld();
+  setCameraTarget(root, a.id);
+  assert.deepEqual(playCameraView(root, 500, 200), { zoom: 1, x: 290, y: 20 });
+  a.transform.scale.x = 2;
+  a.transform.rotation.z = Math.PI / 2;
+  b.transform.position.x = 10;
+  setCameraTarget(root, b.id);
+  assert.deepEqual(playCameraView(root, 800, 300), { zoom: 1, x: 440, y: 50 });
+});
+
+test('play camera API sets, replaces and clears the requested target', () => {
+  const { root } = cameraWorld();
+  assert.equal(setCameraTarget(root, 'a'), true);
+  assert.equal(setCameraTarget(root, 'missing'), false);
+  assert.equal(root.cameraTargetId, 'a');
+  assert.equal(setCameraTarget(root, 'b'), true);
+  assert.equal(clearCameraTarget(root, 'a'), false);
+  assert.equal(root.cameraTargetId, 'b');
+  assert.equal(clearCameraTarget(root, 'b'), true);
+  assert.equal(playCameraView(root, 500, 200), undefined);
+});
+
+test('play camera leaves headless movement and world data unchanged', () => {
+  const { root } = cameraWorld();
+  const { root: fixed } = cameraWorld();
+  setCameraTarget(root, 'a');
+  for (const dt of [0, 0.1, 0.2]) {
+    moveForCamera(root, dt);
+    moveForCamera(fixed, dt);
+    playCameraView(root, 500, 200);
+    assert.deepEqual(serializeScene(root).world, serializeScene(fixed).world);
+  }
+});
+
+test('play camera holds during pause and recenters on resume', () => {
+  const { root, a } = cameraWorld();
+  setCameraTarget(root, 'a');
+  let tick, view;
+  let draws = 0;
+  const loop = createLoop({ requestFrame(fn) { tick = fn; }, update() {}, draw() {
+    view = playCameraView(root, 500, 200);
+    draws++;
+  } });
+  loop.start();
+  tick(0);
+  loop.pause();
+  a.transform.position.x = 10;
+  tick(200);
+  assert.equal(draws, 1);
+  assert.equal(view.x, 290);
+  loop.resume();
+  tick(300);
+  assert.equal(draws, 2);
+  assert.equal(view.x, 240);
+});
+
+test('play camera round trips through workspace storage', () => {
+  const { root } = cameraWorld();
+  const values = new Map();
+  const storage = { setItem: (key, value) => values.set(key, value), getItem: key => values.get(key) };
+  setCameraTarget(root, 'b');
+  saveWorkspace('Camera', root, storage);
+  assert.equal(deserializeScene(loadWorkspace(storage), make).cameraTargetId, 'b');
+});
+
+test('projects without a play camera target retain the fixed view', () => {
+  const { root } = cameraWorld();
+  const restored = deserializeScene(serializeScene(root), make);
+  assert.equal(restored.cameraTargetId, undefined);
+  assert.equal(playCameraView(restored, 500, 200), undefined);
+});
