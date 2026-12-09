@@ -325,3 +325,22 @@ test('invalid actions conditions intervals and text appearance are rejected', ()
   const project = serializeScene(root); project.world.children[0].shape.fontSize = 0;
   assert.throws(() => validateProject(project));
 });
+
+
+test('editing an existing rule retains conditions through every authoring change', () => {
+  const { state, node, root } = fixture();
+  state.addRule(node, rule('editable', key, change()));
+  const conditions = [{ kind: 'atLeast', variable: 'score', value: 3 }];
+  assert.equal(state.addRule(node, { ...node.rules[0], conditions }), true);
+  conditions[0].value = 99;
+  assert.equal(node.rules[0].conditions[0].value, 3);
+  assert.equal(state.addRule(node, { ...node.rules[0], when: { kind: 'every', seconds: 2 } }), true);
+  assert.equal(state.addRule(node, { ...node.rules[0], then: variableAction('setVariable', 'score', 7) }), true);
+  assert.deepEqual(node.rules[0].conditions, [{ kind: 'atLeast', variable: 'score', value: 3 }]);
+  runRules(root, [], true); runRules(root, [], false, undefined, 2);
+  assert.equal(getVariable(root, 'score'), 0);
+  setVariable(root, 'score', 3); runRules(root, [], false, undefined, 2);
+  assert.equal(getVariable(root, 'score'), 7);
+  assert.equal(state.addRule(node, { ...node.rules[0], conditions: [] }), true);
+  assert.deepEqual(deserializeScene(serializeScene(root), make).children[0].rules[0].conditions, []);
+});
