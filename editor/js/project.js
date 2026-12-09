@@ -1,5 +1,5 @@
 import { copyTags } from '../../src/node.js';
-import { listVariables, createVariable, copyConditions, variableAction, conditionMode, copyOverlapFilter } from '../../src/variables.js';
+import { listVariables, createVariable, copyConditions, variableAction, conditionMode, copyOverlapFilter, validateVariableRule } from '../../src/variables.js';
 import { readPlaySettings } from '../../src/play-camera.js';
 import { findCameraTarget, setCameraTarget } from '../../src/transform.js';
 import { isImageDataURL, listAssets } from '../../src/assets.js';
@@ -11,6 +11,7 @@ import { copyBehavior } from '../../src/systems/movement.js';
  * The project stores one named workspace and its complete ordered world.
  * This module does not construct engine objects or touch storage until asked.
  * Rotation and scale travel with position whenever the transform supplies them.
+ * Typed definitions migrate absent types to numbers and retain only project starts.
  */
 export const WORKSPACE_KEY = 'gkiln.workspace';
 
@@ -21,7 +22,7 @@ export function copyRule({ id, when, then, conditions, conditionMode: mode }) {
     : when.kind === 'touch' ? { kind: when.kind, target: when.target }
     : ['every', 'after'].includes(when.kind) ? { kind: when.kind, seconds: when.seconds } : { kind: when.kind },
     then: ['moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo'].includes(then.kind) ? copyMoveAction(then)
-      : ['setVariable', 'changeVariable'].includes(then.kind) ? variableAction(then.kind, then.variable, then.value)
+      : ['setVariable', 'changeVariable'].includes(then.kind) ? variableAction(then.kind, then.variable, then.value, typeof then.value)
       : then.kind === 'spawn' ? JSON.parse(JSON.stringify(then))
       : then.kind === 'playSound' ? { kind: then.kind, soundId: then.soundId, cooldown: then.cooldown }
       : then.kind === 'push' ? { kind: then.kind, vx: then.vx, vy: then.vy }
@@ -48,7 +49,7 @@ export function snapshotNode(node) {
 
 /** Serialize and validate the complete workspace. */
 export function serializeScene(sceneRoot, name = 'untitled') {
-  const project = { kind: 'gkiln-project', schemaVersion: 9, variables: listVariables(sceneRoot), playSettings: readPlaySettings(sceneRoot), sounds: listSounds(sceneRoot), assets: listAssets(sceneRoot), name, world: snapshotNode(sceneRoot) };
+  const project = { kind: 'gkiln-project', schemaVersion: 10, variables: listVariables(sceneRoot), playSettings: readPlaySettings(sceneRoot), sounds: listSounds(sceneRoot), assets: listAssets(sceneRoot), name, world: snapshotNode(sceneRoot) };
   // A removed target is equivalent to no target in the saved workspace.
   if (findCameraTarget(sceneRoot, sceneRoot.cameraTargetId)) project.cameraTargetId = sceneRoot.cameraTargetId;
   return validateProject(project);
@@ -58,13 +59,14 @@ export function serializeScene(sceneRoot, name = 'untitled') {
 export function validateProject(project) {
   if (project?.kind !== 'gkiln-project') throw new Error('Not a gKILN project.');
   const legacy = project.schemaVersion === 1;
-  const hasTags = project.schemaVersion === 9;
+  const hasTypedVariables = project.schemaVersion === 10;
+  const hasTags = hasTypedVariables || project.schemaVersion === 9;
   const hasLogic = hasTags || project.schemaVersion === 8;
   const variableRoot = {};
   if (hasLogic) {
     if (!Array.isArray(project.variables)) throw new Error('Invalid variable definitions.');
     for (const entry of project.variables) {
-      if (!entry || !createVariable(variableRoot, entry.name, entry.start)) throw new Error('Invalid variable definition.');
+      if (!entry || !createVariable(variableRoot, entry.name, entry.start, hasTypedVariables ? entry.type ?? 'number' : 'number')) throw new Error('Invalid variable definition.');
     }
   }
   const variables = listVariables(variableRoot);
@@ -137,8 +139,9 @@ export function validateProject(project) {
         ids.add(rule.id);
         const { when, then } = rule;
         try { copyConditions(rule.conditions); conditionMode(rule.conditionMode);
+          validateVariableRule(variableRoot, then, rule.conditions);
           if (['overlapBegins', 'overlapEnds'].includes(when.kind)) copyOverlapFilter(when); } catch { return false; }
-        if (['setVariable', 'changeVariable'].includes(then.kind) && !variableAction(then.kind, then.variable, then.value)) return false;
+        if (['setVariable', 'changeVariable'].includes(then.kind) && !variableAction(then.kind, then.variable, then.value, typeof then.value)) return false;
         // The rule shape was built to grow. This adds an event kind, not a schema change.
         const { code, label, mode } = when;
         const validKey = ['held', 'tapped'].includes(mode) && typeof code === 'string' && typeof label === 'string'
@@ -175,9 +178,9 @@ export function validateProject(project) {
   if (!hasRules) {
     const upgrade = ({ id, ...node }) => ({ ...node, behaviors: legacy ? [] : node.behaviors,
       rules: [], children: node.children.map(upgrade) });
-    return { ...project, schemaVersion: 9, variables, playSettings, sounds: [], assets: [], world: withTags(upgrade(project.world)) };
+    return { ...project, schemaVersion: 10, variables, playSettings, sounds: [], assets: [], world: withTags(upgrade(project.world)) };
   }
-  return { ...project, schemaVersion: 9, variables, playSettings, sounds: listSounds(soundRoot), assets: hasAssets ? project.assets : [], world: withTags(project.world) };
+  return { ...project, schemaVersion: 10, variables, playSettings, sounds: listSounds(soundRoot), assets: hasAssets ? project.assets : [], world: withTags(project.world) };
 }
 
 /** Rebuild with a factory (name => Node), retaining engine prototypes. */
