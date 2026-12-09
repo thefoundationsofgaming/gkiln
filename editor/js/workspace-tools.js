@@ -65,3 +65,62 @@ export function hitTest(view, pointer, entries) {
     if (shape?.kind === 'rect' && Math.abs(x) <= shape.w / 2 && Math.abs(y) <= shape.h / 2) return row;
   }
 }
+
+/** World bounds of a node. Ellipse extents account for rotation and scale. */
+export function nodeBounds({ node, matrix: { a, b, c, d, e, f } }) {
+  const s = node.shape;
+  const w = s?.kind === 'circle' ? s.r * Math.hypot(a, c)
+    : s?.kind === 'rect' ? (Math.abs(a) * s.w + Math.abs(c) * s.h) / 2 : 0;
+  const h = s?.kind === 'circle' ? s.r * Math.hypot(b, d)
+    : s?.kind === 'rect' ? (Math.abs(b) * s.w + Math.abs(d) * s.h) / 2 : 0;
+  return { left: e - w, right: e + w, top: f - h, bottom: f + h };
+}
+
+/** Return nodes whose complete world bounds fit between two world points. */
+export function marqueeNodes(entries, start, end) {
+  return entries.filter(row => {
+    const { left, right, top, bottom } = nodeBounds(row);
+    return left >= Math.min(start.x, end.x) && right <= Math.max(start.x, end.x)
+      && top >= Math.min(start.y, end.y) && bottom <= Math.max(start.y, end.y);
+  }).map(row => row.node);
+}
+
+/** Find the midpoint of the combined world bounds of a nonempty selection. */
+export function groupCenter(entries) {
+  const bounds = entries.map(nodeBounds);
+  return {
+    x: (Math.min(...bounds.map(b => b.left)) + Math.max(...bounds.map(b => b.right))) / 2,
+    y: (Math.min(...bounds.map(b => b.top)) + Math.max(...bounds.map(b => b.bottom))) / 2,
+  };
+}
+
+/** Convert a world vector into parent space without including translation. */
+export function parentDelta({ a, b, c, d }, x, y) {
+  const det = a * d - b * c;
+  return det ? { x: (d * x - c * y) / det, y: (a * y - b * x) / det } : null;
+}
+
+/**
+ * Apply an absolute gesture sample to frozen starting poses. Use only the
+ * outermost selection entries: descendants already inherit the edit.
+ * @param {object} state Editor edit API.
+ * @param {object[]} poses Initial world origins, parent matrices and local poses.
+ * @param {object} pivot Shared world center.
+ * @param {object} change Optional world translation, radians and uniform scale.
+ */
+export function transformGroup(state, poses, pivot, { dx = 0, dy = 0, angle = 0, factor = 1 } = {}) {
+  const c = Math.cos(angle), s = Math.sin(angle);
+  for (const { node, matrix, parent, rotation, scale } of poses) {
+    const x = matrix.e - pivot.x, y = matrix.f - pivot.y;
+    const local = parentDelta(parent, pivot.x + dx + factor * (c * x - s * y) - parent.e,
+      pivot.y + dy + factor * (s * x + c * y) - parent.f);
+    if (!local) continue;
+    state.moveNode(node, local);
+    // A rotated axis stays representable even if inherited shear does not.
+    const u = parent.a * Math.cos(rotation) + parent.c * Math.sin(rotation);
+    const v = parent.b * Math.cos(rotation) + parent.d * Math.sin(rotation);
+    const axis = parentDelta(parent, c * u - s * v, s * u + c * v);
+    state.rotateNode(node, (angle ? Math.atan2(axis.y, axis.x) : rotation) * 180 / Math.PI);
+    state.scaleNode(node, scale.x * factor, scale.y * factor);
+  }
+}
