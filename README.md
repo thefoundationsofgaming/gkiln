@@ -604,3 +604,87 @@ event remains available and unchanged.
 Open ground: an is touching condition, tag or group filters, and collision
 response beyond events. No new canon ruling emerged. DESIGN.md and ROADMAP.md
 remain unchanged. This section supersedes the earlier next-slice note above.
+
+
+## Conditions and node labels
+
+Rules can now choose one conditionMode for their whole conditions list:
+ALL requires every condition, while ANY requires at least one. A single condition
+has identical meaning in either mode. Missing or empty conditions always allow
+the event, including in ANY mode. Missing conditionMode means ALL, preserving
+existing projects and rules. Conditions are rechecked for every individual
+firing in parent-before-child tree order, then rule-array order. Earlier writes
+in the same pass remain visible. A failed condition still consumes that event.
+
+The inspector offers Add variable condition and Add is touching condition, with
+a Condition mode selector. Is touching is a state checked whenever a rule fires,
+not an event of its own. It remains true throughout contact and becomes false
+after separation. It reads the collision pass snapshot, never a second detector.
+Text and shapeless nodes are never touching anything. Frame order stays movement,
+collision, rules, render; inclusive axis-aligned rectangle and circle bounds,
+translation-only ancestors and ignored rotation are unchanged.
+
+Nodes carry a plain tags list. The Tags inspector adds and removes labels through
+the same code API used below. Labels are case-sensitive and nonempty, with no
+outer whitespace, braces or line breaks. Internal spaces are legal. Tags have no
+behavior and their ordering has no meaning. Duplicate additions are rejected.
+Tag edits participate in browser autosave and undo like other node edits.
+
+Overlap begins and Overlap ends now offer Any node, Exact node name, or Tag
+filters. The same selectors apply to is touching conditions. Exact names retain
+their existing case-sensitive meaning. Missing or blank name filters still mean
+any node; blank tag filters also mean any node. A nonblank tag matches only nodes
+carrying that exact label. The older Touches event retains its stable-ID filter.
+
+Project schema changes from 8 to 9. Tags serialize with every node, including
+captured spawn templates; imports from older schemas acquire empty tag lists.
+Import normalization is detached and leaves the source object untouched. Existing
+conditions default to ALL without rewriting their meaning. Conditions and mode
+are plain rule data. Pair history, current contacts, edge queues, timer progress
+and variable play values remain session-only and never serialize.
+
+### Shared code API for conditions and tags
+
+~~~js
+import { createEditorState } from './editor/js/editor-state.js';
+import { addTag, removeTag, validTag, copyTags } from './src/node.js';
+import { copyConditions, conditionMode, copyOverlapFilter,
+  conditionsPass } from './src/variables.js';
+import { isTouching } from './src/systems/collision.js';
+
+const state = createEditorState();
+state.createVariable('score');
+state.createVariable('danger');
+const player = state.addNode('rect', { x: 0, y: 0 });
+const hazard = state.addNode('circle', { x: 0, y: 0 });
+const pickup = state.addNode('circle', { x: 200, y: 0 });
+state.addTag(hazard, 'hazard');
+state.addTag(pickup, 'pickup');
+state.addRule(player, {
+  when: { kind: 'every', seconds: 1 },
+  conditionMode: 'ANY',
+  conditions: [
+    { kind: 'atLeast', variable: 'danger', value: 1 },
+    { kind: 'isTouching', filter: 'tag', tag: 'hazard' },
+  ],
+  then: { kind: 'changeVariable', variable: 'score', value: 1 },
+});
+state.addRule(player, {
+  when: { kind: 'overlapBegins', filter: 'tag', tag: 'pickup' },
+  then: { kind: 'changeVariable', variable: 'score', value: 10 },
+});
+// Other selectors: { filter: 'any' }, { name: 'Exact node name' }.
+// state.removeTag(hazard, 'hazard') removes a label through editor transactions.
+// addTag and removeTag are the headless node operations underneath those methods.
+// copyTags validates and detaches a list; validTag checks one label.
+// copyConditions and copyOverlapFilter validate detached rule data.
+// conditionMode() returns ALL; conditionMode('ANY') validates the other mode.
+// conditionsPass(playRoot, conditions, 'ANY', playerInPlay) checks one firing.
+// isTouching(playRoot, playerInPlay, { filter: 'tag', tag: 'hazard' }) reads state.
+// The normal host still collects collisions once and passes pairs to runRules.
+~~~
+
+Mixed AND/OR groups inside a rule, tag colors or grouping UI, and an is not
+touching condition remain open ground. This section supersedes the older open
+ground notes for OR conditions, touching state and tag filters. No genuine new
+canon ruling emerged; DESIGN.md and ROADMAP.md remain unchanged and append-only.
