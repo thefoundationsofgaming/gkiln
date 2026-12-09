@@ -522,9 +522,11 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     inspector.replaceChildren();
     const node = state.selection;
     if (!node) { inspector.textContent = 'Select a shape to edit it.'; return; }
-    if (state.selectionNodes.length > 1) {
+    const targets = state.selectionNodes.map(item => item.id);
+    const group = targets.length > 1;
+    if (group) {
       const note = doc.createElement('p');
-      note.textContent = 'Showing the last selected node. Inspector edits affect only this node.';
+      note.textContent = 'Shared visual fields edit all selected nodes. Position, name, appearance, behaviors and rules edit only the last selected node.';
       inspector.append(note);
     }
     const pos = node.transform.position;
@@ -542,14 +544,52 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     field('Name', 'text', node.name, value => { state.renameNode(node, value); renderTree(); });
     field('X', 'number', pos.x, x => state.moveNode(node, { x, y: pos.y }));
     field('Y', 'number', pos.y, y => state.moveNode(node, { x: pos.x, y }));
-    const { rotation, scale } = node.transform;
-    field('Rotation (deg)', 'number', rotation.z * 180 / Math.PI, value => state.rotateNode(node, value));
-    field('Scale X', 'number', scale.x, value => state.scaleNode(node, value, scale.y));
-    field('Scale Y', 'number', scale.y, value => state.scaleNode(node, scale.x, value));
+    /**
+     * Bind one shared field to the headless inspector operation.
+     * @param {string} key Core property key.
+     * @param {string} label Visible and accessible field label.
+     * @param {string} type Input type when the values agree.
+     */
+    function groupField(key, label, type) {
+      const current = state.readInspectorProperty(targets, key);
+      if (!current.supported) return;
+      const wrapper = doc.createElement('label');
+      const input = doc.createElement('input');
+      // A native color input cannot display an empty mixed value.
+      input.type = current.mixed && type === 'color' ? 'text' : type;
+      if (type === 'number') input.step = 'any';
+      input.value = current.mixed ? '' : current.value;
+      input.placeholder = current.mixed ? 'Mixed' : '';
+      const caption = doc.createElement('span');
+      caption.textContent = label + (current.mixed ? ' (mixed)' : '');
+      // Commit on change rather than each keystroke so one field edit is one undo step.
+      input.onchange = () => {
+        if (playing) return;
+        state.applyInspectorProperty(targets, key, type === 'number' ? input.valueAsNumber : input.value);
+        const updated = state.readInspectorProperty(targets, key);
+        caption.textContent = label + (updated.mixed ? ' (mixed)' : '');
+        input.placeholder = updated.mixed ? 'Mixed' : '';
+        input.value = updated.mixed ? '' : updated.value;
+      };
+      wrapper.append(caption, input);
+      inspector.append(wrapper);
+    }
+    if (group) {
+      groupField('rotation', 'Rotation (deg)', 'number');
+      groupField('scaleX', 'Scale X', 'number');
+      groupField('scaleY', 'Scale Y', 'number');
+      for (const [key, label, type] of [['w', 'Width', 'number'], ['h', 'Height', 'number'],
+        ['r', 'Radius', 'number'], ['color', 'Color', 'color']]) groupField(key, label, type);
+    } else {
+      const { rotation, scale } = node.transform;
+      field('Rotation (deg)', 'number', rotation.z * 180 / Math.PI, value => state.rotateNode(node, value));
+      field('Scale X', 'number', scale.x, value => state.scaleNode(node, value, scale.y));
+      field('Scale Y', 'number', scale.y, value => state.scaleNode(node, scale.x, value));
 
-    for (const [key, label] of [['w', 'Width'], ['h', 'Height'], ['r', 'Radius'], ['color', 'Color']]) {
-      if (node.shape && Object.hasOwn(node.shape, key)) field(label, key === 'color' ? 'color' : 'number', node.shape[key],
-        value => state.setShapeProperty(node, key, value));
+      for (const [key, label] of [['w', 'Width'], ['h', 'Height'], ['r', 'Radius'], ['color', 'Color']]) {
+        if (node.shape && Object.hasOwn(node.shape, key)) field(label, key === 'color' ? 'color' : 'number', node.shape[key],
+          value => state.setShapeProperty(node, key, value));
+      }
     }
     select(inspector, 'Appearance', [['', 'Plain shape'], ...listAssets(state.root).map(asset => [asset.id, asset.name])],
       node.assetId ?? '', value => {
