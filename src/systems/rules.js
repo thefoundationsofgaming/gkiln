@@ -1,3 +1,4 @@
+import { resetVariableValues, conditionsPass, setVariable, changeVariable } from '../variables.js';
 import { startMove, cancelMove } from './movement.js';
 import { Node } from '../node.js';
 
@@ -34,9 +35,13 @@ export function playSoundAction(soundId, { cooldown } = {}) {
  * @param {function(object): void} [scheduleSound] Receives detached playback cues.
  */
 export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) {
-  if (firstFrame || !sessions.has(world)) sessions.set(world, { count: 0, serial: 0, time: 0, last: new WeakMap() });
+  if (firstFrame || !sessions.has(world)) {
+    sessions.set(world, { count: 0, serial: 0, time: 0, last: new WeakMap(), timers: new WeakMap() });
+    resetVariableValues(world);
+  }
   const session = sessions.get(world);
-  session.time += Math.max(0, dt) * 1000;
+  const elapsed = Number.isFinite(dt) ? Math.max(0, dt) * 1000 : 0;
+  session.time += elapsed;
   const pending = [];
   let reserved;
   const positions = new Map();
@@ -122,10 +127,28 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
       const touched = when.kind === 'touch' && touches.get(node)?.find(other => when.target === 'anything' || other.id === when.target);
       const matches = when.kind === 'worldStart' ? firstFrame : touched;
       // Read the snapshot without consuming it so matching sibling rules also fire.
-      const count = when.kind === 'key' && when.code ? (when.mode === 'held'
+      let count = when.kind === 'key' && when.code ? (when.mode === 'held'
         ? Number(keys?.held.has(when.code) ?? false) : taps.get(when.code) ?? 0) : Number(Boolean(matches));
+      if (when.kind === 'every' || when.kind === 'after') {
+        // Count scheduled boundaries, not frames. Failed conditions still consume
+        // an event. Absolute deadlines prevent frame rounding from accumulating.
+        const interval = when.seconds * 1000;
+        let timer = session.timers.get(rule);
+        if (!timer) {
+          timer = { origin: firstFrame ? 0 : session.time - elapsed, fired: 0 };
+          session.timers.set(rule, timer);
+        }
+        const due = Math.floor((session.time - timer.origin + 1e-7) / interval);
+        count = Number.isFinite(interval) && interval > 0
+          ? Math.max(0, (when.kind === 'after' ? Math.min(1, due) : due) - timer.fired) : 0;
+        timer.fired += count;
+      }
       for (let i = 0; i < count; i++) {
-        if (then.kind === 'spawn') spawn(rule, touched || node);
+        // Recheck for each queued tap or timer tick, never cache a whole frame.
+        if (!conditionsPass(world, rule.conditions)) continue;
+        if (then.kind === 'setVariable') setVariable(world, then.variable, then.value);
+        else if (then.kind === 'changeVariable') changeVariable(world, then.variable, then.value);
+        else if (then.kind === 'spawn') spawn(rule, touched || node);
         else if (then.kind === 'playSound') playSound(rule);
         else if (['moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo'].includes(then.kind)) startMove(node, then);
         else if (then.kind === 'destroy') {
