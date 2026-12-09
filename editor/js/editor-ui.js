@@ -4,6 +4,77 @@ import { groupCenter, hitTest, marqueeNodes, parentDelta, transformGroup, screen
 import { assignAsset, importAsset, listAssets, removeAsset, renameAsset } from '../../src/assets.js';
 
 /**
+ * Convert two canvas points into a shape definition. Filled shapes use the
+ * normalized drag bounds; lines retain the original endpoint order.
+ * @param {'Rectangle'|'Ellipse'|'Line'} tool Shape tool.
+ * @param {{x:number,y:number}} start Pointer-down point.
+ * @param {{x:number,y:number}} end Current pointer point.
+ * @returns {object} Geometry in canvas backing pixels.
+ */
+export function drawingGeometry(tool, start, end) {
+  if (tool === 'Line') return { x: start.x, y: start.y, endX: end.x, endY: end.y };
+  const x = Math.min(start.x, end.x), y = Math.min(start.y, end.y);
+  const w = Math.abs(end.x - start.x), h = Math.abs(end.y - start.y);
+  if (tool === 'Ellipse') return { x: x + w / 2, y: y + h / 2, rx: w / 2, ry: h / 2 };
+  return { x, y, w, h };
+}
+
+/**
+ * Keep one bitmap per edit behind the painter's canvas seam.
+ * @param {CanvasRenderingContext2D} ctx Painter context or a test double.
+ */
+export function drawingHistory(ctx) {
+  const entries = [];
+  return {
+    get length() { return entries.length; },
+    capture() { return ctx.getImageData(0, 0, ctx.canvas.width, ctx.canvas.height); },
+    restore(bitmap) { ctx.putImageData(bitmap, 0, 0); },
+    remember(bitmap = this.capture()) {
+      entries.push(bitmap);
+      if (entries.length > 8) entries.shift();
+    },
+    undo() { if (entries.length) this.restore(entries.pop()); },
+    clear() { entries.length = 0; },
+  };
+}
+
+/**
+ * Render one shape on a browser canvas. The same operation draws previews
+ * and committed shapes; the caller owns bitmap restoration and history.
+ * @param {CanvasRenderingContext2D} ctx Painter context or a test double.
+ * @param {object} drag Captured tool, start point, color and width.
+ * @param {{x:number,y:number}} end Current or final pointer point.
+ */
+export function drawPainterShape(ctx, drag, end) {
+  const g = drawingGeometry(drag.tool, drag.start, end);
+  ctx.save();
+  ctx.globalCompositeOperation = 'source-over';
+  ctx.fillStyle = ctx.strokeStyle = drag.color;
+  if (drag.tool === 'Rectangle') ctx.fillRect(g.x, g.y, g.w, g.h);
+  if (drag.tool === 'Ellipse' && g.rx && g.ry) {
+    ctx.beginPath();
+    ctx.ellipse(g.x, g.y, g.rx, g.ry, 0, 0, Math.PI * 2);
+    ctx.fill();
+  }
+  if (drag.tool === 'Line') {
+    ctx.lineWidth = drag.width;
+    ctx.lineCap = 'round';
+    ctx.beginPath();
+    ctx.moveTo(g.x, g.y);
+    ctx.lineTo(g.endX, g.endY);
+    ctx.stroke();
+  }
+  ctx.restore();
+}
+
+/** Commit the final preview as one edit, keeping its pre-drag bitmap for undo. */
+export function commitPainterShape(ctx, history, drag, end) {
+  history.restore(drag.before);
+  drawPainterShape(ctx, drag, end);
+  history.remember(drag.before);
+}
+
+/**
  * Bind the scene panels to the headless editor API. The view maps world units
  * to canvas backing pixels before CSS scales them. Pointer capture keeps
  * a drag alive while the pointer crosses panel boundaries.
@@ -175,9 +246,26 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       return control;
     };
     const size = field('Canvas size', 'select');
-    const tool = field('Tool', 'select');
     for (const value of ['64', '128', '256', '512']) add(size, 'option', value);
-    for (const value of ['Brush', 'Eraser']) add(tool, 'option', value);
+    const tools = add(dialog, 'div');
+    tools.setAttribute('role', 'group');
+    tools.setAttribute('aria-label', 'Drawing tools');
+    let tool = 'Brush';
+    const choices = new Map();
+    for (const label of ['Brush', 'Eraser', 'Rectangle', 'Ellipse', 'Line']) {
+      choices.set(label, button(tools, label, () => {
+        tool = label;
+        refreshDrawingTools();
+      }));
+    }
+    function refreshDrawingTools() {
+      for (const [label, control] of choices) {
+        control.setAttribute('aria-pressed', String(label === tool));
+        control.style.background = label === tool ? '#ffd080' : '';
+        control.style.color = label === tool ? '#282018' : '';
+      }
+    }
+    refreshDrawingTools();
     size.value = '128';
     const color = field('Color', 'input', 'color');
     color.value = '#ffd080';
@@ -187,22 +275,21 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     canvas.style.cssText = 'display:block;width:min(70vw,320px);max-width:100%;height:auto;touch-action:none;background:#999;border:1px solid #fff;image-rendering:pixelated';
     canvas.setAttribute('aria-label', 'Image drawing canvas');
     const ctx = canvas.getContext('2d');
-    const history = [];
+    const history = drawingHistory(ctx);
     let stroke = null;
     const undo = button(dialog, 'Undo drawing', () => {
-      if (!stroke && history.length) ctx.putImageData(history.pop(), 0, 0);
+      if (!stroke && history.length) history.undo();
       undo.disabled = !history.length;
     });
     /** Capture one bitmap per edit, not per pointer event. */
     function remember() {
-      history.push(ctx.getImageData(0, 0, canvas.width, canvas.height));
-      if (history.length > 8) history.shift();
+      history.remember();
       undo.disabled = false;
     }
     function resize() {
       stroke = null;
       canvas.width = canvas.height = Number(size.value);
-      history.length = 0;
+      history.clear();
       undo.disabled = true;
     }
     size.onchange = resize;
@@ -238,12 +325,22 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     });
     button(dialog, 'Close drawing', () => dialog.close());
     dialog.addEventListener('keydown', event => event.stopPropagation());
-    dialog.addEventListener('close', () => { stroke = null; });
-    /** Convert CSS coordinates to pixels and join samples with a round tip. */
-    function mark(event) {
+    dialog.addEventListener('close', cancelDrawing);
+    /** Remove an uncommitted preview without creating an undo entry. */
+    function cancelDrawing() {
+      if (stroke?.before) history.restore(stroke.before);
+      stroke = null;
+    }
+    /** Convert CSS coordinates to backing pixels for every drawing tool. */
+    function drawingPoint(event) {
       const rect = canvas.getBoundingClientRect();
       const x = (event.clientX - rect.left - canvas.clientLeft) * canvas.width / canvas.clientWidth;
       const y = (event.clientY - rect.top - canvas.clientTop) * canvas.height / canvas.clientHeight;
+      return { x, y };
+    }
+    /** Join freehand samples with a round tip. */
+    function mark(event) {
+      const { x, y } = drawingPoint(event);
       ctx.save();
       ctx.globalCompositeOperation = stroke.erase ? 'destination-out' : 'source-over';
       ctx.fillStyle = ctx.strokeStyle = stroke.color;
@@ -264,18 +361,33 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     canvas.onpointerdown = event => {
       if (stroke || event.button !== 0) return;
       canvas.setPointerCapture(event.pointerId);
-      remember();
-      stroke = { id: event.pointerId, erase: tool.value === 'Eraser', color: color.value, width: Number(width.value) };
-      mark(event);
+      stroke = { id: event.pointerId, tool, erase: tool === 'Eraser', color: color.value, width: Number(width.value) };
+      if (tool !== 'Brush' && tool !== 'Eraser') {
+        stroke.start = drawingPoint(event);
+        stroke.before = history.capture();
+      } else {
+        remember();
+        mark(event);
+      }
     };
-    canvas.onpointermove = event => { if (stroke?.id === event.pointerId) mark(event); };
+    canvas.onpointermove = event => {
+      if (stroke?.id !== event.pointerId) return;
+      if (stroke.before) {
+        // Restore the base so translucent edges and old preview positions do not accumulate.
+        history.restore(stroke.before);
+        drawPainterShape(ctx, stroke, drawingPoint(event));
+      } else mark(event);
+    };
     canvas.onpointerup = event => {
       if (stroke?.id !== event.pointerId) return;
-      mark(event);
+      if (stroke.before) {
+        commitPainterShape(ctx, history, stroke, drawingPoint(event));
+        undo.disabled = false;
+      } else mark(event);
       stroke = null;
     };
     canvas.onpointercancel = canvas.onlostpointercapture = event => {
-      if (stroke?.id === event.pointerId) stroke = null;
+      if (stroke?.id === event.pointerId) cancelDrawing();
     };
   }
 
