@@ -96,7 +96,7 @@ test('old project migration adds defaults without mutating sounds or input', () 
   delete old.playSettings;
   const before = JSON.stringify(old);
   const next = validateProject(old);
-  assert.equal(next.schemaVersion, 9);
+  assert.equal(next.schemaVersion, 10);
   assert.deepEqual(next.playSettings, { cameraSmoothing: 0, defaultPlayZoom: 1 });
   assert.equal(JSON.stringify(old), before);
   assert.deepEqual(next.sounds, old.sounds);
