@@ -296,3 +296,70 @@ scaleTo(playRoot, nodeId, { x: 2, y: 0.5, seconds: 2, easing: 'ease-in' });
 Each returns whether a matching owner accepted valid settings. Invalid settings leave current glides untouched. A rule action uses the same settings plus kind: rotateBy, rotateTo, or scaleTo.
 
 Open ground: multiplicative scale by, targeting other nodes from a rule, and queued glides. None is implemented here.
+
+
+## Play camera catch-up and player zoom
+
+Play camera settings belong to the project, not the editor preferences. The
+Inspector has a Play camera group even without a selected shape. Catch-up seconds
+and Starting play zoom go through the same state API as code, including Undo and
+autosave. The editor's own zoom, pan and snap remain separate.
+
+Catch-up defaults to zero. Zero means the exact previous hard lock. A missing
+field also reads as zero, so old projects do not gain an unexpected camera feel.
+Positive catch-up is a time constant measured in unpaused play seconds. Higher
+values feel lazier. Starting from the world origin, the camera closes a fraction
+of the remaining distance to the sampled target on each play step. For a fixed
+target, the remaining distance after time t is its starting distance multiplied
+by exp(-t / catchUp). After one catch-up interval about 37 percent remains.
+This exponential rule uses elapsed seconds, never a fixed per-frame fraction.
+Different frame schedules land at the same position for a stationary target,
+within floating-point rounding. Moving targets are sampled after movement and
+rules, so sampling a curved path at different times can change the trajectory.
+The pure math lives in src/play-camera.js and is exercised by headless CI tests.
+Camera integration is a render adapter pass, not a movement or rules system.
+
+During Play, wheel over the viewport to zoom, or use + (also =) and - on the
+keyboard. Each input step multiplies zoom by 1.25 or 0.8. Zoom is clamped to 0.25
+through 4 inclusive. Wheel magnitude does not change the step size. Zoom pivots
+on the followed node's current on-screen position, including during catch-up;
+without a target it pivots on screen center. Clearing the target immediately
+restores the fixed view, with only the session zoom around screen center.
+
+The project starting zoom defaults to 1. Each Play starts a new disposable
+camera with that zoom. Wheel and key input change only the session value, never
+the project default. Pause freezes catch-up, drawing, movement and player zoom
+input. Resume continues without counting paused wall time. Stop discards the
+preview, including its position and zoom. Both in-place and separate-tab play
+use the same input adapter and renderer camera path.
+
+The project schema advances from 6 to 7. The codec follows the earlier sound
+migration pattern: validate and return a new envelope rather than mutating the
+imported object. Older envelopes gain playSettings with cameraSmoothing 0 and
+defaultPlayZoom 1, while retaining their existing sound and asset migrations.
+Exports, browser workspace storage, history and new-tab snapshots all use that
+same codec. Schema identifiers are file-format metadata, not a product release.
+
+The code path for creator settings is:
+
+```js
+import { setCameraSmoothing, setDefaultPlayZoom, setPlayZoom,
+  readPlaySettings } from './src/play-camera.js';
+import { setCameraTarget, clearCameraTarget } from './src/transform.js';
+
+setCameraTarget(root, node.id);
+setCameraSmoothing(root, 1.5); // Project catch-up seconds, or active preview feel.
+setDefaultPlayZoom(root, 1.25); // Saved starting zoom for the next Play.
+readPlaySettings(root); // Detached normalized defaults and current creator data.
+clearCameraTarget(root);
+
+// Use the disposable play root, not the editable project, for player input.
+setPlayZoom(playRoot, 2); // Shared clamped session setter used by wheel and keys.
+```
+
+An editor state offers setCameraSmoothing(seconds) and setDefaultPlayZoom(zoom),
+just as it offers setCameraTarget(id) and clearCameraTarget(id). Its visual fields
+call those exact methods. Low-level hosts call renderer.updatePlay(playRoot, dt)
+after movement and rules on each unpaused update, then renderer.drawPlay(playRoot).
+Drawing alone never advances catch-up. No dependency or new canon ruling was
+needed for this build.
