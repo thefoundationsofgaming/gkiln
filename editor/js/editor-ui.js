@@ -541,6 +541,18 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       wrapper.append(label, input);
       panel.append(wrapper);
     }
+    // The camera is a scene-wide choice; only the last selected node is edited.
+    const followLabel = doc.createElement('label');
+    const follow = doc.createElement('input');
+    follow.type = 'checkbox';
+    follow.checked = state.root.cameraTargetId === node.id;
+    follow.onchange = () => {
+      if (playing) return;
+      if (follow.checked) state.setCameraTarget(node.id);
+      else state.clearCameraTarget(node.id);
+    };
+    followLabel.append(follow, ' Camera follows this in play (one target only)');
+    inspector.append(followLabel);
     field('Name', 'text', node.name, value => { state.renameNode(node, value); renderTree(); });
     field('X', 'number', pos.x, x => state.moveNode(node, { x, y: pos.y }));
     field('Y', 'number', pos.y, y => state.moveNode(node, { x: pos.x, y }));
