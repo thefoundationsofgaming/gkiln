@@ -28,7 +28,7 @@ test('project round trip preserves the ordered scene and transforms', () => {
 test('validates the current project schema', () => {
   const project = serializeScene(make('Scene'));
   assert.equal(project.schemaVersion, 5);
-  assert.equal(validateProject(project), project);
+  assert.deepEqual(validateProject(project), project);
 });
 
 test('empty workspace survives storage using a fake browser store', () => {
