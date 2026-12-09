@@ -79,7 +79,7 @@ test('nearest note uses semitone distance and handles empty input', () => {
   assert.equal(nearestNote(523.25), 'C5');
   assert.equal(nearestNote(450), 'A4');
   assert.equal(nearestNote(455), 'A#4');
-  assert.equal(nearestNote(30), 'A#0');
+  assert.equal(nearestNote(30), 'B0');
   assert.equal(nearestNote(NaN), null);
 });
 
