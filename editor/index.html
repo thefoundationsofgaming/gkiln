@@ -24,6 +24,7 @@
     <button type="button" id="play-fullscreen" disabled>Fullscreen</button>
   </header>
   <!-- The active tool is exclusive and mirrored in the status bar. -->
+  <button id="master-mute" type="button" aria-pressed="false">Mute audio</button>
   <nav class="toolbar" aria-label="Scene tools">
     <button type="button" data-tool="select" aria-pressed="true">Select</button>
     <button type="button" data-tool="move" aria-pressed="false">Move</button>
@@ -59,6 +60,7 @@
         <button type="button" id="asset-import">Import image</button>
         <input type="file" id="asset-file" accept=".png,.jpg,.jpeg,.gif,.webp,.svg" hidden>
         <ul id="asset-list" aria-label="Imported images"></ul>
+        <details id="sounds-panel"><summary>Sounds</summary><div id="sound-recipes"></div></details>
       </section>
     </section>
   </main>
