@@ -50,8 +50,9 @@ export function update(world, dt) {
   function visit(node, parentX, parentY) {
     const p = node.transform.position;
     for (const behavior of Object.values(node.behaviors ?? {})) {
-      // A glide owns XY until it lands; pulse may still animate scale.
-      if (glides.has(node) && behavior.kind !== 'pulse') continue;
+      // Each channel owns only its property until the next pass after landing.
+      const channels = glides.get(node);
+      if (behavior.kind === 'pulse' ? channels?.scale : channels?.position) continue;
       if (behavior.kind !== 'drift' && behavior.kind !== 'bounce') {
         applyBehavior(node, behavior, dt, targets, parentX, parentY);
         continue;
@@ -130,94 +131,146 @@ function applyBehavior(node, data, dt, targets, parentX, parentY) {
 }
 
 /**
- * Timed local-position actions share this DOM-free movement pass with rules.
- * Weak keys keep elapsed time and endpoints outside all project snapshots.
+ * Independent local transform channels, keyed by disposable play nodes.
+ * Only action definitions are project data. Endpoints and progress never serialize.
  */
 const glides = new WeakMap();
 export const MOVE_EASINGS = Object.freeze(['linear', 'ease-in', 'ease-out', 'smooth']);
+const actionAxes = Object.freeze({ moveBy: ['dx', 'dy'], moveTo: ['x', 'y'],
+  rotateBy: ['degrees'], rotateTo: ['degrees'], scaleTo: ['x', 'y'] });
 
 /**
- * Validate and detach a serializable move definition for both authoring doors.
- * @param {object} data Action with local coordinates, seconds and easing.
- * @returns {object|null} Supported plain settings, or null without mutation.
+ * Validate and detach any timed transform action for both authoring doors.
+ * The historical name remains compatible with existing move callers.
+ * @param {object} data Local coordinates or degrees, seconds, and easing.
+ * @returns {object|null} Plain settings, or null without mutation.
  */
 export function copyMoveAction(data) {
   const { kind, seconds, easing } = data ?? {};
-  if (!['moveBy', 'moveTo'].includes(kind) || !Number.isFinite(seconds)
-      || seconds < 0 || !MOVE_EASINGS.includes(easing)) return null;
-  const axes = kind === 'moveBy' ? ['dx', 'dy'] : ['x', 'y'];
-  if (!axes.every(key => Number.isFinite(data[key]))) return null;
-  return { kind, [axes[0]]: data[axes[0]], [axes[1]]: data[axes[1]], seconds, easing };
+  const axes = actionAxes[kind];
+  if (!axes || !Number.isFinite(seconds) || seconds < 0
+      || !MOVE_EASINGS.includes(easing) || !axes.every(key => Number.isFinite(data[key]))) return null;
+  return Object.fromEntries([['kind', kind], ...axes.map(key => [key, data[key]]),
+    ['seconds', seconds], ['easing', easing]]);
 }
 
 /**
- * Start or replace a rule owner's glide from its current local position.
- * Invalid input leaves the previous glide alone. Zero seconds writes instantly.
- * @param {object} node Disposable play node, never the editing workspace.
- * @param {object} definition Serializable move settings.
+ * Start or replace one property channel from its current interpolated values.
+ * Rotation input is degrees; stored local rotation.z remains unwrapped radians.
+ * Position, rotation and scale never cancel each other. Invalid input does nothing.
+ * @param {object} node Disposable play node, not the editing workspace.
+ * @param {object} definition Serializable transform action settings.
  * @returns {boolean} Whether the action was accepted.
  */
 export function startMove(node, definition) {
   const action = copyMoveAction(definition);
   if (!node?.transform || !action) return false;
-  const p = node.transform.position;
-  const x = action.kind === 'moveBy' ? p.x + action.dx : action.x;
-  const y = action.kind === 'moveBy' ? p.y + action.dy : action.y;
-  if (![p.x, p.y, x, y].every(Number.isFinite)) return false;
-  glides.delete(node);
-  if (action.seconds === 0) Object.assign(p, { x, y });
-  else glides.set(node, { fromX: p.x, fromY: p.y, x, y,
-    seconds: action.seconds, easing: action.easing, elapsed: 0 });
+  const channel = action.kind.startsWith('move') ? 'position'
+    : action.kind.startsWith('rotate') ? 'rotation' : 'scale';
+  const vector = node.transform[channel];
+  const axes = channel === 'rotation' ? ['z'] : ['x', 'y'];
+  const from = axes.map(axis => vector[axis]);
+  const to = channel === 'rotation'
+    ? [action.degrees * (Math.PI / 180) + (action.kind === 'rotateBy' ? vector.z : 0)]
+    : channel === 'position' && action.kind === 'moveBy'
+      ? [vector.x + action.dx, vector.y + action.dy] : [action.x, action.y];
+  if (![...from, ...to].every(Number.isFinite)) return false;
+  const channels = glides.get(node) ?? {};
+  delete channels[channel];
+  if (action.seconds === 0) axes.forEach((axis, i) => { vector[axis] = to[i]; });
+  else channels[channel] = { axes, from, to, seconds: action.seconds,
+    easing: action.easing, elapsed: 0 };
+  // Empty records are removed so finished nodes retain no pending runtime work.
+  if (Object.keys(channels).length) glides.set(node, channels);
+  else glides.delete(node);
   return true;
 }
 
-/** Cancel a node's pending glide, keeping its current position. */
+/** Cancel all property channels at their current values, including Stop rules. */
 export function cancelMove(node) { return glides.delete(node); }
 
-/** Find only in the supplied play tree, never in an editor-global registry. */
+/** Find only in the supplied play tree, never an editor-global registry. */
 function moveById(world, id, action) {
   if (typeof id !== 'string' || !id) return false;
   function find(node) {
     if (node.id === id) return node;
     for (const child of node.children) { const found = find(child); if (found) return found; }
+    return null;
   }
   const node = find(world);
   return node ? startMove(node, action) : false;
 }
 
 /**
- * Glide by an offset in local parent space through the same core as rules.
- * @param {object} world Disposable play root advanced by update(world, dt).
- * @param {string} id Stable node ID in that tree.
- * @param {{dx:number,dy:number,seconds:number,easing?:string}} options Move settings.
- * @returns {boolean} Whether a matching node accepted the move.
+ * Glide by a local offset through the rule core.
+ * @param {object} world Play tree advanced by update.
+ * @param {string} id Stable owner ID.
+ * @param {{dx:number,dy:number,seconds:number,easing?:string}} options Settings.
+ * @returns {boolean} Whether accepted.
  */
 export function moveBy(world, id, { dx, dy, seconds, easing = 'linear' }) {
   return moveById(world, id, { kind: 'moveBy', dx, dy, seconds, easing });
 }
 
 /**
- * Glide to an absolute local position, not a world-space position.
- * @param {object} world Disposable play root advanced by update(world, dt).
- * @param {string} id Stable node ID in that tree.
- * @param {{x:number,y:number,seconds:number,easing?:string}} options Move settings.
- * @returns {boolean} Whether a matching node accepted the move.
+ * Glide to a local position through the rule core.
+ * @param {object} world Play tree.
+ * @param {string} id Stable owner ID.
+ * @param {{x:number,y:number,seconds:number,easing?:string}} options Settings.
+ * @returns {boolean} Whether accepted.
  */
 export function moveTo(world, id, { x, y, seconds, easing = 'linear' }) {
   return moveById(world, id, { kind: 'moveTo', x, y, seconds, easing });
 }
 
-/** Advance from captured endpoints, avoiding accumulated interpolation error. */
+/**
+ * Turn by signed degrees without wrapping, allowing multi-turn spins.
+ * @param {object} world Play tree.
+ * @param {string} id Stable owner ID.
+ * @param {{degrees:number,seconds:number,easing?:string}} options Settings.
+ * @returns {boolean} Whether accepted by the shared rule core.
+ */
+export function rotateBy(world, id, { degrees, seconds, easing = 'linear' }) {
+  return moveById(world, id, { kind: 'rotateBy', degrees, seconds, easing });
+}
+
+/**
+ * Turn to absolute local degrees, not a shortest-arc or normalized angle.
+ * @param {object} world Play tree.
+ * @param {string} id Stable owner ID.
+ * @param {{degrees:number,seconds:number,easing?:string}} options Settings.
+ * @returns {boolean} Whether accepted by the shared rule core.
+ */
+export function rotateTo(world, id, { degrees, seconds, easing = 'linear' }) {
+  return moveById(world, id, { kind: 'rotateTo', degrees, seconds, easing });
+}
+
+/**
+ * Glide both absolute local scale axes; zero and negative values remain legal.
+ * @param {object} world Play tree.
+ * @param {string} id Stable owner ID.
+ * @param {{x:number,y:number,seconds:number,easing?:string}} options Settings.
+ * @returns {boolean} Whether accepted by the shared rule core.
+ */
+export function scaleTo(world, id, { x, y, seconds, easing = 'linear' }) {
+  return moveById(world, id, { kind: 'scaleTo', x, y, seconds, easing });
+}
+
+/** Advance each channel from captured endpoints, assigning exact final values. */
 function advanceMove(node, dt) {
-  const glide = glides.get(node);
-  if (!glide) return;
-  glide.elapsed = Math.min(glide.seconds, glide.elapsed + dt);
-  const t = glide.elapsed / glide.seconds;
-  const u = glide.easing === 'ease-in' ? t * t
-    : glide.easing === 'ease-out' ? t * (2 - t)
-    : glide.easing === 'smooth' ? t * t * (3 - 2 * t) : t;
-  // Assign exact endpoints on completion, even for extreme coordinate ranges.
-  Object.assign(node.transform.position, t === 1 ? { x: glide.x, y: glide.y }
-    : { x: glide.fromX * (1 - u) + glide.x * u, y: glide.fromY * (1 - u) + glide.y * u });
-  if (t === 1) glides.delete(node);
+  const channels = glides.get(node);
+  if (!channels) return;
+  for (const [channel, glide] of Object.entries(channels)) {
+    glide.elapsed = Math.min(glide.seconds, glide.elapsed + dt);
+    const t = glide.elapsed / glide.seconds;
+    const u = glide.easing === 'ease-in' ? t * t
+      : glide.easing === 'ease-out' ? t * (2 - t)
+      : glide.easing === 'smooth' ? t * t * (3 - 2 * t) : t;
+    glide.axes.forEach((axis, i) => {
+      node.transform[channel][axis] = t === 1 ? glide.to[i]
+        : glide.from[i] * (1 - u) + glide.to[i] * u;
+    });
+    if (t === 1) delete channels[channel];
+  }
+  if (!Object.keys(channels).length) glides.delete(node);
 }
