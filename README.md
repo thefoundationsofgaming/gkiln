@@ -182,3 +182,11 @@ mixed values, and `state.applyInspectorProperty(ids, key, value)` to apply the
 same absolute edit as the inspector. Keys are `color`, `rotation` (local degrees),
 `scaleX`, `scaleY`, `w`, `h`, and `r`. All targets must support the field;
 invalid or unsupported edits leave the scene unchanged.
+
+## Play camera follow
+
+Select a node and check **Camera follows this in play (one target only)**. Checking another node moves the target; unchecking the current target restores the fixed view. In a group selection this applies to the last selected node. The optional target is saved and exported with the workspace. Projects without a target and previews that lose their target use the fixed view.
+
+Play hard centers on the target world position at fixed zoom, in place, in a separate tab, and in fullscreen. There is no smoothing, play-time zoom control, or world clamping: the view can follow into empty space. The camera only changes what is drawn, never movement, rules, or collisions. Pause holds the drawn frame; resume centers on the current position. Editor pan and zoom are unchanged.
+
+Scripts can import `setCameraTarget(root, nodeId)` and `clearCameraTarget(root, nodeId)` from `src/transform.js`. Both return whether the choice changed. An unknown id does not replace the target. Omit the id to clear whichever target is marked. The inspector shares these headless operations. `playCameraView(root, width, height)` returns the view transform, or `undefined` for the fixed view.
