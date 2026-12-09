@@ -1,5 +1,5 @@
 import { snapshotNode, serializeScene, validateProject } from './project.js';
-import { spawnAction } from '../../src/systems/rules.js';
+import { playSoundAction, spawnAction } from '../../src/systems/rules.js';
 import { copyBehavior } from '../../src/systems/movement.js';
 import { Node } from '../../src/node.js';
 
@@ -129,7 +129,7 @@ export function createEditorState() {
         && (code === '' ? label === '' : code !== 'Unidentified' && label.trim() !== '');
       if (event === 'key' ? !validKey : event !== 'worldStart'
           && (event !== 'touch' || typeof target !== 'string' || !target)) return false;
-      if (!['changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn'].includes(action)) return false;
+      if (!['changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn', 'playSound'].includes(action)) return false;
       if (action === 'changeColor' && (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color))) return false;
       if (action === 'push' && ![vx, vy].every(Number.isFinite)) return false;
       const id = rule.id ?? crypto.randomUUID();
@@ -146,6 +146,8 @@ export function createEditorState() {
           project.world.rules.push({ id: crypto.randomUUID(), when, then });
           validateProject(project);
         } catch { return false; }
+      } else if (action === 'playSound') {
+        try { then = playSoundAction(rule.then.soundId, rule.then); } catch { return false; }
       } else then = action === 'push' ? { kind: action, vx, vy }
         : action === 'changeColor' ? { kind: action, color } : { kind: action };
       node.rules ??= [];
