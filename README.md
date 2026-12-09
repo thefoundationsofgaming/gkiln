@@ -78,3 +78,15 @@ In the inspector, add a rule, choose its event, choose **Spawn** under **Then**,
 The new subtree attaches to the play root and gets fresh node IDs. For touch, its root lands at the first matching touched node in collision order. For other events, it lands at the ruling node. Positions follow collision's translation-only world coordinates and optional X/Y offsets default to zero. Births render this frame and enter the other passes next frame. The saved project never receives them.
 
 Cooldown is per rule in simulation milliseconds and defaults to 500 for touch and zero for world start or key events. A held key can fire every frame unless a cooldown is set. The cumulative limit is 500 born nodes per play session, including children and nodes later destroyed. A birth that would exceed the limit quietly does nothing. Spawn extends the accepted action kinds in the existing project format; earlier projects still load, but an older editor without spawn support rejects a project containing a spawn rule.
+
+## Synthesized sounds
+
+Open **Assets > Sounds** to create a sound or add Soft tone, Blip, Low thud, or Short sweep as a starter. Edit the name, waveform (sine, square, triangle, or sawtooth), start frequency and optional sweep end frequency in Hz, duration in seconds, linear volume from 0 to 1, and attack and release in seconds. The envelope times must fit within the duration. **Save recipe** commits the edit; **Preview** commits it and immediately plays it. **Remove sound** leaves existing rules silent until they are pointed at another sound.
+
+Choose **Play sound** in a rule and pick a recipe. It works for touches, world start, and held or tapped keys. Touch uses the same default cooldown as Spawn. Use **Mute audio** to toggle the master gain without editing the project. A separate preview tab with sounds asks for a click to enable audio and inherits the editor mute setting when opened.
+
+The project now stores its sound library alongside its image catalog. Older exports load with an empty sound library and keep their existing world and assets. The full library travels with the workspace export and the disposable Play copy.
+
+Code uses the same catalog operations as the panel: import `defineSound(root, record)`, `listSounds(root)`, `editSound(root, id, patch)`, and `removeSound(root, id)` from `src/sounds.js`. A record has a stable string ID, a name, and its recipe fields. Pass `playSoundAction(id, options)` from `src/systems/rules.js` as the `then` value in `state.addRule(node, rule)`. The optional cooldown is in milliseconds. The headless rule runner takes an optional final callback receiving `{ sound, time }`, with time in simulation seconds.
+
+Sounds are synthesized only. Audio file import is an open design question; there is no music sequencer, positional audio, or mixing beyond the master gain.
