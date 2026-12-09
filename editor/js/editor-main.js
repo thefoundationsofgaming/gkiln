@@ -299,7 +299,7 @@ document.querySelector('#play-new-tab')?.addEventListener('click', () => {
         || event.data?.type !== 'gkiln-play-ready') return;
     window.clearTimeout(timeout);
     stopListening();
-    player.postMessage({ type: 'gkiln-play-world', project }, location.origin);
+    player.postMessage({ type: 'gkiln-play-world', project, muted: muteButton?.getAttribute('aria-pressed') === 'true' }, location.origin);
   }
   window.addEventListener('message', sendWorld);
   player = window.open(new URL('./play.html', import.meta.url), '_blank');
