@@ -1,4 +1,4 @@
-import { listVariables, createVariable, renameVariable, removeVariable, setVariableStart, getVariable, setVariable, changeVariable, copyConditions, variableAction, conditionMode, copyOverlapFilter } from '../../src/variables.js';
+import { listVariables, createVariable, renameVariable, removeVariable, setVariableStart, getVariable, setVariable, changeVariable, copyConditions, variableAction, conditionMode, copyOverlapFilter, variableType, validateVariableRule } from '../../src/variables.js';
 import { setCameraSmoothing, setDefaultPlayZoom } from '../../src/play-camera.js';
 import { setCameraTarget, clearCameraTarget } from '../../src/transform.js';
 import { copyRule, snapshotNode, serializeScene, validateProject } from './project.js';
@@ -75,15 +75,15 @@ export function createEditorState() {
     root,
     /** Detached project definitions, shared with the variable panel. */
     listVariables() { return listVariables(root); },
-    /** Create a named number with a default starting value of zero. */
-    createVariable(name, start = 0) { return createVariable(root, name, start); },
+    /** Create a fixed-type variable; omitted starts are zero or empty text. */
+    createVariable(name, start, type = 'number') { return createVariable(root, name, start, type); },
     /** Rename updates rule references and text tokens throughout the tree. */
     renameVariable(name, replacement) { return renameVariable(root, name, replacement); },
     /** Remove a definition; dangling references remain visible to the creator. */
     removeVariable(name) { return removeVariable(root, name); },
     /** Edit the project start, never a running score. */
     setVariableStart(name, value) { return setVariableStart(root, name, value); },
-    /** Read and write session numbers through the same API as rule dispatch. */
+    /** Read and write typed session literals through the same API as rule dispatch. */
     getVariable(name) { return getVariable(root, name); },
     setVariable(name, value) { return setVariable(root, name, value); },
     changeVariable(name, amount) { return changeVariable(root, name, amount); },
@@ -328,6 +328,7 @@ export function createEditorState() {
       if (action === 'push' && ![vx, vy].every(Number.isFinite)) return false;
       let conditions;
       try { conditions = copyConditions(rule.conditions); conditionMode(rule.conditionMode);
+        validateVariableRule(root, rule.then, conditions);
         if (['overlapBegins', 'overlapEnds'].includes(event)) copyOverlapFilter(rule.when); } catch { return false; }
       const id = rule.id ?? crypto.randomUUID();
       if (typeof id !== 'string' || !id) return false;
@@ -338,7 +339,7 @@ export function createEditorState() {
         : ['every', 'after'].includes(event) ? { kind: event, seconds: rule.when.seconds } : { kind: event };
       let then;
       if (['setVariable', 'changeVariable'].includes(action)) {
-        then = variableAction(action, rule.then.variable, rule.then.value);
+        then = variableAction(action, rule.then.variable, rule.then.value, variableType(root, rule.then.variable) ?? typeof rule.then.value);
         if (!then) return false;
       } else if (action === 'spawn') {
         try {
