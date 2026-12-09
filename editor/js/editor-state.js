@@ -53,8 +53,57 @@ export function createEditorState() {
     return rows;
   }
   const contains = node => listNodes().some(row => row.node === node);
+  // Resolve all targets before any write, including explicitly selected descendants.
+  function inspectorTargets(ids) {
+    const byId = new Map(listNodes().map(({ node }) => [node.id, node]));
+    const nodes = [...new Set(ids)].map(id => byId.get(id));
+    return nodes.length && nodes.every(Boolean) ? nodes : [];
+  }
+  function inspectorProperty(node, key) {
+    if (key === 'rotation') return node.transform.rotation.z * 180 / Math.PI;
+    if (key === 'scaleX' || key === 'scaleY') return node.transform.scale[key === 'scaleX' ? 'x' : 'y'];
+    if (['w', 'h', 'r', 'color'].includes(key)) return node.shape?.[key];
+  }
   return {
     root,
+    /**
+     * Read a shared inspector property without changing the scene.
+     * @param {string[]} ids Attached scene node IDs.
+     * @param {string} key Rotation, scale axis, or supported shape field.
+     * @returns {{supported:boolean, mixed:boolean, value:*}} Mixed values have no shared value.
+     */
+    readInspectorProperty(ids, key) {
+      const values = inspectorTargets(ids).map(node => inspectorProperty(node, key));
+      const supported = values.length > 0 && values.every(value => value !== undefined);
+      const mixed = supported && values.some(value => value !== values[0]);
+      return { supported, mixed, value: supported && !mixed ? values[0] : undefined };
+    },
+    /**
+     * Apply one absolute inspector value to every listed node, or none on rejection.
+     * @param {string[]} ids Attached scene node IDs, independent of selection.
+     * @param {string} key rotation, scaleX, scaleY, w, h, r, or color.
+     * @param {number|string} value Local degrees, signed scale, positive size, or hex color.
+     * @returns {boolean} Whether scene data changed.
+     */
+    applyInspectorProperty(ids, key, value) {
+      const nodes = inspectorTargets(ids);
+      if (!nodes.length || nodes.some(node => inspectorProperty(node, key) === undefined)) return false;
+      if (key === 'color' ? typeof value !== 'string' || !/^#[0-9a-f]{6}$/i.test(value)
+        : !Number.isFinite(value) || (['w', 'h', 'r'].includes(key) && value <= 0)) return false;
+      let changed = false;
+      for (const node of nodes) {
+        // Inspect the stored angle to avoid a false history step from degree rounding.
+        if (key === 'rotation') {
+          const radians = value * (Math.PI / 180);
+          if (node.transform.rotation.z === radians) continue;
+          node.transform.rotation.z = radians;
+        } else if (inspectorProperty(node, key) === value) continue;
+        else if (key === 'scaleX' || key === 'scaleY') node.transform.scale[key === 'scaleX' ? 'x' : 'y'] = value;
+        else node.shape[key] = value;
+        changed = true;
+      }
+      return changed;
+    },
     get selection() { return [...selected].at(-1) ?? null; },
     get selectionNodes() { return [...selected]; },
     selectedRoots,
