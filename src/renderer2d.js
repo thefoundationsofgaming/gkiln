@@ -1,3 +1,4 @@
+import { interpolateText } from './variables.js';
 import { advanceCamera, cameraView, playCameraSession, readPlaySettings } from './play-camera.js';
 import { playCameraView } from './transform.js';
 
@@ -5,6 +6,7 @@ import { playCameraView } from './transform.js';
  * gKILN walking skeleton, pre-canon. The founding scene model ruling
  * may reshape or replace this module. Nothing here is canon.
  * Build a Canvas 2D renderer using canvas pixels as coordinates.
+ * Text uses a centered single-line template resolved fresh on each draw.
  * Shapes are centered: {kind:'rect', w, h, color} or {kind:'circle', r, color}.
  * @param {HTMLCanvasElement} canvas Drawing surface.
  * @returns {{draw:Function}} Draws a node and its children in insertion order.
@@ -15,7 +17,7 @@ export function createRenderer2D(canvas) {
 
   // Decoded browser objects are a render cache, never project data.
   const images = new Map();
-  function drawNode(node, assets) {
+  function drawNode(node, assets, root) {
     const { position, rotation, scale } = node.transform;
     const shape = node.shape;
     // Save and restore so a node's local canvas state cannot leak to siblings.
@@ -43,7 +45,13 @@ export function createRenderer2D(canvas) {
       ctx.drawImage(image, -width / 2, -height / 2, width, height);
     } else if (shape) {
       ctx.fillStyle = shape.color;
-      if (shape.kind === 'rect') {
+      if (shape.kind === 'text') {
+        ctx.font = shape.fontSize + 'px sans-serif';
+        ctx.textAlign = 'center';
+        ctx.textBaseline = 'middle';
+        // Only the computed string reaches Canvas. Templates stay untouched.
+        ctx.fillText(interpolateText(shape.template, root), 0, 0);
+      } else if (shape.kind === 'rect') {
         ctx.fillRect(-shape.w / 2, -shape.h / 2, shape.w, shape.h);
       } else if (shape.kind === 'circle') {
         // Paths aren't saved with canvas state; start a fresh one each time.
@@ -52,7 +60,7 @@ export function createRenderer2D(canvas) {
         ctx.fill();
       }
     }
-    for (const child of node.children) drawNode(child, assets);
+    for (const child of node.children) drawNode(child, assets, root);
     ctx.restore();
   }
 
@@ -89,7 +97,7 @@ export function createRenderer2D(canvas) {
       // The editor may supply a view; play and other callers use identity.
       ctx.save();
       if (view) ctx.setTransform(view.zoom, 0, 0, view.zoom, view.x, view.y);
-      try { drawNode(root, assets); } finally { ctx.restore(); }
+      try { drawNode(root, assets, root); } finally { ctx.restore(); }
     },
   };
 }
