@@ -110,7 +110,7 @@ document.addEventListener('keydown', event => {
   restore(key === 'y' || event.shiftKey ? 'redo' : 'undo');
 });
 
-const mutations = new Set(['addNode', 'moveNode', 'rotateNode', 'scaleNode', 'attachBehavior', 'detachBehavior', 'addRule', 'removeRule', 'renameNode', 'setShapeProperty', 'deleteNode']);
+const mutations = new Set(['addNode', 'moveNode', 'rotateNode', 'scaleNode', 'attachBehavior', 'detachBehavior', 'addRule', 'removeRule', 'renameNode', 'setShapeProperty', 'applyInspectorProperty', 'deleteNode']);
 
 /** Save synchronously after successful edits so a refresh has no pending timer. */
 function autosave() {
