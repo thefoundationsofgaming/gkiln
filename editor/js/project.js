@@ -1,4 +1,5 @@
-import { listVariables, createVariable, copyConditions, variableAction } from '../../src/variables.js';
+import { copyTags } from '../../src/node.js';
+import { listVariables, createVariable, copyConditions, variableAction, conditionMode, copyOverlapFilter } from '../../src/variables.js';
 import { readPlaySettings } from '../../src/play-camera.js';
 import { findCameraTarget, setCameraTarget } from '../../src/transform.js';
 import { isImageDataURL, listAssets } from '../../src/assets.js';
@@ -14,9 +15,9 @@ import { copyBehavior } from '../../src/systems/movement.js';
 export const WORKSPACE_KEY = 'gkiln.workspace';
 
 /** Copy supported rule fields so saved snapshots cannot alias editor state. */
-export function copyRule({ id, when, then, conditions }) {
-  return { id, ...(conditions !== undefined && { conditions: copyConditions(conditions) }), when: when.kind === 'key' ? { kind: when.kind, code: when.code, label: when.label, mode: when.mode }
-    : ['overlapBegins', 'overlapEnds'].includes(when.kind) ? { kind: when.kind, name: when.name ?? '' }
+export function copyRule({ id, when, then, conditions, conditionMode: mode }) {
+  return { id, ...(mode !== undefined && { conditionMode: conditionMode(mode) }), ...(conditions !== undefined && { conditions: copyConditions(conditions) }), when: when.kind === 'key' ? { kind: when.kind, code: when.code, label: when.label, mode: when.mode }
+    : ['overlapBegins', 'overlapEnds'].includes(when.kind) ? { kind: when.kind, ...copyOverlapFilter(when) }
     : when.kind === 'touch' ? { kind: when.kind, target: when.target }
     : ['every', 'after'].includes(when.kind) ? { kind: when.kind, seconds: when.seconds } : { kind: when.kind },
     then: ['moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo'].includes(then.kind) ? copyMoveAction(then)
@@ -32,6 +33,7 @@ export function snapshotNode(node) {
     const { position, rotation, scale } = node.transform;
     return {
       name: node.name,
+      tags: copyTags(node.tags),
       position: { ...position },
       ...(rotation && { rotation: { ...rotation } }),
       ...(scale && { scale: { ...scale } }),
@@ -46,7 +48,7 @@ export function snapshotNode(node) {
 
 /** Serialize and validate the complete workspace. */
 export function serializeScene(sceneRoot, name = 'untitled') {
-  const project = { kind: 'gkiln-project', schemaVersion: 8, variables: listVariables(sceneRoot), playSettings: readPlaySettings(sceneRoot), sounds: listSounds(sceneRoot), assets: listAssets(sceneRoot), name, world: snapshotNode(sceneRoot) };
+  const project = { kind: 'gkiln-project', schemaVersion: 9, variables: listVariables(sceneRoot), playSettings: readPlaySettings(sceneRoot), sounds: listSounds(sceneRoot), assets: listAssets(sceneRoot), name, world: snapshotNode(sceneRoot) };
   // A removed target is equivalent to no target in the saved workspace.
   if (findCameraTarget(sceneRoot, sceneRoot.cameraTargetId)) project.cameraTargetId = sceneRoot.cameraTargetId;
   return validateProject(project);
@@ -56,7 +58,8 @@ export function serializeScene(sceneRoot, name = 'untitled') {
 export function validateProject(project) {
   if (project?.kind !== 'gkiln-project') throw new Error('Not a gKILN project.');
   const legacy = project.schemaVersion === 1;
-  const hasLogic = project.schemaVersion === 8;
+  const hasTags = project.schemaVersion === 9;
+  const hasLogic = hasTags || project.schemaVersion === 8;
   const variableRoot = {};
   if (hasLogic) {
     if (!Array.isArray(project.variables)) throw new Error('Invalid variable definitions.');
@@ -103,6 +106,7 @@ export function validateProject(project) {
     if (!object(node) || typeof node.name !== 'string' || !vector(node.position)
         || (node.rotation !== undefined && !vector(node.rotation))
         || (node.scale !== undefined && !vector(node.scale)) || !Array.isArray(node.children)) return false;
+    try { if (hasTags && !Array.isArray(node.tags)) return false; copyTags(node.tags); } catch { return false; }
     if (node.assetId !== undefined && !assetIds.has(node.assetId)) return false;
     if (node.shape !== undefined) {
       const shape = node.shape;
@@ -132,7 +136,8 @@ export function validateProject(project) {
             || !object(rule.when) || !object(rule.then)) return false;
         ids.add(rule.id);
         const { when, then } = rule;
-        try { copyConditions(rule.conditions); } catch { return false; }
+        try { copyConditions(rule.conditions); conditionMode(rule.conditionMode);
+          if (['overlapBegins', 'overlapEnds'].includes(when.kind)) copyOverlapFilter(when); } catch { return false; }
         if (['setVariable', 'changeVariable'].includes(then.kind) && !variableAction(then.kind, then.variable, then.value)) return false;
         // The rule shape was built to grow. This adds an event kind, not a schema change.
         const { code, label, mode } = when;
@@ -160,12 +165,19 @@ export function validateProject(project) {
     throw new Error('Invalid gKILN project name or world data.');
   }
   // Older projects never stored rules. Preserve existing movement without mutating the input.
+  // Normalize a detached tree, including captured templates. Never mutate imports.
+  function withTags(node) {
+    return { ...node, tags: copyTags(node.tags),
+      rules: (node.rules ?? []).map(rule => ({ ...rule,
+        ...(rule.then.kind === 'spawn' && { then: { ...rule.then, template: withTags(rule.then.template) } }) })),
+      children: node.children.map(withTags) };
+  }
   if (!hasRules) {
     const upgrade = ({ id, ...node }) => ({ ...node, behaviors: legacy ? [] : node.behaviors,
       rules: [], children: node.children.map(upgrade) });
-    return { ...project, schemaVersion: 8, variables, playSettings, sounds: [], assets: [], world: upgrade(project.world) };
+    return { ...project, schemaVersion: 9, variables, playSettings, sounds: [], assets: [], world: withTags(upgrade(project.world)) };
   }
-  return { ...project, schemaVersion: 8, variables, playSettings, sounds: listSounds(soundRoot), assets: hasAssets ? project.assets : [] };
+  return { ...project, schemaVersion: 9, variables, playSettings, sounds: listSounds(soundRoot), assets: hasAssets ? project.assets : [], world: withTags(project.world) };
 }
 
 /** Rebuild with a factory (name => Node), retaining engine prototypes. */
@@ -173,6 +185,7 @@ export function deserializeScene(json, nodeFactory) {
   const project = validateProject(typeof json === 'string' ? JSON.parse(json) : json);
   function decode(data) {
     const node = nodeFactory(data.name);
+    node.tags = copyTags(data.tags);
     for (const key of ['position', 'rotation', 'scale']) {
       if (data[key]) Object.assign(node.transform[key], data[key]);
     }
