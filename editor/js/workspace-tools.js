@@ -62,17 +62,19 @@ export function hitTest(view, pointer, entries) {
     const shape = row.node.shape;
     const { x, y } = row.matrix.inverse().transformPoint(world);
     if (shape?.kind === 'circle' && Math.hypot(x, y) <= shape.r) return row;
-    if (shape?.kind === 'rect' && Math.abs(x) <= shape.w / 2 && Math.abs(y) <= shape.h / 2) return row;
+    const box = row.bounds ?? (shape?.kind === 'rect' ? shape : null);
+    if (box && Math.abs(x) <= box.w / 2 && Math.abs(y) <= box.h / 2) return row;
   }
 }
 
 /** World bounds of a node. Ellipse extents account for rotation and scale. */
-export function nodeBounds({ node, matrix: { a, b, c, d, e, f } }) {
+export function nodeBounds({ node, bounds, matrix: { a, b, c, d, e, f } }) {
   const s = node.shape;
+  const box = bounds ?? (s?.kind === 'rect' ? s : null);
   const w = s?.kind === 'circle' ? s.r * Math.hypot(a, c)
-    : s?.kind === 'rect' ? (Math.abs(a) * s.w + Math.abs(c) * s.h) / 2 : 0;
+    : box ? (Math.abs(a) * box.w + Math.abs(c) * box.h) / 2 : 0;
   const h = s?.kind === 'circle' ? s.r * Math.hypot(b, d)
-    : s?.kind === 'rect' ? (Math.abs(b) * s.w + Math.abs(d) * s.h) / 2 : 0;
+    : box ? (Math.abs(b) * box.w + Math.abs(d) * box.h) / 2 : 0;
   return { left: e - w, right: e + w, top: f - h, bottom: f + h };
 }
 
