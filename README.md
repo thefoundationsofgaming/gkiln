@@ -161,3 +161,24 @@ In Assets, choose **Open in painter: name** next to a PNG. Painter drawings and 
 **Save as asset** creates a separate PNG with a fresh asset ID. The suggested name is the original name followed by ` edit`, and **Asset name** is editable. The source image and its existing scene assignments stay unchanged. Overwrite in place is not available; editing an existing asset ID is future work.
 
 **Undo drawing** retains up to eight edits in the current drawing session. Opening an image seeds the canvas without adding a drawing or project undo step. Clear affects only the draft. Each save creates one project undo step for the new asset.
+
+
+## Group inspector update
+
+This replaces the earlier last-selected-only inspector ruling for shared visual fields.
+With multiple nodes selected, Color, Rotation, Scale X and Scale Y apply an absolute
+value to each selected node. Width and Height appear when every selected node has
+those fields; Radius appears when every selected node has a radius. Mixed values
+are labeled and start blank. Enter a value and commit the field to set it on all
+selected targets in one undo step.
+
+Name stays on the last selected node because it identifies that node. X and Y
+also stay on the last selected node: copying one position to every target would
+stack them. Delta-based position editing remains future work. Appearance (asset
+assignment), behaviors and rules remain last-selected only in this release.
+
+Scripts can call `state.readInspectorProperty(ids, key)` to check support and
+mixed values, and `state.applyInspectorProperty(ids, key, value)` to apply the
+same absolute edit as the inspector. Keys are `color`, `rotation` (local degrees),
+`scaleX`, `scaleY`, `w`, `h`, and `r`. All targets must support the field;
+invalid or unsupported edits leave the scene unchanged.
