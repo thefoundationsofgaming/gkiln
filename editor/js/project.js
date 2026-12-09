@@ -39,7 +39,7 @@ export function snapshotNode(node) {
 
 /** Serialize and validate the complete workspace. */
 export function serializeScene(sceneRoot, name = 'untitled') {
-  const project = { kind: 'gkiln-project', schemaVersion: 5, sounds: listSounds(sceneRoot), assets: listAssets(sceneRoot), name, world: snapshotNode(sceneRoot) };
+  const project = { kind: 'gkiln-project', schemaVersion: 6, sounds: listSounds(sceneRoot), assets: listAssets(sceneRoot), name, world: snapshotNode(sceneRoot) };
   // A removed target is equivalent to no target in the saved workspace.
   if (findCameraTarget(sceneRoot, sceneRoot.cameraTargetId)) project.cameraTargetId = sceneRoot.cameraTargetId;
   return validateProject(project);
@@ -49,12 +49,19 @@ export function serializeScene(sceneRoot, name = 'untitled') {
 export function validateProject(project) {
   if (project?.kind !== 'gkiln-project') throw new Error('Not a gKILN project.');
   const legacy = project.schemaVersion === 1;
-  const hasSounds = project.schemaVersion === 5;
+  const hasClips = project.schemaVersion === 6;
+  const hasSounds = hasClips || project.schemaVersion === 5;
   const hasAssets = hasSounds || project.schemaVersion === 4;
   // Validate sound records independently of world traversal.
   if (hasSounds && !Array.isArray(project.sounds)) throw new Error('Invalid sound catalog.');
   const soundRoot = {};
-  if (hasSounds) for (const sound of project.sounds) defineSound(soundRoot, sound);
+  if (hasSounds) for (const sound of project.sounds) {
+    // Older projects contain recipes only. Clip data URLs are retained verbatim.
+    if (hasClips && sound?.kind !== 'recipe' && sound?.kind !== 'clip') {
+      throw new Error('Invalid sound kind.');
+    }
+    defineSound(soundRoot, hasClips ? sound : { ...sound, kind: 'recipe' });
+  }
   const hasRules = hasAssets || project.schemaVersion === 3;
   if (!legacy && project.schemaVersion !== 2 && !hasRules) {
     throw new Error('Unsupported gKILN project schema version.');
@@ -132,9 +139,9 @@ export function validateProject(project) {
   if (!hasRules) {
     const upgrade = ({ id, ...node }) => ({ ...node, behaviors: legacy ? [] : node.behaviors,
       rules: [], children: node.children.map(upgrade) });
-    return { ...project, schemaVersion: 5, sounds: [], assets: [], world: upgrade(project.world) };
+    return { ...project, schemaVersion: 6, sounds: [], assets: [], world: upgrade(project.world) };
   }
-  return { ...project, schemaVersion: 5, sounds: listSounds(soundRoot), assets: hasAssets ? project.assets : [] };
+  return { ...project, schemaVersion: 6, sounds: listSounds(soundRoot), assets: hasAssets ? project.assets : [] };
 }
 
 /** Rebuild with a factory (name => Node), retaining engine prototypes. */
