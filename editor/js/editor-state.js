@@ -1,3 +1,4 @@
+import { copyActionTarget, TARGETED_ACTIONS } from '../../src/systems/action-targets.js';
 import { listVariables, createVariable, renameVariable, removeVariable, setVariableStart, getVariable, setVariable, changeVariable, copyConditions, variableAction, conditionMode, copyOverlapFilter, variableType, validateVariableRule } from '../../src/variables.js';
 import { setCameraSmoothing, setDefaultPlayZoom } from '../../src/play-camera.js';
 import { setCameraTarget, clearCameraTarget } from '../../src/transform.js';
@@ -327,7 +328,8 @@ export function createEditorState() {
       if (action === 'changeColor' && (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color))) return false;
       if (action === 'push' && ![vx, vy].every(Number.isFinite)) return false;
       let conditions;
-      try { conditions = copyConditions(rule.conditions); conditionMode(rule.conditionMode);
+      try { if (TARGETED_ACTIONS.includes(action)) copyActionTarget(rule.then.target);
+        conditions = copyConditions(rule.conditions); conditionMode(rule.conditionMode);
         validateVariableRule(root, rule.then, conditions);
         if (['overlapBegins', 'overlapEnds'].includes(event)) copyOverlapFilter(rule.when); } catch { return false; }
       const id = rule.id ?? crypto.randomUUID();
@@ -356,6 +358,8 @@ export function createEditorState() {
         try { then = playSoundAction(rule.then.soundId, rule.then); } catch { return false; }
       } else then = action === 'push' ? { kind: action, vx, vy }
         : action === 'changeColor' ? { kind: action, color } : { kind: action };
+      // Only the six addressed actions retain selectors; other actions stay unchanged.
+      if (action === 'destroy' && rule.then.target !== undefined) then.target = copyActionTarget(rule.then.target);
       node.rules ??= [];
       const index = node.rules.findIndex(entry => entry.id === id);
       if (index < 0) node.rules.push({ id, when, then, ...(rule.conditionMode !== undefined && { conditionMode: rule.conditionMode }), ...(conditions !== undefined && { conditions }) });
