@@ -153,3 +153,11 @@ In code, call `reparentNode(root, nodeId, newParentId)` from `src/node.js`, or
 root. Both use the same headless operation as the gesture and return
 `{ changed, reason }`. IDs must identify attached nodes. The gesture assigns
 IDs to older nodes without them when a drop succeeds.
+
+### Reopen an image as a painter draft
+
+In Assets, choose **Open in painter: name** next to a PNG. Painter drawings and imported square PNGs at a supported canvas size can reopen at their native size. Other formats are not offered, and PNGs with unsupported dimensions or decode errors are rejected without changing the project. Brush, Eraser, shapes, Fill background, and Clear drawing work on the draft.
+
+**Save as asset** creates a separate PNG with a fresh asset ID. The suggested name is the original name followed by ` edit`, and **Asset name** is editable. The source image and its existing scene assignments stay unchanged. Overwrite in place is not available; editing an existing asset ID is future work.
+
+**Undo drawing** retains up to eight edits in the current drawing session. Opening an image seeds the canvas without adding a drawing or project undo step. Clear affects only the draft. Each save creates one project undo step for the new asset.
