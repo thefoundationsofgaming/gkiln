@@ -116,7 +116,7 @@ test('rule attachments are copied and removal is scoped by ID', () => {
 import { Node } from '../src/node.js';
 import { assignAsset, importAsset, removeAsset, renameAsset } from '../src/assets.js';
 import { deserializeScene, serializeScene } from '../editor/js/project.js';
-import { createHistory, HISTORY_LIMIT, hitTest, screenToWorld, worldToScreen, zoomAt } from '../editor/js/workspace-tools.js';
+import { createHistory, groupCenter, marqueeNodes, transformGroup, HISTORY_LIMIT, hitTest, screenToWorld, worldToScreen, zoomAt } from '../editor/js/workspace-tools.js';
 
 const touchRule = { id: 'sample', when: { kind: 'touch', target: 'anything' }, then: { kind: 'push', vx: 8, vy: 0 } };
 const drift = { kind: 'drift', vx: 8, vy: 0 };
@@ -207,13 +207,10 @@ test('transformed selection picks the topmost shape in node space', () => {
 
 
 // Use the same world-space operations as the editor without a canvas or DOM.
-import { createHistory, groupCenter, marqueeNodes, screenToWorld, transformGroup, worldToScreen } from '../editor/js/workspace-tools.js';
-import { deserializeScene, serializeScene } from '../editor/js/project.js';
-import { Node } from '../src/node.js';
 
-const matrix = (e = 0, f = 0) => ({ a: 1, b: 0, c: 0, d: 1, e, f });
+const groupMatrix = (e = 0, f = 0) => ({ a: 1, b: 0, c: 0, d: 1, e, f });
 const position = node => [node.transform.position.x, node.transform.position.y];
-const pose = node => ({ node, parent: matrix(), matrix: matrix(...position(node)),
+const pose = node => ({ node, parent: groupMatrix(), matrix: groupMatrix(...position(node)),
   rotation: node.transform.rotation.z, scale: { ...node.transform.scale } });
 
 test('marquee encloses full world bounds under pan and zoom in either direction', () => {
