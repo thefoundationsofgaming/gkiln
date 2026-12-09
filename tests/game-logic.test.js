@@ -37,7 +37,7 @@ test('number definitions create list rename remove and guard legal names', () =>
   const root = make('World');
   assert.equal(createVariable(root, 'score'), true);
   assert.equal(createVariable(root, 'bonus points', -2), true);
-  assert.deepEqual(listVariables(root), [{ name: 'score', start: 0 }, { name: 'bonus points', start: -2 }]);
+  assert.deepEqual(listVariables(root), [{ name: 'score', type: 'number', start: 0 }, { name: 'bonus points', type: 'number', start: -2 }]);
   const copy = listVariables(root); copy[0].start = 100;
   assert.equal(getVariable(root, 'score'), 0);
   for (const name of ['', ' score', 'score ', '{score}', 'bad\nname']) {
@@ -59,8 +59,8 @@ test('variable definitions roundtrip through real browser storage codec', () => 
   const storage = { getItem: k => values.get(k) ?? null, setItem: (k, v) => values.set(k, v) };
   saveWorkspace('Score world', root, storage);
   const project = loadWorkspace(storage);
-  assert.equal(project.schemaVersion, 9);
-  assert.deepEqual(project.variables, [{ name: 'score', start: 9 }]);
+  assert.equal(project.schemaVersion, 10);
+  assert.deepEqual(project.variables, [{ name: 'score', type: 'number', start: 9 }]);
   const loaded = deserializeScene(project, make);
   assert.deepEqual(serializeScene(loaded, 'Score world'), project);
   loaded.variables[0].start = 12;
@@ -72,7 +72,7 @@ for (const schema of [5, 6, 7]) test('older schema ' + schema + ' migrates witho
   old.schemaVersion = schema; delete old.variables;
   if (schema < 7) delete old.playSettings;
   const before = JSON.stringify(old), next = validateProject(old);
-  assert.equal(next.schemaVersion, 9);
+  assert.equal(next.schemaVersion, 10);
   assert.deepEqual(next.variables, []);
   assert.equal(JSON.stringify(old), before);
   assert.deepEqual(next.world, old.world);
@@ -469,7 +469,7 @@ test('old logic projects migrate empty tags and retain default ALL without mutat
   const strip = node => { delete node.tags; node.children.forEach(strip); }; strip(old.world);
   const original = JSON.stringify(old), next = validateProject(old);
   assert.equal(JSON.stringify(old), original);
-  assert.equal(next.schemaVersion, 9);
+  assert.equal(next.schemaVersion, 10);
   assert.deepEqual(next.world.tags, []);
   for (const node of next.world.children) assert.deepEqual(node.tags, []);
   const restored = deserializeScene(next, make);
