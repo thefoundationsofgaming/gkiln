@@ -1,5 +1,6 @@
 /** Verify that a painted PNG enters the same project and render pipeline as an import. */
 import test from 'node:test';
+import { drawingGeometry, drawingHistory, commitPainterShape } from '../editor/js/editor-ui.js';
 import assert from 'node:assert/strict';
 import { Node } from '../src/node.js';
 import { importAsset, listAssets, assignAsset, renameAsset, removeAsset } from '../src/assets.js';
@@ -61,4 +62,46 @@ test('asset catalog operations reject junk and keep painted IDs stable through r
   assert.equal(removeAsset(root, asset.id), true);
   assert.deepEqual(listAssets(root), []);
   assert.equal(node.assetId, undefined);
+});
+
+/** Check drag geometry without a document or canvas. */
+test('painter rectangle normalizes a reversed drag', () => {
+  assert.deepEqual(drawingGeometry('Rectangle', { x: 14, y: 10 }, { x: 2, y: 4 }),
+    { x: 2, y: 4, w: 12, h: 6 });
+});
+
+test('painter ellipse derives center and radii from opposite corners', () => {
+  assert.deepEqual(drawingGeometry('Ellipse', { x: 14, y: 4 }, { x: 2, y: 10 }),
+    { x: 8, y: 7, rx: 6, ry: 3 });
+});
+
+test('painter line preserves the start and end of a reversed drag', () => {
+  assert.deepEqual(drawingGeometry('Line', { x: 14, y: 10 }, { x: 2, y: 4 }),
+    { x: 14, y: 10, endX: 2, endY: 4 });
+});
+
+/** Model surface changes as marks so undo can be checked at the canvas seam. */
+test('each committed painter shape adds one shared undo entry', () => {
+  let marks = ['prior stroke'];
+  const ctx = {
+    canvas: { width: 64, height: 64 },
+    getImageData: () => [...marks],
+    putImageData: saved => { marks = [...saved]; },
+    save() {}, restore() {}, beginPath() {}, ellipse() {}, moveTo() {}, lineTo() {},
+    fillRect() { marks.push('Rectangle'); },
+    fill() { marks.push('Ellipse'); },
+    stroke() { marks.push('Line'); },
+  };
+  const history = drawingHistory(ctx);
+  for (let i = 0; i < 7; i++) history.remember();
+  for (const tool of ['Rectangle', 'Ellipse', 'Line']) {
+    const before = history.capture();
+    marks.push('preview');
+    commitPainterShape(ctx, history, { tool, start: { x: 9, y: 8 }, before, color: '#fff', width: 4 }, { x: 1, y: 2 });
+    assert.deepEqual(marks, ['prior stroke', tool]);
+    assert.equal(history.length, 8);
+    history.undo();
+    assert.equal(history.length, 7);
+    assert.deepEqual(marks, before);
+  }
 });
