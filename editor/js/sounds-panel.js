@@ -1,8 +1,16 @@
-import { defineSound, editSound, listSounds, nearestNote, noteToFrequency, removeSound, starterSounds, waveforms } from '../../src/sounds.js';
+import { defineClip, defineSound, editSound, listSounds, nearestNote, noteToFrequency, removeSound, starterSounds, waveforms } from '../../src/sounds.js';
 
-/** Render the recipe workshop. Every mutation uses the headless sound catalog. */
+const errorListeners = new WeakMap();
+
+/** Mount the recipe and clip workshop. All edits go through the headless catalog.
+ * @param {HTMLElement} panel Container for sound controls and decode errors.
+ * @param {object} options Project root and editor lifecycle callbacks.
+ */
 export function mountSoundsPanel(panel, { root, active, changed, preview, report }) {
   const doc = panel.ownerDocument;
+  errorListeners.get(panel)?.abort();
+  const listener = new AbortController();
+  errorListeners.set(panel, listener);
   const node = (tag, text) => Object.assign(doc.createElement(tag), { textContent: text ?? '' });
   const button = (label, callback) => {
     const el = node('button', label);
@@ -13,6 +21,11 @@ export function mountSoundsPanel(panel, { root, active, changed, preview, report
     };
     return el;
   };
+  const status = node('output');
+  status.setAttribute('aria-live', 'polite');
+  doc.addEventListener('gkiln:clip-error', ({ detail }) => {
+    if (listSounds(root).some(sound => sound.id === detail.id)) status.textContent = detail.message;
+  }, { signal: listener.signal });
   function render() {
     const starters = starterSounds();
     const picker = node('select');
@@ -27,12 +40,39 @@ export function mountSoundsPanel(panel, { root, active, changed, preview, report
       const recipe = starters[picker.value];
       add(recipe, recipe.name);
     }), button('Create sound', () => add(starters[0], 'New sound')));
+    const file = node('input');
+    file.type = 'file';
+    file.accept = 'audio/*,.wav,.mp3,.ogg,.m4a';
+    file.setAttribute('aria-label', 'Import audio file');
+    file.disabled = !active();
+    file.onchange = async () => {
+      const selected = file.files[0];
+      if (!selected || !active()) return;
+      file.value = '';
+      try {
+        // Keep the original file as project data, with no size cap or transcoding.
+        const dataUrl = await new Promise((resolve, reject) => {
+          const reader = new FileReader();
+          reader.onload = () => resolve(reader.result);
+          reader.onerror = () => reject(new Error('Could not read the audio file.'));
+          reader.readAsDataURL(selected);
+        });
+        if (listener.signal.aborted || !active()) return;
+        defineClip(root, { id: crypto.randomUUID(), name: selected.name, dataUrl, volume: 1 });
+        changed();
+        render();
+      } catch (error) { report(error.message); }
+    };
+    panel.append(node('label', 'Import audio '), status);
+    status.previousElementSibling.append(file);
     for (const sound of listSounds(root)) {
       const card = node('fieldset');
-      const legend = node('legend', sound.name);
+      const clip = sound.kind === 'clip';
+      const kind = clip ? 'Clip' : 'Recipe';
+      const legend = node('legend', kind + ': ' + sound.name);
       card.append(legend);
       const fields = {};
-      for (const [key, title] of [['name', 'Name'], ['waveform', 'Waveform'], ['frequency', 'Start frequency (Hz)'],
+      for (const [key, title] of clip ? [['name', 'Name'], ['volume', 'Volume']] : [['name', 'Name'], ['waveform', 'Waveform'], ['frequency', 'Start frequency (Hz)'],
         ['endFrequency', 'End frequency (Hz, optional)'], ['duration', 'Duration (seconds)'],
         ['volume', 'Volume'], ['attack', 'Attack (seconds)'], ['release', 'Release (seconds)']]) {
         const label = node('label', title + ' ');
@@ -78,11 +118,11 @@ export function mountSoundsPanel(panel, { root, active, changed, preview, report
         const patch = Object.fromEntries(Object.entries(fields).map(([key, input]) => [key,
           key === 'name' || key === 'waveform' ? input.value : key === 'endFrequency' && input.value === '' ? null : input.valueAsNumber]));
         const result = editSound(root, sound.id, patch);
-        legend.textContent = result.name;
+        legend.textContent = kind + ': ' + result.name;
         changed();
         return result;
       }
-      card.append(button('Save recipe', apply), button('Preview', () => preview(apply())),
+      card.append(button(clip ? 'Save clip' : 'Save recipe', apply), button('Preview', () => { status.textContent = ''; return preview(apply()); }),
         button('Remove sound', () => { removeSound(root, sound.id); changed(); render(); }));
       panel.append(card);
     }
