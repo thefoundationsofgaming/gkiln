@@ -1,6 +1,6 @@
 /** Verify that a painted PNG enters the same project and render pipeline as an import. */
 import test from 'node:test';
-import { drawingGeometry, drawingHistory, commitPainterShape } from '../editor/js/editor-ui.js';
+import { drawingGeometry, drawingHistory, commitPainterShape, openPainterDraft, savePainterDraft } from '../editor/js/editor-ui.js';
 import assert from 'node:assert/strict';
 import { Node } from '../src/node.js';
 import { importAsset, listAssets, assignAsset, renameAsset, removeAsset } from '../src/assets.js';
@@ -104,4 +104,59 @@ test('each committed painter shape adds one shared undo entry', () => {
     assert.equal(history.length, 7);
     assert.deepEqual(marks, before);
   }
+});
+
+/** Model the bitmap seam without pretending to decode or encode actual pixels. */
+test('draft seeding and stroke undo preserve the original asset on save', async () => {
+  const root = make('World');
+  const original = importAsset(root, 'Sketch', png);
+  const before = JSON.stringify(root.assets[0]);
+  const edited = 'data:image/png;base64,AAAA';
+  let bitmap;
+  const canvas = { toDataURL(type) { assert.equal(type, 'image/png'); return edited; } };
+  const ctx = {
+    canvas,
+    drawImage(image, x, y) { assert.deepEqual([x, y], [0, 0]); bitmap = image.data; },
+    getImageData() { return bitmap; },
+    putImageData(value) { bitmap = value; },
+    save() {}, restore() {}, fillRect() { bitmap = 'stroke'; },
+  };
+  const history = drawingHistory(ctx);
+  history.remember('prior session');
+  const draft = await openPainterDraft(ctx, history, original, async data => {
+    assert.equal(data, png);
+    return { naturalWidth: 128, naturalHeight: 128, data };
+  });
+  assert.deepEqual(draft, { size: 128, name: 'Sketch edit' });
+  assert.deepEqual([canvas.width, canvas.height, bitmap, history.length], [128, 128, png, 0]);
+  assert.deepEqual(listAssets(root), [original]);
+  const drag = { tool: 'Rectangle', start: { x: 0, y: 0 }, color: 'red', before: history.capture() };
+  commitPainterShape(ctx, history, drag, { x: 4, y: 4 });
+  assert.equal(bitmap, 'stroke');
+  assert.equal(history.length, 1);
+  history.undo();
+  assert.equal(bitmap, png);
+  assert.equal(history.length, 0);
+  commitPainterShape(ctx, history, drag, { x: 4, y: 4 });
+  const copy = savePainterDraft(root, canvas, draft.name);
+  assert.notEqual(copy.id, original.id);
+  assert.equal(copy.name, 'Sketch edit');
+  assert.equal(copy.dataURL, edited);
+  assert.equal(JSON.stringify(root.assets[0]), before);
+  assert.deepEqual(listAssets(root), [original, copy]);
+});
+
+/** Reject unsupported formats and dimensions before touching the canvas. */
+test('unsupported and corrupt draft images leave the session unchanged', async () => {
+  const ctx = { canvas: { width: 64, height: 64 } };
+  const history = drawingHistory(ctx);
+  history.remember('previous stroke');
+  await assert.rejects(openPainterDraft(ctx, history, { dataURL: 'data:image/jpeg;base64,AAAA' },
+    () => assert.fail('Unsupported format must not decode')), /Choose a PNG/);
+  await assert.rejects(openPainterDraft(ctx, history, { dataURL: png },
+    async () => ({ naturalWidth: 64, naturalHeight: 128 })), /square PNG/);
+  await assert.rejects(openPainterDraft(ctx, history, { dataURL: png },
+    async () => { throw new Error('decode failed'); }), /decode failed/);
+  assert.deepEqual(ctx.canvas, { width: 64, height: 64 });
+  assert.equal(history.length, 1);
 });
