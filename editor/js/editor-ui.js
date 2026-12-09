@@ -622,6 +622,33 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     followLabel.append(follow, ' Camera follows this in play (one target only)');
     inspector.append(followLabel);
     field('Name', 'text', node.name, value => { state.renameNode(node, value); renderTree(); });
+    // Tags edit only the last selection, like name and rules, through shared state.
+    const tags = doc.createElement('fieldset');
+    const legend = doc.createElement('legend');
+    legend.textContent = 'Tags';
+    tags.append(legend);
+    for (const tag of node.tags ?? []) {
+      const remove = doc.createElement('button');
+      remove.type = 'button';
+      remove.textContent = 'Remove tag: ' + tag;
+      remove.onclick = () => { if (!playing && state.removeTag(node, tag)) refresh(); };
+      tags.append(remove);
+    }
+    let proposedTag = '';
+    field('New tag', 'text', '', value => { proposedTag = value; }, tags);
+    const addTag = doc.createElement('button');
+    addTag.type = 'button';
+    addTag.textContent = 'Add tag';
+    const tagHelp = doc.createElement('p');
+    tagHelp.textContent = 'Case-sensitive labels. Internal spaces allowed. No outer spaces, braces or line breaks.';
+    tagHelp.setAttribute('aria-live', 'polite');
+    addTag.onclick = () => {
+      if (playing) return;
+      if (state.addTag(node, proposedTag)) refresh();
+      else tagHelp.textContent = 'Tag not added. Use a nonempty, unique label without outer spaces, braces or line breaks.';
+    };
+    tags.append(addTag, tagHelp);
+    inspector.append(tags);
     field('X', 'number', pos.x, x => state.moveNode(node, { x, y: pos.y }));
     field('Y', 'number', pos.y, y => state.moveNode(node, { x: pos.x, y }));
     /**
@@ -820,6 +847,15 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       panel.append(control);
     }
 
+    /** Share selector controls between edge events and persistent state tests. */
+    function overlapFilter(panel, value, update) {
+      const filter = value.filter ?? 'name';
+      select(panel, 'Overlap filter', [['any', 'Any node'], ['name', 'Exact node name'], ['tag', 'Tag']],
+        filter, filter => update({ filter, name: '', tag: '' }));
+      if (filter === 'name') field('Other node name (blank means any)', 'text', value.name ?? '', name => update({ name }), panel);
+      if (filter === 'tag') field('Other node tag (blank means any)', 'text', value.tag ?? '', tag => update({ tag }), panel);
+    }
+
     for (const rule of node.rules ?? []) {
       const panel = doc.createElement('fieldset');
       const current = () => node.rules.find(entry => entry.id === rule.id);
@@ -835,9 +871,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           seconds => edit({ when: { ...current().when, seconds } }), panel);
       }
       if (['overlapBegins', 'overlapEnds'].includes(rule.when.kind)) {
-        // Names intentionally match all live nodes with that exact name.
-        field('Other node name (blank means any)', 'text', rule.when.name ?? '',
-          name => edit({ when: { ...current().when, name } }), panel);
+        overlapFilter(panel, rule.when, patch => edit({ when: { ...current().when, ...patch } }));
       }
       if (rule.when.kind === 'touch') {
         const target = rule.when.target;
@@ -882,23 +916,31 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           variable => edit({ then: { ...current().then, variable } }));
         field('Number', 'number', rule.then.value, value => edit({ then: { ...current().then, value } }), panel);
       }
-      // Conditions live on the rule, not on an event or action. Empty means always.
+      // One mode applies to the whole list. Empty lists always allow a firing.
+      select(panel, 'Condition mode', [['ALL', 'ALL conditions'], ['ANY', 'ANY condition']],
+        rule.conditionMode ?? 'ALL', conditionMode => edit({ conditionMode }));
       for (const [index, condition] of (rule.conditions ?? []).entries()) {
         const row = doc.createElement('fieldset');
         const update = patch => {
           const conditions = current().conditions.map((entry, i) => i === index ? { ...entry, ...patch } : entry);
           return edit({ conditions });
         };
+        if (condition.kind === 'isTouching') {
+          overlapFilter(row, condition, update);
+        } else {
         select(row, 'If variable', variableChoices(condition.variable), condition.variable,
           variable => update({ variable }));
         select(row, 'Comparison', [['exactly', 'is exactly'], ['atLeast', 'is at least'], ['atMost', 'is at most']],
           condition.kind, kind => update({ kind }));
         field('Compare number', 'number', condition.value, value => update({ value }), row);
+        }
         button(row, 'Remove condition', () => edit({ conditions: current().conditions.filter((entry, i) => i !== index) }));
         panel.append(row);
       }
-      button(panel, 'Add AND condition', () => edit({ conditions: [...(current().conditions ?? []),
+      button(panel, 'Add variable condition', () => edit({ conditions: [...(current().conditions ?? []),
         { kind: 'exactly', variable: state.listVariables()[0]?.name ?? 'missing', value: 0 }] }));
+      button(panel, 'Add is touching condition', () => edit({ conditions: [...(current().conditions ?? []),
+        { kind: 'isTouching', filter: 'any' }] }));
       if (rule.then.kind === 'changeColor') field('Color', 'color', rule.then.color,
         color => edit({ then: { kind: 'changeColor', color } }), panel);
       if (rule.then.kind === 'push') for (const axis of ['vx', 'vy']) {
