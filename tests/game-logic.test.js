@@ -6,7 +6,8 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { Node } from '../src/node.js';
+import { Node, validTag, copyTags, addTag, removeTag } from '../src/node.js';
+import { collectTouches, isTouching } from '../src/systems/collision.js';
 import { createLoop } from '../src/loop.js';
 import { createRenderer2D } from '../src/renderer2d.js';
 import { runRules } from '../src/systems/rules.js';
@@ -58,7 +59,7 @@ test('variable definitions roundtrip through real browser storage codec', () => 
   const storage = { getItem: k => values.get(k) ?? null, setItem: (k, v) => values.set(k, v) };
   saveWorkspace('Score world', root, storage);
   const project = loadWorkspace(storage);
-  assert.equal(project.schemaVersion, 8);
+  assert.equal(project.schemaVersion, 9);
   assert.deepEqual(project.variables, [{ name: 'score', start: 9 }]);
   const loaded = deserializeScene(project, make);
   assert.deepEqual(serializeScene(loaded, 'Score world'), project);
@@ -71,7 +72,7 @@ for (const schema of [5, 6, 7]) test('older schema ' + schema + ' migrates witho
   old.schemaVersion = schema; delete old.variables;
   if (schema < 7) delete old.playSettings;
   const before = JSON.stringify(old), next = validateProject(old);
-  assert.equal(next.schemaVersion, 8);
+  assert.equal(next.schemaVersion, 9);
   assert.deepEqual(next.variables, []);
   assert.equal(JSON.stringify(old), before);
   assert.deepEqual(next.world, old.world);
@@ -343,4 +344,174 @@ test('editing an existing rule retains conditions through every authoring change
   assert.equal(getVariable(root, 'score'), 7);
   assert.equal(state.addRule(node, { ...node.rules[0], conditions: [] }), true);
   assert.deepEqual(deserializeScene(serializeScene(root), make).children[0].rules[0].conditions, []);
+});
+
+/**
+ * Whole-list truth tables use the actual rule dispatcher and editor authoring API.
+ * No alternate evaluator is used to predict play results.
+ */
+for (const mode of ['ALL', 'ANY']) for (const a of [false, true]) for (const b of [false, true]) {
+  test(mode + ' multiple conditions ' + a + ' ' + b, () => {
+    const { state, root, node } = fixture();
+    state.createVariable('left', Number(a)); state.createVariable('right', Number(b));
+    assert.equal(state.addRule(node, { id: 'matrix', when: start, then: change(), conditionMode: mode,
+      conditions: ['left', 'right'].map(variable => ({ kind: 'exactly', variable, value: 1 })) }), true);
+    runRules(root, collectTouches(root), true);
+    assert.equal(getVariable(root, 'score'), Number(mode === 'ALL' ? a && b : a || b));
+    assert.equal(copyRule(node.rules[0]).conditionMode, mode);
+  });
+}
+for (const mode of ['ALL', 'ANY']) for (const truth of [false, true]) {
+  test(mode + ' single condition ' + truth, () => {
+    const { state, root, node } = fixture();
+    state.addRule(node, { id: 'single', when: start, then: change(), conditionMode: mode,
+      conditions: [{ kind: 'exactly', variable: 'score', value: truth ? 0 : 1 }] });
+    runRules(root, [], true);
+    assert.equal(getVariable(root, 'score'), Number(truth));
+  });
+}
+for (const mode of [undefined, 'ALL', 'ANY']) for (const conditions of [undefined, []]) {
+  test(String(mode) + ' absent or empty conditions remain unconditional ' + String(conditions), () => {
+    const { state, root, node } = fixture();
+    state.addRule(node, { id: 'empty', when: start, then: change(), conditionMode: mode, conditions });
+    runRules(root, [], true);
+    assert.equal(getVariable(root, 'score'), 1);
+  });
+}
+
+/** Build real collidable nodes; callers drive collision before rules every frame. */
+function touchingFixture() {
+  const state = createEditorState(); state.createVariable('score');
+  const owner = state.addNode('rect', { x: 0, y: 0 });
+  const other = state.addNode('circle', { x: 0, y: 0 });
+  state.renameNode(other, 'Hazard'); state.addTag(other, 'hazard');
+  const root = state.root;
+  const frame = (first = false, dt = 0) => runRules(root, collectTouches(root), first, undefined, dt);
+  return { state, root, owner, other, frame };
+}
+for (const [label, selector] of [['any', { filter: 'any' }], ['name', { name: 'Hazard' }], ['tag', { filter: 'tag', tag: 'hazard' }]]) {
+  test('is touching ' + label + ' persists and separates using collision state', () => {
+    const { root, owner, other } = touchingFixture();
+    const conditions = [{ kind: 'isTouching', ...selector }];
+    collectTouches(root);
+    assert.equal(conditionsPass(root, conditions, 'ALL', owner), true);
+    collectTouches(root);
+    assert.equal(conditionsPass(root, conditions, 'ANY', owner), true);
+    other.transform.position.x = 1000;
+    collectTouches(root);
+    assert.equal(conditionsPass(root, conditions, 'ALL', owner), false);
+  });
+  test('is touching ' + label + ' gates timer firings and consumes failures', () => {
+    const { state, root, owner, other, frame } = touchingFixture();
+    state.addRule(owner, { id: 'timer', when: { kind: 'every', seconds: 1 }, then: change(),
+      conditions: [{ kind: 'isTouching', ...selector }] });
+    frame(true); frame(false, 1); frame(false, 1);
+    assert.equal(getVariable(root, 'score'), 2);
+    other.transform.position.x = 1000; frame(false, 2);
+    assert.equal(getVariable(root, 'score'), 2);
+    other.transform.position.x = 0; frame(false, 0);
+    assert.equal(getVariable(root, 'score'), 2);
+    frame(false, 1); assert.equal(getVariable(root, 'score'), 3);
+  });
+}
+for (const shape of ['text', 'shapeless']) test('is touching excludes ' + shape + ' owners and partners', () => {
+  const { state, root, owner, other } = touchingFixture();
+  if (shape === 'text') owner.shape = { kind: 'text', template: 'Text', fontSize: 24, color: '#ffffff' };
+  else delete owner.shape;
+  collectTouches(root);
+  assert.equal(isTouching(root, owner), false);
+  assert.equal(isTouching(root, other), false);
+  assert.equal(state.addRule(owner, { id: 'gate', when: start, then: change(), conditions: [{ kind: 'isTouching' }] }), true);
+  runRules(root, collectTouches(root), true);
+  assert.equal(getVariable(root, 'score'), 0);
+});
+
+test('tag authoring rejects illegal labels and keeps case and internal spaces', () => {
+  const { state, owner } = touchingFixture();
+  for (const bad of ['', ' leading', 'trailing ', '{tag}', 'bad\nlabel', 'bad\rlabel', null, 7]) {
+    assert.equal(validTag(bad), false);
+    assert.equal(state.addTag(owner, bad), false);
+    assert.throws(() => copyTags([bad]), /Invalid tags/);
+  }
+  assert.equal(addTag(owner, 'Boss enemy'), true);
+  assert.equal(state.addTag(owner, 'boss enemy'), true);
+  assert.equal(addTag(owner, 'Boss enemy'), false);
+  assert.deepEqual(copyTags(owner.tags), ['Boss enemy', 'boss enemy']);
+  assert.equal(removeTag(owner, 'Boss enemy'), true);
+  assert.equal(state.removeTag(owner, 'boss enemy'), true);
+  assert.deepEqual(owner.tags, []);
+});
+
+test('tags modes and selectors roundtrip without sharing arrays or session memory', () => {
+  const { state, root, owner, other, frame } = touchingFixture();
+  state.addTag(owner, 'player');
+  state.addRule(owner, { id: 'edge', when: { kind: 'overlapBegins', filter: 'tag', tag: 'hazard' }, then: change(),
+    conditionMode: 'ANY', conditions: [{ kind: 'isTouching', filter: 'tag', tag: 'hazard' }, { kind: 'exactly', variable: 'score', value: 10 }] });
+  const before = serializeScene(root); frame(true); frame();
+  assert.equal(getVariable(root, 'score'), 1);
+  assert.deepEqual(serializeScene(root), before);
+  assert.equal(JSON.stringify(before).includes('edges'), false);
+  const restored = deserializeScene(JSON.stringify(before), make);
+  assert.deepEqual(serializeScene(restored), before);
+  assert.notEqual(restored.children[0].tags, owner.tags);
+  assert.equal(isTouching(restored, restored.children[0]), false);
+  assert.equal(isTouching(root, owner, { filter: 'tag', tag: 'hazard' }), true);
+  assert.equal(isTouching(root, owner, { filter: 'tag', tag: 'Hazard' }), false);
+  other.tags.length = 0;
+  assert.equal(isTouching(root, owner, { filter: 'tag', tag: 'hazard' }), false);
+});
+
+test('old logic projects migrate empty tags and retain default ALL without mutation', () => {
+  const { state, root, owner } = touchingFixture();
+  state.addRule(owner, { id: 'legacy', when: start, then: change(), conditions: [
+    { kind: 'exactly', variable: 'score', value: 0 }, { kind: 'exactly', variable: 'score', value: 1 }] });
+  const old = serializeScene(root); old.schemaVersion = 8;
+  const strip = node => { delete node.tags; node.children.forEach(strip); }; strip(old.world);
+  const original = JSON.stringify(old), next = validateProject(old);
+  assert.equal(JSON.stringify(old), original);
+  assert.equal(next.schemaVersion, 9);
+  assert.deepEqual(next.world.tags, []);
+  for (const node of next.world.children) assert.deepEqual(node.tags, []);
+  const restored = deserializeScene(next, make);
+  runRules(restored, collectTouches(restored), true);
+  assert.equal(getVariable(restored, 'score'), 0);
+  assert.deepEqual(next.world.children[0].rules, old.world.children[0].rules);
+});
+
+for (const kind of ['overlapBegins', 'overlapEnds']) test(kind + ' tag filters match tagged partners only', () => {
+  const { state, root, owner, other, frame } = touchingFixture();
+  state.addNode('rect', { x: 0, y: 0 });
+  state.addRule(owner, { id: 'tag-edge', when: { kind, filter: 'tag', tag: 'hazard' }, then: change() });
+  frame(true); frame();
+  assert.equal(getVariable(root, 'score'), kind === 'overlapBegins' ? 1 : 0);
+  other.transform.position.x = 1000; frame(); frame();
+  assert.equal(getVariable(root, 'score'), 1);
+});
+for (const selector of [{}, { name: '' }, { filter: 'any' }, { filter: 'tag', tag: '' }]) test('blank or any overlap selector stays any ' + JSON.stringify(selector), () => {
+  const { state, root, owner, frame } = touchingFixture();
+  state.addNode('rect', { x: 0, y: 0 });
+  state.addRule(owner, { id: 'all-edges', when: { kind: 'overlapBegins', ...selector }, then: change() });
+  frame(true); assert.equal(getVariable(root, 'score'), 2);
+  assert.equal(conditionsPass(root, [{ kind: 'isTouching', ...selector }], 'ALL', owner), true);
+});
+
+test('ANY conditions recheck on each queued firing after earlier writes', () => {
+  const { state, root, owner, other, frame } = touchingFixture();
+  other.transform.position.x = 1000;
+  state.addRule(owner, { id: 'recheck', when: { kind: 'every', seconds: 1 }, then: change(), conditionMode: 'ANY', conditions: [
+    { kind: 'exactly', variable: 'score', value: 0 }, { kind: 'isTouching', filter: 'tag', tag: 'hazard' }] });
+  frame(true); frame(false, 3);
+  assert.equal(getVariable(root, 'score'), 1);
+  frame(false, 0); assert.equal(getVariable(root, 'score'), 1);
+});
+
+test('invalid modes filters and tag project data fail closed at authoring boundaries', () => {
+  const { state, root, owner } = touchingFixture();
+  assert.equal(state.addRule(owner, { id: 'bad', when: start, then: change(), conditionMode: 'SOME' }), false);
+  assert.equal(state.addRule(owner, { id: 'bad', when: start, then: change(), conditions: [{ kind: 'isTouching', filter: 'unknown' }] }), false);
+  assert.equal(state.addRule(owner, { id: 'bad', when: { kind: 'overlapBegins', filter: 'tag', tag: '{bad}' }, then: change() }), false);
+  for (const tags of [null, 'hazard', [' bad'], [7]]) {
+    const project = serializeScene(root); project.world.tags = tags;
+    assert.throws(() => validateProject(project), /Invalid gKILN/);
+  }
 });
