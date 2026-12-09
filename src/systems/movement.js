@@ -1,3 +1,4 @@
+import { copyActionTarget, resolveActionTargets } from './action-targets.js';
 /**
  * Behavior library. Saved records contain only parameters; transient phase and
  * starting scale belong to disposable play nodes, never to project JSON.
@@ -150,8 +151,10 @@ export function copyMoveAction(data) {
   const axes = actionAxes[kind];
   if (!axes || !Number.isFinite(seconds) || seconds < 0
       || !MOVE_EASINGS.includes(easing) || !axes.every(key => Number.isFinite(data[key]))) return null;
-  return Object.fromEntries([['kind', kind], ...axes.map(key => [key, data[key]]),
-    ['seconds', seconds], ['easing', easing]]);
+  let target;
+  try { target = copyActionTarget(data.target); } catch { return null; }
+  return { ...Object.fromEntries([['kind', kind], ...axes.map(key => [key, data[key]]),
+    ['seconds', seconds], ['easing', easing]]), ...(target !== undefined && { target }) };
 }
 
 /**
@@ -189,7 +192,11 @@ export function startMove(node, definition) {
 /** Cancel all property channels at their current values, including Stop rules. */
 export function cancelMove(node) { return glides.delete(node); }
 
-/** Find only in the supplied play tree, never an editor-global registry. */
+/**
+ * Find the owner by stable ID, then resolve options.target in the same play tree.
+ * Every transform helper accepts target: {kind: 'name'|'tag', value: string}.
+ * Omit it for the owner; a missing match returns false without console output.
+ */
 function moveById(world, id, action) {
   if (typeof id !== 'string' || !id) return false;
   function find(node) {
@@ -198,7 +205,13 @@ function moveById(world, id, action) {
     return null;
   }
   const node = find(world);
-  return node ? startMove(node, action) : false;
+  if (!node) return false;
+  // Resolve once per call, then use the same per-node channels as visual rules.
+  let accepted = false;
+  for (const target of resolveActionTargets(world, node, action.target)) {
+    accepted = startMove(target, action) || accepted;
+  }
+  return accepted;
 }
 
 /**
@@ -208,8 +221,8 @@ function moveById(world, id, action) {
  * @param {{dx:number,dy:number,seconds:number,easing?:string}} options Settings.
  * @returns {boolean} Whether accepted.
  */
-export function moveBy(world, id, { dx, dy, seconds, easing = 'linear' }) {
-  return moveById(world, id, { kind: 'moveBy', dx, dy, seconds, easing });
+export function moveBy(world, id, { dx, dy, seconds, easing = 'linear', target }) {
+  return moveById(world, id, { kind: 'moveBy', dx, dy, seconds, easing, ...(target !== undefined && { target }) });
 }
 
 /**
@@ -219,8 +232,8 @@ export function moveBy(world, id, { dx, dy, seconds, easing = 'linear' }) {
  * @param {{x:number,y:number,seconds:number,easing?:string}} options Settings.
  * @returns {boolean} Whether accepted.
  */
-export function moveTo(world, id, { x, y, seconds, easing = 'linear' }) {
-  return moveById(world, id, { kind: 'moveTo', x, y, seconds, easing });
+export function moveTo(world, id, { x, y, seconds, easing = 'linear', target }) {
+  return moveById(world, id, { kind: 'moveTo', x, y, seconds, easing, ...(target !== undefined && { target }) });
 }
 
 /**
@@ -230,8 +243,8 @@ export function moveTo(world, id, { x, y, seconds, easing = 'linear' }) {
  * @param {{degrees:number,seconds:number,easing?:string}} options Settings.
  * @returns {boolean} Whether accepted by the shared rule core.
  */
-export function rotateBy(world, id, { degrees, seconds, easing = 'linear' }) {
-  return moveById(world, id, { kind: 'rotateBy', degrees, seconds, easing });
+export function rotateBy(world, id, { degrees, seconds, easing = 'linear', target }) {
+  return moveById(world, id, { kind: 'rotateBy', degrees, seconds, easing, ...(target !== undefined && { target }) });
 }
 
 /**
@@ -241,8 +254,8 @@ export function rotateBy(world, id, { degrees, seconds, easing = 'linear' }) {
  * @param {{degrees:number,seconds:number,easing?:string}} options Settings.
  * @returns {boolean} Whether accepted by the shared rule core.
  */
-export function rotateTo(world, id, { degrees, seconds, easing = 'linear' }) {
-  return moveById(world, id, { kind: 'rotateTo', degrees, seconds, easing });
+export function rotateTo(world, id, { degrees, seconds, easing = 'linear', target }) {
+  return moveById(world, id, { kind: 'rotateTo', degrees, seconds, easing, ...(target !== undefined && { target }) });
 }
 
 /**
@@ -252,8 +265,8 @@ export function rotateTo(world, id, { degrees, seconds, easing = 'linear' }) {
  * @param {{x:number,y:number,seconds:number,easing?:string}} options Settings.
  * @returns {boolean} Whether accepted by the shared rule core.
  */
-export function scaleTo(world, id, { x, y, seconds, easing = 'linear' }) {
-  return moveById(world, id, { kind: 'scaleTo', x, y, seconds, easing });
+export function scaleTo(world, id, { x, y, seconds, easing = 'linear', target }) {
+  return moveById(world, id, { kind: 'scaleTo', x, y, seconds, easing, ...(target !== undefined && { target }) });
 }
 
 /** Advance each channel from captured endpoints, assigning exact final values. */
