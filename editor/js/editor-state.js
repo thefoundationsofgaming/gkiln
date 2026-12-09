@@ -1,7 +1,7 @@
 import { copyRule, snapshotNode, serializeScene, validateProject } from './project.js';
 import { playSoundAction, spawnAction } from '../../src/systems/rules.js';
 import { copyBehavior } from '../../src/systems/movement.js';
-import { Node } from '../../src/node.js';
+import { Node, reparentNode } from '../../src/node.js';
 
 /**
  * Create a document and its selection without depending on a browser.
@@ -113,6 +113,35 @@ export function createEditorState() {
     /** Return a reader for the session clipboard rather than project data. */
     readClipboard() { return clipboard; },
     listNodes,
+    /**
+     * Reparent by stable scene IDs using the headless engine operation.
+     * @param {string} nodeId ID of the attached child.
+     * @param {string|null} parentId ID of the destination, or null for root.
+     * @returns {{changed:boolean,reason:string}} The engine result.
+     */
+    reparent(nodeId, parentId) { return reparentNode(root, nodeId, parentId); },
+    /**
+     * Adapt viewport references to IDs, including imported nodes without IDs.
+     * @param {Node} node Dragged node.
+     * @param {Node|null} target Drop target, or null for root.
+     * @returns {{changed:boolean,reason:string}} The same result as reparent.
+     */
+    reparentSelection(node, target) {
+      if (!contains(node) || (target !== null && !contains(target))) {
+        return { changed: false, reason: 'Node or parent not found.' };
+      }
+      const assigned = [];
+      for (const item of [node, target]) {
+        if (item && item.id === undefined) {
+          item.id = crypto.randomUUID();
+          assigned.push(item);
+        }
+      }
+      const result = this.reparent(node.id, target === null ? null : target.id);
+      // A rejected drop must not even persist newly allocated IDs.
+      if (!result.changed) for (const item of assigned) delete item.id;
+      return result;
+    },
     /** Add a fresh shape at a local position under an existing parent. */
     addNode(kind, { x = 0, y = 0 } = {}, parent = root) {
       if (!Object.hasOwn(defaults, kind) || ![x, y].every(Number.isFinite)
