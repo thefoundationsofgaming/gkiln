@@ -204,3 +204,105 @@ test('transformed selection picks the topmost shape in node space', () => {
   assert.equal(pick(76, 120), back);
   assert.equal(pick(120, 140), undefined);
 });
+
+
+// Use the same world-space operations as the editor without a canvas or DOM.
+import { createHistory, groupCenter, marqueeNodes, screenToWorld, transformGroup, worldToScreen } from '../editor/js/workspace-tools.js';
+import { deserializeScene, serializeScene } from '../editor/js/project.js';
+import { Node } from '../src/node.js';
+
+const matrix = (e = 0, f = 0) => ({ a: 1, b: 0, c: 0, d: 1, e, f });
+const position = node => [node.transform.position.x, node.transform.position.y];
+const pose = node => ({ node, parent: matrix(), matrix: matrix(...position(node)),
+  rotation: node.transform.rotation.z, scale: { ...node.transform.scale } });
+
+test('marquee encloses full world bounds under pan and zoom in either direction', () => {
+  const state = createEditorState();
+  const a = state.addNode('rect', { x: 50, y: 45 });
+  const b = state.addNode('circle', { x: 130, y: 45 });
+  for (const view of [{ zoom: 1, x: 0, y: 0 }, { zoom: 2.5, x: -100, y: 75 }]) {
+    const points = [{ x: -1, y: 0 }, { x: 140, y: 90 }]
+      .map(p => screenToWorld(view, worldToScreen(view, p)));
+    assert.deepEqual(marqueeNodes([pose(a), pose(b)], points[1], points[0]), [a]);
+  }
+});
+
+test('toggle selection, select all, clear and reduce selected parent and child to one edit root', () => {
+  const state = createEditorState();
+  const a = state.addNode('rect');
+  const b = state.addNode('circle', {}, a);
+  state.selectNode(a);
+  state.toggleNode(b);
+  assert.equal(state.selection, b);
+  state.toggleNode(a);
+  assert.deepEqual(state.selectionNodes, [b]);
+  state.selectAll();
+  assert.deepEqual(state.selectionNodes, [a, b]);
+  assert.deepEqual(state.selectedRoots().map(row => row.node), [a]);
+  state.selectNode(null);
+  assert.deepEqual(state.selectionNodes, []);
+});
+
+test('group move, rotation and scale use frozen poses and the shared bounds center', () => {
+  const state = createEditorState();
+  const a = state.addNode('rect', { x: 50, y: 50 });
+  const b = state.addNode('rect', { x: 150, y: 50 });
+  const poses = [pose(a), pose(b)];
+  const pivot = groupCenter(poses);
+  assert.deepEqual(pivot, { x: 100, y: 50 });
+  transformGroup(state, poses, pivot, { dx: 10, dy: -5 });
+  assert.deepEqual([position(a), position(b)], [[60, 45], [160, 45]]);
+  transformGroup(state, poses, pivot, { angle: Math.PI / 2 });
+  assert.deepEqual([position(a), position(b)], [[100, 0], [100, 100]]);
+  assert.equal(a.transform.rotation.z, Math.PI / 2);
+  transformGroup(state, poses, pivot, { factor: 2 });
+  assert.deepEqual([position(a), position(b)], [[0, 50], [200, 50]]);
+  assert.deepEqual(b.transform.scale, { x: 2, y: 2, z: 1 });
+});
+
+test('copy freezes subtrees, offsets roots, assigns fresh identities and keeps reference ids', () => {
+  const state = createEditorState();
+  const a = state.addNode('rect', { x: 10, y: 30 });
+  const b = state.addNode('circle', { x: 7, y: 8 }, a);
+  a.id = 'parent'; b.id = 'child'; b.assetId = 'sprite';
+  b.behaviors = { custom: { kind: 'custom', rate: 3 } };
+  b.rules = [{ id: 'touch', when: { kind: 'touch', target: 'parent' }, then: { kind: 'playSound', soundId: 'beep', cooldown: 1 } }];
+  b.transform.rotation.z = .5;
+  state.selectAll();
+  assert.equal(state.copySelection(), true);
+  b.behaviors.custom.rate = 9;
+  const [copy] = state.pasteSelection();
+  const child = copy.children[0];
+  assert.equal(copy.children.length, 1);
+  assert.deepEqual(position(copy), [30, 50]);
+  assert.deepEqual(position(child), [7, 8]);
+  assert.deepEqual(child.transform, b.transform);
+  assert.equal(child.assetId, 'sprite');
+  assert.equal(child.behaviors.custom.rate, 3);
+  assert.deepEqual(child.rules[0].when, b.rules[0].when);
+  assert.deepEqual(child.rules[0].then, b.rules[0].then);
+  assert.equal(new Set([a.id, b.id, copy.id, child.id]).size, 4);
+  assert.deepEqual(state.selectionNodes, [copy]);
+});
+
+test('history restores one complete group gesture and one paste per undo', () => {
+  const state = createEditorState();
+  const a = state.addNode('rect');
+  const b = state.addNode('rect', { x: 100 });
+  state.selectAll();
+  const history = createHistory();
+  const snap = () => JSON.stringify(serializeScene(state.root));
+  const before = snap();
+  const poses = [pose(a), pose(b)];
+  const pivot = groupCenter(poses);
+  transformGroup(state, poses, pivot, { dx: 10 });
+  transformGroup(state, poses, pivot, { dx: 20 });
+  const moved = snap();
+  history.record(before, moved);
+  state.duplicateSelection();
+  history.record(moved, snap());
+  const restorePositions = snapshot => deserializeScene(snapshot, name => new Node(name)).children.map(position);
+  assert.deepEqual(restorePositions(history.undo()), [[20, 0], [120, 0]]);
+  assert.deepEqual(restorePositions(history.undo()), [[0, 0], [100, 0]]);
+  assert.equal(history.undo(), null);
+});
