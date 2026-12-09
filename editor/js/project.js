@@ -75,6 +75,86 @@ export function validateProject(project) {
   const playSettings = readPlaySettings(hasPlaySettings ? project : {});
   const hasClips = hasPlaySettings || project.schemaVersion === 6;
   const hasSounds = hasClips || project.schemaVersion === 5;
+import { copyActionTarget, TARGETED_ACTIONS } from '../../src/systems/action-targets.js';
+import { copyTags } from '../../src/node.js';
+import { listVariables, createVariable, copyConditions, variableAction, conditionMode, copyOverlapFilter, validateVariableRule } from '../../src/variables.js';
+import { readPlaySettings } from '../../src/play-camera.js';
+import { findCameraTarget, setCameraTarget } from '../../src/transform.js';
+import { isImageDataURL, listAssets } from '../../src/assets.js';
+import { defineSound, listSounds } from '../../src/sounds.js';
+import { copyMoveAction } from '../../src/systems/movement.js';
+import { copyBehavior } from '../../src/systems/movement.js';
+
+/**
+ * The project stores one named workspace and its complete ordered world.
+ * This module does not construct engine objects or touch storage until asked.
+ * Rotation and scale travel with position whenever the transform supplies them.
+ * Typed definitions migrate absent types to numbers and retain only project starts.
+ * Editing settings migrate independently and never quantize existing world data.
+ */
+export const WORKSPACE_KEY = 'gkiln.workspace';
+
+/** Copy supported rule fields so saved snapshots cannot alias editor state. */
+export function copyRule({ id, when, then, conditions, conditionMode: mode }) {
+  return { id, ...(mode !== undefined && { conditionMode: conditionMode(mode) }), ...(conditions !== undefined && { conditions: copyConditions(conditions) }), when: when.kind === 'key' ? { kind: when.kind, code: when.code, label: when.label, mode: when.mode }
+    : ['overlapBegins', 'overlapEnds'].includes(when.kind) ? { kind: when.kind, ...copyOverlapFilter(when) }
+    : when.kind === 'touch' ? { kind: when.kind, target: when.target }
+    : ['every', 'after'].includes(when.kind) ? { kind: when.kind, seconds: when.seconds } : { kind: when.kind },
+    then: ['moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo'].includes(then.kind) ? copyMoveAction(then)
+      : ['setVariable', 'changeVariable'].includes(then.kind) ? variableAction(then.kind, then.variable, then.value, typeof then.value)
+      : then.kind === 'spawn' ? JSON.parse(JSON.stringify(then))
+      : then.kind === 'playSound' ? { kind: then.kind, soundId: then.soundId, cooldown: then.cooldown }
+      : then.kind === 'push' ? { kind: then.kind, vx: then.vx, vy: then.vy }
+      : then.kind === 'changeColor' ? { kind: then.kind, color: then.color } : { kind: then.kind, ...(then.kind === 'destroy' && then.target !== undefined && { target: copyActionTarget(then.target) }) } };
+}
+
+/** Copy a live tree into a detached, JSON-ready project envelope. */
+export function snapshotNode(node) {
+    const { position, rotation, scale } = node.transform;
+    return {
+      name: node.name,
+      tags: copyTags(node.tags),
+      position: { ...position },
+      ...(rotation && { rotation: { ...rotation } }),
+      ...(scale && { scale: { ...scale } }),
+      ...(node.shape != null && { shape: { ...node.shape } }),
+      behaviors: Object.values(node.behaviors ?? {}).map(behavior => ({ ...behavior })),
+      ...(node.id !== undefined && { id: node.id }),
+      ...(node.assetId !== undefined && { assetId: node.assetId }),
+      rules: (node.rules ?? []).map(copyRule),
+      children: node.children.map(snapshotNode),
+    };
+}
+
+/** Serialize and validate the complete workspace. */
+export function serializeScene(sceneRoot, name = 'untitled') {
+  const project = { kind: 'gkiln-project', schemaVersion: 11, variables: listVariables(sceneRoot), editorSettings: readEditorSettings(sceneRoot), playSettings: readPlaySettings(sceneRoot), sounds: listSounds(sceneRoot), assets: listAssets(sceneRoot), name, world: snapshotNode(sceneRoot) };
+  // A removed target is equivalent to no target in the saved workspace.
+  if (findCameraTarget(sceneRoot, sceneRoot.cameraTargetId)) project.cameraTargetId = sceneRoot.cameraTargetId;
+  return validateProject(project);
+}
+
+/** Validate the envelope and all nodes before a caller can replace a world. */
+export function validateProject(project) {
+  if (project?.kind !== 'gkiln-project') throw new Error('Not a gKILN project.');
+  const legacy = project.schemaVersion === 1;
+  const hasEditorSettings = project.schemaVersion === 11;
+  const editorSettings = readEditorSettings(hasEditorSettings ? project : {});
+  const hasTypedVariables = hasEditorSettings || project.schemaVersion === 10;
+  const hasTags = hasTypedVariables || project.schemaVersion === 9;
+  const hasLogic = hasTags || project.schemaVersion === 8;
+  const variableRoot = {};
+  if (hasLogic) {
+    if (!Array.isArray(project.variables)) throw new Error('Invalid variable definitions.');
+    for (const entry of project.variables) {
+      if (!entry || !createVariable(variableRoot, entry.name, entry.start, hasTypedVariables ? entry.type ?? 'number' : 'number')) throw new Error('Invalid variable definition.');
+    }
+  }
+  const variables = listVariables(variableRoot);
+  const hasPlaySettings = hasLogic || project.schemaVersion === 7;
+  const playSettings = readPlaySettings(hasPlaySettings ? project : {});
+  const hasClips = hasPlaySettings || project.schemaVersion === 6;
+  const hasSounds = hasClips || project.schemaVersion === 5;
   const hasAssets = hasSounds || project.schemaVersion === 4;
   // Validate sound records independently of world traversal.
   if (hasSounds && !Array.isArray(project.sounds)) throw new Error('Invalid sound catalog.');
@@ -180,9 +260,9 @@ export function validateProject(project) {
   if (!hasRules) {
     const upgrade = ({ id, ...node }) => ({ ...node, behaviors: legacy ? [] : node.behaviors,
       rules: [], children: node.children.map(upgrade) });
-    return { ...project, schemaVersion: 10, variables, playSettings, sounds: [], assets: [], world: withTags(upgrade(project.world)) };
+    return { ...project, schemaVersion: 11, variables, editorSettings, playSettings, sounds: [], assets: [], world: withTags(upgrade(project.world)) };
   }
-  return { ...project, schemaVersion: 10, variables, playSettings, sounds: listSounds(soundRoot), assets: hasAssets ? project.assets : [], world: withTags(project.world) };
+  return { ...project, schemaVersion: 11, variables, editorSettings, playSettings, sounds: listSounds(soundRoot), assets: hasAssets ? project.assets : [], world: withTags(project.world) };
 }
 
 /** Rebuild with a factory (name => Node), retaining engine prototypes. */
@@ -206,6 +286,11 @@ export function deserializeScene(json, nodeFactory) {
     return node;
   }
   const root = decode(project.world);
+  // Defaults need no live-tree property; exports still carry all editing choices.
+  const settings = project.editorSettings;
+  if (!settings.snapEnabled || settings.gridSize !== 10 || settings.rotationStep !== 15) {
+    root.editorSettings = { ...settings };
+  }
   if (project.variables.length) root.variables = listVariables(project);
   // Keep default-only worlds structurally identical to older live trees.
   if (project.playSettings.cameraSmoothing !== 0 || project.playSettings.defaultPlayZoom !== 1) {
@@ -233,3 +318,4 @@ export function loadWorkspace(storage = globalThis.localStorage) {
   const raw = storage.getItem(WORKSPACE_KEY);
   return raw === null ? null : validateProject(JSON.parse(raw));
 }
+  
