@@ -1,4 +1,5 @@
 import { isImageDataURL, listAssets } from '../../src/assets.js';
+import { defineSound, listSounds } from '../../src/sounds.js';
 import { copyBehavior } from '../../src/systems/movement.js';
 
 /**
@@ -13,6 +14,7 @@ export function copyRule({ id, when, then }) {
   return { id, when: when.kind === 'key' ? { kind: when.kind, code: when.code, label: when.label, mode: when.mode }
     : when.kind === 'touch' ? { kind: when.kind, target: when.target } : { kind: when.kind },
     then: then.kind === 'spawn' ? JSON.parse(JSON.stringify(then))
+      : then.kind === 'playSound' ? { kind: then.kind, soundId: then.soundId, cooldown: then.cooldown }
       : then.kind === 'push' ? { kind: then.kind, vx: then.vx, vy: then.vy }
       : then.kind === 'changeColor' ? { kind: then.kind, color: then.color } : { kind: then.kind } };
 }
@@ -36,7 +38,7 @@ export function snapshotNode(node) {
 
 /** Serialize and validate the complete workspace. */
 export function serializeScene(sceneRoot, name = 'untitled') {
-  const project = { kind: 'gkiln-project', schemaVersion: 4, assets: listAssets(sceneRoot), name, world: snapshotNode(sceneRoot) };
+  const project = { kind: 'gkiln-project', schemaVersion: 5, sounds: listSounds(sceneRoot), assets: listAssets(sceneRoot), name, world: snapshotNode(sceneRoot) };
   return validateProject(project);
 }
 
@@ -44,7 +46,12 @@ export function serializeScene(sceneRoot, name = 'untitled') {
 export function validateProject(project) {
   if (project?.kind !== 'gkiln-project') throw new Error('Not a gKILN project.');
   const legacy = project.schemaVersion === 1;
-  const hasAssets = project.schemaVersion === 4;
+  const hasSounds = project.schemaVersion === 5;
+  const hasAssets = hasSounds || project.schemaVersion === 4;
+  // Validate sound records independently of world traversal.
+  if (hasSounds && !Array.isArray(project.sounds)) throw new Error('Invalid sound catalog.');
+  const soundRoot = {};
+  if (hasSounds) for (const sound of project.sounds) defineSound(soundRoot, sound);
   const hasRules = hasAssets || project.schemaVersion === 3;
   if (!legacy && project.schemaVersion !== 2 && !hasRules) {
     throw new Error('Unsupported gKILN project schema version.');
@@ -102,11 +109,14 @@ export function validateProject(project) {
           && (code === '' ? label === '' : code !== 'Unidentified' && label.trim() !== '');
         if (when.kind === 'key' ? !validKey : when.kind !== 'worldStart'
             && (when.kind !== 'touch' || typeof when.target !== 'string' || !when.target)) return false;
-        if (!['changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn'].includes(then.kind)) return false;
+        if (!['changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn', 'playSound'].includes(then.kind)) return false;
         if (then.kind === 'changeColor' && (typeof then.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(then.color))) return false;
         if (then.kind === 'spawn' && (!hasAssets || !validNode(then.template, new Set())
             || ![then.x, then.y, then.cooldown].every(n => n === undefined || Number.isFinite(n))
             || then.cooldown < 0)) return false;
+        if (then.kind === 'playSound' && (!hasSounds || typeof then.soundId !== 'string'
+            || !then.soundId.trim() || (then.cooldown !== undefined
+            && (!Number.isFinite(then.cooldown) || then.cooldown < 0)))) return false;
         if (then.kind === 'push' && ![then.vx, then.vy].every(Number.isFinite)) return false;
       }
     }
@@ -119,9 +129,9 @@ export function validateProject(project) {
   if (!hasRules) {
     const upgrade = ({ id, ...node }) => ({ ...node, behaviors: legacy ? [] : node.behaviors,
       rules: [], children: node.children.map(upgrade) });
-    return { ...project, schemaVersion: 4, assets: [], world: upgrade(project.world) };
+    return { ...project, schemaVersion: 5, sounds: [], assets: [], world: upgrade(project.world) };
   }
-  return hasAssets ? project : { ...project, schemaVersion: 4, assets: [] };
+  return { ...project, schemaVersion: 5, sounds: listSounds(soundRoot), assets: hasAssets ? project.assets : [] };
 }
 
 /** Rebuild with a factory (name => Node), retaining engine prototypes. */
@@ -145,6 +155,7 @@ export function deserializeScene(json, nodeFactory) {
   }
   const root = decode(project.world);
   if (project.assets.length) root.assets = listAssets(project);
+  if (project.sounds.length) root.sounds = listSounds(project);
   return root;
 }
 
