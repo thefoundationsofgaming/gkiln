@@ -1,6 +1,7 @@
 import { setCameraTarget, clearCameraTarget } from '../../src/transform.js';
 import { copyRule, snapshotNode, serializeScene, validateProject } from './project.js';
 import { playSoundAction, spawnAction } from '../../src/systems/rules.js';
+import { copyMoveAction } from '../../src/systems/movement.js';
 import { copyBehavior } from '../../src/systems/movement.js';
 import { Node, reparentNode } from '../../src/node.js';
 
@@ -295,7 +296,7 @@ export function createEditorState() {
         && (code === '' ? label === '' : code !== 'Unidentified' && label.trim() !== '');
       if (event === 'key' ? !validKey : event !== 'worldStart'
           && (event !== 'touch' || typeof target !== 'string' || !target)) return false;
-      if (!['changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn', 'playSound'].includes(action)) return false;
+      if (!['changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn', 'playSound', 'moveBy', 'moveTo'].includes(action)) return false;
       if (action === 'changeColor' && (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color))) return false;
       if (action === 'push' && ![vx, vy].every(Number.isFinite)) return false;
       const id = rule.id ?? crypto.randomUUID();
@@ -312,6 +313,9 @@ export function createEditorState() {
           project.world.rules.push({ id: crypto.randomUUID(), when, then });
           validateProject(project);
         } catch { return false; }
+      } else if (action === 'moveBy' || action === 'moveTo') {
+        then = copyMoveAction(rule.then);
+        if (!then) return false;
       } else if (action === 'playSound') {
         try { then = playSoundAction(rule.then.soundId, rule.then); } catch { return false; }
       } else then = action === 'push' ? { kind: action, vx, vy }
