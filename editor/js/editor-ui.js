@@ -67,6 +67,51 @@ export function drawPainterShape(ctx, drag, end) {
   ctx.restore();
 }
 
+/**
+ * Identify PNG assets that can be offered to the painter. Decoding and the
+ * native size check are deferred until the creator asks to open the image.
+ * @param {object} asset Project asset record.
+ * @returns {boolean} Whether the asset carries an inline PNG.
+ */
+export function canOpenPainterDraft(asset) {
+  return typeof asset?.dataURL === 'string' && asset.dataURL.startsWith('data:image/png;base64,');
+}
+
+/**
+ * Load a PNG into a fresh drawing session without mutating the project.
+ * @param {CanvasRenderingContext2D} ctx Canvas context or a test double.
+ * @param {object} history Session bitmap history.
+ * @param {object} asset Original asset.
+ * @param {Function} decode Takes a data URL and resolves a drawable image.
+ * @param {Function} active Checks that the caller still owns the session.
+ * @returns {Promise<{size:number,name:string}|null>} Draft controls, or null if superseded.
+ */
+export async function openPainterDraft(ctx, history, asset, decode, active = () => true) {
+  if (!canOpenPainterDraft(asset)) throw new Error('Choose a PNG image.');
+  const image = await decode(asset.dataURL);
+  const size = image.naturalWidth;
+  if (size !== image.naturalHeight || ![64, 128, 256, 512].includes(size)) {
+    throw new Error('Choose a square PNG at a supported canvas size.');
+  }
+  if (!active()) return null;
+  // Resizing resets the backing bitmap before copying the source at native size.
+  ctx.canvas.width = ctx.canvas.height = size;
+  ctx.drawImage(image, 0, 0);
+  history.clear();
+  return { size, name: asset.name + ' edit' };
+}
+
+/**
+ * Encode the draft and add it through the shared asset API, never replacing an id.
+ * @param {object} root Project root.
+ * @param {HTMLCanvasElement} canvas Draft canvas or a test double.
+ * @param {string} name Creator's chosen asset name.
+ * @returns {object} Newly imported asset.
+ */
+export function savePainterDraft(root, canvas, name) {
+  return importAsset(root, name, canvas.toDataURL('image/png'));
+}
+
 /** Commit the final preview as one edit, keeping its pre-drag bitmap for undo. */
 export function commitPainterShape(ctx, history, drag, end) {
   history.restore(drag.before);
@@ -190,6 +235,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       tree.append(row);
     }
   }
+  let reopenDrawing;
   /** Render the catalog and route mutations through the shared headless API. */
   function renderAssets() {
     if (!assetList) return;
@@ -214,7 +260,15 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           refresh();
         }
       };
-      row.append(label, remove);
+      row.append(label);
+      if (reopenDrawing && canOpenPainterDraft(asset)) {
+        const edit = doc.createElement('button');
+        edit.type = 'button';
+        edit.textContent = 'Open in painter: ' + asset.name;
+        edit.onclick = () => reopenDrawing(asset);
+        row.append(edit);
+      }
+      row.append(remove);
       assetList.append(row);
     }
   }
@@ -270,7 +324,16 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     dialog.setAttribute('aria-label', 'Draw image');
     dialog.style.cssText = 'background:#282018;color:#fff4e4;max-width:92vw;max-height:90vh;overflow:auto';
     const open = button(assetImport.parentElement, 'Draw image', () => {
-      if (!playing) dialog.showModal();
+      if (playing || dialog.open) return;
+      ++draftRequest;
+      if (fromAsset) {
+        fromAsset = false;
+        size.disabled = false;
+        name.value = '';
+        status.textContent = '';
+        resize();
+      }
+      dialog.showModal();
     });
     open.id = 'asset-drawing-open';
     assetImport.after(open);
@@ -348,10 +411,36 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     const name = field('Asset name', 'input', 'text');
     const status = add(dialog, 'p');
     status.setAttribute('role', 'status');
+    let draftRequest = 0;
+    let fromAsset = false;
+    reopenDrawing = async asset => {
+      if (playing || dialog.open) return;
+      const request = ++draftRequest;
+      const active = () => request === draftRequest && !playing && !dialog.open && assetHooks.active?.() !== false;
+      try {
+        const draft = await openPainterDraft(ctx, history, asset, async dataURL => {
+          const image = doc.createElement('img');
+          image.src = dataURL;
+          await image.decode();
+          return image;
+        }, active);
+        if (!draft || !active()) return;
+        fromAsset = true;
+        stroke = null;
+        size.value = String(draft.size);
+        size.disabled = true;
+        undo.disabled = true;
+        name.value = draft.name;
+        status.textContent = '';
+        dialog.showModal();
+      } catch (error) {
+        if (active()) assetHooks.error?.('Could not open draft: ' + error.message);
+      }
+    };
     button(dialog, 'Save as asset', () => {
       if (playing || stroke) return;
       try {
-        const asset = importAsset(state.root, name.value, canvas.toDataURL('image/png'));
+        const asset = savePainterDraft(state.root, canvas, name.value);
         assetHooks.changed?.();
         refresh();
         status.textContent = 'Saved ' + asset.name + ' as a new asset.';
