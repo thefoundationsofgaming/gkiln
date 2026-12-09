@@ -688,3 +688,95 @@ Mixed AND/OR groups inside a rule, tag colors or grouping UI, and an is not
 touching condition remain open ground. This section supersedes the older open
 ground notes for OR conditions, touching state and tag filters. No genuine new
 canon ruling emerged; DESIGN.md and ROADMAP.md remain unchanged and append-only.
+
+
+## Typed variables and literal text
+
+Variables hold either numbers or strings. In the Variables panel, choose a type
+when adding a name and starting value. A number defaults to 0. A string defaults
+to empty text. Existing definitions show their type as read-only. Renaming keeps
+rule references and brace tokens connected, including references inside captured
+spawn templates. Type changing is not offered: making an existing definition a
+different type could silently invalidate its rules.
+
+Starting values and types are project data. Play uses disposable session values,
+resets them from the starting definitions on each new Play, and never serializes
+runtime values, even when serializing a running tree. Stop does not edit the
+workspace. The project schema advances from 9 to 10. Imports follow the existing
+migration path; missing types mean number, and older number projects retain their
+starting values, actions and behavior. Schema output includes each definition's
+explicit type. Invalid typed imports are rejected instead of being coerced.
+
+Set variable accepts a matching literal for either type. String fields are text
+inputs, so 007 stays the text "007" and an empty field means empty text. Number
+fields are numeric inputs that require finite numbers. Selecting a different rule
+target resets that rule's literal to the new target type's default. Change variable
+adds a signed number and only offers number targets. Without a number target the
+visual edit is plainly rejected with an error, leaving the previous rule intact.
+
+String conditions offer **is exactly**, a case-sensitive text comparison. Guest
+and guest differ. Number conditions retain exactly, at least and at most; those
+comparisons are unavailable for string variables. Switching a condition's target
+resets its comparison and literal to the matching type. String conditions work in
+both ALL and ANY lists, alongside number and touching conditions. Empty lists
+remain unconditional. A firing rechecks conditions, later rules see earlier
+writes in tree and rule-array order, and a failed condition still consumes its
+event. The movement, collision, rules and render pass order is unchanged.
+
+Text templates interpolate strings through the same existing brace mechanism:
+Hello {playerName}, score {score} displays the current text and number together.
+Unknown names keep their braces. Substitution is literal and single-pass, not
+recursive: braces inside a string value are not evaluated as another template.
+No renderer internals or text drawing behavior changed for typed variables.
+
+### Typed variable code API
+
+Import variable helpers from src/variables.js. The editor state exposes the same
+creation, rename, removal, starting-value and runtime operations with the root
+argument already bound. Types are the literal strings 'number' and 'string'.
+
+~~~js
+createVariable(root, 'score');
+createVariable(root, 'playerName', 'Guest', 'string');
+createVariable(root, 'emptyText', undefined, 'string');
+setVariableStart(root, 'playerName', 'Ada');
+resetVariableValues(root);
+setVariable(root, 'playerName', 'Lin');
+changeVariable(root, 'score', 1);
+getVariable(root, 'playerName');
+listVariables(root);
+renameVariable(root, 'playerName', 'heroName');
+removeVariable(root, 'emptyText');
+
+// Detached rule data uses an explicit type for string set literals.
+const then = variableAction('setVariable', 'heroName', 'Ada', 'string');
+const conditions = copyConditions([
+  { kind: 'isExactly', variable: 'heroName', value: 'Ada' },
+  { kind: 'atLeast', variable: 'score', value: 1 }
+]);
+state.addRule(node, {
+  when: { kind: 'worldStart' }, then, conditions, conditionMode: 'ALL'
+});
+~~~
+
+createVariable(root, name, start, type) returns false for duplicate or illegal names,
+unsupported types or invalid starting literals. An omitted type preserves the
+three-argument number API. There is no type-changing operation. setVariable and
+setVariableStart throw a clear TypeError for a known variable's primitive-type
+mismatch. Nonfinite number writes return false. changeVariable throws TypeError
+for string targets. variableAction(kind, name, literal, type) defaults to number,
+returns null for an invalid literal or action, and throws TypeError if asked for
+a string change action. Number-shaped text is never silently parsed as a number.
+
+copyConditions validates detached condition shapes. validateVariableRule(root,
+then, conditions) throws TypeError for operations incompatible with known project
+definitions. state.addRule returns false for those invalid edits; the visual editor
+also explains rejection and restores the accepted controls. Import validation
+rejects mismatched actions and comparisons. Missing or removed names remain
+visible dangling references: writes do nothing, conditions fail closed, and text
+keeps the unknown token. Runtime values remain outside project definitions.
+
+Open ground: changing an existing type, appending strings, is not exactly,
+concatenation, ordering, searching, formatting and other string operations. None
+of those operations is implied by this slice. No new founding ruling emerged;
+DESIGN.md and ROADMAP.md are unchanged.
