@@ -50,6 +50,8 @@ export function update(world, dt) {
   function visit(node, parentX, parentY) {
     const p = node.transform.position;
     for (const behavior of Object.values(node.behaviors ?? {})) {
+      // A glide owns XY until it lands; pulse may still animate scale.
+      if (glides.has(node) && behavior.kind !== 'pulse') continue;
       if (behavior.kind !== 'drift' && behavior.kind !== 'bounce') {
         applyBehavior(node, behavior, dt, targets, parentX, parentY);
         continue;
@@ -64,6 +66,7 @@ export function update(world, dt) {
         bounceAxis(p, 'y', behavior, 'vy', parentY, ry, 600);
       }
     }
+    advanceMove(node, dt);
     // Carry the updated parent origin so child walls are in world coordinates.
     for (const child of node.children) visit(child, parentX + p.x, parentY + p.y);
   }
@@ -124,4 +127,97 @@ function applyBehavior(node, data, dt, targets, parentX, parentY) {
     scale.x = state.baseX * factor;
     scale.y = state.baseY * factor;
   }
+}
+
+/**
+ * Timed local-position actions share this DOM-free movement pass with rules.
+ * Weak keys keep elapsed time and endpoints outside all project snapshots.
+ */
+const glides = new WeakMap();
+export const MOVE_EASINGS = Object.freeze(['linear', 'ease-in', 'ease-out', 'smooth']);
+
+/**
+ * Validate and detach a serializable move definition for both authoring doors.
+ * @param {object} data Action with local coordinates, seconds and easing.
+ * @returns {object|null} Supported plain settings, or null without mutation.
+ */
+export function copyMoveAction(data) {
+  const { kind, seconds, easing } = data ?? {};
+  if (!['moveBy', 'moveTo'].includes(kind) || !Number.isFinite(seconds)
+      || seconds < 0 || !MOVE_EASINGS.includes(easing)) return null;
+  const axes = kind === 'moveBy' ? ['dx', 'dy'] : ['x', 'y'];
+  if (!axes.every(key => Number.isFinite(data[key]))) return null;
+  return { kind, [axes[0]]: data[axes[0]], [axes[1]]: data[axes[1]], seconds, easing };
+}
+
+/**
+ * Start or replace a rule owner's glide from its current local position.
+ * Invalid input leaves the previous glide alone. Zero seconds writes instantly.
+ * @param {object} node Disposable play node, never the editing workspace.
+ * @param {object} definition Serializable move settings.
+ * @returns {boolean} Whether the action was accepted.
+ */
+export function startMove(node, definition) {
+  const action = copyMoveAction(definition);
+  if (!node?.transform || !action) return false;
+  const p = node.transform.position;
+  const x = action.kind === 'moveBy' ? p.x + action.dx : action.x;
+  const y = action.kind === 'moveBy' ? p.y + action.dy : action.y;
+  if (![p.x, p.y, x, y].every(Number.isFinite)) return false;
+  glides.delete(node);
+  if (action.seconds === 0) Object.assign(p, { x, y });
+  else glides.set(node, { fromX: p.x, fromY: p.y, x, y,
+    seconds: action.seconds, easing: action.easing, elapsed: 0 });
+  return true;
+}
+
+/** Cancel a node's pending glide, keeping its current position. */
+export function cancelMove(node) { return glides.delete(node); }
+
+/** Find only in the supplied play tree, never in an editor-global registry. */
+function moveById(world, id, action) {
+  if (typeof id !== 'string' || !id) return false;
+  function find(node) {
+    if (node.id === id) return node;
+    for (const child of node.children) { const found = find(child); if (found) return found; }
+  }
+  const node = find(world);
+  return node ? startMove(node, action) : false;
+}
+
+/**
+ * Glide by an offset in local parent space through the same core as rules.
+ * @param {object} world Disposable play root advanced by update(world, dt).
+ * @param {string} id Stable node ID in that tree.
+ * @param {{dx:number,dy:number,seconds:number,easing?:string}} options Move settings.
+ * @returns {boolean} Whether a matching node accepted the move.
+ */
+export function moveBy(world, id, { dx, dy, seconds, easing = 'linear' }) {
+  return moveById(world, id, { kind: 'moveBy', dx, dy, seconds, easing });
+}
+
+/**
+ * Glide to an absolute local position, not a world-space position.
+ * @param {object} world Disposable play root advanced by update(world, dt).
+ * @param {string} id Stable node ID in that tree.
+ * @param {{x:number,y:number,seconds:number,easing?:string}} options Move settings.
+ * @returns {boolean} Whether a matching node accepted the move.
+ */
+export function moveTo(world, id, { x, y, seconds, easing = 'linear' }) {
+  return moveById(world, id, { kind: 'moveTo', x, y, seconds, easing });
+}
+
+/** Advance from captured endpoints, avoiding accumulated interpolation error. */
+function advanceMove(node, dt) {
+  const glide = glides.get(node);
+  if (!glide) return;
+  glide.elapsed = Math.min(glide.seconds, glide.elapsed + dt);
+  const t = glide.elapsed / glide.seconds;
+  const u = glide.easing === 'ease-in' ? t * t
+    : glide.easing === 'ease-out' ? t * (2 - t)
+    : glide.easing === 'smooth' ? t * t * (3 - 2 * t) : t;
+  // Assign exact endpoints on completion, even for extreme coordinate ranges.
+  Object.assign(node.transform.position, t === 1 ? { x: glide.x, y: glide.y }
+    : { x: glide.fromX * (1 - u) + glide.x * u, y: glide.fromY * (1 - u) + glide.y * u });
+  if (t === 1) glides.delete(node);
 }
