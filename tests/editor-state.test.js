@@ -388,3 +388,40 @@ test('reparented hierarchy survives project save and load', () => {
   assert.equal(restored.children[1].children[0].id, child.id);
   assert.deepEqual(serializeScene(restored), saved);
 });
+
+
+/** Exercise the shared inspector API with the same project snapshots used by Undo. */
+test('absolute inspector edits detect mixed values, isolate targets and survive project round trips', () => {
+  const state = createEditorState();
+  const a = state.addNode('rect', { x: 5, y: 10 });
+  const b = state.addNode('rect', { x: 25, y: 40 });
+  const c = state.addNode('circle', { x: 45, y: 60 });
+  const other = state.addNode('rect');
+  state.selectNodes([a, b, c]);
+  state.setShapeProperty(b, 'color', '#234567');
+  state.setShapeProperty(c, 'color', '#345678');
+  const ids = [a.id, b.id, c.id];
+  const snap = () => JSON.stringify(serializeScene(state.root));
+  const before = snap();
+  const history = createHistory();
+  assert.deepEqual(state.readInspectorProperty(ids, 'color'), { supported: true, mixed: true, value: undefined });
+  assert.equal(state.applyInspectorProperty(ids, 'color', '#123456'), true);
+  history.record(before, snap());
+  assert.equal(history.undo(), before);
+  assert.equal(history.canUndo, false);
+  assert.deepEqual([a, b, c].map(node => node.shape.color), Array(3).fill('#123456'));
+  assert.equal(other.shape.color, '#ca8766');
+  assert.deepEqual(state.readInspectorProperty(ids, 'color'), { supported: true, mixed: false, value: '#123456' });
+  assert.equal(state.applyInspectorProperty(ids, 'w', 50), false);
+  assert.equal(a.shape.w, 100);
+  assert.equal(state.applyInspectorProperty(ids, 'x', 50), false);
+  const pair = ids.slice(0, 2);
+  for (const [key, value] of [['rotation', 90], ['w', 56], ['h', 32]]) {
+    assert.equal(state.applyInspectorProperty(pair, key, value), true);
+    assert.equal(state.readInspectorProperty(pair, key).value, value);
+  }
+  assert.deepEqual([other.shape.w, other.shape.h, other.transform.rotation.z, c.transform.rotation.z], [100, 64, 0, 0]);
+  assert.deepEqual([a, b, c].map(({ transform }) => [transform.position.x, transform.position.y]), [[5, 10], [25, 40], [45, 60]]);
+  const restored = deserializeScene(JSON.parse(snap()), name => new Node(name));
+  assert.deepEqual(serializeScene(restored), JSON.parse(snap()));
+});
