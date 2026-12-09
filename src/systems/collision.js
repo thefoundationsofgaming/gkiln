@@ -1,3 +1,30 @@
+/** Play-only pair history. Weak ownership never adds fields to project nodes. */
+const overlaps = new WeakMap();
+
+/**
+ * Compare collision snapshots by node identity without repeating detection math.
+ * @param {Array<[object, object]>} previous Previous collision pairs.
+ * @param {Array<[object, object]>} current Current collision pairs.
+ * @returns {{begins: Array, ends: Array}} Ordered, detached edge queues.
+ */
+export function overlapEdges(previous, current) {
+  const contains = (pairs, a, b) => pairs.some(([x, y]) => x === a && y === b || x === b && y === a);
+  return { begins: current.filter(([a, b]) => !contains(previous, a, b)),
+    ends: previous.filter(([a, b]) => !contains(current, a, b)) };
+}
+
+/**
+ * Forget removed subtrees without synthesizing exit events for dead nodes.
+ * @param {object} world Disposable play root.
+ * @param {Set<object>} removed All removed nodes including descendants.
+ */
+export function forgetOverlaps(world, removed) {
+  overlaps.set(world, (overlaps.get(world) ?? []).filter(pair => !pair.some(node => removed.has(node))));
+}
+
+/** Discard history when a caller reuses a root for a fresh play session. */
+export function resetOverlaps(world) { overlaps.delete(world); }
+
 /**
  * Collect unordered pairs of touching shapes for this frame of play.
  * phase 5 step 1 uses axis-aligned bounds for rectangles and circles.
@@ -29,5 +56,9 @@ export function collectTouches(world) {
       if (Math.abs(a.x - b.x) <= a.w + b.w && Math.abs(a.y - b.y) <= a.h + b.h) pairs.push([a.node, b.node]);
     }
   }
+  const edges = overlapEdges(overlaps.get(world) ?? [], pairs);
+  overlaps.set(world, pairs.slice());
+  // Non-enumerable queues preserve the existing array contract and JSON shape.
+  Object.defineProperty(pairs, 'edges', { value: edges });
   return pairs;
 }
