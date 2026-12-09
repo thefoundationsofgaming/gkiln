@@ -1076,3 +1076,116 @@ identical real-system play results with different editing settings.
 Snap toggle shortcuts, snapping to other nodes and edge alignment, isometric
 grids, and per-layer grids remain open. No shortcut, edge magnet or alternate
 grid is implied by this build.
+
+## Group inspector: edit a crowd as one
+
+The inspector becomes a group tool when several nodes are selected. The existing
+selection model is unchanged: Shift-click hierarchy rows or shapes, or marquee
+select in the viewport. Previously, Move gestures already edited outer selected
+roots, and shared visual fields already edited rotation, scale, compatible
+dimensions and color. This build adds relative position fields and behavior and
+rule multi-edit. Single-node controls keep their existing absolute fields and
+immediate editing behavior.
+
+### Relative positions, not one shared point
+
+Move group X by and Move group Y by start at zero, apply on completed field
+change, then return to zero. A negative or decimal entry shifts every outer
+selected root by that exact parent-local amount from its own position. These
+are deliberately relative move fields: displaying the last node's absolute XY
+as group coordinates would imply that the crowd shares one location. The
+arrangement is never collapsed onto that location. Selecting both an ancestor
+and descendant still moves only the outer root, exactly as Move already did.
+
+Typed deltas never snap. Move gestures keep the existing project-owned snapping
+policy: each resulting parent-local origin snaps to the chosen grid while snap
+is enabled. Consequently a snapped gesture can change the spacing between
+previously off-grid nodes, just as before. Rotated or scaled parents do not turn
+a typed local delta into a world-space delta. Z is preserved.
+
+### Union logic, honest samples, independent copies
+
+The group logic panels show a union, not an intersection. A behavior is matched
+by its library kind. A rule is matched by its array slot, labelled Rule slot in
+the group panel, not by its per-node ID or a guessed semantic identity. This
+lets a creator see and remove an item even when some selected nodes lack it.
+Rule order remains per-node array order. No group identity is saved.
+
+The introductory notice says that logic fields show the first available copy
+in selection order. They are samples, not a claim that all copies have equal
+settings. Editing a field patches only the changed settings across existing
+copies; other differing sibling settings stay per-node. Changing a trigger or
+action kind replaces that subrecord using the existing defaults and validators.
+Condition lists and other array-valued settings are replaced as complete lists.
+If a node lacks the behavior or the addressed rule slot, edit and remove skip
+it without adding a replacement. A rule slot can contain different trigger or
+action kinds across nodes, so inspect those nodes individually when matching
+semantically different rule lists. The group view does not infer equivalence.
+
+Attach Drift to all and the other group library buttons attach an independent
+copy of that behavior's defaults to every selected node, replacing its settings
+if already attached. The familiar behavior settings below edit existing copies;
+Remove removes that kind from every selected node that has it. Add rule appends
+one independently identified rule to every selected node. Each copy fires for
+its own owner through the unchanged runtime, never through a shared rule object.
+Remove rule removes the addressed slot from all nodes that have it.
+
+Logic edits include all explicitly selected nodes, including a selected child.
+The outer-roots convention applies to movement, not to which nodes own logic.
+Names are not offered in the group inspector and remain untouched. Tags, node
+appearance assignment and text template fields remain single-node tools;
+existing rule target, tag filter and variable controls remain editable inside
+the group rule settings. No new targeting, tag or variable semantics are added.
+
+### History, persistence and code API
+
+One completed group field change, attach, add or remove is one complete workspace
+history step. Undo restores every prior node record together and redo reapplies
+them together. The ordinary autosave boundary runs once per accepted group edit.
+Invalid batches roll back completely; no-op edits create no history entry.
+Group representations are transient editor data. Existing per-node behaviors,
+rules and project serialization are unchanged, with no schema change, new data
+kind, dependency or runtime change. No new canon ruling was needed.
+
+The headless API on createEditorState() is the same operation used by the panels:
+
+~~~js
+state.selectNodes([first, second]);
+state.shiftSelection({ x: -2.5, y: 3.125 }); // exact local delta on outer roots
+state.shiftSelection({ x: 7, y: 0 }, true); // opt into existing Move snapping
+const ids = state.selectionNodes.map(node => node.id);
+const sample = state.readInspectorGroup(ids); // detached union, no mutation
+state.editInspectorGroup(ids, 'addBehavior', null, { kind: 'drift', vx: 80, vy: 45 });
+state.editInspectorGroup(ids, 'editBehavior', 'drift',
+  { ...sample.behaviors.drift, vx: -12.5 }, sample.behaviors.drift);
+state.editInspectorGroup(ids, 'removeBehavior', 'drift');
+state.editInspectorGroup(ids, 'addRule', null, {
+  when: { kind: 'worldStart' }, then: { kind: 'changeColor', color: '#abcdef' }
+});
+const before = state.readInspectorGroup(ids).rules[0];
+state.editInspectorGroup(ids, 'editRule', 0,
+  { ...before, then: { ...before.then, color: '#123456' } }, before);
+state.editInspectorGroup(ids, 'removeRule', 0);
+~~~
+
+Logic operations address attached IDs independently of selection and return
+whether a valid batch changed data. Rule keys are zero-based slots, while the
+UI labels them starting at one. The before argument supplies the representative
+used to calculate an edit patch; read a fresh sample before each code edit.
+Add operations copy input records and assign rule IDs independently. Existing
+single-node validators remain the authority. The mounted editor wraps each
+group method once for autosave and history; direct headless callers can record
+whole before and after serializeScene snapshots through createHistory.
+
+Deterministic tests execute production inspector handlers and real movement
+and rule systems. Coverage includes selection presentation, negative and
+fractional deltas, outer roots, project snapping, union edits and missing copies,
+independent owner logic, atomic rejection, complete undo and redo snapshots,
+single-node parity and project roundtrips.
+
+### Open ground
+
+Multi-edit of node names, tag painting across selections, group alignment and
+distribution tools, and copying rules between nodes remain open. No linked
+behavior or rule instance, inferred semantic rule matching, or group runtime
+object is introduced.
