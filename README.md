@@ -886,3 +886,90 @@ scaleTo(playWorld, button.id, { x: 2, y: 2, seconds: 1,
 
 Open ground: spawning as a child of a target, targeting by rule reference, and
 filters combining name and tag are not implemented or ruled here.
+
+
+## Rotation-aware contact shapes
+
+Collision now tests the shapes that the renderer draws, at the same world-space
+positions. Rectangles use their oriented edges, not an axis-aligned envelope.
+The separating axis theorem (SAT) asks whether a separating line exists along
+any of the two boxes' four face normals. If any projected intervals have a gap,
+they do not touch. Otherwise they overlap. Edges and corners count as contact.
+For unrotated rectangles with the same world transforms, results are exactly the
+old inclusive axis-aligned detector, proved against its formula over a fixed
+position and mirrored or collapsed scale matrix in CI.
+
+**Behavior change for circles:** circles now use true center distance and summed
+radii, or the closest point on an oriented rectangle, rather than square bounds.
+A circle can slip past a rectangle corner that its old box would catch. Why:
+what you see is what collides. Exact circle tangency counts as contact too.
+Small floating-point roundoff at rotated analytic boundaries is treated as
+contact, not as a visible gap. Axis-aligned rectangle comparisons remain exact.
+
+### Shared world transform law
+
+The renderer already inherits every ancestor's translation, rotation and scale,
+including the scene root, using Canvas local scale, then rotation, then
+translation. Collision previously inherited translation only. Both now call
+`composeWorldTransform(parent, transform, context?)` from `src/transform.js`.
+It returns a fresh Canvas affine matrix and, when given a rendering context,
+emits the same local Canvas operations. The renderer passes that composed world
+matrix down its tree, and collision uses the same composed matrix for geometry.
+Camera pan and zoom remain view transforms, outside collision world space.
+
+Parent rotation therefore moves and rotates a child's collision shape exactly
+where rendering already placed it. Parent scale also now participates in
+collision. This intentionally corrects the old translation-only ancestor bug;
+rotation-zero equivalence does not mean preserving that bug when ancestors
+carry nonidentity scale. Existing project data is unchanged. No serialization
+or schema change is needed, and overlap history remains play-session only.
+
+Nonuniform scale can turn a rendered circle into an ellipse, or a rectangle
+under a rotated ancestor into a parallelogram. Collision retains those affine
+images instead of substituting a circle or orthogonal box. Rectangles still use
+SAT face normals. When analytic circle formulas no longer apply, an affine
+support-point distance test (GJK) tests the actual curved image without a
+polygon approximation. This deterministic fallback has a fixed iteration cap
+and relative spatial tolerance of one ten-billionth of the largest shape basis
+length, with a minimum reference length of one world unit. Collapsed transforms
+remain points or segments; mirrored scale remains collidable. No dependencies
+were added. Imported artwork still uses its node primitive as the collision
+shape, not per-pixel alpha or the contained image's outline.
+
+### Code API and downstream state
+
+The normal public path remains `collectTouches(world)` from
+`src/systems/collision.js`. It returns ordered live node-reference pairs with
+non-enumerable `edges.begins` and `edges.ends` queues. `isTouching(world, owner,
+filter)` reads only the most recent snapshot; `matchesOverlap(other, filter)`,
+`overlapEdges(previous, current)`, `forgetOverlaps(world, removed)` and
+`resetOverlaps(world)` retain their contracts. Exact-name, tag and any filters,
+overlap begins and ends, and is touching conditions all consume this same
+geometry pass. Text and shapeless nodes stay excluded, but their descendants
+are still visited. Rule ordering, condition rechecks, event consumption, frame
+order (movement, collision, rules, render), and rule retirement are unchanged.
+
+For pure geometry inspection, `collisionShape(node, worldMatrix)` returns an
+ephemeral primitive with center and two transformed half-size basis vectors;
+`shapesTouch(a, b)` tests two such primitives without touching session history.
+Both are exported from `src/systems/collision.js`. Authoring stays ordinary
+node data: `node.shape = { kind: 'rect', w: 100, h: 10, color: '#ffffff' }` or
+`{ kind: 'circle', r: 8, color: '#ffffff' }`, with local rotation in
+`node.transform.rotation.z` in radians. Rule actions still use degrees.
+Changing the same shape and transform fields through editor controls uses the
+same code path; no separate editor detector exists for play contacts.
+
+### Proof and open ground
+
+`tests/collision-shapes.test.js` runs in the ordinary CI test glob. It covers
+legacy rectangle equivalence including inclusive edges and corners, rotated
+SAT boundaries, true-circle distance and tangency, oriented circle face and
+corner contact, the old-box corner false positive, actual renderer operation
+composition as a reference for ancestor transforms, mirrored and collapsed
+rectangles, nonuniform circles, downstream filters and edges, text exclusions,
+determinism, unchanged project roundtrips, and pure geometry API parity.
+
+Other authored collision shapes, compound shapes, continuous collision for fast
+movers, and physics response remain open ground. These are discrete contact
+snapshots, not blocking walls, swept tests, collision resolution or a physics
+engine. Fast objects can tunnel between frames.
