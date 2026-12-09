@@ -148,8 +148,8 @@ transformed parent. Dropping onto itself or a descendant is rejected with
 an explanation and leaves the tree untouched. A successful drop is one undo
 step; undo restores the original parent and exact local transform.
 
-In code, call  reparentNode(root, nodeId, newParentId)  from  src/node.js , or
- state.reparent(nodeId, newParentId)  on the editor state. Use  null  for the
+In code, call `reparentNode(root, nodeId, newParentId)` from `src/node.js`, or
+`state.reparent(nodeId, newParentId)` on the editor state. Use `null` for the
 root. Both use the same headless operation as the gesture and return
- { changed, reason } . IDs must identify attached nodes. The gesture assigns
+`{ changed, reason }`. IDs must identify attached nodes. The gesture assigns
 IDs to older nodes without them when a drop succeeds.
