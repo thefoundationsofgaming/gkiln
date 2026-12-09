@@ -123,7 +123,7 @@ test('glide owns position over wander and velocity but pulse still runs', () => 
 
 test('authoring and project roundtrip preserve actions but not runtime progress', () => {
   const state = createEditorState();
-  const node = state.createNode('rect');
+  const node = state.addNode('rect');
   for (const kind of ['moveBy', 'moveTo']) {
     const then = kind === 'moveBy' ? { kind, dx: 80, dy: -40, seconds: 2, easing: 'smooth' }
       : { kind, x: 90, y: -20, seconds: 2, easing: 'ease-in' };
