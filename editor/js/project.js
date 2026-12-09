@@ -170,7 +170,10 @@ export function deserializeScene(json, nodeFactory) {
     return node;
   }
   const root = decode(project.world);
-  root.playSettings = { ...project.playSettings };
+  // Keep default-only worlds structurally identical to older live trees.
+  if (project.playSettings.cameraSmoothing !== 0 || project.playSettings.defaultPlayZoom !== 1) {
+    root.playSettings = { ...project.playSettings };
+  }
   // Missing or stale ids leave older projects and deleted targets unfollowed.
   setCameraTarget(root, project.cameraTargetId);
   if (project.assets.length) root.assets = listAssets(project);
