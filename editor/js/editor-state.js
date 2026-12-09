@@ -1,3 +1,4 @@
+import { setCameraTarget, clearCameraTarget } from '../../src/transform.js';
 import { copyRule, snapshotNode, serializeScene, validateProject } from './project.js';
 import { playSoundAction, spawnAction } from '../../src/systems/rules.js';
 import { copyBehavior } from '../../src/systems/movement.js';
@@ -335,6 +336,10 @@ export function createEditorState() {
       if (!node.rules.length) delete node.rules;
       return true;
     },
+    /** Mark a live node as the sole play target by id. */
+    setCameraTarget(id) { return setCameraTarget(root, id); },
+    /** Clear the current play target, optionally matching a supplied id. */
+    clearCameraTarget(id) { return clearCameraTarget(root, id); },
     /** Detach a subtree and clear selection if it was inside that subtree. */
     deleteNode(node) {
       const row = listNodes().find(entry => entry.node === node);
