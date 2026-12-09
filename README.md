@@ -267,3 +267,32 @@ as the inspector. copyMoveAction validates and detaches definitions. Runtime
 endpoints and elapsed time live in a WeakMap, not on nodes or rules, and are
 never serialized. Only the action definition is new project data; the existing
 rule envelope and catalogs are unchanged, so this addition needs no schema bump.
+
+
+## Rotation and scale over time
+
+The timed transform actions now include **Rotate by**, **Rotate to**, and **Scale to** alongside Move by and Move to. Each rule acts on its owner, in local parent space. The visual rule inspector supplies Degrees or Scale X and Scale Y, Seconds, and the same Linear, Ease in, Ease out, and Smooth easing picker as movement.
+
+Rotation action values are degrees. Stored transforms still use radians in rotation.z, without normalization. Rotate by adds its signed degrees to the angle when fired. Rotate to uses an absolute local angle, not the shortest arc. Negative angles and angles beyond a full turn are legal: rotate by 720 over two seconds makes a double spin. Neither action touches rotation.x or rotation.y. Scale to writes absolute local X and Y multipliers, preserving Z; zero and negative scales are valid.
+
+Position, rotation and scale glides are independent. A node can move, spin and resize at once. A new glide replaces only its own property channel from the current interpolated values, with no queue. Zero seconds replaces that channel instantly. All channels use the play clock: Pause holds their current values, Resume continues without counting paused wall time, and the Stop control discards the disposable play world. A Stop rule cancels every active channel at its current value.
+
+A scale glide owns scale while it runs. Pulse pauses both its scale writes and its phase while that channel is active, including the landing pass. On the next movement pass after landing or cancellation, pulse resumes its saved phase around its original captured base scale, so it can move away from the glide endpoint. If pulse has never run before, its first resumed pass captures the then-current scale as its base. Position glides still suppress positional behaviors only; a rotation glide suppresses neither position behaviors nor pulse.
+
+Only the action definitions are saved in rules. Elapsed time, captured endpoints and ownership live in a WeakMap keyed by disposable play nodes, never in project JSON. The existing generic action envelope is unchanged; no project schema change is needed. This build follows the existing canon, so DESIGN.md and ROADMAP.md receive no append.
+
+### The shared code door
+
+Import the APIs from src/systems/movement.js. Both rules and these functions call startMove and advance in the same movement pass, before collision, rules and render. Easing defaults to linear in code; definitions stored in rules include an explicit easing.
+
+ js
+import { rotateBy, rotateTo, scaleTo } from './src/systems/movement.js';
+
+rotateBy(playRoot, nodeId, { degrees: 720, seconds: 2, easing: 'smooth' });
+rotateTo(playRoot, nodeId, { degrees: -90, seconds: 1, easing: 'ease-out' });
+scaleTo(playRoot, nodeId, { x: 2, y: 0.5, seconds: 2, easing: 'ease-in' });
+ 
+
+Each returns whether a matching owner accepted valid settings. Invalid settings leave current glides untouched. A rule action uses the same settings plus kind: rotateBy, rotateTo, or scaleTo.
+
+Open ground: multiplicative scale by, targeting other nodes from a rule, and queued glides. None is implemented here.
