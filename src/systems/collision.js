@@ -62,3 +62,24 @@ export function collectTouches(world) {
   Object.defineProperty(pairs, 'edges', { value: edges });
   return pairs;
 }
+
+/**
+ * Match an overlap partner without changing collision bounds or pair history.
+ * Missing or blank filters retain the legacy any-node meaning.
+ * @param {object} other Partner node. @param {object} filter Name or tag selection.
+ * @returns {boolean} True when this live label matches.
+ */
+export function matchesOverlap(other, filter = {}) {
+  if (filter.filter === 'tag') return !filter.tag || (other.tags ?? []).includes(filter.tag);
+  return !filter.name || other.name === filter.name;
+}
+
+/**
+ * Query only the latest collision snapshot, never run another detection pass.
+ * @param {object} world Play root. @param {object} owner Rule owner.
+ * @param {object} filter Name or tag selection. @returns {boolean} Current contact.
+ */
+export function isTouching(world, owner, filter = {}) {
+  return (overlaps.get(world) ?? []).some(([a, b]) =>
+    a === owner ? matchesOverlap(b, filter) : b === owner && matchesOverlap(a, filter));
+}
