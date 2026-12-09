@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { Node } from '../src/node.js';
 import { playSoundAction, runRules } from '../src/systems/rules.js';
 import { createEditorState } from '../editor/js/editor-state.js';
-import { defineSound, editSound, listSounds, nearestNote, noteToFrequency, removeSound, starterSounds, validateSound } from '../src/sounds.js';
+import { defineClip, listClips, removeClip, validateClip, defineSound, editSound, listSounds, nearestNote, noteToFrequency, removeSound, starterSounds, validateSound } from '../src/sounds.js';
 
 import { deserializeScene, serializeScene } from '../editor/js/project.js';
 
@@ -12,7 +12,7 @@ test('starter sound recipes survive a JSON round trip', () => {
   const sounds = starterSounds();
   const restored = JSON.parse(JSON.stringify(sounds));
   assert.deepEqual(restored, sounds);
-  for (const { id, name, ...recipe } of restored) {
+  for (const { id, name, kind, ...recipe } of restored) {
     assert.deepEqual(validateSound(recipe), recipe);
   }
   assert.notStrictEqual(sounds[0], starterSounds()[0]);
@@ -89,11 +89,37 @@ test('game event starters validate and round trip through project data', () => {
   const names = ['Coin pickup', 'Jump', 'Hit', 'Laser', 'Success chime'];
   const starters = starterSounds().filter(sound => names.includes(sound.name));
   assert.deepEqual(starters.map(sound => sound.name), names);
-  for (const { id, name, ...recipe } of starters) {
+  for (const { id, name, kind, ...recipe } of starters) {
     assert.deepEqual(validateSound(recipe), recipe);
-    assert.deepEqual(defineSound(root, { id, name, ...recipe }), { id, name, ...recipe });
+    assert.deepEqual(defineSound(root, { id, name, ...recipe }), { id, name, kind, ...recipe });
   }
   assert.deepEqual(listSounds(root), starters);
   const restored = deserializeScene(serializeScene(root), name => new Node(name));
   assert.deepEqual(listSounds(restored), starters);
+});
+
+/** Verify the shared clip catalog and cue path without invoking a decoder. */
+test('clip API validates, edits, cues and removes a stable sound ID', () => {
+  const state = createEditorState();
+  const { root } = state;
+  const subject = new Node('Speaker');
+  root.addChild(subject);
+  const record = { id: 'clip-one', name: 'Imported', dataUrl: 'data:audio/wav;base64,UklGRg==', volume: 0.35 };
+  assert.throws(() => validateClip({ ...record, name: ' ' }), TypeError);
+  assert.throws(() => validateClip({ ...record, dataUrl: 'https://example.invalid/audio' }), TypeError);
+  assert.throws(() => validateClip({ ...record, volume: 2 }), RangeError);
+  assert.deepEqual(defineClip(root, record), { ...record, kind: 'clip' });
+  assert.throws(() => defineSound(root, { ...starterSounds()[0], id: record.id }), /Duplicate/);
+  const clip = editSound(root, record.id, { name: 'Renamed' });
+  assert.deepEqual(listClips(root), [{ ...record, name: 'Renamed', kind: 'clip' }]);
+  assert.ok(state.addRule(subject, { id: 'key', when: { kind: 'key', mode: 'tapped', code: 'KeyK', label: 'K' }, then: playSoundAction(clip.id) }));
+  const cues = [];
+  const tapped = { held: new Set(), taps: ['KeyK'] };
+  runRules(root, [], true, tapped, 0, cue => cues.push(cue));
+  assert.deepEqual(cues, [{ sound: clip, time: 0 }]);
+  assert.notEqual(cues[0].sound, root.sounds[0]);
+  assert.equal(removeClip(root, clip.id), true);
+  assert.deepEqual(listClips(root), []);
+  runRules(root, [], false, tapped, 1, cue => cues.push(cue));
+  assert.equal(cues.length, 1);
 });
