@@ -118,3 +118,11 @@ In **Assets > Sounds**, use **Start note** or **End note** to fill the correspon
 Five more options in **Starter recipe** are Coin pickup, Jump, Hit, Laser, and Success chime. Choose one and use **Add starter** to copy it into the project. Coin pickup uses one short rising blip with a sweep. A recipe has one oscillator and one envelope, so it cannot express two separate blips. Multi-event sounds remain future work.
 
 These values were chosen by pitch math and sound-effect conventions, not by listening. They are starting points for the owner to tune by ear.
+
+## Pause in-place play
+
+While playing in the editor, click **Pause**, or press **Space** when the scene viewport has focus. **Resume** or another press of **Space** continues the same preview without restarting. **Stop** and the audio mute control still work while paused.
+
+Pause holds the last rendered frame and skips movement, behaviors, collision, and rules. The simulation clock and touch cooldowns freeze together and continue with the same time remaining. Held keys are treated as released, pending taps are discarded, and presses during pause are ignored. Press a key again after resuming to use it in the game. Pause does not change the project, autosave, or undo history.
+
+The shared headless API is the controller returned by `createLoop`: call `loop.pause()`, `loop.resume()`, or `loop.isPaused()`. Pause and resume are safe to call repeatedly. The first resumed frame gets zero elapsed time, so no paused wall time reaches the simulation.
