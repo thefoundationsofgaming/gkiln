@@ -190,3 +190,11 @@ Select a node and check **Camera follows this in play (one target only)**. Check
 Play hard centers on the target world position at fixed zoom, in place, in a separate tab, and in fullscreen. There is no smoothing, play-time zoom control, or world clamping: the view can follow into empty space. The camera only changes what is drawn, never movement, rules, or collisions. Pause holds the drawn frame; resume centers on the current position. Editor pan and zoom are unchanged.
 
 Scripts can import `setCameraTarget(root, nodeId)` and `clearCameraTarget(root, nodeId)` from `src/transform.js`. Both return whether the choice changed. An unknown id does not replace the target. Omit the id to clear whichever target is marked. The inspector shares these headless operations. `playCameraView(root, width, height)` returns the view transform, or `undefined` for the fixed view.
+
+### Import audio clips
+
+The earlier synthesized-only description is superseded: in **Assets > Sounds**, use **Import audio** to select a WAV, MP3, Ogg, or M4A file. Playback depends on the browser's native decoder and its format support. Recipes and clips appear in the same library with their kind shown. Use **Save clip** to apply a name or linear volume change, **Preview** to apply and play it, or **Remove sound** to remove it. **Play sound** rules can target either kind by ID. Clip volume feeds the shared master gain, so **Mute audio** applies to clips and recipes.
+
+Imported audio is embedded verbatim as a data URL in the workspace. Export is still all-or-nothing: big files make big projects and big autosaves. There is no compression or app-imposed file size cap. If native decoding fails, the Sounds panel shows an error, the clip remains in the project, and it will not preview or play. Clips have no trimming, looping, pitch, or speed controls.
+
+The project schema has advanced from the recipe-only schema to the tagged sound schema. Older sound libraries load as recipes. Code can call `defineClip(root, { id, name, dataUrl, volume })`, `listClips(root)`, and `removeClip(root, id)` from `src/sounds.js`. Use `editSound` for clip names and volume and the same `playSoundAction(id, options)` for either kind. The headless engine emits timed cues without decoding audio.
