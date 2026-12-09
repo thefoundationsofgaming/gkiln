@@ -6,8 +6,15 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createEditorState } from '../editor/js/editor-state.js';
 
-test('add, select, move, rename and edit a shape', () => {
+/** Legacy geometry fixtures opt out explicitly; default snapping has its own suite. */
+function freeEditorState() {
   const state = createEditorState();
+  state.setEditorSettings({ snapEnabled: false });
+  return state;
+}
+
+test('add, select, move, rename and edit a shape', () => {
+  const state = freeEditorState();
   const node = state.addNode('rect', { x: 20, y: 30 });
   assert.equal(state.selection, null);
   assert.deepEqual(state.listNodes(), [{ node, parent: state.root, depth: 0 }]);
@@ -29,7 +36,7 @@ test('add, select, move, rename and edit a shape', () => {
 });
 
 test('tree order and parenting survive edits and subtree removal', () => {
-  const state = createEditorState();
+  const state = freeEditorState();
   const parent = state.addNode('rect');
   const child = state.addNode('circle', { x: 3, y: 4 }, parent);
   const sibling = state.addNode('circle');
@@ -56,7 +63,7 @@ test('tree order and parenting survive edits and subtree removal', () => {
 });
 
 test('behavior attachments are copied and detach preserves other data', () => {
-  const state = createEditorState();
+  const state = freeEditorState();
   const node = state.addNode('rect');
   const shape = node.shape;
   const drift = { kind: 'drift', vx: 8, vy: -2 };
@@ -73,7 +80,7 @@ test('behavior attachments are copied and detach preserves other data', () => {
 });
 
 test('missing behavior removal and invalid attachment are no-ops', () => {
-  const state = createEditorState();
+  const state = freeEditorState();
   const node = state.addNode('circle');
   assert.equal(state.detachBehavior(node, 'drift'), false);
   assert.equal(state.attachBehavior(node, null), false);
@@ -82,7 +89,7 @@ test('missing behavior removal and invalid attachment are no-ops', () => {
 });
 
 test('rotate and scale edit only the supported axes', () => {
-  const state = createEditorState();
+  const state = freeEditorState();
   const node = state.addNode('rect');
   node.transform.rotation.x = 2;
   node.transform.scale.z = 3;
@@ -98,7 +105,7 @@ test('rotate and scale edit only the supported axes', () => {
 });
 
 test('rule attachments are copied and removal is scoped by ID', () => {
-  const state = createEditorState();
+  const state = freeEditorState();
   const node = state.addNode('circle');
   const rule = { id: 'first', when: { kind: 'touch', target: 'anything' }, then: { kind: 'push', vx: 8, vy: -2 } };
   assert.equal(state.addRule(node, rule), true);
@@ -146,7 +153,7 @@ for (const [label, edit] of Object.entries({
   'unassign asset': (s, n) => assignAsset(s.root, n, null),
 })) {
   test('workspace history round trip: ' + label, () => {
-    const state = createEditorState();
+    const state = freeEditorState();
     const node = state.addNode('rect');
     const child = state.addNode('circle', {}, node);
     const { id } = importAsset(state.root, 'Original', image);
@@ -214,7 +221,7 @@ const pose = node => ({ node, parent: groupMatrix(), matrix: groupMatrix(...posi
   rotation: node.transform.rotation.z, scale: { ...node.transform.scale } });
 
 test('marquee encloses full world bounds under pan and zoom in either direction', () => {
-  const state = createEditorState();
+  const state = freeEditorState();
   const a = state.addNode('rect', { x: 50, y: 45 });
   const b = state.addNode('circle', { x: 130, y: 45 });
   for (const view of [{ zoom: 1, x: 0, y: 0 }, { zoom: 2.5, x: -100, y: 75 }]) {
@@ -225,7 +232,7 @@ test('marquee encloses full world bounds under pan and zoom in either direction'
 });
 
 test('toggle selection, select all, clear and reduce selected parent and child to one edit root', () => {
-  const state = createEditorState();
+  const state = freeEditorState();
   const a = state.addNode('rect');
   const b = state.addNode('circle', {}, a);
   state.selectNode(a);
@@ -241,7 +248,7 @@ test('toggle selection, select all, clear and reduce selected parent and child t
 });
 
 test('group move, rotation and scale use frozen poses and the shared bounds center', () => {
-  const state = createEditorState();
+  const state = freeEditorState();
   const a = state.addNode('rect', { x: 50, y: 50 });
   const b = state.addNode('rect', { x: 150, y: 50 });
   const poses = [pose(a), pose(b)];
@@ -258,7 +265,7 @@ test('group move, rotation and scale use frozen poses and the shared bounds cent
 });
 
 test('copy freezes subtrees, offsets roots, assigns fresh identities and keeps reference ids', () => {
-  const state = createEditorState();
+  const state = freeEditorState();
   const a = state.addNode('rect', { x: 10, y: 30 });
   const b = state.addNode('circle', { x: 7, y: 8 }, a);
   a.id = 'parent'; b.id = 'child'; b.assetId = 'sprite';
@@ -283,7 +290,7 @@ test('copy freezes subtrees, offsets roots, assigns fresh identities and keeps r
 });
 
 test('history restores one complete group gesture and one paste per undo', () => {
-  const state = createEditorState();
+  const state = freeEditorState();
   const a = state.addNode('rect');
   const b = state.addNode('rect', { x: 100 });
   state.selectAll();
@@ -307,7 +314,7 @@ test('history restores one complete group gesture and one paste per undo', () =>
 
 /** Create two transformed parents and a stable child for engine and gesture tests. */
 function parentingFixture() {
-  const scene = createEditorState();
+  const scene = freeEditorState();
   const from = scene.addNode('rect', { x: 10, y: 20 });
   const to = scene.addNode('rect', { x: -5, y: 8 });
   const child = scene.addNode('circle', { x: 3, y: -4 }, from);
@@ -324,7 +331,7 @@ test('grid quantizes signed coordinates on a custom spacing', () => {
 });
 
 test('snapped group movement keeps relative world arrangement', () => {
-  const state = createEditorState();
+  const state = freeEditorState();
   const a = state.addNode('rect', { x: 2, y: 3 });
   const b = state.addNode('circle', { x: 9, y: -2 });
   const parent = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
@@ -392,7 +399,7 @@ test('reparented hierarchy survives project save and load', () => {
 
 /** Exercise the shared inspector API with the same project snapshots used by Undo. */
 test('absolute inspector edits detect mixed values, isolate targets and survive project round trips', () => {
-  const state = createEditorState();
+  const state = freeEditorState();
   const a = state.addNode('rect', { x: 5, y: 10 });
   const b = state.addNode('rect', { x: 25, y: 40 });
   const c = state.addNode('circle', { x: 45, y: 60 });
