@@ -1,3 +1,4 @@
+import { TARGETED_ACTIONS } from '../../src/systems/action-targets.js';
 import { interpolateText } from '../../src/variables.js';
 import { listSounds } from '../../src/sounds.js';
 import { TOUCH_SPAWN_COOLDOWN } from '../../src/systems/rules.js';
@@ -936,6 +937,20 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         : kind === 'scaleTo' ? { kind, x: 1, y: 1, seconds: 1, easing: 'linear' }
         : kind === 'push' ? { kind, vx: 0, vy: 0 }
         : kind === 'changeColor' ? { kind, color: node.shape?.color ?? '#000000' } : { kind } }));
+      // Blank editor text removes the selector, preserving legacy owner behavior.
+      // Keep a not-yet-filled selector kind in the control, not in project data.
+      if (TARGETED_ACTIONS.includes(rule.then.kind)) {
+        let targetKind = rule.then.target?.kind ?? 'name';
+        select(panel, 'Target matching', [['name', 'Exact node name'], ['tag', 'Node tag']], targetKind, kind => {
+          targetKind = kind;
+          if (current().then.target) edit({ then: { ...current().then,
+            target: { kind, value: current().then.target.value } } });
+        });
+        field('Target (blank means this node)', 'text', rule.then.target?.value ?? '', value => {
+          const { target, ...then } = current().then;
+          edit({ then: value === '' ? then : { ...then, target: { kind: targetKind, value } } });
+        }, panel);
+      }
       function variableChoices(name, numbersOnly = false) {
         const variables = definitions.filter(v => !numbersOnly || (v.type ?? 'number') === 'number').map(v => [v.name, v.name]);
         return variables.some(([key]) => key === name) ? variables : [...variables, [name, '(missing or incompatible) ' + name]];
