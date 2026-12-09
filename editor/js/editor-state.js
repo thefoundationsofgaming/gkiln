@@ -253,7 +253,7 @@ export function createEditorState() {
      */
     moveNode(node, { x, y }, gesture = false) {
       if (!contains(node) || ![x, y].every(Number.isFinite)) return false;
-      Object.assign(node.transform.position, { x, y });
+      Object.assign(node.transform.position, gesture ? snapPosition(root, { x, y }) : { x, y });
       return true;
     },
     /** Change the human-readable label without changing identity. */
