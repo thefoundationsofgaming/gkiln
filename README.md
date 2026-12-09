@@ -973,3 +973,106 @@ Other authored collision shapes, compound shapes, continuous collision for fast
 movers, and physics response remain open ground. These are discrete contact
 snapshots, not blocking walls, swept tests, collision resolution or a physics
 engine. Fast objects can tunnel between frames.
+
+
+## Land things squarely in the editor
+
+Project-owned snapping is now on by default. The existing toolbar Snap button
+controls placement and gestural rotation together. The adjacent Grid size in
+pixels input defaults to 10 and accepts any finite positive number, including
+fractional pixels. The Rotation snap step in degrees input defaults to 15.
+A step of 0 disables only rotation snapping; otherwise use a finite positive
+step. Invalid values are rejected and the controls return to the saved choice.
+These controls use the existing compact toolbar style rather than a new panel.
+They are locked during Play. Changing settings never moves existing nodes.
+
+### Editing paths and exact values
+
+- Palette pointer drops snap the created Rectangle, Circle or Text node.
+- Keyboard activation of a palette item creates at the viewport center, snapped.
+- The headless editor addNode API also snaps, including creation under a parent.
+- Move tool pointer samples snap while dragging, not only on release. Each
+  outermost selected node lands on its parent-local grid intersection. For a
+  group this can adjust relative offsets to bring every selected root onto grid.
+- Copy and paste, cut and paste, and Duplicate snap each new subtree root after
+  applying the existing paste offset. Captured child coordinates stay intact.
+- Rotate tool pointer gestures snap each affected node's absolute local angle
+  to a step multiple. Scale does not snap; a rotation's orbit around the shared
+  pivot is not a grid-placement operation.
+- Typed inspector rotation remains exact, both for one node and shared
+  multi-selection fields. Typing 23 degrees stores that angle, not 30 degrees.
+  Typed X and Y and one-pixel keyboard nudges also remain exact.
+- Alt-Move reparenting preserves its existing transform semantics without
+  snapping. Import, autosave restoration and undo or redo never re-snap a world.
+- The editor has no separate spawn-now command. Its Spawn rule control captures
+  a template for runtime spawning; runtime spawn positions and offsets do not snap.
+  Image import and the painter add catalog assets, not scene nodes.
+
+Positions are local to each parent and stored as ordinary project numbers.
+The shared quantizer rounds to the nearest step using Math.round, including its
+positive-side tie convention for negative halfway values. Z is left alone.
+With Snap off, creation, paste and gestures use their free values. Rotation
+step 0 preserves free rotation even while placement snapping remains on.
+Settings and completed placements use the same autosave and history transaction
+boundaries as other edits. A drag is one undo step; undo restores the prior
+position exactly, including an off-grid position. Redo restores the saved result.
+The clipboard remains transient, as before.
+
+### Project migration and runtime boundary
+
+The project schema moves from 10 to 11. The envelope adds editorSettings with
+snapEnabled true, gridSize 10 and rotationStep 15 by default. Earlier projects
+migrate through the existing validating codec, just as the prior tag and typed
+variable migrations did. Missing settings gain these defaults without changing
+saved transforms, behaviors, rules, variables, tags, assets, sounds or camera
+choices. Opening an old project changes its editing feel: newly placed things
+now land on the grid. Its runtime behavior and saved data semantics are untouched.
+Existing off-grid nodes stay off-grid until an applicable edit places them.
+
+No runtime system imports these editing settings. Play still uses a detached,
+disposable world. A node saved at a snapped position is simply a node at that
+position: movement, glides, pause, Stop, rules, spawning, collision and rendering
+keep their existing semantics and frame order. Settings are workspace data, not
+runtime constraints. No dependencies or new canon ruling are introduced.
+
+### Code API
+
+The visual controls and code share the same headless functions in
+editor/js/workspace-tools.js:
+
+~~~js
+readEditorSettings(root); // detached { snapEnabled, gridSize, rotationStep }
+setEditorSettings(root, { gridSize: 5, rotationStep: 7.5 }); // atomic boolean result
+snapPosition(root, { x: 13, y: -27 }); // detached local XY, never mutates its input
+snapRotation(root, 23); // local degrees, no wrapping; step 0 is free
+snapCoordinate(13, 10); // underlying coordinate and angle quantizer
+~~~
+
+The root may be an editable scene root or a project envelope. The editor-state
+API exposes readEditorSettings() and setEditorSettings(patch) against its root.
+addNode(kind, point, parent) and pasteSelection(offset) use snapPosition directly;
+duplicateSelection(offset) delegates to pasteSelection. moveNode(node, point,
+true) opts into gestural placement snapping; its omitted third argument leaves
+numeric edits exact. rotateNode(node, degrees, true) opts into rotation snapping;
+its omitted third argument and applyInspectorProperty(ids, 'rotation', degrees)
+remain exact. transformGroup accepts placement and rotationGesture flags for
+those same paths. These flags belong to authoring only, never runtime actions.
+The older snapMove utility remains available for callers needing a quantized
+shared delta; the Move tool now snaps each resulting local origin instead.
+
+serializeScene, deserializeScene, validateProject, exportFile, saveWorkspace and
+loadWorkspace carry the settings through the same complete project codec.
+Direct code callers can use createHistory to record whole before and after
+snapshots, like the mounted editor's autosave and undo adapter does.
+
+Deterministic CI coverage in tests/editor-snapping.test.js executes the actual
+palette, Move, Rotate, inspector and clipboard handlers through small DOM and
+affine boundary adapters. It also checks settings validation and roundtrips,
+legacy migration, fractional and signed placement, history, API parity, and
+identical real-system play results with different editing settings.
+
+### Open ground
+
+Snap toggle shortcuts, snapping to other nodes and edge alignment, isometric
+grids, and per-layer grids remain open. No shortcut, edge magnet or alternate
+grid is implied by this build.
