@@ -38,3 +38,38 @@ export function starterSounds() {
     ...validateSound({ waveform, frequency, endFrequency, duration, volume, attack, release }),
   }));
 }
+
+/** Copy the root sound catalog without exposing mutable project records. */
+export function listSounds(root) {
+  return (root.sounds ?? []).map(sound => ({ ...sound }));
+}
+
+/** Validate and insert a named recipe with a stable caller-supplied ID. */
+export function defineSound(root, { id, name, ...recipe }) {
+  if (typeof id !== 'string' || !id.trim() || typeof name !== 'string' || !name.trim()) {
+    throw new TypeError('A sound needs an ID and a name');
+  }
+  if (listSounds(root).some(sound => sound.id === id)) throw new Error('Duplicate sound ID');
+  const sound = { id, name, ...validateSound(recipe) };
+  (root.sounds ??= []).push(sound);
+  return { ...sound };
+}
+
+/** Apply a partial edit atomically, keeping rule references stable. */
+export function editSound(root, id, patch) {
+  const index = root.sounds?.findIndex(sound => sound.id === id) ?? -1;
+  if (index < 0) throw new Error('Unknown sound ID');
+  const { name, ...recipe } = { ...root.sounds[index], ...patch };
+  if (typeof name !== 'string' || !name.trim()) throw new TypeError('A sound needs a name');
+  const sound = { id, name, ...validateSound(recipe) };
+  root.sounds[index] = sound;
+  return { ...sound };
+}
+
+/** Remove a recipe. Existing rules targeting its ID will be silent. */
+export function removeSound(root, id) {
+  const index = root.sounds?.findIndex(sound => sound.id === id) ?? -1;
+  if (index < 0) return false;
+  root.sounds.splice(index, 1);
+  return true;
+}
