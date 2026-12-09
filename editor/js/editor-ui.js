@@ -1,6 +1,6 @@
 import { listSounds } from '../../src/sounds.js';
 import { TOUCH_SPAWN_COOLDOWN } from '../../src/systems/rules.js';
-import { hitTest, screenToWorld, worldToScreen, zoomAt } from './workspace-tools.js';
+import { groupCenter, hitTest, marqueeNodes, parentDelta, transformGroup, screenToWorld, worldToScreen, zoomAt } from './workspace-tools.js';
 import { assignAsset, importAsset, listAssets, removeAsset, renameAsset } from '../../src/assets.js';
 
 /**
@@ -21,8 +21,8 @@ export function createEditorUI(doc, state, assetHooks = {}) {
   const toolbar = doc.querySelector('.toolbar');
   const status = doc.querySelector('#tool-status');
   const help = doc.querySelector('#help');
-  const tools = { select: 'Click a shape to select it.', move: 'Drag a shape to move it.',
-    rotate: 'Drag a shape around its center to rotate it.', scale: 'Drag toward or away from a shape center to resize it.' };
+  const tools = { select: 'Click or Shift-click shapes, or drag empty space to select by rectangle.', move: 'Drag a shape to move it.',
+    rotate: 'Drag a selection around its shared center to rotate it.', scale: 'Drag toward or away from the selection center to resize it.' };
   let tool = 'select';
   /** Keep toolbar, instructions and selection name in sync. */
   function refreshTools() {
@@ -31,7 +31,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       button.disabled = playing;
     }
     const label = tool[0].toUpperCase() + tool.slice(1);
-    status.textContent = label + ' | ' + (state.selection ? state.selection.name || '(unnamed)' : 'No selection');
+    status.textContent = label + ' | ' + (state.selectionNodes.length > 1 ? state.selectionNodes.length + ' selected' : state.selection ? state.selection.name || '(unnamed)' : 'No selection');
     help.textContent = playing ? 'Stop the preview to edit.' : tools[tool] + ' Drag shapes in from Palette. Arrow keys nudge; Delete removes.';
   }
   // Delegate through the mount scope so a new project removes old listeners.
@@ -73,8 +73,12 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       button.type = 'button';
       button.textContent = node.name || '(unnamed)';
       button.style.paddingInlineStart = (10 + depth * 16) + 'px';
-      button.setAttribute('aria-pressed', String(state.selection === node));
-      button.onclick = () => { state.selectNode(node); refresh(); };
+      button.setAttribute('aria-pressed', String(state.selectionNodes.includes(node)));
+      button.onclick = event => {
+        if (event.shiftKey) state.toggleNode(node);
+        else state.selectNode(node);
+        refresh();
+      };
       row.append(button);
       tree.append(row);
     }
@@ -143,6 +147,11 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     inspector.replaceChildren();
     const node = state.selection;
     if (!node) { inspector.textContent = 'Select a shape to edit it.'; return; }
+    if (state.selectionNodes.length > 1) {
+      const note = doc.createElement('p');
+      note.textContent = 'Showing the last selected node. Inspector edits affect only this node.';
+      inspector.append(note);
+    }
     const pos = node.transform.position;
     function field(label, type, value, apply, panel = inspector) {
       const wrapper = doc.createElement('label');
@@ -415,22 +424,35 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     canvas.focus({ preventScroll: true });
     const p = point(e);
     const row = hitTest(view, screen(e), entries());
-    state.selectNode(row?.node ?? null);
+    if (!row) {
+      state.selectNode(null);
+      if (tool === 'select') {
+        canvas.setPointerCapture(e.pointerId);
+        drag = { id: e.pointerId, marquee: { start: p, end: p }, screenStart: screen(e) };
+      }
+      refresh();
+      return;
+    }
+    if (tool === 'select') {
+      if (e.shiftKey) state.toggleNode(row.node);
+      else state.selectNode(row.node);
+      refresh();
+      return;
+    }
+    if (!state.selectionNodes.includes(row.node)) state.selectNode(row.node);
     refresh();
-    if (!row || tool === 'select') return;
-    const { node, parent } = row;
-    const inverse = parent.inverse();
-    const start = inverse.transformPoint(p);
-    if (!Number.isFinite(start.x) || !Number.isFinite(start.y)) return;
-    const { position: { x, y }, rotation, scale } = node.transform;
-    const radius = Math.hypot(start.x - x, start.y - y);
-    // A point at the pivot has no usable angle or distance ratio.
+    const chosen = new Set(state.selectionNodes);
+    const roots = new Set(state.selectedRoots().map(entry => entry.node));
+    const rows = entries();
+    const pivot = chosen.size === 1 ? { x: row.matrix.e, y: row.matrix.f }
+      : groupCenter(rows.filter(entry => chosen.has(entry.node)));
+    const poses = rows.filter(entry => roots.has(entry.node)).map(entry => ({ ...entry,
+      rotation: entry.node.transform.rotation.z, scale: { ...entry.node.transform.scale } }));
+    const radius = Math.hypot(p.x - pivot.x, p.y - pivot.y);
     if (tool !== 'move' && radius < 1e-6) return;
     canvas.setPointerCapture(e.pointerId);
     assetHooks.beginGesture?.();
-    drag = { id: e.pointerId, node, inverse, start, x, y, radius,
-      angle: Math.atan2(start.y - y, start.x - x), rotation: rotation.z,
-      sx: scale.x, sy: scale.y };
+    drag = { id: e.pointerId, poses, pivot, start: p, radius };
   });
   doc.addEventListener('pointermove', e => {
     if (playing || drag?.id !== e.pointerId) return;
@@ -441,26 +463,28 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       drag.pan = next;
       return;
     }
-    if (!drag.node) return;
-    const { node, inverse, start, x, y } = drag;
-    const p = inverse.transformPoint(point(e));
-    // Parent space is where position and angle live, even with nested scale.
-    if (tool === 'move') state.moveNode(node, { x: x + p.x - start.x, y: y + p.y - start.y });
-    if (tool === 'rotate') {
-      const angle = Math.atan2(p.y - y, p.x - x);
-      state.rotateNode(node, (drag.rotation + angle - drag.angle) * 180 / Math.PI);
-    }
-    if (tool === 'scale') {
-      // Uniform drag preserves aspect ratio and any existing reflection.
-      const ratio = Math.max(.01, Math.hypot(p.x - x, p.y - y) / drag.radius);
-      state.scaleNode(node, drag.sx * ratio, drag.sy * ratio);
-    }
+    if (drag.marquee) { drag.marquee.end = point(e); return; }
+    if (!drag.poses) return;
+    const { poses, pivot, start, radius } = drag;
+    const p = point(e);
+    const change = tool === 'move' ? { dx: p.x - start.x, dy: p.y - start.y }
+      : tool === 'rotate' ? { angle: Math.atan2(p.y - pivot.y, p.x - pivot.x)
+        - Math.atan2(start.y - pivot.y, start.x - pivot.x) }
+        : { factor: Math.max(.01, Math.hypot(p.x - pivot.x, p.y - pivot.y) / radius) };
+    transformGroup(state, poses, pivot, change);
     refresh();
   });
   doc.addEventListener('pointerup', e => {
     if (playing) return;
     if (drag?.id !== e.pointerId) return;
-    const kind = drag.kind;
+    const { kind, marquee, screenStart } = drag;
+    if (marquee) {
+      const end = screen(e);
+      if (Math.hypot(end.x - screenStart.x, end.y - screenStart.y) >= 3) {
+        state.selectNodes(marqueeNodes(entries(), marquee.start, point(e)));
+      }
+      refresh();
+    }
     drag = null;
     assetHooks.endGesture?.();
     if (!kind) return;
@@ -486,16 +510,56 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     refresh();
     canvas.focus({ preventScroll: true });
   });
+  /** Route toolbar and shortcuts through the same state operations. */
+  function command(key) {
+    if (playing || drag) return false;
+    const offset = parent => {
+      const rows = entries();
+      const matrix = rows.find(row => row.node === parent)?.matrix ?? rows[0]?.parent;
+      return matrix ? parentDelta(matrix, 20, 20) ?? { x: 0, y: 0 } : { x: 20, y: 20 };
+    };
+    if (key === 'a') state.selectAll();
+    else if (key === 'c') state.copySelection();
+    else {
+      assetHooks.beginGesture?.();
+      try {
+        if (key === 'x') state.cutSelection();
+        if (key === 'v') state.pasteSelection(offset);
+        if (key === 'd') state.duplicateSelection(offset);
+        if (key === 'Delete') state.deleteSelection();
+      } finally { assetHooks.endGesture?.(); }
+    }
+    refresh();
+    return true;
+  }
+  for (const [key, label] of [['a', 'Select all'], ['x', 'Cut'], ['c', 'Copy'], ['v', 'Paste'], ['d', 'Duplicate']]) {
+    let button = toolbar.querySelector('#selection-' + key);
+    if (!button) {
+      button = doc.createElement('button');
+      button.id = 'selection-' + key;
+      button.type = 'button';
+      button.textContent = label;
+      toolbar.append(button);
+    }
+    button.title = label + ' (Ctrl+' + key.toUpperCase() + ')';
+    button.onclick = () => command(key);
+  }
   doc.addEventListener('keydown', e => {
-    if (playing) return;
+    if (playing || drag || e.defaultPrevented || e.altKey || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+    const key = e.key.toLowerCase();
+    if (e.ctrlKey || e.metaKey) {
+      if (!e.shiftKey && ['a', 'x', 'c', 'v', 'd'].includes(key) && command(key)) e.preventDefault();
+      return;
+    }
+    if (e.key === 'Delete' && state.selection) {
+      if (command('Delete')) e.preventDefault();
+      return;
+    }
     const node = state.selection;
-    if (!node || drag || e.altKey || e.ctrlKey || e.metaKey || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
     const delta = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
-    if (e.key === 'Delete') state.deleteNode(node);
-    else if (delta) {
-      const { x, y } = node.transform.position;
-      state.moveNode(node, { x: x + delta[0], y: y + delta[1] });
-    } else return;
+    if (!node || !delta) return;
+    const { x, y } = node.transform.position;
+    state.moveNode(node, { x: x + delta[0], y: y + delta[1] });
     e.preventDefault();
     refresh();
   });
@@ -513,10 +577,20 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     },
     /** Paint the selection after the scene so the outline stays visible. */
     drawSelection(ctx) {
-      if (!state.selection) return;
-      const row = entries().find(entry => entry.node === state.selection);
+      if (drag?.marquee) {
+        const a = worldToScreen(view, drag.marquee.start);
+        const b = worldToScreen(view, drag.marquee.end);
+        ctx.save();
+        ctx.fillStyle = 'rgba(255, 224, 166, .12)';
+        ctx.strokeStyle = '#ffe0a6';
+        ctx.fillRect(a.x, a.y, b.x - a.x, b.y - a.y);
+        ctx.strokeRect(a.x, a.y, b.x - a.x, b.y - a.y);
+        ctx.restore();
+      }
+      const chosen = new Set(state.selectionNodes);
+      for (const row of entries().filter(entry => chosen.has(entry.node))) {
       const s = row?.node.shape;
-      if (!s) return;
+      if (!s) continue;
       ctx.save();
       const { a, b, c, d, e, f } = row.matrix;
       const origin = worldToScreen(view, { x: e, y: f });
@@ -529,6 +603,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         ctx.stroke();
       } else ctx.strokeRect(-s.w / 2 - 3, -s.h / 2 - 3, s.w + 6, s.h + 6);
       ctx.restore();
+      }
     },
   };
 }
