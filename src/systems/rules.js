@@ -127,7 +127,7 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
       for (let i = 0; i < count; i++) {
         if (then.kind === 'spawn') spawn(rule, touched || node);
         else if (then.kind === 'playSound') playSound(rule);
-        else if (then.kind === 'moveBy' || then.kind === 'moveTo') startMove(node, then);
+        else if (['moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo'].includes(then.kind)) startMove(node, then);
         else if (then.kind === 'destroy') {
           // Mark now and sweep after traversal so no sibling is skipped.
           if (node !== world) destroyed.add(node);
