@@ -1,3 +1,5 @@
+import { composeWorldTransform } from '../transform.js';
+
 /** Play-only pair history. Weak ownership never adds fields to project nodes. */
 const overlaps = new WeakMap();
 
@@ -26,40 +28,144 @@ export function forgetOverlaps(world, removed) {
 export function resetOverlaps(world) { overlaps.delete(world); }
 
 /**
- * Collect unordered pairs of touching shapes for this frame of play.
- * phase 5 step 1 uses axis-aligned bounds for rectangles and circles.
- * Rotation is ignored. Like bounce, ancestor offsets use translation only.
- * Touch repeats every frame that bounds overlap, including edge contact.
+ * Build the exact affine image of a centered primitive. Rectangles may become
+ * parallelograms under nonuniform ancestor scale; circles may become ellipses.
+ * Keeping both basis vectors avoids silently discarding shear or reflection.
+ * @param {object} node Scene node. @param {number[]} m World affine matrix.
+ * @returns {object} Ephemeral geometry, not serialized node data.
+ */
+export function collisionShape(node, m) {
+  const s = node.shape, rect = s.kind === 'rect';
+  const u = rect ? s.w / 2 : s.r, v = rect ? s.h / 2 : s.r;
+  return { node, kind: s.kind, x: m[4], y: m[5],
+    u: [m[0]*u, m[1]*u], v: [m[2]*v, m[3]*v] };
+}
+const dot = (a,b) => a[0]*b[0]+a[1]*b[1];
+const sub = (a,b) => [a[0]-b[0], a[1]-b[1]];
+const cross = (a,b) => a[0]*b[1]-a[1]*b[0];
+const center = a => [a.x,a.y];
+const length = a => Math.hypot(...a);
+
+/** Radius only when the affine image is still a true circle. */
+function radius(a) {
+  if (a.kind !== 'circle') return null;
+  const u = length(a.u), v = length(a.v), e = 32*Number.EPSILON;
+  return Math.abs(u-v) <= e*Math.max(u,v) && Math.abs(dot(a.u,a.v)) <= e*u*v ? u : null;
+}
+/** Inclusive floating contact; axis-aligned rectangle legacy checks stay exact. */
+const within = (distance, limit) => distance <= limit + 32*Number.EPSILON*Math.max(1,distance,limit);
+
+/** Four face normals implement SAT, also for sheared world rectangles. */
+function rectangles(a,b) {
+  const delta = sub(center(b),center(a));
+  const axes = [a.u,a.v,b.u,b.v].map(([x,y]) => [-y,x]);
+  // A collapsed box still has a point or segment as its visible closed shape.
+  if (!cross(a.u,a.v) || !cross(b.u,b.v)) axes.push([1,0],[0,1]);
+  const aligned = [a,b].every(s => s.u[1] === 0 && s.v[0] === 0);
+  return axes.every(axis => {
+    const d = Math.abs(dot(delta,axis));
+    const r = [a.u,a.v,b.u,b.v].reduce((n,v) => n+Math.abs(dot(v,axis)),0);
+    return aligned ? d <= r : within(d,r);
+  });
+}
+
+/** Closest point on an orthogonal box, in its own unit-axis coordinates. */
+function circleBox(circle, r, box) {
+  const u = length(box.u), v = length(box.v);
+  if (!u || !v || Math.abs(dot(box.u,box.v)) > 32*Number.EPSILON*u*v) return null;
+  const p = sub(center(circle),center(box));
+  const x = Math.max(0,Math.abs(dot(p,box.u)/u)-u);
+  const y = Math.max(0,Math.abs(dot(p,box.v)/v)-v);
+  return within(Math.hypot(x,y),r);
+}
+
+/** Exact support point of an affine rectangle or ellipse in a direction. */
+function support(a,d) {
+  const u = dot(a.u,d), v = dot(a.v,d);
+  const n = Math.hypot(u,v);
+  const x = a.kind === 'rect' ? Math.sign(u) : n ? u/n : 0;
+  const y = a.kind === 'rect' ? Math.sign(v) : n ? v/n : 0;
+  return [a.x+x*a.u[0]+y*a.v[0],a.y+x*a.u[1]+y*a.v[1]];
+}
+/** Reduce a simplex to the closest segment endpoint or interior point. */
+function segment(a,b) {
+  const ab = sub(b,a), n = dot(ab,ab);
+  const t = n ? Math.max(0,Math.min(1,-dot(a,ab)/n)) : 0;
+  return { points: t === 0 ? [a] : t === 1 ? [b] : [a,b],
+    q: [a[0]+t*ab[0],a[1]+t*ab[1]] };
+}
+/**
+ * Distance-form GJK for the affine cases, without polygonizing circles.
+ * This is needed only when inherited scaling turns circles into ellipses or
+ * rectangles into sheared boxes. A fixed iteration cap and relative spatial
+ * tolerance keep the headless and browser paths deterministic. Ordinary circles
+ * and oriented boxes use the analytic tests above, not this numerical fallback.
+ */
+function affineContact(a,b) {
+  const point = d => sub(support(a,d),support(b,[-d[0],-d[1]]));
+  let points = [point([1,0])], q = points[0];
+  const epsilon = 1e-10*Math.max(1,length(a.u),length(a.v),length(b.u),length(b.v));
+  for (let i=0;i<128;i++) {
+    const n = length(q);
+    if (n <= epsilon) return true;
+    const p = point([-q[0],-q[1]]);
+    if (dot(q,p) > 0 && n*n-dot(q,p) <= epsilon*n) return false;
+    points.push(p);
+    if (points.length === 2) ({points,q} = segment(...points));
+    else {
+      const [x,y,z] = points;
+      const signs = [[x,y],[y,z],[z,x]].map(([s,t]) => cross(sub(t,s),[-s[0],-s[1]]));
+      if (Math.abs(cross(sub(y,x),sub(z,x))) > 0 &&
+          (signs.every(v=>v>=0) || signs.every(v=>v<=0))) return true;
+      const nearest = [segment(x,y),segment(y,z),segment(z,x)]
+        .sort((s,t)=>dot(s.q,s.q)-dot(t.q,t.q))[0];
+      ({points,q} = nearest);
+    }
+  }
+  return length(q) <= epsilon;
+}
+
+/**
+ * Inclusive contact for two world-space primitives, with no session side effects.
+ * @param {object} a Geometry from collisionShape.
+ * @param {object} b Geometry from collisionShape. @returns {boolean} Contact.
+ */
+export function shapesTouch(a,b) {
+  if (a.kind === 'rect' && b.kind === 'rect') return rectangles(a,b);
+  const ar = radius(a), br = radius(b);
+  if (ar !== null && br !== null) return within(Math.hypot(a.x-b.x,a.y-b.y),ar+br);
+  if (ar !== null && b.kind === 'rect') {
+    const hit = circleBox(a,ar,b); if (hit !== null) return hit;
+  }
+  if (br !== null && a.kind === 'rect') {
+    const hit = circleBox(b,br,a); if (hit !== null) return hit;
+  }
+  return affineContact(a,b);
+}
+
+/**
+ * Collect unordered inclusive contacts in parent-before-child tree order.
+ * Every ancestor participates exactly as in rendering, through the shared
+ * composition function. Only rectangle and circle primitives are eligible.
+ * Edges and snapshot ownership retain the existing session-only array API.
  * @param {object} world Root of the play tree.
- * @returns {Array<[object, object]>} Pairs of live node references in tree order.
+ * @returns {Array<[object, object]>} Live pairs with non-enumerable edge queues.
  */
 export function collectTouches(world) {
-  const bounds = [];
-  function visit(node, px, py) {
-    const { position, scale } = node.transform;
-    const x = px + position.x, y = py + position.y;
-    const shape = node.shape;
-    if (shape?.kind === 'rect' || shape?.kind === 'circle') {
-      // Absolute extents keep mirrored shapes collidable without rotating bounds.
-      const w = Math.abs(scale.x) * (shape.kind === 'rect' ? shape.w / 2 : shape.r);
-      const h = Math.abs(scale.y) * (shape.kind === 'rect' ? shape.h / 2 : shape.r);
-      bounds.push({ node, x, y, w, h });
-    }
-    for (const child of node.children) visit(child, x, y);
+  const shapes = [];
+  function visit(node,parent) {
+    const matrix = composeWorldTransform(parent,node.transform);
+    if (node.shape?.kind === 'rect' || node.shape?.kind === 'circle') shapes.push(collisionShape(node,matrix));
+    for (const child of node.children) visit(child,matrix);
   }
-  visit(world, 0, 0);
+  visit(world,[1,0,0,1,0,0]);
   const pairs = [];
-  for (let i = 0; i < bounds.length; i++) {
-    const a = bounds[i];
-    for (let j = i + 1; j < bounds.length; j++) {
-      const b = bounds[j];
-      if (Math.abs(a.x - b.x) <= a.w + b.w && Math.abs(a.y - b.y) <= a.h + b.h) pairs.push([a.node, b.node]);
-    }
+  for (let i=0;i<shapes.length;i++) for (let j=i+1;j<shapes.length;j++) {
+    if (shapesTouch(shapes[i],shapes[j])) pairs.push([shapes[i].node,shapes[j].node]);
   }
-  const edges = overlapEdges(overlaps.get(world) ?? [], pairs);
-  overlaps.set(world, pairs.slice());
-  // Non-enumerable queues preserve the existing array contract and JSON shape.
-  Object.defineProperty(pairs, 'edges', { value: edges });
+  const edges = overlapEdges(overlaps.get(world) ?? [],pairs);
+  overlaps.set(world,pairs.slice());
+  Object.defineProperty(pairs,'edges',{value:edges});
   return pairs;
 }
 
