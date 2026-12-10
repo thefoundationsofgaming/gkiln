@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Node } from '../src/node.js';
 import { update, moveBy, moveTo, rotateBy, rotateTo, scaleTo, startMove, copyMoveAction } from '../src/systems/movement.js';
-import { runRules } from '../src/systems/rules.js';
+import { runRules, executeNodeAction } from '../src/systems/rules.js';
 import { createLoop } from '../src/loop.js';
 import { createEditorState } from '../editor/js/editor-state.js';
 import { serializeScene, deserializeScene, copyRule, validateProject } from '../editor/js/project.js';
@@ -297,4 +297,175 @@ test('transform authoring roundtrip preserves definitions but never runtime prog
     Object.assign(bad.world.children[0].rules[0].then, patch);
     assert.throws(() => validateProject(bad));
   }
+});
+
+/**
+ * Opt-in choreography shares the existing channel runtime and play clock.
+ * Exact binary fractions keep timing deterministic in CI, including overshoot.
+ * Owners and targets are real disposable nodes so retirement uses rule dispatch.
+ */
+function queueScene() {
+  const world = new Node('World'), owner = new Node('Owner'), node = new Node('Mover');
+  owner.id = 'owner'; node.id = 'mover'; node.tags = ['actors'];
+  world.addChild(owner); world.addChild(node);
+  return { world, owner, node };
+}
+const queuedBy = (dx, dy = 0, seconds = 1, easing = 'linear') =>
+  ({ kind: 'moveBy', dx, dy, seconds, easing, queued: true });
+const pos = node => [node.transform.position.x, node.transform.position.y];
+
+for (const [easing, half] of Object.entries({ linear: 0.5, 'ease-in': 0.25, 'ease-out': 0.75, smooth: 0.5 })) {
+  test('queued FIFO preserves segment duration and easing: ' + easing, () => {
+    const { world, node } = queueScene();
+    startMove(node, { ...queuedBy(80, 0, 2), queued: false });
+    startMove(node, queuedBy(0, 40, 1, easing));
+    startMove(node, queuedBy(-20, 0, 0.5));
+    update(world, 1); assert.deepEqual(pos(node), [40, 0]);
+    update(world, 1); assert.deepEqual(pos(node), [80, 0]);
+    update(world, 0.5); assert.deepEqual(pos(node), [80, 40 * half]);
+    update(world, 0.5); assert.deepEqual(pos(node), [80, 40]);
+    update(world, 0.25); assert.deepEqual(pos(node), [70, 40]);
+    update(world, 0.25); assert.deepEqual(pos(node), [60, 40]);
+  });
+}
+
+test('queued idle starts immediately and detaches its definition', () => {
+  const { world, node } = queueScene(), action = queuedBy(80);
+  assert.equal(startMove(node, action), true); action.dx = 999;
+  update(world, 0.5); assert.deepEqual(pos(node), [40, 0]);
+});
+
+test('queued absolute endpoints and zero-time entries drain at the same boundary', () => {
+  const { world, node } = queueScene();
+  startMove(node, queuedBy(80));
+  startMove(node, queuedBy(0, 40, 0));
+  startMove(node, { kind: 'moveTo', x: 20, y: 20, seconds: 1, easing: 'linear', queued: true });
+  update(world, 1); assert.deepEqual(pos(node), [80, 40]);
+  update(world, 0.5); assert.deepEqual(pos(node), [50, 30]);
+  update(world, 0.5); assert.deepEqual(pos(node), [20, 20]);
+});
+
+test('overshoot traverses multiple queued boundaries without frame gaps', () => {
+  const { world, node } = queueScene();
+  startMove(node, queuedBy(80)); startMove(node, queuedBy(0, 40)); startMove(node, queuedBy(-80));
+  update(world, 2.5); assert.deepEqual(pos(node), [40, 40]);
+  update(world, 0.5); assert.deepEqual(pos(node), [0, 40]);
+});
+
+for (const seconds of [0, 1]) test('replace clears running and waiting moves, duration ' + seconds, () => {
+  const { world, node } = queueScene();
+  startMove(node, queuedBy(80)); startMove(node, queuedBy(0, 40));
+  update(world, 0.5);
+  startMove(node, { kind: 'moveTo', x: 7, y: 9, seconds, easing: 'linear' });
+  update(world, 20); assert.deepEqual(pos(node), [7, 9]);
+});
+
+test('position queues leave rotation and scale independent', () => {
+  const { world, node } = queueScene();
+  startMove(node, queuedBy(80)); startMove(node, queuedBy(0, 40));
+  rotateBy(world, 'mover', { degrees: 180, seconds: 2 });
+  scaleTo(world, 'mover', { x: 3, y: 5, seconds: 2 });
+  update(world, 2);
+  assert.deepEqual(pos(node), [80, 40]);
+  assert.equal(node.transform.rotation.z, Math.PI);
+  assert.deepEqual(node.transform.scale, { x: 3, y: 5, z: 1 });
+});
+
+test('pause holds running segment and queue on the exact play clock', () => {
+  const { world, node } = queueScene(); let frame;
+  const loop = createLoop({ update: dt => update(world, dt), draw() {},
+    requestFrame: callback => { frame = callback; return 1; }, cancelFrame() {} });
+  startMove(node, queuedBy(80)); startMove(node, queuedBy(0, 40));
+  loop.start(); frame(0); frame(500); assert.deepEqual(pos(node), [40, 0]);
+  loop.pause(); frame(9000); assert.deepEqual(pos(node), [40, 0]);
+  loop.resume(); frame(10000); assert.deepEqual(pos(node), [40, 0]);
+  frame(10500); assert.deepEqual(pos(node), [80, 0]);
+  frame(11000); assert.deepEqual(pos(node), [80, 20]); loop.stop();
+});
+
+test('Stop empties all queued work and a later queued action starts idle', () => {
+  const { world, node } = queueScene();
+  startMove(node, queuedBy(80)); startMove(node, queuedBy(0, 40)); update(world, 0.5);
+  node.rules = [{ when: { kind: 'worldStart' }, then: { kind: 'stop' } }];
+  runRules(world, [], true); update(world, 20); assert.deepEqual(pos(node), [40, 0]);
+  startMove(node, queuedBy(20)); update(world, 0.5); assert.deepEqual(pos(node), [50, 0]);
+});
+
+test('destroyed target retires queue even if its detached object is retained', () => {
+  const { world, owner, node } = queueScene();
+  startMove(node, queuedBy(80)); startMove(node, queuedBy(0, 40));
+  executeNodeAction(world, owner, { kind: 'destroy', target: { kind: 'tag', value: 'actors' } });
+  update(node, 20); assert.deepEqual(pos(node), [0, 0]);
+  assert.equal(startMove(node, queuedBy(1)), false);
+});
+
+test('destroyed owner drops only its waiting entries, preserving other owners', () => {
+  const { world, owner, node } = queueScene();
+  const target = { kind: 'tag', value: 'actors' };
+  startMove(node, queuedBy(80));
+  executeNodeAction(world, owner, { ...queuedBy(0, 40), target });
+  startMove(node, queuedBy(20));
+  executeNodeAction(world, owner, { kind: 'destroy' });
+  update(world, 1.5); assert.deepEqual(pos(node), [90, 0]);
+  update(world, 0.5); assert.deepEqual(pos(node), [100, 0]);
+});
+
+test('targeted queues use each target channel rather than an owner-wide queue', () => {
+  const { world, owner, node } = queueScene();
+  const other = new Node('Other'); other.id = 'other'; other.tags = ['actors']; world.addChild(other);
+  startMove(node, queuedBy(80, 0, 2));
+  assert.equal(executeNodeAction(world, owner, { ...queuedBy(0, 40), target: { kind: 'tag', value: 'actors' } }), 2);
+  update(world, 1); assert.deepEqual(pos(node), [40, 0]); assert.deepEqual(pos(other), [0, 40]);
+  update(world, 1); assert.deepEqual(pos(node), [80, 0]);
+  update(world, 1); assert.deepEqual(pos(node), [80, 40]);
+});
+
+for (const kind of ['moveBy', 'moveTo']) test('queued ' + kind + ' code API equals visual rules and roundtrip', () => {
+  const a = queueScene(), b = queueScene();
+  const then = kind === 'moveBy' ? queuedBy(80) : { kind, x: 80, y: 0, seconds: 1, easing: 'linear', queued: true };
+  a.node.rules = [then, queuedBy(0, 40)].map((action, i) => ({ id: 'q' + i, when: { kind: 'worldStart' }, then: action }));
+  const saved = serializeScene(a.world), restored = deserializeScene(saved, name => new Node(name));
+  assert.deepEqual(serializeScene(restored), saved);
+  runRules(a.world, [], true);
+  assert.equal((kind === 'moveBy' ? moveBy : moveTo)(b.world, 'mover', then), true);
+  moveBy(b.world, 'mover', queuedBy(0, 40));
+  for (const dt of [0.25, 0.75, 0.5, 0.5, 5]) {
+    update(a.world, dt); update(b.world, dt); assert.deepEqual(pos(a.node), pos(b.node));
+  }
+  assert.deepEqual(pos(a.node), [80, 40]);
+});
+
+test('legacy migration changes only the envelope and preserves absent queue flags', () => {
+  const { world, node } = queueScene();
+  node.rules = [{ id: 'old', when: { kind: 'worldStart' }, then: { kind: 'moveBy', dx: 80, dy: 0, seconds: 1, easing: 'linear' } }];
+  const old = serializeScene(world); old.schemaVersion = 11;
+  const bytes = JSON.stringify(old), migrated = validateProject(old);
+  assert.equal(JSON.stringify(old), bytes);
+  assert.equal(migrated.schemaVersion, 12);
+  assert.equal(JSON.stringify(migrated.world), JSON.stringify(old.world));
+  assert.equal('queued' in migrated.world.children[1].rules[0].then, false);
+  const before = deserializeScene(old, name => new Node(name)), after = deserializeScene(migrated, name => new Node(name));
+  runRules(before, [], true); runRules(after, [], true);
+  for (const dt of [0.25, 0.5, 0.25]) {
+    update(before, dt); update(after, dt); assert.deepEqual(serializeScene(before), serializeScene(after));
+  }
+});
+
+test('queue timing is deterministic across frame partitions', () => {
+  function run(steps) {
+    const { world, node } = queueScene();
+    for (const action of [queuedBy(80), queuedBy(0, 40, 0), queuedBy(-40, 20, 2, 'ease-in')]) startMove(node, action);
+    for (const dt of steps) update(world, dt);
+    return pos(node);
+  }
+  assert.deepEqual(run([2]), run(Array(8).fill(0.25)));
+  assert.deepEqual(run([3]), run(Array(12).fill(0.25)));
+});
+
+test('queue flag is boolean, move-only, and absent defaults remain absent', () => {
+  assert.equal(copyMoveAction({ ...queuedBy(1), queued: 'yes' }), null);
+  assert.equal(copyMoveAction({ kind: 'rotateBy', degrees: 90, seconds: 1, easing: 'linear', queued: true }), null);
+  const action = { ...queuedBy(1) }; delete action.queued;
+  assert.deepEqual(copyMoveAction(action), action);
+  assert.deepEqual(copyMoveAction({ ...action, queued: false }), { ...action, queued: false });
 });
