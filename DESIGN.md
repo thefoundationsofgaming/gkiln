@@ -912,3 +912,54 @@ no rotational sweep or new event. Positive local rotation is clockwise on the
 Canvas screen. Hinges and motors remain open ground, alongside limit bounce,
 rotational sweep, spawn-recipe joints, per-part mass flowing into joints,
 center of mass and joint torque.
+
+
+## Hinge joint ruling
+
+December 10, 2026. HINGE joins the same project-level list and shared 64-entry
+cap. It is RIGID only: a point-to-point coincidence constraint, with both local
+anchor offsets composed through the complete body transforms at solve time.
+It reuses eight authored-order projection visits, each correcting 80 percent
+of anchor separation, shared by whole-node inverse mass. Nonphysics endpoints
+and singular parents are immovable. Same-body and both-immovable hinges are
+warned no-ops. Destroy retirement and identity-reuse protection remain shared.
+
+This is a deliberate exception to the earlier joints-are-torque-free ruling.
+HINGE correction carries torque. Distance and slider joints remain torque-free.
+For each moving hinge endpoint, r is the composed anchor minus world node
+origin, J is body mass times actual world projection displacement divided by
+the step, and angular impulse is cross(r,J). Sum across the eight visits for
+that hinge endpoint, then use collision's existing origin inertia, reflected
+parent sign and twenty-radians-per-second spin-change clamp once. Angular-off
+endpoints get translation only. Gravity remains torque-free. Joint translation
+still uses whole-node mass, never the selected collision part's mass.
+
+A free hinge does not constrain relative rotation. Optional minAngle and
+maxAngle are degrees in addJoint and the panel, radians in validated setJoints
+records and storage. The stored referenceAngle captures the authored initial
+B-minus-A turn before the first movement, so a closed authored door begins at
+zero. Turns are unwrapped signed rotation coordinates, with ancestor reflection
+reversing descendant turns, not a polar decomposition of affine shear.
+Each bound is independently optional. Inverted bounds reject; equal bounds
+intentionally lock. Stops clamp relative angle and cancel only outward relative
+spin, sharing correction by inverse origin inertia. A nonphysics or angular-off
+endpoint absorbs its reaction without rotating. Inward spin remains allowed.
+No limit bounce, motor or spring hinge is implied.
+
+Rotation remains about the node origin, not a center of mass. A hinged door is
+most faithful when its moving origin is at or near the pin. Origins far from
+the anchor let projection and rotation interact and may wobble. Projection is
+partial, so residual anchor error can remain. Collision still runs afterward
+and retains final positional authority over the joint, even at an impossible
+wall or stop. No collision or sensor is disabled by a hinge.
+
+The actual Joints panel and code share addJoint/setJoints validation. Both
+anchors, blankable degree limits, the free/locked interpretation and the
+selected allowed-swing arc wedge are authorable without code. The code example
+beside the controls uses degree limits at the addJoint boundary. Existing
+projects without hinges retain their data and numerical path. No schema bump
+or dependency is needed: absence still means today's behavior.
+
+Open ground: motors, SPRING hinge, limit bounce, rotational sweep, spawn-recipe
+cross-instance joints, per-part mass flowing into joint translation, center of
+mass, joint torque beyond hinges and residual-time multi-impact integration.
