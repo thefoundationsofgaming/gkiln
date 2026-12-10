@@ -2463,373 +2463,104 @@ same camera-aware overlay used by the controls.
 ### Proof and remaining open ground
 
 The normal CI node:test suite exercises composed bounds, threshold math,
-deterministic ties, descendant and group exclusions, modifier suppression,
-actual creation and Move handlers, single-transaction drag undo, world diamond
-mapping across several cell sizes, square compatibility, absent settings,
-codec roundtrips, deterministic replay, snapshot caps, non-destructive restore,
-stable node/template references and retained hidden drawing layers. Control
-and render-call tests complement data tests; they do not pretend to compare
-browser canvas pixels. Actual deployment observations are reported with the
-build rather than hard-coded as timeless claims here.
+deterministic ties, descendant and group exclusions
 
-Open ground: snap strength or falloff; snapping during alignment operations;
-snapping to scene or camera bounds; hexagonal and custom grids; per-layer or
-per-node snap exclusion; asset snapshot labels and diffs; exporting or archiving
-old snapshots separately; larger snapshot caps. No hidden implementation of
-those choices is implied by the controls delivered here.
+## Compound collision bodies and continuous translation
 
-### Initial drawings, completed publications and restore caches
+December 10, 2026. Physics can now use several local offset rectangles as one
+body, and moving bodies sweep their translation against their partners rather
+than waiting for an end-frame overlap. This closes the fast-projectile crossing
+a thin wall case. The visible artwork does not need to be the collision outline.
 
-December 10, 2026. The shared snapshot writer also covers completed scene
-painting publications. Transient pointer previews are browser-surface-only:
-they neither replace portable asset records nor append snapshots, and cancel
-returns to the last committed drawing without a historical entry. Repeating
-an identical committed publication does not append another snapshot. Explicit
-catalog overwrite and Save drawing remain content writes. This clarifies what
-"live content overwrite" means in the preceding section.
+### Inspector and matching code door
 
-importDrawing(root, name, drawing, dataURL) in src/assets.js creates a layered
-asset as one initial state with empty history, rather than importing a temporary
-PNG-only asset and treating its layers as a later overwrite. It validates and
-detaches all retained data. The visual painter uses this same code door for
-new drawings and Save as copy. Existing images still use replaceDrawing.
-
-publishDrawing(asset, drawing, canvas, { preview: true }) in src/drawing.js
-updates only the transient composite. Its default committed publication uses
-the shared leaf-module snapshot writer in src/asset-history.js. Both browser
-surface invalidation on restore and replacement are handled automatically by
-the catalog API. A stale live surface therefore cannot mask restored pixels.
-History restore is inaccessible behind the panel's modal draft dialog, and
-its controls are explicitly disabled during scene Paint and Play. Regression
-tests cover these initial-state, preview, completion and render-cache seams.
-
-## Observable choreography, shared presets and cross-node steps
-
-December 10, 2026. Choreography now has a live inspection door, optional waiting
-limits, shared project presets and targets on ordered action steps. These extend
-the existing sequence record and transform channels, not a second scheduler.
-
-### The flow, before and after these controls
-
-Movement advances captured local transform segments, collision settles and
-collects contacts, rules dispatch, and render draws. Rules visit parents before
-children, then use rule-array order. Each firing rechecks its conditions. One
-gate consumes that event before the ordered leaves; earlier writes are visible
-to later rules and leaves. A failed gate consumes the event too.
-
-Each node owns independent position, rotation and scale channels. All six timed
-transform actions support opt-in queued FIFO entries. A replacement still
-replaces, rather than accidentally queuing. Entries carry the action, duration,
-easing, optional label and loop flag. Relative endpoints are captured when a
-segment starts. Pause freezes the play clock; Stop discards the play plan.
-Cancel by label removes matching waiting entries across channels and suppresses
-a matching active loop's next turn, without aborting its current interpolation.
-
-The new controls observe and feed that same machinery. Preset expansion happens
-inside the firing after its one gate. Cross-node sequences dispatch each leaf
-in order onto each resolved recipient's own channels. They do NOT wait for an
-earlier segment to finish before a later leaf enqueues. Enqueue order is not
-completion order. Different channels and different nodes can run concurrently.
-
-### Live queue inspector
-
-The Live queues panel sits beside the inspector without inheriting the editing
-controls' play lock. Select an editor node or use Inspect node in the panel.
-Play and Play in new tab both show the disposable live tree. For each channel,
-the panel shows its running action, elapsed and remaining seconds, progress,
-then the waiting list in FIFO order, including labels, durations, easing and
-loop flags. Unset loop flags display as false. Its independent display refresh
-continues during Pause without advancing simulation.
-
-Enter an exact label in Cancel queue label and press Cancel by label. This is
-the existing cancellation operation, including active-loop suppression. It
-never replaces the running segment. Labels on other work and unlabeled work
-are untouched. There is no live reorder, drag edit or duration editor here.
-Stop in the disposable player empties its retained inspector view; Stop in the
-editor returns inspection to the preserved editing tree.
-
-The source of truth is readQueueState(node) in src/systems/movement.js. It returns
-a detached snapshot with nodeId, limit (null means unlimited), rejections and
-channels.position/rotation/scale. Each channel has running or null and queued.
-Running includes segmentId, a copied action, elapsed, remaining and progress.
-Queued contains copied actions with segmentId in dispatch order. An identity
-survives promotion from waiting to running; a loop's new turn gets a new one.
-Callers cannot edit live queues by mutating snapshots. Runtime identities,
-clocks and latest rejection records are not portable project data.
-
-mountQueueInspector in editor/js/editor-ui.js renders that API in either player.
-Its getRoot/getSelectedId getters and optional requestFrame/cancelFrame seam
-allow another host or deterministic tests. It returns refresh, inspect and
-dispose. cancelInspectorQueue calls cancelQueuedOnNode without changing policy.
-The mounted panel's data-snapshot attribute is the detached API value used for
-rendering, useful when browser automation has an isolated script realm. Do not
-import the editor entry module again merely to inspect an existing editor.
-
-### Waiting-depth limits
-
-Select one node and set Queue depth limit (blank means unlimited), near its rule
-controls. Only nonnegative safe integers are accepted. The optional plain node
-field is queueDepthLimit. The running segment does not count. The same limit is
-applied independently to each channel, never pooled across them. At capacity,
-a new waiting enqueue is rejected before it lands. Other channels remain free.
-A zero cap permits an active segment but no waiting entries. Lowering a cap
-keeps existing accepted entries and blocks further admission until space exists.
-Replacement still clears its channel and starts immediately.
-
-Automatic loop re-entry is also a tail enqueue. If its channel's waiting list
-is full at that boundary, the current turn finishes and the next turn is
-rejected. The inspector shows the latest rejection per channel, including these
-automatic attempts and rule-driven attempts. It is bounded evidence, not an
-unbounded event log. A cap never silently drops an existing waiting segment.
-
-Code uses the same setter and admission core:
+Select one node. In **Collision sub-shapes**, use **Add collision part**. Each
+part has X offset, Y offset, Width and Height. Offsets are relative to the node
+origin, not the screen. Dimensions must be positive; all values must be finite.
+**Remove part** removes that row. Removing the final row restores the original
+visible-shape collision. Edits participate in undo and autosave. Parts apply
+through every ancestor's scale, rotation, reflection and shear. They do not
+change rendering. Physics settings remain in the existing behavior inspector.
 
 ```js
-import { setQueueDepthLimit, enqueueMove, readQueueState } from './src/systems/movement.js';
-setQueueDepthLimit(node, 2);
-const receipt = enqueueMove(node, { kind: 'moveBy', dx: 40, dy: 0,
-  seconds: 1, easing: 'smooth', queued: true, label: 'intro', loop: false });
-if (!receipt.accepted) console.log(receipt.reason);
-console.log(readQueueState(node));
-setQueueDepthLimit(node, undefined); // Unlimited again.
-```
+import { setCollisionParts, copyCollisionParts } from './src/collision-parts.js';
 
-Boolean startMove and by-ID transform helpers retain their true/false contracts.
-Use enqueueMove for an explicit accepted/reason receipt, or queueDepthError for
-a preflight explanation. A later dispatch is still authoritative. Rules use the
-same startMove core, so their rejections appear in readQueueState too.
-
-### Project sequence presets
-
-The Sequence presets fieldset lists the shared catalog. Select a node and a
-Source rule on selected node. Its existing visual sequence controls are the
-preset action editor: set up the ordered leaves there, enter Preset name, then
-Create preset from source. Without a source, creation starts with one queued
-no-op move ready to load and edit. Rename preset changes display text only.
-Duplicate preset creates a new identity and detached actions. Delete preset
-is blocked with a reason while any rule references it, including captured spawn
-templates in the scene or in another preset. Unreferenced deletion succeeds.
-
-To edit a definition, choose a source rule and Load preset into source for
-editing. This explicitly makes that source inline, so its visual action fields
-can be changed. Update preset from source replaces the shared definition.
-Other Run preset references keep their identity and use the updated leaves at
-the next firing. The editable source can itself be switched back to Run preset
-after updating. Already enqueued segments keep their captured definitions.
-Loading is an explicit editing copy, not a change to reference semantics.
-
-Choose Then: Run preset in a rule or sequence leaf and pick Sequence preset.
-Saved references are { kind: 'runPreset', presetId: 'identity' }. Definitions are
-root.sequencePresets records with id, name and actions. They are plain portable
-data. Presets accept every current leaf action except Run preset itself; nested
-sequence wrappers are rejected as well. This makes nesting and cycles impossible
-at authoring time. Invalid catalog edits report a reason before committing.
-Missing referenced identities are rejected by project validation; a runtime
-identity removed by external code resolves to no leaves rather than crashing.
-
-The shared core in src/rule-authoring.js exposes listSequencePresets (detached),
-putSequencePreset (create/update), deleteSequencePreset (deleted/reason),
-sequencePresetReferences, and expandSequenceActions. Rename is put with the
-same id; duplicate is put with a new id and a copied definition. The editor state
-exposes listSequencePresets, putSequencePreset and deleteSequencePreset using
-complete project action validation. Code can use that same state API, including
-all current action-specific checks. Low-level core catalog checks do not replace
-complete project validation for externally constructed action data.
-
-### Targets on ordered leaves
-
-Every action editor now offers Target matching (Exact node name or Node tag)
-and Target (blank means this node). Selectors are case-sensitive plain data:
-{ kind: 'name', value: 'Lamp' } or { kind: 'tag', value: 'cast' }. They use the
-same shared resolver as existing addressed actions. Every matching recipient
-is visited in tree order, including duplicate names. Missing matches silently
-skip that step and do not block later leaves. An absent selector means the
-actor and keeps old projects unchanged. A selector on Run preset supplies a
-default only for leaves without their own target.
-
-Transforms remain recipient-local. Addressing a rotated or parented node does
-not change its parent, rotation, scale or coordinate system. Each target's cap
-applies normally. Non-transform effects also resolve targets; project-wide
-variable and sound effects run once per recipient when explicitly addressed.
-An untargeted Spawn keeps its earlier touch-anchor behavior. Targets do not
-introduce completion waits or a new timing language.
-
-### Code examples and portable data
-
-```js
-import { createEditorState } from './editor/js/editor-state.js';
-const state = createEditorState();
-const actor = state.addNode('rect');
-state.putSequencePreset({ id: 'intro', name: 'Introduction', actions: [
-  { kind: 'moveBy', dx: 80, dy: 0, seconds: 1, easing: 'linear', queued: true },
-  { kind: 'rotateBy', degrees: 90, seconds: 1, easing: 'smooth', queued: true,
-    target: { kind: 'tag', value: 'cast' } },
-] });
-state.addRule(actor, { id: 'start', when: { kind: 'worldStart' },
-  then: { kind: 'runPreset', presetId: 'intro' } });
-state.setQueueDepthLimit(actor, 3);
-// A sequence can mix identities and direct leaves without waiting for completion.
-state.setRuleActions(actor, 'start', [
-  { kind: 'runPreset', presetId: 'intro' },
-  { kind: 'moveTo', x: 120, y: 40, seconds: 2, easing: 'linear', queued: true,
-    target: { kind: 'name', value: 'Lamp' } },
+setCollisionParts(node, [
+  { x: 0, y: 0, w: 100, h: 64 },
+  { x: 70, y: 0, w: 40, h: 24 }
 ]);
+// The mounted editor uses the same validation and records workspace history.
+state.setCollisionParts(node, [{ x: 0, y: 0, w: 100, h: 64 }]);
+// Invalid edits return false without changing the old list.
+// The copy helper throws for invalid import data and detaches all part records.
+const detached = copyCollisionParts(node.collisionParts);
+setCollisionParts(node, []); // Restore the legacy visible primitive.
 ```
 
-All these changes fit optional fields in the existing project envelope, with no
-schema bump. Absent catalog means no presets, absent cap means unlimited, and
-absent target retains the old actor behavior. serializeScene/deserializeScene
-roundtrip definitions, references, caps and targets but not live work. The same
-editor history/autosave boundary records preset and cap edits. A disposable
-preview never writes its queue changes into the authoring world.
+The optional plain field is collisionParts. Missing or empty means exactly the
+old collision geometry. A single origin part matching a visible rectangle is
+identical for isolated contacts. No project schema bump is needed. Export,
+import, clipboard copies, duplicated nodes and spawned templates retain detached
+part lists. The code door works on containers too; parts supply their collision
+even without visible artwork. Circles remain supported as legacy primitives,
+but the new sub-shape list accepts rectangles only.
 
-### Proof and open ground
+### Contact and sweep semantics
 
-The normal CI headless suite executes exact simulated frames, pause/resume,
-stable segment identities, FIFO metadata and timing, snapshot detachment,
-mounted inspector cancellation, cap boundaries on every transform kind,
-replacement and channel independence, loop rejection, shared references and
-edits, blocked deletion including captured templates, nesting rejection,
-inline equivalence, target resolution, local parented transforms, serialization
-and absent-data compatibility. Live browser observations are reported with the
-build, not promised here as canvas pixel comparisons.
+All sub-shape pairs are considered. The pair with the smallest penetration wins;
+equal depths preserve authored pair order. There is one separation per frame
+per compound body pair, not a pile of pushes from every overlapping part. A
+deeper overlap can remain in an interlocked compound by this deliberate rule.
+Whole-node inverse mass shares that translation. A partner without Physics is
+an immovable wall. Bounce reflects only incoming normal Drift velocity, while
+friction multiplies tangent Drift by exp(-friction * playSeconds), once per
+chosen contact. No per-part mass, momentum exchange or glide velocity rewrite
+is introduced. Movement, collision, rules, render remains the frame order.
 
-Open ground: editing and reordering live queues; distinct per-channel limits;
-completion-ordered choreography and wait-for-finish steps; preset parameters or
-arguments; preset folders; separate importing or exporting of presets; spanning
-targets computed from rule-time expressions. None is implied by today's fields.
+Movement captures the composed start and end geometry. Relative displacement
+supports two moving bodies as well as a stationary wall. Rectangle sweep uses
+continuous separating-axis intervals, true circles use their quadratic first
+impact, and affine curved primitives use support-distance conservative
+advancement, not a polygon approximation or a time-sampling loop. First impact
+wins within a part list; node pairs are considered by impact time with stable
+tree-order ties. Incoming edge contact stops at time zero. An already penetrating
+start retains discrete recovery. No-hit translation is unchanged.
 
+The residual relative displacement after impact is removed using inverse mass.
+Against a stationary wall this puts the moving body at first contact. A moving
+non-physics wall keeps its authored end position, so the solid's impact is in
+that wall's relative frame. The remaining frame time is discarded rather than
+integrating the reflected Drift again. That Drift moves away on the next frame.
+The sweep measures actual applied movement, including ancestor motion and queue
+segments. Existing ownership still holds: an active position glide suppresses
+its own Drift, while parent Drift and child queued movement can combine. Queue
+caps, running-loop cancellation, destroy retirement and spawn protections are
+unchanged. Pause and Stop still own the disposable play clock and world.
 
-## Spawn at the actor, choose a space, and launch with Drift
+### Honest limits and open ground
 
-December 10, 2026. Spawn actions now optionally choose the acting node's world
-origin, one space for both their offset and initial velocity, and a one-time
-Drift vector. This extends the existing captured-subtree action rather than
-introducing a second spawning or physics system.
+Straight translational tunneling through a thin wall is now swept, including
+relative motion of two fast bodies. This is a bounded finite-precision solver,
+not a claim of unlimited exact rigid-body dynamics. Smooth affine support
+refinement has an iteration cap. Crowded simultaneous contacts and interlocked
+compounds can remain constrained. A frame uses one straight endpoint segment;
+it does not reconstruct intermediate corners when several queue segments turn
+inside that frame. Rotation and scale are frozen at frame start during sweep;
+end-frame discrete detection still sees their final geometry. Rotational sweep
+is not modeled. No gravity, joints or rotational dynamics are added.
 
-### Visual controls
+Open ground: circles and convex polygons as sub-shapes, per-part mass, rotational
+sweep, joints, gravity, sensor-only shapes that overlap without resolving, and
+residual-time integration for several ricochets in one frame.
 
-Select a node, add or edit a rule, and choose Spawn in Then. Spawn source still
-captures a detached subtree now, not when the rule later fires. Its names, tags,
-shapes, assets, transforms, behaviors, rules and queue limits travel with it.
+### Executable proof
 
-- Spawn origin: Legacy anchor keeps existing event behavior. Acting node world
-  position sets atOwner and uses that node's composed origin through every
-  ancestor, including rotated or scaled grandparents. On touch, this deliberately
-  chooses the actor instead of the touched-node anchor.
-- Spawn space: Legacy placement omits the field. World or Owner local explicitly
-  chooses composed placement. There is one space per action, shared by Spawn X
-  offset, Spawn Y offset and Initial velocity X/Y. Local vectors use the actor's
-  complete linear transform, with X/Y scale, rotation, reflection and shear.
-  World vectors do not rotate or scale with the actor. Translation applies to
-  the origin, never to a velocity vector.
-- Initial velocity: Template Drift unchanged omits the new vector. Set Drift at
-  birth exposes finite X/Y components in units per play second. Supplying it
-  replaces only the spawned root's captured Drift once. Descendant Drift stays
-  captured. Choosing zero explicitly is different from omitting the vector.
-- Parent (blank means scene root) and its name/tag selector remain independent
-  of the vector space. A selected parent receives the world landing through its
-  inverse composed transform. The spawned node follows that parent thereafter.
-  A collapsed destination that cannot represent the result skips the birth
-  before consuming numbered identities. Source and cooldown controls are unchanged.
-
-The world origin includes the full scene transform, not just the owner's own
-position or rotation. Local offset (3, 4) under a ninety-degree owner rotation
-and X/Y scale (2, 3) contributes (-12, 6) in world space before any further
-ancestor transforms. World offset (3, 4) contributes exactly (3, 4). The same
-linear conversion applies to the initial velocity. Copied Z, rotation and scale
-are untouched; this uses the existing two-dimensional Drift behavior, not new
-Z motion, inherited rotation or an automatic facing direction.
-
-### Compatibility is explicit rather than a silent reinterpretation
-
-Today's old root landing sums ancestor translations, subtracts the scene root
-translation, and adds X/Y offsets. That is not full world placement under
-rotation and scale. With new placement fields absent, that exact path remains.
-Legacy touch spawns remain anchored on the touched node. Existing selected-parent
-spawns already used composed anchor origins plus world offsets, and retain that
-behavior. The current child mechanism is a parent selector, not a boolean flag.
-
-atOwner true opts into the composed actor origin. With atOwner and no space,
-offsets and velocity default to world vectors. Explicit world or local space
-also opts into composed placement. Initial velocity alone does not silently
-change old position semantics. Omitting initial velocity creates no new Drift
-and preserves a Drift already present in the template. None of these defaults
-rewrites an old project or adds absent fields on an unchanged round trip.
-
-### The same code door
-
-~~~js
-import { spawnAction } from './src/systems/rules.js';
-import { snapshotNode } from './editor/js/project.js';
-
-const options = {
-  atOwner: true,
-  space: 'local',
-  x: 3,
-  y: 4,
-  initialVelocity: { x: 5, y: 6 },
-};
-const action = spawnAction(snapshotNode(source), options);
-// Optional attachment uses the existing selector, without changing vector space.
-const attached = spawnAction(snapshotNode(source), {
-  ...options, parent: { kind: 'name', value: 'Carrier' },
-});
-
-// The editor captures and validates the same action through the shared API.
-const visualAction = state.makeSpawnAction(source, options);
-state.addRule(owner, {
-  id: 'launch',
-  when: { kind: 'worldStart' },
-  then: visualAction,
-});
-~~~
-
-spawnAction detaches the template and velocity vector and rejects malformed
-atOwner, space or initialVelocity. The existing project validator checks the
-same new options on import, including nested spawn templates and sequence
-leaves. state.makeSpawnAction requires a source in the authored scene, exactly
-as the source picker does. state.addRule uses the same action builder and
-complete project validation before mutation. runRules dispatches both doors
-through one implementation. Shared optional action fields fit the existing
-project envelope, so no schema change or extra dependency is needed.
-
-### Birth-time velocity belongs to existing physics afterward
-
-World velocity is converted to the chosen birth parent's coordinates because
-Drift is stored and integrated in parent space. Local velocity first passes
-through the actor's full composed linear transform, then the birth-parent
-inverse. This conversion is done once at the firing, never recomputed every
-frame and never added repeatedly like an acceleration. Moving or rotating a
-parent later affects its child in the existing parent-space way.
-
-Births render after the rule pass and join movement, collision and rules on the
-next frame. A template with Physics uses its own mass, bounce and friction:
-inverse-mass separation, normal-only incoming Drift reflection, and exponential
-play-time damping of the tangential Drift. A non-physics shape is an immovable
-wall. Without Physics, Drift still moves but does not gain solid response.
-This does not change the frame order: movement, collision, rules, render.
-
-All previous protections remain: whole-subtree lifetime birth accounting,
-collision-free numbered identities with copied display names, detached subtree
-data, queue-depth limits on each root and descendant with the active segment
-excluded, and destroy retirement of all pending movement. A later same-pass
-destroy of the destination still suppresses its queued births.
-
-### Proof and honest limits
-
-The normal headless CI suite executes tests/spawn-extras.test.js. It checks
-hand-derived chain positions and velocities to 1e-9, including a rotated
-grandparent, nonuniform scale, reflection, shear and a transformed scene root.
-It also exercises local/world divergence, inverse destination conversion,
-touch and absent-field compatibility, one-time Drift assignment, wall bounce,
-friction, mass ratios, tunneling, subtree caps, queue admission, destroy,
-serialization, input rejection and editor/code action parity. Live observations
-are reported with the build rather than implied by these headless proofs.
-
-Physics remains discrete: fast objects can tunnel. There is no added gravity,
-joint solver, continuous collision or rotation dynamics. Open ground remains:
-per-axis velocity spaces, velocity inherited from the owner's own Drift,
-spawn-time rotation inheritance, relative spawn to non-owner nodes, and spawn
-facing direction. The existing action-target and parent selectors are not a
-new arbitrary relative-origin expression.
+The ordinary CI test glob executes tests/compound-sweep.test.js with hand-derived
+contact positions and velocities. It covers legacy origin-part equivalence,
+smallest-pair resolution, whole-node mass, compound bounce and friction, walls,
+relative fast sweeps, queued child motion plus parent Drift, deterministic
+replays, codec compatibility, spawn and destroy protections, and the actual
+mounted inspector's add, offset, edit and remove handlers. The former tunneling
+limit test in tests/spawn-extras.test.js now requires the radius-one projectile
+moving 100 units in one second to stop at x=3 against a width-two wall centered
+at x=5, with Drift reflected to -100 rather than crossing to x=100.
