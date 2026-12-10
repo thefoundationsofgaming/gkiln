@@ -90,3 +90,18 @@ sweep contract, compatibility, controls and executable regression coverage.
 Per-part mass, per-part layers, rotational sweep, joints and a rules-language
 drop-through request remain future work. No dependency or schema change is
 introduced.
+
+
+## Distance joints milestone
+
+December 10, 2026. The first joints shelf adds project-level RIGID and SPRING
+distance links, composed node-local attachments and fixed world anchors. The
+Distance joints panel and shared code API edit the same validated optional data,
+with target capture, spring settings, a selected attachment gizmo, bounded
+admission and endpoint retirement. The dated canon and README document force
+integration, fixed-count partial rigid projection, collision priority, numerical
+damping and variable-step spring stability limits. The absent-list path and
+schema remain unchanged, with no new dependency. Hinges, sliders, motors,
+angular dynamics, per-part mass, per-part layers, rotational sweep, a
+rules-language drop-through command and spawn-recipe cross-instance joints
+remain open ground.
