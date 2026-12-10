@@ -9,14 +9,14 @@ import { bindPlayZoom, mountPlaySettings } from './play-camera-controls.js';
 import { createAudio } from './audio.js';
 import { mountSoundsPanel } from './sounds-panel.js';
 import { createRenderer2D } from '../../src/renderer2d.js';
-import { update as movePreview } from '../../src/systems/movement.js';
+import { update as movePreview, readQueueState } from '../../src/systems/movement.js';
 import { collectTouches } from '../../src/systems/collision.js';
 import { runRules } from '../../src/systems/rules.js';
 import { createKeyState, reduceKey, consumeTaps } from '../../src/key-state.js';
 import { createLoop } from '../../src/loop.js';
 import { createEditorState } from './editor-state.js';
 import { createHistory } from './workspace-tools.js';
-import { createEditorUI } from './editor-ui.js';
+import { createEditorUI, mountQueueInspector } from './editor-ui.js';
 
 import { Node } from '../../src/node.js';
 import { deserializeScene, serializeScene, exportFile, loadWorkspace, saveWorkspace, validateProject } from './project.js';
@@ -42,6 +42,7 @@ let audioPending = false;
 let projectName = 'untitled';
 let state, ui, renderer, ctx, bindings;
 let preview = null;
+let queueInspector;
 let keys = createKeyState();
 let disarmKeys;
 let firstPlayFrame = false;
@@ -112,7 +113,7 @@ document.addEventListener('keydown', event => {
 });
 
 // Tag changes participate in the existing save and undo transaction boundary.
-const mutations = new Set(['moveRule', 'moveCondition', 'moveAction', 'setRuleActions', 'pasteRules', 'renameSelection', 'paintTag', 'alignSelection', 'shiftSelection', 'editInspectorGroup', 'setEditorSettings', 'addTag', 'removeTag', 'addNode', 'moveNode', 'rotateNode', 'scaleNode', 'attachBehavior', 'detachBehavior', 'addRule', 'removeRule', 'renameNode', 'setShapeProperty', 'applyInspectorProperty', 'deleteNode', 'setCameraTarget', 'clearCameraTarget', 'setCameraSmoothing', 'setDefaultPlayZoom', 'createVariable', 'renameVariable', 'removeVariable', 'setVariableStart', 'setTextTemplate']);
+const mutations = new Set(['setQueueDepthLimit', 'putSequencePreset', 'deleteSequencePreset', 'moveRule', 'moveCondition', 'moveAction', 'setRuleActions', 'pasteRules', 'renameSelection', 'paintTag', 'alignSelection', 'shiftSelection', 'editInspectorGroup', 'setEditorSettings', 'addTag', 'removeTag', 'addNode', 'moveNode', 'rotateNode', 'scaleNode', 'attachBehavior', 'detachBehavior', 'addRule', 'removeRule', 'renameNode', 'setShapeProperty', 'applyInspectorProperty', 'deleteNode', 'setCameraTarget', 'clearCameraTarget', 'setCameraSmoothing', 'setDefaultPlayZoom', 'createVariable', 'renameVariable', 'removeVariable', 'setVariableStart', 'setTextTemplate']);
 
 /** Save synchronously after successful edits so a refresh has no pending timer. */
 function autosave() {
@@ -128,6 +129,7 @@ function autosave() {
 
 /** Rebind the panels and clear transient selection and pointer state. */
 function mount(world) {
+  queueInspector?.dispose();
   ui?.painter?.stop();
   if (bindings) {
     bindings.abort();
@@ -179,6 +181,9 @@ function mount(world) {
     },
     changed: workspaceChanged,
     error: report,
+  });
+  queueInspector = mountQueueInspector(document, document.querySelector('.details'), {
+    getRoot: () => preview ?? state.root, getSelectedId: () => state.selection?.id ?? null,
   });
   const recipes = document.querySelector('#sound-recipes');
   if (recipes) mountSoundsPanel(recipes, {
@@ -485,3 +490,12 @@ export function inspectCreationSession() {
 // Some browser automation realms have a separate module cache. A detached
 // global inspection function avoids starting a second editor just to read it.
 globalThis.gkilnCreation = Object.freeze({ inspect: inspectCreationSession });
+
+/** Detached play evidence shares the panel's snapshot, never mutable runtime nodes. */
+globalThis.gkilnChoreography = Object.freeze({ inspect() {
+  const queues = [];
+  function visit(node) { if (node.id) queues.push({ name: node.name, ...readQueueState(node) });
+    for (const child of node.children) visit(child); }
+  visit(preview ?? state.root);
+  return { playing: !!preview, paused: loop.isPaused(), selected: queueInspector.inspect(), queues };
+} });
