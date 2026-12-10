@@ -480,3 +480,8 @@ export function inspectCreationSession() {
     painter: ui.painter.evidence, view: { ...view },
     workspace: { canUndo: history.canUndo, canRedo: history.canRedo, gesture } };
 }
+
+// Inspect the actual mounted editor without importing its entry point again.
+// Some browser automation realms have a separate module cache. A detached
+// global inspection function avoids starting a second editor just to read it.
+globalThis.gkilnCreation = Object.freeze({ inspect: inspectCreationSession });
