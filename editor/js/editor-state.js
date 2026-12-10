@@ -626,7 +626,7 @@ export function createEditorState() {
         : ['every', 'after'].includes(event) ? !Number.isFinite(rule.when.seconds) || rule.when.seconds <= 0
         : event === 'key' ? !validKey : event !== 'worldStart'
           && (event !== 'touch' || typeof target !== 'string' || !target)) return false;
-      if (!['changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn', 'playSound', 'moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'cancelQueuedByLabel', 'setVariable', 'changeVariable', 'appendVariable'].includes(action)) return false;
+      if (!['changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn', 'playSound', 'moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'cancelQueuedByLabel', 'dropThroughOneWay', 'setVariable', 'changeVariable', 'appendVariable'].includes(action)) return false;
       if (action === 'changeColor' && (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color))) return false;
       if (action === 'push' && ![vx, vy].every(Number.isFinite)) return false;
       let conditions;
@@ -653,7 +653,7 @@ export function createEditorState() {
           project.world.rules.push({ id: crypto.randomUUID(), when, then });
           validateProject(project);
         } catch { return false; }
-      } else if (['moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'cancelQueuedByLabel'].includes(action)) {
+      } else if (['moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'cancelQueuedByLabel', 'dropThroughOneWay'].includes(action)) {
         then = copyMoveAction(rule.then);
         if (!then) return false;
       } else if (action === 'playSound') {
