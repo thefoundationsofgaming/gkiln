@@ -73,9 +73,9 @@ test('same-body joint is warned, accepted and a complete no-op',()=>{
 });
 test('destroying an endpoint immediately retires its joint and movement',()=>{
   const a=body('a'),b=body('b',10),w=world(a,b);joint(w);step(w);
-  startMove(a,{kind:'moveBy',dx:10,dy:0,seconds:1});
+  startMove(a,{kind:'moveBy',easing:'linear',dx:10,dy:0,seconds:1});
   assert.equal(executeNodeAction(w,a,{kind:'destroy'}),1);assert.equal(w.joints.length,0);
-  assert.equal(startMove(a,{kind:'moveBy',dx:1,dy:0,seconds:1}),false);run(w,3);
+  assert.equal(startMove(a,{kind:'moveBy',easing:'linear',dx:1,dy:0,seconds:1}),false);run(w,3);
 });
 test('despawned endpoint cannot rebind to a reused identity',()=>{
   const a=body('a'),b=body('b',10),w=world(a,b);joint(w);step(w);
@@ -130,17 +130,17 @@ test('unknown references and invalid imported joints reject without mutation',()
 });
 test('queue cap still rejects in a jointed world and destroy skips owned waits',()=>{
   const a=body('a'),b=body('b',10),w=world(a,b);joint(w);setQueueDepthLimit(b,1);
-  assert.equal(startMove(b,{kind:'moveBy',dx:1,dy:0,seconds:0.1}),true);
-  assert.equal(startMove(b,{kind:'moveBy',dx:100,dy:0,seconds:1,queued:true},a),true);
-  assert.equal(startMove(b,{kind:'moveBy',dx:1,dy:0,seconds:1,queued:true}),false);
+  assert.equal(startMove(b,{kind:'moveBy',easing:'linear',dx:1,dy:0,seconds:0.1}),true);
+  assert.equal(startMove(b,{kind:'moveBy',easing:'linear',dx:100,dy:0,seconds:1,queued:true},a),true);
+  assert.equal(startMove(b,{kind:'moveBy',easing:'linear',dx:1,dy:0,seconds:1,queued:true}),false);
   executeNodeAction(w,a,{kind:'destroy'});run(w,60);assert.equal(readQueueState(b).channels.position.queued.length,0);
   assert.equal(readQueueState(b).channels.position.running,null);
 });
 test('spawn validation and lifetime cap remain active beside joints',()=>{
   const a=body('a'),w=world(a);joint(w,'RIGID',{b:{x:0,y:-10}});
   assert.throws(()=>spawnAction(snapshotNode(body('template')),{initialVelocity:{x:Infinity,y:0}}));
-  a.rules=[{id:'spawn',when:{kind:'worldStart'},then:spawnAction(snapshotNode(body('template')), {initialVelocity:{x:1,y:0}})}];
-  for(let i=0;i<SPAWN_CAP+2;i++)runRules(w,[],true,undefined,1/60);
+  a.rules=[{id:'spawn',when:{kind:'every',seconds:1/60},then:spawnAction(snapshotNode(body('template')), {initialVelocity:{x:1,y:0}})}];
+  for(let i=0;i<SPAWN_CAP+2;i++)runRules(w,[],i===0,undefined,1/60);
   assert.equal(w.children.length,SPAWN_CAP+1);assert.equal(new Set(w.children.map(n=>n.id)).size,w.children.length);
 });
 test('optional copier preserves absence and detached defaults',()=>{
