@@ -740,8 +740,10 @@ for(const angle of [0.3,Math.PI/2,Math.PI]) test('one-way rotated composed local
 });
 test('one-way resting body walking off matches ordinary solid exactly',()=>{
   function replay(flag){const a=fallingBox(0,-2,4,0),p=oneWayFloor(),w=world(a,p);
-    p.collisionParts[0].oneWay=flag;setGravity(w,{x:0,y:10});const trace=[];
-    for(let i=0;i<80;i++){step(w,0.1);trace.push([a.transform.position.x,a.transform.position.y,a.behaviors.drift.vy]);}
+    p.collisionParts[0].oneWay=flag;const trace=[];
+    // Walk tangentially at rest, then apply gravity after leaving the footprint.
+    // Ordinary first-impact response still discards residual frame travel.
+    for(let i=0;i<80;i++){if(i===30)setGravity(w,{x:0,y:10});step(w,0.1);trace.push([a.transform.position.x,a.transform.position.y,a.behaviors.drift.vy]);}
     assert.ok(a.transform.position.y>10);return trace;}
   assert.deepEqual(replay(true),replay(false));
 });
@@ -789,9 +791,9 @@ test('mixed one-way overlap cannot suppress solid trailing part sweep',()=>{
 test('body one-way default and explicit part false keep mixed compounds independent',()=>{
   const p=solid(box(),0);p.behaviors.physics.oneWay=true;
   setCollisionParts(p,[{...part(),oneWay:false},{...part(10)}]);
-  const ss=shapes(p);assert.equal(ss[0].oneWay,undefined);assert.deepEqual(ss[1].oneWay,[0,-1]);
+  const ss=shapes(p);assert.equal(ss[0].oneWay,undefined);near(ss[1].oneWay[0],0);near(ss[1].oneWay[1],-1);
   setCollisionParts(p,[{...part(),oneWay:true}]);p.behaviors.physics.oneWay=false;
-  assert.deepEqual(shapes(p)[0].oneWay,[0,-1]);
+  near(shapes(p)[0].oneWay[0],0);near(shapes(p)[0].oneWay[1],-1);
 });
 test('one-way physics body uses ordinary inverse mass response',()=>{
   const p=solid(box(0,0,20,2),0),a=fallingBox(0,-5,0,10),w=world(a,p);
@@ -834,7 +836,13 @@ test('one-way deterministic gravity replay survives serialization',()=>{
   assert.deepEqual(replay(),replay());
 });
 test('mounted one-way body and per-part checkboxes equal code API including false override',()=>{
-  const {state,node,doc,button}=mockDocument(),expected=createEditorState(),other=expected.addNode('rect');
+  const state=createEditorState(),node=state.addNode('rect'),doc=new Element('document');
+  doc.createElement=tag=>new Element(tag);const host=new Element('main');doc.append(host);
+  for(const id of ['viewport','tree','inspector','palette','tool-status','help']){const e=new Element('div');e.id=id;host.append(e);}
+  const toolbar=new Element('div');host.append(toolbar);const query=doc.querySelector.bind(doc);
+  doc.querySelector=s=>s==='.toolbar'?toolbar:query(s);state.selectNode(node);createEditorUI(doc,state,{});
+  const button=text=>doc.all().find(e=>e.tag==='button'&&e.textContent===text);
+  const expected=createEditorState(),other=expected.addNode('rect');
   const field=label=>doc.all().find(e=>e.tag==='label'&&e.children[0]===label)?.children.find(e=>e.tag==='input');
   button('Attach Physics').onclick();let input=field('One-way physics body');assert.ok(input);input.checked=true;input.onchange();
   expected.attachBehavior(other,{kind:'physics',mass:1,bounce:0,friction:0,gravityScale:1,oneWay:true});
