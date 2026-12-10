@@ -2,6 +2,78 @@ import { collisionAdmission } from '../collision-layers.js';
 import { copyCollisionParts } from '../collision-parts.js';
 import { composeWorldTransform } from '../transform.js';
 
+
+/** Maximum total spin kick per resolved body pair, in radians per second. */
+export const MAX_CONTACT_SPIN_CHANGE = 20;
+const inertiaWarnings = new WeakSet();
+
+/**
+ * Compute mass moment about the node origin, never a center of mass.
+ * The visible base contributes even when collision parts replace its collider.
+ * Each part contributes independently, including sensor parts as authored mass.
+ * In composed world geometry a box is m*(|u|^2+|v|^2)/3 and an ellipse
+ * is m*(|u|^2+|v|^2)/4, where u and v are half-axis vectors.
+ * Add m*|offset|^2 for each part. Identity transforms give the familiar
+ * box m*(w*w+h*h)/12 and circle m*r*r/2 formulas.
+ * @param {object} node Body. @param {number[]} parent Composed parent matrix.
+ * @returns {number} World-space mass moment; nonfinite results fail safe.
+ */
+export function momentOfInertia(node,parent=[1,0,0,1,0,0]) {
+  const mass = node.behaviors?.physics?.mass ?? 1;
+  const m = composeWorldTransform(parent,node.transform);
+  const square = (x,y) => x*x+y*y;
+  const box = (w,h) => (square(m[0]*w,m[1]*w)+square(m[2]*h,m[3]*h))/12;
+  const s = node.shape;
+  let inertia = s?.kind === 'rect' ? mass*box(s.w,s.h)
+    : s?.kind === 'circle' ? mass*s.r*s.r*(square(m[0],m[1])+square(m[2],m[3]))/4 : 0;
+  for (const p of copyCollisionParts(node.collisionParts) ?? []) {
+    inertia += (p.mass ?? mass)*(box(p.w,p.h)+square(m[0]*p.x+m[2]*p.y,m[1]*p.x+m[3]*p.y));
+  }
+  return inertia;
+}
+
+/**
+ * Choose a deterministic contact patch midpoint, not either shape's center.
+ * Normal supports locate the plane; intersected tangent supports locate the
+ * patch. This makes a centered face strike torque-free and retains off-center
+ * leverage. Curves use exact affine supports, not an axis-aligned substitute.
+ * Angular-off pairs skip this work entirely, preserving their numerical path.
+ */
+function angularContact(hit,a,b) {
+  if (!a.origin && !b.origin) return hit;
+  const n = hit.normal, t = [-n[1],n[0]];
+  const along = (s,d) => dot(support(s,d),t);
+  const low = Math.max(along(a,t.map(v=>-v)),along(b,t.map(v=>-v)));
+  const high = Math.min(along(a,t),along(b,t));
+  const tangent = (low+high)/2;
+  const normal = (dot(support(a,n),n)+dot(support(b,n.map(v=>-v)),n))/2;
+  const point = [n[0]*normal+t[0]*tangent,n[1]*normal+t[1]*tangent];
+  return {...hit,armA:a.origin && sub(point,a.origin),armB:b.origin && sub(point,b.origin)};
+}
+
+/**
+ * Apply the summed correction, restitution and friction angular impulse once.
+ * No orientation changes inside collision: linear collision keeps final authority.
+ * Reflection of a parent reverses the sign of its child's local rotation axis.
+ * Zero/nonfinite inertia warns once per live body and never poisons spin.
+ */
+function applyContactSpin(entry,impulse) {
+  const p = solid(entry);
+  if (p?.angularResponse !== true) return;
+  const inertia = momentOfInertia(entry.node,entry.parent);
+  if (!(inertia > 0) || !Number.isFinite(inertia)) {
+    if (!inertiaWarnings.has(entry.node)) {
+      inertiaWarnings.add(entry.node);
+      console.warn('Angular response suspended: zero or nonfinite inertia for '+entry.node.name);
+    }
+    return;
+  }
+  const [a,b,c,d] = entry.parent;
+  const delta = Math.max(-MAX_CONTACT_SPIN_CHANGE,Math.min(MAX_CONTACT_SPIN_CHANGE,impulse/inertia));
+  const spin = (p.spin ?? 0)+delta*Math.sign(a*d-b*c);
+  if (Number.isFinite(spin) && delta) p.spin = spin;
+}
+
 /** Play-only pair history. Weak ownership never adds fields to project nodes. */
 const overlaps = new WeakMap();
 /** Prior touching part indices prevent filter edits from inventing legacy exits. */
@@ -94,7 +166,7 @@ export function resetOverlaps(world) {
 export function collisionShape(node, m) {
   const s = node.shape, rect = s.kind === 'rect';
   const u = rect ? s.w / 2 : s.r, v = rect ? s.h / 2 : s.r;
-  return { node, ...(node.behaviors?.physics?.sensor === true && {sensor:true}),
+  return { node, ...(node.behaviors?.physics?.angularResponse === true && {origin:[m[4],m[5]]}), ...(node.behaviors?.physics?.sensor === true && {sensor:true}),
     ...(node.behaviors?.physics?.oneWay === true && {oneWay:localUp(m)}), kind: s.kind, x: m[4], y: m[5],
     u: [m[0]*u, m[1]*u], v: [m[2]*v, m[3]*v] };
 }
@@ -112,6 +184,7 @@ export function collisionShapes(node,m) {
   if (!parts?.length) return node.shape?.kind === 'rect' || node.shape?.kind === 'circle'
     ? [collisionShape(node,m)] : [];
   return parts.map(p => ({...collisionShape({shape:{kind:'rect',w:p.w,h:p.h}},m),node,
+    ...(node.behaviors?.physics?.angularResponse === true && {origin:[m[4],m[5]]}),
     ...(p.layer !== undefined && {layer:p.layer}),
     ...(p.mass !== undefined && {mass:p.mass}),
     ...((p.sensor === true || node.behaviors?.physics?.sensor === true) && {sensor:true}),
@@ -168,7 +241,7 @@ function responseContact(a,b,aa=a,bb=b,travel=[0,0],admits=()=>true) {
     if (!admits(a[x],b[y]) || a[x].sensor || b[y].sensor) continue;
     const hit = contactTranslation(a[x],b[y]);
     if (hit && allowsResponse(aa[x],bb[y],hit,travel)
-        && (!best || hit.depth < best.depth)) best = {...hit,massA:a[x].mass,massB:b[y].mass};
+        && (!best || hit.depth < best.depth)) best = angularContact({...hit,massA:a[x].mass,massB:b[y].mass},a[x],b[y]);
   }
   return best;
 }
@@ -508,6 +581,8 @@ function respondVelocity(entry,normal,dt) {
   const x = normal[0]*outgoing+(v[0]-normal[0]*incoming)*damping;
   const y = normal[1]*outgoing+(v[1]-normal[1]*incoming)*damping;
   [drift.vx,drift.vy] = localVector(entry.parent,x,y);
+  // The actual node-owned linear impulse includes normal stopping/bounce and tangent friction.
+  return [(x-v[0])*settings.mass,(y-v[1])*settings.mass];
 }
 
 /**
@@ -622,7 +697,11 @@ function sweptContact(a,b,old,admits) {
   for (const x of aa) for (const y of bb) {
     if (!admits(x,y)) continue;
     const hit = sweepTranslation(x,y,travel);
-    if (hit && allowsResponse(x,y,hit,travel) && (!best || hit.time < best.time)) best = {...hit,travel,massA:x.mass,massB:y.mass};
+    if (hit && allowsResponse(x,y,hit,travel) && (!best || hit.time < best.time)) {
+      const at = (s,d) => ({...s,x:s.x+d[0]*hit.time,y:s.y+d[1]*hit.time,
+        ...(s.origin && {origin:s.origin.map((v,i)=>v+d[i]*hit.time)})});
+      best = angularContact({...hit,travel,massA:x.mass,massB:y.mass},at(x,da),at(y,db));
+    }
   }
   return best;
 }
@@ -655,6 +734,7 @@ export function resolvePhysics(world,dt) {
     old?.get(a.node),old?.get(b.node),
     sub(velocity.get(a.node),velocity.get(b.node)).map(v=>v*dt),admits);
   const contacts = new Map(), corrected = new Set();
+  const torque = new Map();
   const resolved = [];
   impacts.set(world,resolved);
   const key = (i,j) => i+':'+j;
@@ -666,13 +746,17 @@ export function resolvePhysics(world,dt) {
    * @param {object} a First body. @param {object} b Second body.
    * @param {number[]} vector World correction. @param {object} hit Chosen parts.
    */
-  function separate(a,b,vector,hit) {
+  function separate(a,b,vector,hit,id) {
     const pa = solid(a), pb = solid(b);
     const ma = pa ? hit.massA ?? pa.mass : Infinity;
     const mb = pb ? hit.massB ?? pb.mass : Infinity;
     const smallest = Math.min(ma,mb);
     const wa = pa ? smallest/ma : 0, wb = pb ? smallest/mb : 0;
     if (!wa && !wb) return;
+    const kicks = torque.get(id) ?? [0,0];
+    if (hit.armA && pa) kicks[0] += cross(hit.armA,vector.map(v=>-v*wa/(wa+wb)*ma/dt));
+    if (hit.armB && pb) kicks[1] += cross(hit.armB,vector.map(v=>v*wb/(wa+wb)*mb/dt));
+    torque.set(id,kicks);
     if (pa) translate(a,-vector[0]*wa/(wa+wb),-vector[1]*wa/(wa+wb));
     if (pb) translate(b,vector[0]*wb/(wa+wb),vector[1]*wb/(wa+wb));
   }
@@ -689,7 +773,7 @@ export function resolvePhysics(world,dt) {
       const {i,j} = event, a = entries[i], b = entries[j];
       // Re-read the remaining segment after any earlier pair correction.
       const hit = sweptContact(a,b,old,admits); if (!hit) continue;
-      separate(a,b,hit.travel.map(v=>v*(1-hit.time)),hit);
+      separate(a,b,hit.travel.map(v=>v*(1-hit.time)),hit,key(i,j));
       contacts.set(key(i,j),hit); corrected.add(key(i,j));
       entries = responseShapes(world);
     }
@@ -705,7 +789,7 @@ export function resolvePhysics(world,dt) {
       const hit = gatedContact(a,b);
       const tolerance = 1e-10*Math.max(1,...[...a.shapes,...b.shapes].flatMap(s=>[length(s.u),length(s.v)]));
       if (!hit || hit.depth <= tolerance) continue;
-      separate(a,b,hit.normal.map(n=>n*hit.depth),hit);
+      separate(a,b,hit.normal.map(n=>n*hit.depth),hit,id);
       contacts.set(id,hit); corrected.add(id); changed = true;
       entries = responseShapes(world);
     }
@@ -721,7 +805,9 @@ export function resolvePhysics(world,dt) {
     Object.defineProperty(pair,'impactSpeed',{value:Math.max(0,
       dot(sub(velocity.get(a.node),velocity.get(b.node)),hit.normal))});
     resolved.push(pair);
-    respondVelocity(a,hit.normal,dt);
-    respondVelocity(b,hit.normal.map(n=>-n),dt);
+    const ja = respondVelocity(a,hit.normal,dt), jb = respondVelocity(b,hit.normal.map(n=>-n),dt);
+    const kicks = torque.get(key(i,j)) ?? [0,0];
+    applyContactSpin(a,kicks[0]+(hit.armA && ja ? cross(hit.armA,ja) : 0));
+    applyContactSpin(b,kicks[1]+(hit.armB && jb ? cross(hit.armB,jb) : 0));
   }
 }
