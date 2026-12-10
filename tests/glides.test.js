@@ -845,3 +845,67 @@ test('instant queued entries and zero-duration loops cannot hang the movement pa
   update(world, 0.25); assert.ok(Number.isFinite(node.transform.scale.x));
   cancelMove(node); const held = node.transform.scale.x; update(world, 100); assert.equal(node.transform.scale.x, held);
 });
+
+/**
+ * Owner ruling: cancellation preserves the running interpolation, but removes
+ * its permission to re-enter. The existing action flag is the only loop state.
+ * Positive-duration exact clock samples prove that cancel is not replacement.
+ */
+for (const channel of ['position', 'rotation', 'scale']) {
+  for (const [easing, values] of Object.entries(samples)) test('active loop cancel keeps landing duration and easing: ' + channel + ' ' + easing, () => {
+    const { world, node } = scene(); node.transform.position.x = 0;
+    const action = channel === 'rotation' ? turn(80, 2, { easing, loop: true, label: 'orbit' })
+      : channel === 'scale' ? grow(5, 2, { easing, loop: true, label: 'orbit' })
+      : { ...queuedBy(80, 0, 2, easing), loop: true, label: 'orbit' };
+    const read = () => channel === 'rotation' ? degreesOf(node) : channel === 'scale' ? node.transform.scale.x : node.transform.position.x;
+    const expected = u => channel === 'scale' ? 1 + 4*u : 80*u;
+    startMove(node, action); update(world, 0.5); near(read(), expected(values[0]));
+    const held = read(); cancelQueuedByLabel(world, node.id, { label: 'orbit' }); near(read(), held);
+    update(world, 0.5); near(read(), expected(values[1]));
+    update(world, 0.5); near(read(), expected(values[2]));
+    update(world, 0.5); near(read(), expected(1));
+    update(world, 20); near(read(), expected(1));
+    // Runtime suppression never mutates the caller's serializable definition.
+    assert.equal(action.loop, true);
+  });
+}
+
+test('active matching loops stop re-entry across channels while other queues survive', () => {
+  const { world, node } = scene(); node.transform.position.x = 0;
+  for (const action of [queuedBy(80), turn(80), grow(2)]) {
+    startMove(node, { ...action, label: 'orbit', loop: true });
+    startMove(node, { ...action, label: 'orbit', loop: true });
+    startMove(node, { ...action, label: 'keep' });
+    startMove(node, action);
+  }
+  update(world, 0.5);
+  executeNodeAction(world, node, { kind: 'cancelQueuedByLabel', label: 'orbit' });
+  update(world, 0.5); near(degreesOf(node), 80); assert.equal(node.transform.scale.x, 2);
+  update(world, 2); near(degreesOf(node), 240); assert.equal(node.transform.scale.x, 8); assert.equal(node.transform.position.x, 240);
+  update(world, 20); near(degreesOf(node), 240); assert.equal(node.transform.scale.x, 8);
+});
+
+test('cancel missing labels never suppresses another active loop', () => {
+  const { world, node } = scene();
+  startMove(node, turn(80, 1, { label: 'keep', loop: true }));
+  update(world, 0.5); cancelQueuedByLabel(world, node.id, { label: 'missing' });
+  update(world, 2.5); near(degreesOf(node), 240);
+});
+
+test('active looping named run cancels through both visual rules and code helpers', () => {
+  const state = createEditorState(), node = state.addNode('rect');
+  for (const [i, then] of [turn(80, 1, { loop: true, label: 'dance' }), turn(40, 1, { loop: true, label: 'dance' })].entries()) {
+    assert.equal(state.addRule(node, { id: 'dance' + i, when: { kind: 'worldStart' }, then }), true);
+  }
+  assert.equal(state.addRule(node, { id: 'cancel', when: { kind: 'after', seconds: 2.5 },
+    then: { kind: 'cancelQueuedByLabel', label: 'dance' } }), true);
+  const saved = serializeScene(state.root), a = deserializeScene(saved, name => new Node(name)), b = deserializeScene(saved, name => new Node(name));
+  runRules(a, [], true); runRules(b, [], true);
+  update(a, 2.5); update(b, 2.5);
+  runRules(a, [], false, undefined, 2.5); cancelQueuedByLabel(b, node.id, { label: 'dance' });
+  near(degreesOf(a.children[0]), 160); near(degreesOf(b.children[0]), 160);
+  update(a, 0.5); update(b, 0.5); near(degreesOf(a.children[0]), 200);
+  update(a, 20); update(b, 20); near(degreesOf(a.children[0]), 200);
+  assert.deepEqual(a.children[0].transform, b.children[0].transform);
+  assert.deepEqual(serializeScene(state.root), saved);
+});
