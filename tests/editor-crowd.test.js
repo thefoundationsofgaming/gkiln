@@ -362,8 +362,8 @@ test('mounted rules panel motor degree fields enabled states and code match shar
   select('Motor on','on');assert.deepEqual(node.rules[0].then,jointMotorSpeedAction(-45,{on:true}));
   select('Motor on','unchanged');assert.deepEqual(node.rules[0].then,jointMotorSpeedAction(-45));
   assert.equal(all().some(n=>n.tagName==='label'&&n.children[0]==='Target matching'),false);
-  assert.ok(all().some(n=>n.tagName==='pre'&&n.textContent.includes('jointMotorSpeedAction(-45)')));
-  assert.ok(all().some(n=>n.tagName==='p'&&n.textContent.includes('brakes relative spin')));
+  assert.ok(all().some(n=>n.tagName==='pre'&&n.textContent.includes('jointMotorSpeedAction(-45, {})')));
+  assert.ok(all().some(n=>n.tagName==='p'&&n.textContent.includes('brakes relative velocity')));
   const stored=serializeScene(visual.state.root);assert.deepEqual(serializeScene(deserializeScene(stored,make)),stored);
   assert.deepEqual(errors,[]);
 });
@@ -425,4 +425,45 @@ test('servo selected target overlay follows world camera and enabled state',()=>
   assert.deepEqual(calls[0],['arc',70,60,9,0,Math.PI*2]);assert.equal(calls.length,5);
   calls.length=0;n.behaviors.physics.positionServo.enabled=false;drawServoTarget(ctx,n,{x:0,y:0,zoom:1});
   drawServoTarget(ctx,null,{x:0,y:0,zoom:1});assert.deepEqual(calls,[]);
+});
+
+
+/** Slider panel uses the same validated fields and unit boundary as code. */
+test('mounted slider motor panel matches world-unit code API and display-only rail arrow',()=>{
+  class JointElement extends Element {set innerHTML(value){assert.equal(value,'');this.replaceChildren();}}
+  const doc=new JointElement(),host=new JointElement();doc.append(host);doc.createElement=tag=>new JointElement(tag);
+  const state=createEditorState(),code=createEditorState(),errors=[];
+  const a=state.addNode('rect',{x:10,y:20}),b=code.addNode('rect',{x:10,y:20});b.id=a.id;
+  const api=mountJointsPanel(doc,host,state,{active:()=>true,changed:()=>{},report:e=>errors.push(e),view:{x:0,y:0,zoom:1}});
+  const click=text=>{const e=host.all().find(e=>e.tagName==='button'&&e.textContent===text);assert.ok(e,text);e.emit('click');};
+  const input=(label,value)=>{const e=host.all().find(e=>e.attrs['aria-label']===label);assert.ok(e,label);e.value=value;e.emit('change');};
+  click('Add slider joint');input('Slider motor','on');input('Motor speed units per second','-90');
+  input('Motor strength units per second squared (blank 360)','180');
+  code.addJoint({name:'Rail 1',kind:'SLIDER',a:{x:10,y:20},b:{nodeId:b.id},motorEnabled:true,motorSpeed:-90,motorStrength:180});
+  assert.deepEqual(state.root.joints,code.root.joints);
+  const codeBlock=host.all().find(e=>e.tagName==='pre').textContent;
+  close(Number(codeBlock.match(/"motorSpeed": (-?[0-9.]+)/)[1]),-90);
+  close(Number(codeBlock.match(/"motorStrength": ([0-9.]+)/)[1]),180);
+  const lines=[];api.draw({save(){},restore(){},beginPath(){},moveTo(){},lineTo(x,y){lines.push([x,y]);},arc(){},closePath(){},fill(){},stroke(){},setLineDash(){}});
+  assert.ok(lines.length>=4,'motor slider has signed arrow plus rail and anchor line');
+  const before=JSON.stringify(state.root.joints);input('Motor strength units per second squared (blank 360)','0');
+  assert.equal(JSON.stringify(state.root.joints),before);assert.equal(errors.length,1);
+  input('Motor strength units per second squared (blank 360)','');
+  assert.equal(Object.hasOwn(state.root.joints[0],'motorStrength'),false);
+  input('Slider motor','off');assert.equal(state.root.joints[0].motorEnabled,false);
+});
+
+test('mounted slider motor rules retain kind units and three-state enable flag',()=>{
+  const errors=[],visual=uiFixture(undefined,errors),node=visual.activate('rect');
+  const all=()=>visual.doc.querySelector('#inspector').all();
+  const click=text=>{const e=all().find(n=>n.tagName==='button'&&n.textContent===text);assert.ok(e,text);e.onclick();};
+  const select=(label,value)=>{const e=all().find(n=>n.tagName==='label'&&n.children[0]===label)?.children.find(n=>n.tagName==='select');assert.ok(e,label);e.value=value;e.onchange();};
+  click('Add rule');select('Then','setJointMotorSpeed');select('Motor joint kind','SLIDER');
+  const speed=visual.field('Motor speed (units/s)');assert.ok(speed);speed.value='-24';speed.oninput();
+  assert.deepEqual(node.rules[0].then,jointMotorSpeedAction(-24,{jointKind:'SLIDER'}));
+  for(const [value,on] of [['off',false],['on',true],['unchanged',undefined]]){
+    select('Motor on',value);assert.deepEqual(node.rules[0].then,jointMotorSpeedAction(-24,{jointKind:'SLIDER',on}));
+  }
+  const saved=serializeScene(visual.state.root);assert.deepEqual(serializeScene(deserializeScene(saved,make)),saved);
+  assert.deepEqual(errors,[]);
 });
