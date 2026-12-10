@@ -853,3 +853,170 @@ test('mounted one-way body and per-part checkboxes equal code API including fals
   input.checked=true;input.onchange();expected.setCollisionParts(other,[{x:0,y:0,w:100,h:64,oneWay:true}]);
   assert.deepEqual(node.collisionParts,other.collisionParts);
 });
+
+/**
+ * Drop-through acceptance suite. These tests use the production frame order,
+ * composed shapes, queues, rule dispatch, codec and mounted action picker.
+ * Countdown assertions count collision passes, never time or rendering speed.
+ */
+import { DROP_THROUGH_FRAMES, readOneWayPass, resetOverlaps } from '../src/systems/collision.js';
+import { dropThroughOneWay, copyMoveAction, readQueueState, cancelQueuedByLabel } from '../src/systems/movement.js';
+function dropScene() {
+  const a=fallingBox(0,-2,0,0),p=oneWayFloor(),floor=box(0,20,30,2),w=world(a,p,floor);
+  a.id='actor';p.id='platform';floor.id='floor';a.name='Actor';a.tags=['players'];
+  return {a,p,floor,w};
+}
+const dropRule = (then={kind:'dropThroughOneWay'}) => ({id:'drop',
+  when:{kind:'key',code:'ArrowDown',label:'ArrowDown',mode:'pressed'},then});
+function tapDrop(w,first=false) { runRules(w,[],first,{held:new Set(),taps:['ArrowDown']}); }
+const glideAction = (extra={}) => ({kind:'moveBy',dx:0,dy:0,seconds:1,easing:'linear',...extra});
+
+test('drop key from rest falls through one-way and lands on solid below',()=>{
+  const {a,w}=dropScene();a.rules=[dropRule()];setGravity(w,{x:0,y:60});
+  step(w,1/60);near(a.transform.position.y,-2);tapDrop(w,true);
+  assert.equal(readOneWayPass(a),DROP_THROUGH_FRAMES);
+  let below=false;for(let i=0;i<180;i++){step(w,1/60);below ||= a.transform.position.y>2;}
+  assert.ok(below);near(a.transform.position.y,18);near(a.behaviors.drift.vy,0);
+  assert.equal(readOneWayPass(a),0);
+});
+test('drop has no one-way correction bounce friction or velocity mutation',()=>{
+  const {a,w}=dropScene();a.behaviors.physics.bounce=1;a.behaviors.physics.friction=1;
+  a.behaviors.drift.vx=3;a.behaviors.drift.vy=4;
+  assert.equal(dropThroughOneWay(w,a.id),true);step(w,0.5);
+  near(a.transform.position.x,1.5);near(a.transform.position.y,0);
+  near(a.behaviors.drift.vx,3);near(a.behaviors.drift.vy,4);
+});
+test('drop remains active when ordinary solid floor arrests travel mid-overlap',()=>{
+  const {a,floor,w}=dropScene();floor.transform.position.y=1;
+  dropThroughOneWay(w,a.id);a.behaviors.drift.vy=10;step(w,0.1);
+  near(a.transform.position.y,-1);near(a.behaviors.drift.vy,0);
+  assert.equal(readOneWayPass(a),29);
+});
+test('drop solid sibling and side wall retain first-impact authority',()=>{
+  const {a,p,w}=dropScene();setCollisionParts(p,[part(0,0,20,2),{...part(0,5,20,2),oneWay:false}]);
+  p.collisionParts[0].oneWay=true;dropThroughOneWay(w,a.id);a.behaviors.drift.vy=100;
+  step(w,0.1);near(a.transform.position.y,3);near(a.behaviors.drift.vy,0);
+  const wall=box(4,3,2,100);w.addChild(wall);a.behaviors.drift.vx=100;
+  step(w,0.1);near(a.transform.position.x,2);near(a.behaviors.drift.vx,0);
+});
+test('drop clears fully then rises through and lands on the same platform',()=>{
+  const {a,w}=dropScene();dropThroughOneWay(w,a.id);a.behaviors.drift.vy=6;
+  step(w,1);near(a.transform.position.y,4);assert.equal(readOneWayPass(a),0);
+  a.behaviors.drift.vy=-10;step(w,1);near(a.transform.position.y,-6);
+  a.behaviors.drift.vy=10;step(w,1);near(a.transform.position.y,-2);near(a.behaviors.drift.vy,0);
+});
+test('drop expires after thirty overlapping passes and top supports again',()=>{
+  const {a,w}=dropScene();dropThroughOneWay(w,a.id);
+  for(let i=1;i<=DROP_THROUGH_FRAMES;i++){step(w,1/60);assert.equal(readOneWayPass(a),DROP_THROUGH_FRAMES-i);}
+  a.behaviors.drift.vy=10;step(w,0.1);near(a.transform.position.y,-2);near(a.behaviors.drift.vy,0);
+});
+test('drop timeout below the supporting plane does not invent penetration recovery',()=>{
+  const {a,w}=dropScene();a.transform.position.y=0;dropThroughOneWay(w,a.id);
+  for(let i=0;i<30;i++)step(w,0.01);assert.equal(readOneWayPass(a),0);
+  a.behaviors.drift.vy=1;step(w,1);near(a.transform.position.y,1);near(a.behaviors.drift.vy,1);
+});
+test('drop refresh replaces countdown without stacking',()=>{
+  const {a,w}=dropScene();dropThroughOneWay(w,a.id);
+  for(let i=0;i<29;i++)step(w,0.01);assert.equal(readOneWayPass(a),1);
+  for(let i=0;i<100;i++)dropThroughOneWay(w,a.id);
+  assert.equal(readOneWayPass(a),30);for(let i=0;i<30;i++)step(w,0.01);
+  assert.equal(readOneWayPass(a),0);
+});
+test('drop waits until clear of every admitted one-way part',()=>{
+  const {a,p,w}=dropScene();setCollisionParts(p,[{...part(0,0,20,2),oneWay:true},{...part(0,3,20,2),oneWay:true}]);
+  dropThroughOneWay(w,a.id);a.behaviors.drift.vy=4;step(w,1);
+  near(a.transform.position.y,2);assert.equal(readOneWayPass(a),29);
+  step(w,1);assert.equal(readOneWayPass(a),0);
+});
+test('drop sensors still fire collision edges during realized passage',()=>{
+  const {a,w}=dropScene(),sensor=box(0,1,20,1);sensorBody(solid(sensor));w.addChild(sensor);
+  createVariable(w,'hits',0);sensor.rules=[collideRule('sense','collidesWith',{filter:'name',name:'Actor'})];
+  dropThroughOneWay(w,a.id);a.behaviors.drift.vy=10;collisionStep(w,0.5,true);
+  near(a.transform.position.y,3);near(a.behaviors.drift.vy,10);near(getVariable(w,'hits'),1);
+});
+test('drop filtered one-way pairs remain invisible and do not hold clearance',()=>{
+  const {a,p,w}=dropScene();addCollisionLayer(w,'Ghost');
+  setCollisionFilter(a,{layer:'Ghost',collidesWith:[]});
+  dropThroughOneWay(w,a.id);const pairs=step(w,0.1);
+  assert.equal(pairs.some(pair=>pair.includes(p)),false);assert.equal(pairs.collisionEdges.begins.length,0);
+  assert.equal(readOneWayPass(a),0);
+});
+for(const kind of ['name','tag'])test('drop resolves '+kind+' targets without affecting owner',()=>{
+  const {a,w}=dropScene(),owner=new Node('Controller');owner.id='controller';w.addChild(owner);
+  const target={kind,value:kind==='name'?'Actor':'players'};owner.rules=[dropRule({kind:'dropThroughOneWay',target})];
+  tapDrop(w,true);assert.equal(readOneWayPass(a),30);assert.equal(readOneWayPass(owner),0);
+  step(w,0.01);assert.equal(dropThroughOneWay(w,owner.id,{target}),true);assert.equal(readOneWayPass(a),30);
+});
+test('drop failed condition consumes key press instead of retrying',()=>{
+  const {a,w}=dropScene();createVariable(w,'gate',0);a.rules=[{...dropRule(),conditions:[{kind:'exactly',variable:'gate',value:1}]}];
+  tapDrop(w,true);assert.equal(readOneWayPass(a),0);setVariable(w,'gate',1);
+  runRules(w,[],false,{held:new Set(),taps:[]});assert.equal(readOneWayPass(a),0);
+  tapDrop(w);assert.equal(readOneWayPass(a),30);
+});
+test('drop queued command obeys position cap and preserves following FIFO work',()=>{
+  const {a,w}=dropScene();setQueueDepthLimit(a,0);assert.equal(startMove(a,glideAction()),true);
+  assert.equal(dropThroughOneWay(w,a.id,{queued:true}),false);assert.equal(readOneWayPass(a),0);
+  setQueueDepthLimit(a,2);assert.equal(dropThroughOneWay(w,a.id,{queued:true,label:'drop'}),true);
+  assert.equal(startMove(a,glideAction({dx:5,seconds:0,queued:true})),true);
+  assert.equal(dropThroughOneWay(w,a.id,{queued:true}),false);
+  update(w,1);assert.equal(readOneWayPass(a),30);near(a.transform.position.x,5);
+  assert.equal(readQueueState(a).channels.position.queued.length,0);
+});
+test('drop queue label cancellation and destroy owner retirement prevent dispatch',()=>{
+  const {a,w}=dropScene(),owner=new Node('Owner');owner.id='owner';w.addChild(owner);
+  startMove(a,glideAction());dropThroughOneWay(w,a.id,{queued:true,label:'cancel'});
+  cancelQueuedByLabel(w,a.id,{label:'cancel'});update(w,1);assert.equal(readOneWayPass(a),0);
+  startMove(a,glideAction());executeNodeAction(w,owner,{kind:'dropThroughOneWay',queued:true,target:{kind:'name',value:'Actor'}});
+  executeNodeAction(w,owner,{kind:'destroy'});update(w,1);assert.equal(readOneWayPass(a),0);
+});
+test('drop destroy takes state and later actions cannot revive a retired target',()=>{
+  const {a,w}=dropScene();dropThroughOneWay(w,a.id);assert.equal(readOneWayPass(a),30);
+  executeNodeAction(w,a,{kind:'destroy'});assert.equal(readOneWayPass(a),0);
+  assert.equal(executeNodeAction(w,a,{kind:'dropThroughOneWay'}),0);
+  assert.equal(startMove(a,{kind:'dropThroughOneWay'}),false);
+});
+test('drop fresh play reset clears countdown without serializing it',()=>{
+  const {a,w}=dropScene();dropThroughOneWay(w,a.id);resetOverlaps(w);assert.equal(readOneWayPass(a),0);
+});
+test('drop codec before during and after has no runtime state and no migration',()=>{
+  const state=createEditorState(),a=state.addNode('rect');state.addRule(a,dropRule());
+  const saved=serializeScene(state.root);dropThroughOneWay(state.root,a.id);
+  assert.equal(readOneWayPass(a),30);assert.deepEqual(serializeScene(state.root),saved);
+  const restored=deserializeScene(saved,name=>new Node(name));assert.equal(readOneWayPass(restored.children[0]),0);
+  assert.deepEqual(serializeScene(restored),saved);step(state.root,0.1);
+  assert.equal(readOneWayPass(a),0);assert.deepEqual(serializeScene(state.root),saved);
+});
+test('drop action validates malformed targets queue metadata and preset roundtrip',()=>{
+  const state=createEditorState(),a=state.addNode('rect');
+  for(const then of [{kind:'dropThroughOneWay',target:{kind:'id',value:'x'}},{kind:'dropThroughOneWay',queued:'yes'},
+    {kind:'dropThroughOneWay',queued:true,loop:true},{kind:'dropThroughOneWay',label:'x'}]) {
+    assert.equal(copyMoveAction(then),null);assert.equal(state.addRule(a,dropRule(then)),false);
+  }
+  state.putSequencePreset({id:'drop-preset',name:'Drop',actions:[{kind:'dropThroughOneWay',target:{kind:'name',value:a.name}}]});
+  assert.equal(state.addRule(a,dropRule({kind:'runPreset',presetId:'drop-preset'})),true);
+  const copy=deserializeScene(serializeScene(state.root),name=>new Node(name));tapDrop(copy,true);
+  assert.equal(readOneWayPass(copy.children[0]),30);
+});
+test('drop deterministic replay including countdown and collision edges',()=>{
+  const replay=()=>{const {a,w}=dropScene();a.rules=[dropRule()];setGravity(w,{x:0,y:60});
+    const trace=[];for(let i=0;i<180;i++){if(i===1||i===8)tapDrop(w,i===1);
+      const pairs=step(w,1/60);trace.push([a.transform.position.y,a.behaviors.drift.vy,readOneWayPass(a),pairs.collisionEdges.begins.length]);}return trace;};
+  assert.deepEqual(replay(),replay());
+});
+test('mounted drop picker key targets and queue checkbox equal code API',()=>{
+  const state=createEditorState(),node=state.addNode('rect'),doc=new Element('document');
+  doc.createElement=tag=>new Element(tag);for(const id of ['viewport','tree','inspector','palette','tool-status','help']){const e=new Element('div');e.id=id;doc.append(e);}
+  const toolbar=new Element('div');doc.append(toolbar);const query=doc.querySelector.bind(doc);
+  doc.querySelector=s=>s==='.toolbar'?toolbar:query(s);state.selectNode(node);createEditorUI(doc,state,{});
+  const button=text=>doc.all().find(e=>e.tag==='button'&&e.textContent===text);
+  const field=label=>doc.all().find(e=>e.tag==='label'&&e.children[0]===label)?.children.find(e=>e.tag==='input'||e.tag==='select');
+  button('Add rule').onclick();let input=field('Then');assert.ok(input.options.some(o=>o.value==='dropThroughOneWay'));
+  input.value='dropThroughOneWay';input.onchange();assert.equal(node.rules[0].then.kind,'dropThroughOneWay');
+  input=field('Target (blank means this node)');input.value='Actor';input.onchange();
+  let wait=doc.all().find(e=>e.tag==='label'&&e.textContent==='Wait for the current move to finish').children[0];
+  wait.checked=true;wait.onchange();
+  assert.deepEqual(node.rules[0].then,{kind:'dropThroughOneWay',target:{kind:'name',value:'Actor'},queued:true});
+  const code=createEditorState(),other=code.addNode('rect');
+  assert.equal(code.addRule(other,{...node.rules[0],id:'code'}),true);
+  assert.deepEqual(other.rules[0].then,node.rules[0].then);
+});
