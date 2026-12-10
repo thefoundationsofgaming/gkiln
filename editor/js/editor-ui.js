@@ -1136,7 +1136,10 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           toggle.type = 'checkbox'; toggle.checked = separate;
           toggle.addEventListener('change', () => {
             if (toggle.checked) { separateScaleFactors.add(rule.id); refresh(); }
-            else { separateScaleFactors.delete(rule.id); edit({ then: { ...current().then, y: current().then.x } }); }
+            else {
+              separateScaleFactors.delete(rule.id);
+              if (edit({ then: { ...current().then, y: current().then.x } })) refresh();
+            }
           });
           const caption = doc.createElement('span'); caption.textContent = 'Separate factors';
           label.append(toggle, caption); panel.append(label);
