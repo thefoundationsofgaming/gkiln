@@ -1439,3 +1439,126 @@ code parity and the actual visual factor controls. This extends existing canon;
 DESIGN.md and ROADMAP.md need no append for an engineering addition within those
 rulings. Open ground remains scale-by queueing if ever wanted, snapping scale
 factors, and minimum or maximum scale clamps. None is silently supplied today.
+
+## Mixed condition units and string append
+
+December 9, 2026.
+
+This dated addition extends the earlier flat ALL/ANY condition ruling rather
+than replacing it. A rule still combines its ordered condition list using its
+own ALL or ANY mode. An entry may now be a contiguous condition group with its
+own ALL or ANY mode. The group's boolean result is one entry in the outer list.
+Thus ANY with an ALL group containing A and B followed by C means (A and B) or C.
+ALL with the same entries means (A and B) and C. Single-member groups are legal
+and transparent. Evaluation follows list order and short-circuits using the
+selected mode. No condition has write side effects.
+
+Groups cannot contain groups. One level covers the common mixed expression
+without making the visual list hard to read. Empty groups are rejected by the
+shared authoring and import boundaries, not silently treated as true. The
+visual Add condition group button starts with one real is-touching condition.
+The group header has its own mode control. Members have the same comparison,
+filter and Remove condition controls as lone entries. Move into group buttons
+append a lone condition to the chosen group; Move out of group places it just
+after that group. Removing or moving the final member removes the empty group.
+Group drag reordering and deeper nesting remain open ground.
+
+### Is not touching and edge frames
+
+Is not touching is the exact negation of is touching on the latest collision
+snapshot. It uses the same owner, any-node blank selector, exact case-sensitive
+node name, or exact tag selector. It uses true rotation-aware rectangle and
+circle geometry, not bounding boxes. Inclusive edge contact counts as touching,
+so is not touching is false at contact, including exact tangency. A clear owner
+or no matching partner makes it true. A node without a collision primitive has
+no contacts and therefore passes the negative condition.
+
+Frame order stays movement, collision, rules, render. On the frame contact
+begins, overlapBegins edges and current contacts come from the same collision
+pass: is not touching is false for that partner. On the separation frame,
+overlapEnds is queued and the current contact is absent, so is not touching is
+true unless another matching partner still touches. Destroyed nodes are retired
+without synthesized exit events as before. Conditions read the collision
+snapshot, not a fresh detection pass: transform writes during rules are seen by
+collision next frame, while explicit destruction forgets retired contacts in
+the same pass. With multiple partners, an end edge does not imply all are clear.
+
+Groups and negative contact do not generate events. They gate an existing
+firing. A failed group consumes an event just as a failed lone condition does,
+including once-after, overlap edges and scheduled timer boundaries. Each queued
+firing rechecks its conditions. Tree order stays parent before child, followed
+by rule-array order, so later rules see earlier variable writes in the same pass.
+
+### Append to string
+
+Append to string adds text to the current string value. It never coerces a
+number destination. Known number targets and nonstring append input are
+rejected before a write, without changing either runtime values or definitions.
+The visual destination list contains strings only. Missing destinations remain
+dangling fail-closed references and do nothing at runtime.
+
+The appended text is a brace template, resolved once when that action fires
+through the exact interpolation function used by text nodes. Number variables
+can appear inside the template. Earlier writes in the same pass are visible;
+unknown tokens stay literal. Self references read the value before this append.
+Inserted values are not recursively expanded. Text rendering after rules sees
+the appended value immediately. Append changes disposable play values only,
+never a project's stored starting value. Stop and a new Play reset as before.
+
+### Plain serializable code API
+
+~~~js
+import { conditionsPass, copyConditions, variableAction, appendVariable }
+  from './src/variables.js';
+
+const conditions = copyConditions([
+  { kind: 'group', mode: 'ALL', conditions: [
+    { kind: 'isNotTouching', name: 'Hazard' },
+    { kind: 'atLeast', variable: 'score', value: 1 }
+  ] },
+  { kind: 'isExactly', variable: 'word', value: 'ready' }
+]);
+state.addRule(owner, {
+  when: { kind: 'key', code: 'KeyA', label: 'a', mode: 'tapped' },
+  conditionMode: 'ANY', conditions,
+  then: variableAction('appendVariable', 'word', '{score}!', 'string')
+});
+// The exact same core without a rule or visual panel:
+const allowed = conditionsPass(world, conditions, 'ANY', owner);
+if (allowed) appendVariable(world, 'word', '{score}!');
+// The editor state wrapper is also available to code:
+state.appendVariable('word', '{score}!');
+~~~
+
+Use the same play world and owner for direct condition queries. The caller
+advances collision with collectTouches before queries, just as the play loop
+does. Groups are plain data, not DOM objects or hidden executable closures.
+variableAction accepts appendVariable with a string type; known definitions are
+also checked at state.addRule and project import. Direct append throws TypeError
+on a number target; state.addRule rejects incompatible rule edits with false.
+Both paths leave values unchanged on rejection. Variable rename reaches group
+members, append destinations and brace references in appended templates.
+
+### Compatibility and proof
+
+No schema change is needed. The existing generic rule envelope already stores
+optional condition data and extensible action kinds. Absent groups mean the same
+flat list with the same ALL default, and an absent or empty top-level condition
+list stays unconditional in either mode. Migration injects no groups, modes or
+append actions into older data. Existing snapshots retain their rule data shape.
+An older build cannot understand new condition kinds, so use the current editor
+for projects that actually contain these additions.
+
+Deterministic CI tests exercise negative contact filters and edge frames, true
+rotated primitives, mixed truth tables in both outer modes, group toggles and
+single-member units, consumed failures, same-pass append templates, atomic type
+rejection, roundtrips, legacy flat behavior, replay determinism, rename and the
+actual mounted inspector controls. No dependencies or separate execution model
+were added.
+
+### Open ground
+
+Deeper group nesting, group drag reordering, negated string comparisons such as
+is not exactly, and appending to number destinations if ever wanted remain
+unimplemented. String comparison still offers only is exactly. Number append
+would need a new explicit ruling rather than quiet coercion.
