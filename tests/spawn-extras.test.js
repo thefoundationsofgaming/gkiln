@@ -269,7 +269,7 @@ function recipeFixture(kind = 'HINGE') {
   source.addChild(a); source.addChild(b); world.addChild(source); world.addChild(owner);
   recipeJoint(world,{name:'Axle',kind,a:{nodeId:a.id,x:0,y:0},b:{nodeId:b.id,x:0,y:0},
     ...(kind === 'HINGE' ? {minAngle:-35,maxAngle:70,motorEnabled:true,motorSpeed:90,motorStrength:180}
-      : kind === 'SLIDER' ? {mode:'SPRING',axis:{x:2,y:1},minTravel:-4,maxTravel:18,stiffness:12,damping:3}
+      : kind === 'SLIDER' ? {mode:'SPRING',axis:{x:2,y:1},minTravel:-4,maxTravel:18,stiffness:12,damping:3,motorEnabled:true,motorSpeed:-24,motorStrength:120}
       : {distance:20,...(kind === 'SPRING' && {stiffness:12,damping:3})})});
   return {state,world,source,a,b,owner};
 }
@@ -435,4 +435,17 @@ test('recipe detached validator preserves distance and slider records without mu
     const f = recipeFixture(kind), t = f.state.makeSpawnAction(f.source).template, before = JSON.stringify(t);
     assert.deepEqual(copyJointRecipes(t),recipeCopy(t.jointRecipes)); assert.equal(JSON.stringify(t),before);
   }
+});
+
+/** Slider motors are ordinary recipe data, never borrowed live bindings. */
+test('slider recipe capture spawn and codec preserve motor units stops and fresh bindings',()=>{
+  const f=recipeFixture('SLIDER'),action=f.state.makeSpawnAction(f.source);
+  const recipe=action.template.jointRecipes[0];
+  assert.equal(recipe.motorEnabled,true);assert.equal(recipe.motorSpeed,-24);assert.equal(recipe.motorStrength,120);
+  const born=recipeArm(f,action),j=f.world.joints.at(-1);
+  assert.equal(j.a.nodeId,born.children[0].id);assert.equal(j.b.nodeId,born.children[1].id);
+  assert.notEqual(j.a.nodeId,f.a.id);assert.notEqual(j.b.nodeId,f.b.id);
+  for(const key of ['motorEnabled','motorSpeed','motorStrength','minTravel','maxTravel'])assert.equal(j[key],recipe[key]);
+  j.motorSpeed=12;assert.equal(recipe.motorSpeed,-24);assert.equal(f.world.joints[0].motorSpeed,-24);
+  const saved=serializeScene(f.world);assert.deepEqual(serializeScene(deserializeScene(saved,name=>new Node(name))),saved);
 });
