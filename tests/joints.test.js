@@ -47,11 +47,13 @@ test('spring pair oscillates across target and converges with damping',()=>{
   let min=20;run(w,900,()=>{min=Math.min(min,length(w));});
   assert.ok(min<9);near(length(w),10,1e-5);near(a.behaviors.drift.vx,0,1e-4);
 });
-test('spring under gravity bounces about force equilibrium then settles',()=>{
-  const a=body('a',0,10),w=world(a);w.gravity={x:0,y:200};
-  joint(w,'SPRING',{b:{x:0,y:0},distance:20,stiffness:30,damping:3});
+test('spring to a nonphysics wall under gravity bounces and settles',()=>{
+  const a=body('a',0,10),anchor=body('b',0,0,null),w=world(a,anchor);
+  anchor.shape={kind:'rect',w:20,h:2,color:'#ffffff'};w.gravity={x:0,y:200};
+  joint(w,'SPRING',{distance:20,stiffness:30,damping:3});
   let max=0;run(w,1200,()=>{max=Math.max(max,a.transform.position.y);});
   assert.ok(max>30);near(a.transform.position.y,20+200/30,1e-5);near(a.behaviors.drift.vy,0,1e-4);
+  near(anchor.transform.position.y,0);assert.equal(anchor.behaviors,undefined);
 });
 test('spring compression into a wall resolves against the wall',()=>{
   const a=body('a',0,0),wall=body('wall',5,0,null),w=world(a,wall);
