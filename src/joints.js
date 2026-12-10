@@ -1,7 +1,7 @@
 import { composeWorldTransform } from './transform.js';
 
 /**
- * Distance constraints shared by authoring, serialization and play. Endpoints
+ * Distance and slider constraints shared by authoring, serialization and play. Endpoints
  * are {nodeId, x, y} local offsets or {x, y} fixed world points. This is a
  * translation-only solver: attachment offsets do not impart angular momentum.
  * Springs kick Drift before movement. Rigid projection follows movement and
@@ -31,18 +31,35 @@ function endpoint(e) {
  */
 export function copyJoints(value) {
   if (value === undefined) return undefined;
-  if (!Array.isArray(value) || value.length > MAX_JOINTS) throw new TypeError('At most 64 distance joints are allowed.');
+  if (!Array.isArray(value) || value.length > MAX_JOINTS) throw new TypeError('At most 64 joints are allowed.');
   const names = new Set();
   return value.map(j => {
     if (!j || typeof j.name !== 'string' || !j.name.trim() || names.has(j.name)
-        || !['RIGID','SPRING'].includes(j.kind) || !finite(j.distance)) {
-      throw new TypeError('Joint requires a unique name, RIGID or SPRING kind and finite nonnegative distance.');
+        || !['RIGID','SPRING','SLIDER'].includes(j.kind) || (j.kind !== 'SLIDER' && !finite(j.distance))) {
+      throw new TypeError('Joint requires a unique name, supported kind and finite nonnegative distance for distance links.');
     }
     names.add(j.name);
     const a = endpoint(j.a), b = endpoint(j.b);
     if (!a.nodeId && !b.nodeId) throw new TypeError('A joint needs at least one node endpoint.');
     const stiffness = j.stiffness ?? 30, damping = j.damping ?? 6;
     if (!finite(stiffness) || !finite(damping)) throw new TypeError('Joint stiffness and damping must be finite and nonnegative.');
+    if (j.kind === 'SLIDER') {
+      const axis = j.axis ?? {x:1,y:0}, mode = j.mode ?? 'RIGID';
+      const size = Math.hypot(axis?.x,axis?.y);
+      if (!['RIGID','SPRING'].includes(mode) || !Number.isFinite(axis?.x)
+          || !Number.isFinite(axis?.y) || !Number.isFinite(size) || !(size > 0)) {
+        throw new TypeError('Slider requires RIGID or SPRING mode and a finite nonzero axis.');
+      }
+      const {minTravel,maxTravel} = j;
+      if ((minTravel !== undefined && !Number.isFinite(minTravel))
+          || (maxTravel !== undefined && !Number.isFinite(maxTravel))
+          || (minTravel !== undefined && maxTravel !== undefined && minTravel > maxTravel)) {
+        throw new TypeError('Slider travel limits must be finite, with minTravel <= maxTravel.');
+      }
+      return {name:j.name,kind:j.kind,mode,a,b,axis:{x:axis.x,y:axis.y},
+        ...(minTravel !== undefined && {minTravel}), ...(maxTravel !== undefined && {maxTravel}),
+        ...(mode === 'SPRING' && {stiffness,damping})};
+    }
     return {name:j.name,kind:j.kind,a,b,distance:j.distance,
       ...(j.kind === 'SPRING' && {stiffness,damping})};
   });
@@ -75,8 +92,31 @@ export function jointPoints(world,joint) {
   return a && b ? {a:{x:a.x,y:a.y},b:{x:b.x,y:b.y}} : null;
 }
 
+/**
+ * Compose A-local rail direction without translation, then normalize to world
+ * units. Reflection and shear follow rendering. A collapsed or overflowing axis
+ * suspends this joint for this solve, rather than inventing a replacement rail.
+ * @param {object} world Scene root. @param {object} joint Slider definition.
+ * @returns {{x:number,y:number}|null} Unit world axis or unrepresentable axis.
+ */
+export function jointAxis(world,joint) {
+  const a = attachment(joint.a,entries(world));
+  return a ? axisAt(joint,a) : null;
+}
+
+/** Shared axis arithmetic for gizmos, warnings, spring kicks and projection. */
+function axisAt(j,a) {
+  const m = a.matrix ?? identity;
+  const x = m[0]*j.axis.x+m[2]*j.axis.y, y = m[1]*j.axis.x+m[3]*j.axis.y;
+  const size = Math.hypot(x,y);
+  return size > 0 && Number.isFinite(size) ? {x:x/size,y:y/size} : null;
+}
+
 /** Same-body constraints are legal and deliberately inert, with visible feedback. */
-export function jointWarning(joint) {
+export function jointWarning(joint,world) {
+  if (joint.kind === 'SLIDER' && world && !jointAxis(world,joint)) {
+    return 'Composed slider axis is zero or nonfinite. Solving is suspended until the axis is representable.';
+  }
   return joint.a.nodeId && joint.a.nodeId === joint.b.nodeId
     ? 'Both endpoints belong to the same body. This joint is a no-op.' : '';
 }
@@ -96,7 +136,8 @@ export function setJoints(world,value) {
 }
 
 /**
- * Add one joint with the current separation as its default target. Code may call
+ * Add one joint with current separation as the distance default. Sliders default
+ * to A-local +X, unbounded travel and RIGID mode, without a distance field. Code may call
  * this after spawning once concrete live ids exist; spawn rule templates do not
  * carry cross-instance joints. Returns the detached accepted definition.
  */
@@ -192,12 +233,16 @@ export function applyJointForces(world,dt) {
   if (!world.joints?.length || !(dt > 0) || !Number.isFinite(dt)) return;
   const {map,active} = live(world);
   for (const j of active) {
-    if (j.kind !== 'SPRING' || jointWarning(j)) continue;
+    if ((j.kind === 'SLIDER' ? j.mode !== 'SPRING' : j.kind !== 'SPRING') || jointWarning(j)) continue;
     const a=attachment(j.a,map), b=attachment(j.b,map);
     const dx=b.x-a.x, dy=b.y-a.y, length=Math.hypot(dx,dy);
-    const nx=length?dx/length:1, ny=length?dy/length:0;
+    const axis = j.kind === 'SLIDER' ? axisAt(j,a) : null;
+    if (j.kind === 'SLIDER' && !axis) continue;
+    // Slider springs restore only signed perpendicular offset, never axial travel.
+    const nx=axis?-axis.y:length?dx/length:1, ny=axis?axis.x:length?dy/length:0;
+    const error=axis?dx*nx+dy*ny:length-j.distance;
     const av=velocity(a,map), bv=velocity(b,map);
-    const f=j.stiffness*(length-j.distance)+j.damping*((bv[0]-av[0])*nx+(bv[1]-av[1])*ny);
+    const f=j.stiffness*error+j.damping*((bv[0]-av[0])*nx+(bv[1]-av[1])*ny);
     const ia=mass(a) === Infinity?0:1/mass(a), ib=mass(b) === Infinity?0:1/mass(b);
     if ([f*ia*dt,f*ib*dt].every(Number.isFinite)) {
       kick(a,nx*f*ia*dt,ny*f*ia*dt); kick(b,-nx*f*ib*dt,-ny*f*ib*dt);
@@ -216,7 +261,9 @@ export function solveDistanceJoints(world,dt) {
   if (!world.joints?.length || !(dt > 0) || !Number.isFinite(dt)) return;
   const {active} = live(world);
   for (let pass=0;pass<JOINT_ITERATIONS;pass++) for (const j of active) {
-    if (j.kind !== 'RIGID' || jointWarning(j)) continue;
+    if (jointWarning(j)) continue;
+    if (j.kind === 'SLIDER') { projectSlider(world,j); continue; }
+    if (j.kind !== 'RIGID') continue;
     const map=entries(world), a=attachment(j.a,map), b=attachment(j.b,map);
     const dx=b.x-a.x,dy=b.y-a.y,length=Math.hypot(dx,dy);
     const nx=length?dx/length:1,ny=length?dy/length:0, [wa,wb]=weights(a,b);
@@ -228,6 +275,38 @@ export function solveDistanceJoints(world,dt) {
     if (wa) kick(a,nx*radial*wa,ny*radial*wa);
     if (wb) kick(b,-nx*radial*wb,-ny*radial*wb);
   }
+}
+
+/**
+ * Project one slider visit, recomposing after each authored constraint. Rigid
+ * transverse error uses the distance solver's 80 percent correction; springs
+ * keep their transverse freedom. Stops clamp signed B-minus-A world travel in
+ * the same eight-iteration pass, with inverse-mass sharing and no restitution.
+ * Only outward axial Drift is removed at a stop; inward motion remains free.
+ * Collision follows this pass and can leave residual error at either constraint.
+ * @param {object} world Live root. @param {object} j Validated slider record.
+ */
+function projectSlider(world,j) {
+  const map=entries(world), a=attachment(j.a,map), b=attachment(j.b,map);
+  const axis=axisAt(j,a); if (!axis) return;
+  const [wa,wb]=weights(a,b), nx=-axis.y, ny=axis.x;
+  const dx=b.x-a.x, dy=b.y-a.y;
+  const travel=dx*axis.x+dy*axis.y;
+  const target=Math.max(j.minTravel ?? -Infinity,Math.min(j.maxTravel ?? Infinity,travel));
+  const transverse=j.mode === 'RIGID' ? (dx*nx+dy*ny)*JOINT_CORRECTION : 0;
+  const axial=travel-target;
+  const x=nx*transverse+axis.x*axial, y=ny*transverse+axis.y*axial;
+  if (![x,y].every(Number.isFinite)) return;
+  if (wa) shift(a,x*wa,y*wa);
+  if (wb) shift(b,-x*wb,-y*wb);
+  const av=velocity(a,map), bv=velocity(b,map), vx=bv[0]-av[0], vy=bv[1]-av[1];
+  const perpendicular=j.mode === 'RIGID' ? vx*nx+vy*ny : 0;
+  const along=vx*axis.x+vy*axis.y;
+  const outward=(travel <= (j.minTravel ?? -Infinity) && along < 0)
+    || (travel >= (j.maxTravel ?? Infinity) && along > 0) ? along : 0;
+  const kx=nx*perpendicular+axis.x*outward, ky=ny*perpendicular+axis.y*outward;
+  if (wa) kick(a,kx*wa,ky*wa);
+  if (wb) kick(b,-kx*wb,-ky*wb);
 }
 
 /**
