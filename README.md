@@ -3839,3 +3839,89 @@ hinges remain unchanged; no schema bump or dependency is introduced.
 Open ground: motors, SPRING hinge, limit bounce, rotational sweep, spawn-recipe
 joints, per-part mass in joint translation, center of mass, joint torque beyond
 hinges and residual-time multi-impact integration.
+
+
+## Hinge speed motors
+
+December 10, 2026. A powered hinge makes a door swing itself. The motor is an
+optional speed servo on HINGE, not a new joint kind and not a target-angle
+controller. It approaches a signed B-minus-A relative spin at a bounded rate.
+This keeps the same pin, authored zero pose, limit controls and shared validated
+API instead of making a second kind of door. Old projects with no motor fields
+keep their exact free or limited hinge path and do not gain serialized defaults.
+
+### Author a powered door
+
+Create a rectangle with the real palette. In its inspector attach Physics and
+enable Angular response. Keep the moving node origin at or near the hinge pin;
+place the rectangle artwork around that origin as appropriate. Set gravity
+scale to zero for an isolated tabletop demonstration, or leave gravity enabled
+when its torque-free linear effect is desired. In Joints choose Add hinge joint,
+check A is the intended fixed point and B is the door, and author both anchors.
+Limits are degrees relative to the captured initial pose, not absolute rotation.
+For example, minimum 0 and maximum 90 permit a quarter-turn from a closed pose.
+
+Set Hinge motor to On, speed to 90 degrees per second and leave strength blank
+for the default 360 degrees per second squared. The door accelerates for one
+quarter second before reaching its target, then stops cleanly at its maximum.
+Positive and negative speeds drive opposite directions; reversing the speed
+allows inward motion away from a stop. Equal bounds lock. Blank limits allow
+free rotation. The selected hinge shows an allowed-swing wedge when limited
+and a tangent drive arrow for either sign of nonzero powered motion. Off
+preserves the authored settings but disables the servo. Play uses a disposable
+preview; Stop returns to authoring. The code example beside these controls uses
+the same degree boundary and validated state API.
+
+### Code and stored units
+
+```js
+import { addJoint, setJoints } from './src/joints.js';
+addJoint(world, {
+  name: 'Powered door', kind: 'HINGE',
+  a: {x: 200, y: 180}, b: {nodeId: door.id, x: 0, y: 0},
+  minAngle: 0, maxAngle: 90,
+  motorEnabled: true, motorSpeed: 90, motorStrength: 360
+});
+// Live code edits use stored radians, just like serialized joint records.
+setJoints(world, world.joints.map(j => j.name === 'Powered door'
+  ? {...j, motorSpeed: -Math.PI / 2} : j));
+```
+
+motorEnabled is optional boolean, only true drives. motorSpeed is optional
+finite signed degrees per second in addJoint and the panel, radians per second
+in setJoints and project data; missing speed targets zero. motorStrength is an
+optional positive finite relative acceleration cap, degrees per second squared
+at authoring and radians per second squared in records. Blank or absent strength
+uses 360 degrees per second squared, not unlimited torque. Strings, nonfinite
+speeds and zero, negative or nonfinite strengths reject at the validated API.
+Each positive finite step approaches the target by at most strength times dt,
+without overshooting it. Two angular endpoints share that spin change by
+normalized inverse origin inertia, using the same world-turn and reflected
+parent convention as limits. A nonphysics or angular-off endpoint does not
+rotate, so the angular endpoint takes the whole relative change.
+
+### Stops, collisions and honest boundaries
+
+The drive runs once before gravity and movement, not once per anchor projection.
+Limits outrank the motor: outward spin is cancelled before integration and after
+hinge projection. A motor can stay pressed at a stop without repeated angle
+jitter; inward motion remains allowed. Anchor coincidence still uses eight
+partial corrections and origin-based torque. Collision runs afterward and keeps
+final authority, including when a contact and a joint cannot both be satisfied.
+Motor impulses touch spin only, never translation. Rotation is about the node
+origin, with no center of mass; gravity remains torque-free. A moving origin far
+from the anchor inherits hinge wobble and residual projection error.
+
+A motorized wheel will not roll along the ground from spin alone. Surface
+friction does not couple spin into Drift. Node-owned bounce, friction, sensors,
+one-way admission, layers, queue and spawn protections retain their contracts.
+All kinds still share the joint cap and destroyed endpoints retire immediately.
+Projects and complete workspace snapshots roundtrip optional motor records.
+Captured node templates roundtrip angular state but do not carry project-owned
+joint endpoint identities; spawn-recipe joints remain open ground.
+
+Open ground: position servos, slider motors, a separate MOTOR kind, a rules
+language action to set motor speed, SPRING hinge, limit bounce, rotational sweep,
+spawn-recipe joints, per-part mass in joints, center of mass and rolling from
+spin. Code can change the speed today through setJoints. No new dependency or
+schema change is introduced.
