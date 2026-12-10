@@ -988,3 +988,41 @@ exactly, so no schema change or dependency is needed. Editor controls and code
 use the same validated state API. Standalone spin drives, motor easing curves,
 SPRING hinge, limit bounce, rotational sweep, spawn-recipe joints, per-part mass
 in joints and center of mass remain open ground.
+
+
+## Hinge motor acceleration clarification
+
+December 10, 2026. This ruling supersedes the torque-strength and required-speed
+wording in the preceding motor entry. The motor is an optional speed servo ON
+a HINGE record, never a position servo or a separate kind. motorEnabled is an
+optional boolean; only true drives. motorSpeed is finite signed target B-minus-A
+relative spin, degrees per second in addJoint and the panel, radians per second
+in setJoints and storage. Missing speed means zero. motorStrength is an optional
+positive finite cap on relative angular acceleration, not torque: degrees per
+second squared at the authoring boundary, radians per second squared in records.
+The default is 360 degrees per second squared. Each step changes relative spin
+by at most strength times dt, approaching the target without overshoot.
+
+Both angular endpoints share the change by normalized inverse origin inertia,
+using the limit convention including reflected parents. A nonphysics or
+angular-off endpoint absorbs reaction without rotating, so the angular endpoint
+takes the full change. Motors run once before gravity and movement, not once
+per projection visit. Stops outrank the drive: outward relative spin is removed
+at a bound before integration and after hinge projection; inward motion remains
+allowed. Equal bounds lock. Collision still has final authority. Motor off or
+absent follows the original free or limited hinge path without added defaults.
+
+Motor impulses alter spin only, never translation. Rotation is about the node
+origin, not a center of mass. Gravity stays torque-free. A motorized wheel does
+not roll along the ground from spin alone: surface friction does not couple
+spin into Drift. Keep moving origins near the hinge pin; offset origins inherit
+hinge projection wobble. The panel has motor on/off, signed speed, blankable
+strength, a signed drive arrow and a degree-based code example through the same
+validated state API. Node templates preserve their angular state; joints and
+motors remain project-owned, with no spawn-recipe cross-instance joint support.
+
+Open ground: position servos, slider motors, a separate MOTOR kind, a rule action
+for motor speed, SPRING hinge, limit bounce, rotational sweep, spawn-recipe
+joints, per-part mass in joints, center of mass, rolling from spin and
+residual-time multi-impact integration. Scripts may change motor speed today
+through setJoints using radians. No dependency or schema change is needed.
