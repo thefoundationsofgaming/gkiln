@@ -339,3 +339,55 @@ absent caps mean unlimited; absent targets preserve previous behavior. Runtime
 queue identities, clocks and rejection observations never serialize. Visual
 controls and code use the same authoring, admission, snapshot and cancellation
 APIs. No additional dependency or separate choreography registry is introduced.
+
+
+## Spawn birth placement and Drift ruling
+
+December 10, 2026. Spawn retains its captured subtree recipe, optional exact
+name or tag parent selector, cooldown, numbered identities and birth cap. The
+code already expresses child spawning with a parent selector, not a boolean.
+An omitted parent still attaches to the scene root. Existing names are copied;
+new identities use the existing collision-free spawn numbering discipline.
+
+The old root landing sums ancestor translations and adds X/Y offsets. It is
+not a composed world-space point under rotation or scale. This legacy path is
+preserved exactly when the new placement options are absent. Existing selected
+parent landing already converts the anchor world origin plus world offsets
+through the destination inverse. No old project is silently reinterpreted.
+
+Optional atOwner chooses the acting node origin instead of the legacy touch
+anchor. Its world position includes the complete composed parent chain,
+including a rotated grandparent. Optional space is local or world and applies
+to both X/Y offsets and initialVelocity together. Explicit space opts into
+composed placement. With atOwner but no space, offsets and velocity are world
+vectors. Without either placement option, the old additive landing remains;
+an initialVelocity alone does not silently opt the position into new math.
+
+Local values use the actor full composed linear transform at firing time,
+including per-axis X/Y scale, reflection and shear through ancestors. Points
+receive origin translation; vectors do not. World results convert through the
+selected birth parent inverse, including the scene root. A collapsed destination
+that cannot represent the requested result skips before allocating identities.
+Copied Z, orientation and scale remain untouched. This is the existing 2D Drift
+surface, not new Z motion or inherited facing.
+
+Optional initialVelocity is a finite X/Y vector assigned to the spawned root
+Drift once at birth. Drift is stored in parent coordinates, so local and world
+vectors convert before assignment. Supplied velocity replaces the template root
+Drift; absent velocity preserves the captured behavior, including an existing
+Drift, and adds none. Descendant behaviors are unchanged. Existing movement and
+physics own the vector thereafter: mass affects separation, bounce reflects its
+incoming normal, and friction damps its tangent. A non-physics collision shape
+remains an immovable wall. Discrete collision can tunnel; no gravity, joints,
+continuous collision or rotational dynamics are added.
+
+Births still render after rules and join movement, collision and rules on the
+next frame. Subtree birth counts, copied queue depth limits, running-excluded
+queue admission and destroy retirement remain in force. All options are plain
+optional action fields through the same code and visual APIs and existing
+project envelope. No dependency or schema change is needed.
+
+Open ground: per-axis velocity spaces; inheriting the owner's own Drift;
+spawn-time rotation inheritance; placement relative to non-owner nodes; and
+spawn facing direction. Existing action recipient and parent selectors are not
+a new arbitrary relative-origin expression.
