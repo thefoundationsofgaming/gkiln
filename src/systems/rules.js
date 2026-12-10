@@ -1,5 +1,5 @@
 import { TARGETED_ACTIONS, resolveActionTargets } from './action-targets.js';
-import { resetVariableValues, conditionsPass, setVariable, changeVariable } from '../variables.js';
+import { resetVariableValues, conditionsPass, setVariable, changeVariable, appendVariable } from '../variables.js';
 import { startMove, cancelMove, retireMove } from './movement.js';
 import { forgetOverlaps, matchesOverlap } from './collision.js';
 import { Node, copyTags } from '../node.js';
@@ -73,6 +73,8 @@ function sweepDestroyed(parent, destroyed) {
 /**
  * Apply attached when and then rules to a disposable play tree only.
  * Nodes and their rules run in tree and array order against the same touch snapshot.
+ * Group results gate each firing, which is consumed even when the group fails.
+ * Append resolves brace templates here, after earlier writes in this same pass.
  * @param {object} world Root of the play copy.
  * @param {Array<[object, object]>} pairs Touch pairs collected this frame.
  * @param {boolean} firstFrame True only on the first frame of play.
@@ -206,6 +208,7 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
         // Recheck for each queued tap or timer tick, never cache a whole frame.
         if (!conditionsPass(world, rule.conditions, rule.conditionMode, node)) continue;
         if (then.kind === 'setVariable') setVariable(world, then.variable, then.value);
+        else if (then.kind === 'appendVariable') appendVariable(world, then.variable, then.value);
         else if (then.kind === 'changeVariable') changeVariable(world, then.variable, then.value);
         else if (then.kind === 'spawn') spawn(rule, touched || node);
         else if (then.kind === 'playSound') playSound(rule);
