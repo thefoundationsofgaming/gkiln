@@ -1,6 +1,6 @@
 import { mountCreationPainter } from './creation-painter.js';
-import { actionEntries, pruneEmptyGroups } from '../../src/rule-authoring.js';
-import { scaleByError, queueActionError } from '../../src/systems/movement.js';
+import { actionEntries, pruneEmptyGroups, listSequencePresets } from '../../src/rule-authoring.js';
+import { scaleByError, queueActionError, readQueueState, cancelQueuedOnNode } from '../../src/systems/movement.js';
 import { TARGETED_ACTIONS } from '../../src/systems/action-targets.js';
 import { interpolateText } from '../../src/variables.js';
 import { listSounds } from '../../src/sounds.js';
@@ -460,7 +460,70 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     panel.disabled = playing;
   }
 
+
+  /**
+   * Project catalog controls reuse the selected rule's visual action editor.
+   * Capturing writes a shared definition; loading copies leaves into that rule
+   * as an explicit editing draft. No hidden JSON editor or live queue edits.
+   */
+  function renderPresetCatalog() {
+    doc.querySelector('#sequence-presets-panel')?.remove();
+    const panel = doc.createElement('fieldset'); panel.id = 'sequence-presets-panel';
+    panel.disabled = playing;
+    const title = doc.createElement('legend'); title.textContent = 'Sequence presets'; panel.append(title);
+    const presets = state.listSequencePresets();
+    if (!presets.some(preset => preset.id === focusedPreset)) focusedPreset = presets[0]?.id ?? null;
+    select(panel, 'Preset', presets.map(preset => [preset.id, preset.name]), focusedPreset,
+      id => { focusedPreset = id; refresh(); });
+    const node = state.selection;
+    const rules = node?.rules ?? [];
+    if (!rules.some(rule => rule.id === sourceRuleId)) sourceRuleId = rules[0]?.id ?? null;
+    select(panel, 'Source rule on selected node', rules.map((rule, i) => [rule.id, 'Rule ' + (i + 1)]), sourceRuleId,
+      id => { sourceRuleId = id; refresh(); });
+    const source = () => rules.find(rule => rule.id === sourceRuleId);
+    const current = () => state.listSequencePresets().find(preset => preset.id === focusedPreset);
+    const label = doc.createElement('label'); label.textContent = 'Preset name';
+    const name = doc.createElement('input'); name.value = current()?.name ?? 'New sequence'; label.append(name); panel.append(label);
+    const receipt = doc.createElement('p'); receipt.setAttribute('role', 'status');
+    function button(text, run) {
+      const control = doc.createElement('button'); control.type = 'button'; control.textContent = text;
+      control.onclick = () => {
+        if (playing) return;
+        try { const result = run(); if (result === false) return;
+          refresh(); assetHooks.changed?.();
+        } catch (error) { receipt.textContent = error.message; assetHooks.error?.(error.message); }
+      };
+      panel.append(control);
+    }
+    const captured = () => structuredClone(source() ? actionEntries(source().then)
+      : [{ kind: 'moveBy', dx: 0, dy: 0, seconds: 1, easing: 'linear', queued: true }]);
+    button('Create preset from source', () => {
+      const id = crypto.randomUUID(); state.putSequencePreset({ id, name: name.value, actions: captured() }); focusedPreset = id;
+    });
+    button('Rename preset', () => { if (!current()) return false; state.putSequencePreset({ ...current(), name: name.value }); });
+    button('Duplicate preset', () => { if (!current()) return false;
+      const id = crypto.randomUUID(); state.putSequencePreset({ ...current(), id, name: name.value + ' copy' }); focusedPreset = id;
+    });
+    button('Update preset from source', () => { if (!current() || !source()) return false;
+      state.putSequencePreset({ ...current(), actions: captured() });
+    });
+    button('Load preset into source for editing', () => {
+      if (!current() || !source()) return false;
+      return state.setRuleActions(node, sourceRuleId, current().actions);
+    });
+    button('Delete preset', () => { if (!current()) return false;
+      const result = state.deleteSequencePreset(focusedPreset);
+      if (!result.deleted) throw new Error(result.reason);
+    });
+    const help = doc.createElement('p'); help.textContent = 'Edit actions in a source rule below, then Create or Update. Load makes an explicit inline editing copy. Run preset rules keep shared identity. Referenced deletion and nesting are blocked.';
+    panel.append(help, receipt); inspector.parentElement.insertBefore(panel, inspector);
+  }
+
+  let focusedPreset = null;
+  let sourceRuleId = null;
+
   function refresh() {
+    renderPresetCatalog();
     renderAssets();
     renderVariables();
     renderTree();
@@ -613,6 +676,11 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     if (group) renderGroupLogic(targets, node, field);
     else {
       renderBehaviors(node, field);
+      field('Queue depth limit (blank means unlimited)', 'text', node.queueDepthLimit ?? '', value => {
+        try { state.setQueueDepthLimit(node, value === '' ? undefined : Number(value)); }
+        catch (error) { assetHooks.error?.(error.message); }
+        refresh();
+      });
       renderRules(node, field);
     }
   }
@@ -803,7 +871,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     }
     const actions = [['changeColor', 'Change color'], ['destroy', 'Destroy'], ['stop', 'Stop'],
       ['reverse', 'Reverse'], ['push', 'Push'], ['spawn', 'Spawn'], ['moveBy', 'Move by'], ['moveTo', 'Move to'],
-      ['rotateBy', 'Rotate by'], ['rotateTo', 'Rotate to'], ['scaleTo', 'Scale to'], ['scaleBy', 'Scale by'], ['cancelQueuedByLabel', 'Cancel queued by label'],
+      ['rotateBy', 'Rotate by'], ['rotateTo', 'Rotate to'], ['scaleTo', 'Scale to'], ['scaleBy', 'Scale by'], ['cancelQueuedByLabel', 'Cancel queued by label'], ['runPreset', 'Run preset'],
       ['setVariable', 'Set variable'], ['changeVariable', 'Change variable'], ['appendVariable', 'Append to variable']];
     // Numeric-only actions never offer string targets. A rejected edit restores the UI.
     const definitions = api.listVariables();
@@ -846,11 +914,12 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         : kind === 'rotateBy' || kind === 'rotateTo' ? { kind, degrees: 0, seconds: 1, easing: 'linear' }
         : kind === 'scaleTo' || kind === 'scaleBy' ? { kind, x: 1, y: 1, seconds: 1, easing: 'linear' }
         : kind === 'cancelQueuedByLabel' ? { kind, label: 'sequence' }
+        : kind === 'runPreset' ? { kind, presetId: listSequencePresets(state.root)[0]?.id ?? 'missing' }
         : kind === 'push' ? { kind, vx: 0, vy: 0 }
         : kind === 'changeColor' ? { kind, color: node.shape?.color ?? '#000000' } : { kind } }));
       // Blank editor text removes the selector, preserving legacy owner behavior.
       // Keep a not-yet-filled selector kind in the control, not in project data.
-      if (TARGETED_ACTIONS.includes(rule.then.kind)) {
+      if (rule.then) {
         let targetKind = rule.then.target?.kind ?? 'name';
         select(panel, 'Target matching', [['name', 'Exact node name'], ['tag', 'Node tag']], targetKind, kind => {
           targetKind = kind;
@@ -861,6 +930,12 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           const { target, ...then } = current().then;
           edit({ then: value === '' ? then : { ...then, target: { kind: targetKind, value } } });
         }, panel);
+      }
+      if (rule.then.kind === 'runPreset') {
+        const presets = listSequencePresets(state.root).map(preset => [preset.id, preset.name]);
+        if (!presets.some(([id]) => id === rule.then.presetId)) presets.push([rule.then.presetId, '(missing preset)']);
+        select(panel, 'Sequence preset', presets, rule.then.presetId,
+          presetId => edit({ then: { ...current().then, presetId } }));
       }
       if (['setVariable', 'changeVariable', 'appendVariable'].includes(rule.then.kind)) {
         select(panel, 'Variable', variableChoices(rule.then.variable, rule.then.kind === 'changeVariable'), rule.then.variable,
