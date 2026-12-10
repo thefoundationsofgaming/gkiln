@@ -2281,3 +2281,14 @@ history entries; painting new drawings directly on the scene without a selected
 node; painting across multiple nodes; pressure or tilt input. Snap-to-nodes,
 edge alignment, isometric grids and asset versioning remain the next creation
 tools half, not hidden partial implementations here.
+
+
+### Mounted-editor inspection and pointer integration proof
+
+The running editor also exposes gkilnCreation.inspect() on the browser global.
+It returns the same detached evidence as inspectCreationSession, without
+importing the editor entry point from an automation realm that might maintain
+a separate module cache. Use that inspection door for live proofs. The mounted
+controller tests additionally exercise real control callbacks, both panel and
+scene pointer listeners sharing one history, panel draft isolation, save-time
+history reset, scene save flushing once, and cancelled live previews.
