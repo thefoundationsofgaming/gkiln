@@ -1,3 +1,4 @@
+import { drawingSurface } from './drawing.js';
 import { interpolateText } from './variables.js';
 import { advanceCamera, cameraView, playCameraSession, readPlaySettings } from './play-camera.js';
 import { playCameraView, composeWorldTransform } from './transform.js';
@@ -25,21 +26,24 @@ export function createRenderer2D(canvas) {
     // rotate around that same pivot, then translate into parent space.
     // Children inherit the composed transform; siblings start from the parent.
     const world = composeWorldTransform(parent, node.transform, ctx);
-    const source = assets.get(node.assetId);
+    const asset = assets.get(node.assetId);
+    const source = asset?.dataURL;
+    const live = asset && drawingSurface(asset);
     let image = images.get(source);
     if (source && !image) {
       image = canvas.ownerDocument.createElement('img');
       image.src = source;
       images.set(source, image);
     }
-    if (image?.complete && image.naturalWidth && image.naturalHeight) {
+    if (live || (image?.complete && image.naturalWidth && image.naturalHeight)) {
+      const iw = live?.width ?? image.naturalWidth, ih = live?.height ?? image.naturalHeight;
       // Contain within the shape bounds without changing collision geometry.
-      const w = shape?.kind === 'rect' ? shape.w : shape?.r * 2 || image.naturalWidth;
-      const h = shape?.kind === 'rect' ? shape.h : shape?.r * 2 || image.naturalHeight;
-      const fit = Math.min(w / image.naturalWidth, h / image.naturalHeight);
-      const width = image.naturalWidth * fit;
-      const height = image.naturalHeight * fit;
-      ctx.drawImage(image, -width / 2, -height / 2, width, height);
+      const w = shape?.kind === 'rect' ? shape.w : shape?.r * 2 || iw;
+      const h = shape?.kind === 'rect' ? shape.h : shape?.r * 2 || ih;
+      const fit = Math.min(w / iw, h / ih);
+      const width = iw * fit;
+      const height = ih * fit;
+      ctx.drawImage(live ?? image, -width / 2, -height / 2, width, height);
     } else if (shape) {
       ctx.fillStyle = shape.color;
       if (shape.kind === 'text') {
@@ -88,7 +92,7 @@ export function createRenderer2D(canvas) {
     draw(root, view) {
       // Clear in canvas coordinates before applying any node transforms.
       ctx.clearRect(0, 0, canvas.width, canvas.height);
-      const assets = new Map((root.assets ?? []).map(asset => [asset.id, asset.dataURL]));
+      const assets = new Map((root.assets ?? []).map(asset => [asset.id, asset]));
       const sources = new Set(assets.values());
       for (const source of images.keys()) if (!sources.has(source)) images.delete(source);
       // The editor may supply a view; play and other callers use identity.
