@@ -100,3 +100,15 @@ Evaluation preserves list order, event consumption and same-pass variable
 visibility. Is not touching negates the current collision snapshot, including
 inclusive edge contact. String append resolves the existing brace templates at
 action time and accepts string destinations only, without numeric coercion.
+
+
+## Active loop cancellation ruling
+
+December 9, 2026. Cancel queued by label removes matching waiting entries across
+all three transform channels of every resolved target. If a currently running
+matching segment has loop enabled, cancellation also disables its future
+re-entry. That active turn still finishes with its original duration, easing,
+endpoint and play-clock progress. Cancellation does not replace or abort it.
+Other labels and unlabeled work are untouched. Stop and channel replacement
+retain their existing cancellation powers. This keeps a whole named looping
+run cancellable without introducing a separate sequence or loop registry.
