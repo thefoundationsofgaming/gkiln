@@ -9,14 +9,14 @@ import { createEditorState } from '../editor/js/editor-state.js';
 import { createEditorUI } from '../editor/js/editor-ui.js';
 import { Node } from '../src/node.js';
 import { serializeScene, deserializeScene, validateProject, saveWorkspace, loadWorkspace } from '../editor/js/project.js';
-import { readEditorSettings, setEditorSettings, snapPosition, snapRotation, createHistory, transformGroup } from '../editor/js/workspace-tools.js';
+import { readEditorSettings, setEditorSettings, snapPosition, snapRotation, createHistory, transformGroup, worldEntries, nodeBounds, snapBounds, snapNodePlacement, worldToLattice, latticeToWorld, snapGridPoint } from '../editor/js/workspace-tools.js';
 import { update } from '../src/systems/movement.js';
 import { collectTouches } from '../src/systems/collision.js';
 import { runRules } from '../src/systems/rules.js';
 import { createRenderer2D } from '../src/renderer2d.js';
 import { createLoop } from '../src/loop.js';
 
-const defaults = { snapEnabled: true, gridSize: 10, rotationStep: 15 };
+const defaults = { snapEnabled: true, gridSize: 10, rotationStep: 15, gridType: 'square', nodeSnapThreshold: 6 };
 const make = name => new Node(name);
 const xy = node => [node.transform.position.x, node.transform.position.y];
 const angle = node => node.transform.rotation.z * 180 / Math.PI;
@@ -64,14 +64,17 @@ class Element {
 }
 
 /** Build just the shell required by the production UI, with no network or clock. */
-function uiFixture(view = { x: 0, y: 0, zoom: 1 }, errors = []) {
+function uiFixture(view = { x: 0, y: 0, zoom: 1 }, errors = [], hooks = {}) {
   const doc = new Element(), shell = new Element(); doc.append(shell);
   doc.createElement = tag => new Element(tag);
-  for (const id of ['viewport', 'tree', 'inspector', 'palette', 'tool-status', 'help']) { const e = new Element(); e.id = id; shell.append(e); }
+  for (const id of ['viewport', 'tree', 'inspector', 'palette', 'tool-status', 'help', 'asset-list']) { const e = new Element(); e.id = id; shell.append(e); }
   const toolbar = new Element(); toolbar.className = 'toolbar'; shell.append(toolbar);
   for (const tool of ['select', 'move', 'rotate', 'scale']) { const button = new Element('button'); button.dataset.tool = tool; toolbar.append(button); }
   const canvas = doc.querySelector('#viewport'); canvas.width = 806; canvas.height = 606;
-  const state = createEditorState(), api = createEditorUI(doc, state, { view, error: message => errors.push(message) });
+  const state = createEditorState();
+  // Older grid and group tests isolate the square quantizer from new magnets.
+  state.setEditorSettings({ nodeSnapThreshold: 0 });
+  const api = createEditorUI(doc, state, { view, error: message => errors.push(message), ...hooks });
   const palette = doc.querySelector('#palette');
   const choose = tool => doc.emit('click', { target: toolbar.all().find(n => n.dataset.tool === tool) });
   const pointer = (target, type, x, y) => target.emit(type, { clientX: x, clientY: y });
@@ -104,7 +107,7 @@ test('settings serialize roundtrip and autosave without changing node data', () 
   const state = createEditorState(), node = state.addNode('rect');
   state.moveNode(node, { x: 13, y: -27 }); state.rotateNode(node, 23);
   const world = serializeScene(state.root).world;
-  state.setEditorSettings({ snapEnabled: false, gridSize: 3.25, rotationStep: 0 });
+  state.setEditorSettings({ ...defaults, snapEnabled: false, gridSize: 3.25, rotationStep: 0 });
   const saved = serializeScene(state.root), restored = deserializeScene(saved, make);
   assert.deepEqual(saved.editorSettings, { snapEnabled: false, gridSize: 3.25, rotationStep: 0 });
   assert.deepEqual(serializeScene(restored), saved); assert.deepEqual(saved.world, world);
@@ -208,7 +211,8 @@ test('snapped placement and settings undo redo use complete project snapshots', 
 });
 
 test('group gesture API snaps each selected local origin and preserves Z', () => {
-  const state = createEditorState(), a = state.addNode('rect'), b = state.addNode('circle');
+  const state = createEditorState(); state.setEditorSettings({ nodeSnapThreshold: 0 });
+  const a = state.addNode('rect'), b = state.addNode('circle');
   state.moveNode(a, { x: 13, y: 27 }); state.moveNode(b, { x: 36, y: 42 });
   const poses = [a,b].map(node => ({ node, parent: new Matrix(), matrix: new Matrix().translate(...xy(node)), rotation: 0, scale: { x: 1, y: 1 } }));
   transformGroup(state, poses, { x: 0, y: 0 }, { dx: 3, dy: -1, placement: true });
@@ -297,7 +301,8 @@ test('actual group delta fields commit once on change, reset, and match code API
 });
 
 test('group delta edits only outer roots in each parent local frame and preserves Z', () => {
-  const state = createEditorState(), parent = state.addNode('rect', { x: 100, y: 100 });
+  const state = createEditorState(); state.setEditorSettings({ nodeSnapThreshold: 0 });
+  const parent = state.addNode('rect', { x: 100, y: 100 });
   const child = state.addNode('circle', { x: 20, y: 30 }, parent);
   const otherParent = state.addNode('rect'); state.rotateNode(otherParent, 90); state.scaleNode(otherParent, 2, -1);
   const cousin = state.addNode('circle', { x: -20, y: 40 }, otherParent);
@@ -463,4 +468,165 @@ test('separate scale factors can return immediately to the uniform field', () =>
   assert.equal(ui.field('Factor').value, 2);
   assert.equal(ui.field('Factor X'), undefined);
   assert.deepEqual([node.rules[0].then.x, node.rules[0].then.y], [2, 2]);
+});
+
+/** Creation workshop contracts use actual editor pointer handlers and shared math. */
+function magneticFixture(hooks = {}) {
+  const ui = uiFixture(undefined, [], hooks);
+  const target = ui.state.addNode('rect', { x: 100, y: 100 }); target.id = 'target';
+  const moving = ui.state.addNode('rect', { x: 400, y: 300 }); moving.id = 'moving';
+  ui.state.setEditorSettings({ nodeSnapThreshold: 6 });
+  ui.state.selectNode(moving); ui.api.refresh();
+  return { ...ui, target, moving };
+}
+
+for (const [x, expected, anchor] of [[204,200,150], [104,100,50], [154,150,100]]) {
+  test('nearest world anchors resolve edges and centers: ' + x, () => {
+    const { state, moving } = magneticFixture();
+    state.moveNode(moving, { x, y: 300 }, true);
+    close(moving.transform.position.x, expected);
+    assert.equal(state.snapGuides.find(g => g.axis === 'x').value, anchor);
+    assert.equal(state.snapGuides.find(g => g.axis === 'x').targetId, 'target');
+  });
+}
+
+for (const distance of [0, 1, 5.999, 6, 6.001, -6, -6.001]) {
+  test('node threshold is inclusive in world units: ' + distance, () => {
+    const node = new Node('Moving'); node.shape = { kind:'rect', w:2, h:2 }; node.id='moving';
+    const target = new Node('Target'); target.shape = { kind:'rect', w:2, h:2 }; target.id='target';
+    const row = { node:target, matrix:{a:1,b:0,c:0,d:1,e:100,f:100} };
+    // A zero-size probe makes every source anchor identical.
+    const point = { left:99-distance,right:99-distance,top:0,bottom:0 };
+    const result = snapBounds(point,[row],node,6);
+    const nearest = Math.min(...[99,100,101].map(x=>Math.abs(x-point.left)));
+    assert.equal(result.guides.some(g=>g.axis==='x'), nearest<=6);
+    if(nearest<=6) close(Math.abs(result.dx),nearest);
+  });
+}
+
+test('equidistant candidates use node id then target and moving anchor order', () => {
+  const moving = new Node('Probe'); moving.id='moving';
+  const makeRow = (id,x) => { const node=new Node(id); node.id=id; node.shape={kind:'rect',w:2,h:2};
+    return {node,matrix:{a:1,b:0,c:0,d:1,e:x,f:100}}; };
+  const a=makeRow('a',96),z=makeRow('z',104),box={left:100,right:100,top:0,bottom:0};
+  for(const rows of [[z,a],[a,z]]) {
+    const result=snapBounds(box,rows,moving,6);
+    assert.equal(result.guides[0].targetId,'a'); assert.equal(result.dx,-3);
+  }
+});
+
+test('descendants and every other moving root are excluded as targets', () => {
+  const {state,moving,target}=magneticFixture();
+  const child=state.addNode('rect',{},moving); child.id='child';
+  const rows=worldEntries(state.root).filter(row=>row.node!==target);
+  assert.deepEqual(snapBounds(nodeBounds(rows.find(r=>r.node===moving)),rows,moving,100).guides,[]);
+  const all=worldEntries(state.root);
+  assert.deepEqual(snapBounds(nodeBounds(all.find(r=>r.node===moving)),all,moving,1000,false,[target]).guides,[]);
+});
+
+for (const [parentAngle,nodeAngle,sx,sy] of [[0,45,2,.5],[60,35,2,.5],[-25,-70,-1.5,3]]) {
+  test('composed AABBs snap rotated scaled parented nodes: '+[parentAngle,nodeAngle,sx,sy],()=>{
+    const state=createEditorState(); state.setEditorSettings({snapEnabled:false});
+    const parent=state.addNode('rect',{x:210,y:120}); state.rotateNode(parent,parentAngle); state.scaleNode(parent,sx,sy);
+    const node=state.addNode('rect',{x:30,y:40},parent); state.rotateNode(node,nodeAngle);
+    const rows=worldEntries(state.root),row=rows.find(r=>r.node===node),box=nodeBounds(row);
+    const target=new Node('Attractor'); target.id='a'; target.shape={kind:'rect',w:2,h:2};
+    const attraction={node:target,matrix:{a:1,b:0,c:0,d:1,e:box.right+4,f:10000}};
+    state.setEditorSettings({snapEnabled:true,nodeSnapThreshold:3,gridSize:.0001});
+    const resolved=snapNodePlacement(state.root,node,{x:30,y:40},{entries:[row,attraction]});
+    const worldX=row.parent.a*resolved.position.x+row.parent.c*resolved.position.y+row.parent.e;
+    close(worldX,row.matrix.e+3); assert.equal(resolved.guides[0].value,box.right+3);
+    // Independent corner expansion agrees with the shared rect AABB.
+    const m=row.matrix,w=node.shape.w/2,h=node.shape.h/2;
+    const corners=[[-w,-h],[-w,h],[w,-h],[w,h]].map(([x,y])=>({x:m.a*x+m.c*y+m.e,y:m.b*x+m.d*y+m.f}));
+    close(box.left,Math.min(...corners.map(p=>p.x))); close(box.bottom,Math.max(...corners.map(p=>p.y)));
+  });
+}
+
+test('held Control suppresses node guides during actual Move but retains grid',()=>{
+  const ui=magneticFixture(); ui.choose('move'); ui.pointer(ui.canvas,'pointerdown',400,300);
+  ui.doc.emit('pointermove',{clientX:204,clientY:300,ctrlKey:false});
+  assert.equal(ui.moving.transform.position.x,200); assert.ok(ui.api.snapEvidence.guides.length);
+  ui.doc.emit('pointermove',{clientX:204,clientY:300,ctrlKey:true});
+  assert.deepEqual(ui.api.snapEvidence.guides,[]); assert.equal(ui.moving.transform.position.x,200);
+  ui.doc.emit('pointermove',{clientX:206,clientY:300,ctrlKey:true}); assert.equal(ui.moving.transform.position.x,210);
+  ui.doc.emit('pointermove',{clientX:206,clientY:300,ctrlKey:false}); assert.equal(ui.moving.transform.position.x,200);
+  ui.pointer(ui.doc,'pointerup',206,300); assert.equal(ui.api.snapEvidence.active,false);
+});
+
+test('snap-on-create uses same targets and suppression API as Move',()=>{
+  const {state}=magneticFixture();
+  const snapped=state.addNode('rect',{x:204,y:800}); close(snapped.transform.position.x,200);
+  const free=state.addNode('rect',{x:206,y:1000},state.root,{suppressed:true}); close(free.transform.position.x,210);
+  state.moveNode(free,{x:204,y:1000},true); close(free.transform.position.x,200);
+});
+
+test('many magnetic samples stay inside one actual drag workspace transaction',()=>{
+  const history=createHistory(); let before,ui,begins=0,ends=0;
+  ui=magneticFixture({beginGesture(){begins++;before=JSON.stringify(serializeScene(ui.state.root));},
+    endGesture(){ends++;history.record(before,JSON.stringify(serializeScene(ui.state.root)));}});
+  ui.choose('move'); ui.pointer(ui.canvas,'pointerdown',400,300);
+  for(const x of [230,211,206,204,201]) ui.pointer(ui.doc,'pointermove',x,300);
+  assert.equal(history.canUndo,false); assert.equal(begins,1);
+  ui.pointer(ui.doc,'pointerup',204,300); assert.equal(ends,1);
+  const after=JSON.stringify(serializeScene(ui.state.root)); assert.notEqual(before,after);
+  assert.equal(history.undo(),before); assert.equal(history.canUndo,false); assert.equal(history.redo(),after);
+});
+
+for(const size of [1,2.5,10,32,100]) {
+  for(const [u,v] of [[0,0],[1,0],[0,1],[-3,2],[7,-5],[.25,-.75]]) {
+    test('diamond forward and inverse mapping '+[size,u,v],()=>{
+      const point=latticeToWorld({u,v},size),back=worldToLattice(point,size);
+      close(back.u,u);close(back.v,v);
+      assert.deepEqual(snapGridPoint(point,size,'isometric'),latticeToWorld({u:Math.round(u),v:Math.round(v)},size));
+    });
+  }
+  test('isometric create and parented Move settle on world intersections '+size,()=>{
+    const state=createEditorState();state.setEditorSettings({snapEnabled:false});
+    const parent=state.addNode('rect',{x:13,y:27});state.rotateNode(parent,33);state.scaleNode(parent,2,.7);
+    state.setEditorSettings({snapEnabled:true,gridType:'isometric',gridSize:size,nodeSnapThreshold:0});
+    const node=state.addNode('circle',{x:17.25,y:-31.75},parent);
+    const checkNode=()=>{const m=worldEntries(state.root).find(r=>r.node===node).matrix;
+      const p=worldToLattice({x:m.e,y:m.f},size);close(p.u,Math.round(p.u));close(p.v,Math.round(p.v));};
+    checkNode();state.moveNode(node,{x:-12.4,y:45.6},true);checkNode();
+    const saved=serializeScene(state.root);assert.deepEqual(serializeScene(deserializeScene(saved,make)),saved);
+  });
+  test('square quantizer unchanged '+size,()=>{
+    for(const point of [{x:17.25,y:-31.75},{x:0,y:0},{x:-5,y:5}])
+      assert.deepEqual(snapGridPoint(point,size),{x:Math.round(point.x/size)*size||0,y:Math.round(point.y/size)*size||0});
+  });
+}
+
+test('actual grid type and threshold controls have code parity and deterministic roundtrip',()=>{
+  const ui=magneticFixture(),type=ui.doc.querySelector('#grid-type'),threshold=ui.doc.querySelector('#node-snap-threshold');
+  type.value='isometric';type.onchange();threshold.value='0';threshold.onchange();
+  assert.equal(ui.state.readEditorSettings().gridType,'isometric');
+  assert.equal(ui.state.readEditorSettings().nodeSnapThreshold,0);
+  const created=ui.drop('circle',337,251),lattice=worldToLattice(created.transform.position,10);
+  close(lattice.u,Math.round(lattice.u));close(lattice.v,Math.round(lattice.v));
+  ui.choose('move');ui.pointer(ui.canvas,'pointerdown',created.transform.position.x,created.transform.position.y);
+  ui.pointer(ui.doc,'pointermove',352,267);ui.pointer(ui.doc,'pointerup',352,267);
+  const final=worldToLattice(created.transform.position,10);close(final.u,Math.round(final.u));close(final.v,Math.round(final.v));
+  const source=serializeScene(ui.state.root);assert.deepEqual(serializeScene(deserializeScene(source,make)),source);
+});
+
+test('absent new settings mean square and modest node threshold without moving old data',()=>{
+  const state=createEditorState(),node=state.addNode('rect');state.moveNode(node,{x:13,y:27});
+  const old=serializeScene(state.root);delete old.editorSettings.gridType;delete old.editorSettings.nodeSnapThreshold;
+  const source=JSON.stringify(old),loaded=deserializeScene(old,make);
+  assert.equal(JSON.stringify(old),source);assert.deepEqual(xy(loaded.children[0]),[13,27]);
+  assert.equal(readEditorSettings(loaded).gridType,'square');assert.equal(readEditorSettings(loaded).nodeSnapThreshold,6);
+});
+
+for(const patch of [{gridType:'hexagonal'},{gridType:null},{nodeSnapThreshold:-1},{nodeSnapThreshold:Infinity}])
+  test('invalid new snap settings are atomic '+JSON.stringify(patch),()=>{
+    const state=createEditorState(),before=serializeScene(state.root);
+    assert.equal(state.setEditorSettings(patch),false);assert.deepEqual(serializeScene(state.root),before);
+  });
+
+test('node anchors take precedence over iso only on attracted axes; rotation remains independent',()=>{
+  const ui=magneticFixture();ui.state.setEditorSettings({gridType:'isometric',rotationStep:15});
+  ui.state.moveNode(ui.target,{x:103,y:101});ui.state.moveNode(ui.moving,{x:207,y:400},true);
+  close(ui.moving.transform.position.x,203);ui.state.rotateNode(ui.moving,23,true);close(angle(ui.moving),30);
+  const saved=serializeScene(ui.state.root);assert.deepEqual(serializeScene(deserializeScene(saved,make)),saved);
 });
