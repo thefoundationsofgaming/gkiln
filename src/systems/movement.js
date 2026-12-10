@@ -1,6 +1,6 @@
 import { applyJointForces, solveDistanceJoints } from '../joints.js';
 import { composeWorldTransform } from '../transform.js';
-import { capturePhysicsFrame } from './collision.js';
+import { beginOneWayPass, capturePhysicsFrame } from './collision.js';
 import { copyActionTarget, resolveActionTargets } from './action-targets.js';
 /**
  * Behavior library. Saved records contain only parameters; transient phase and
@@ -229,6 +229,16 @@ const actionAxes = Object.freeze({ moveBy: ['dx', 'dy'], moveTo: ['x', 'y'],
  * @returns {object|null} Plain settings, or null without mutation.
  */
 export function copyMoveAction(data) {
+  // Drop is an instantaneous position-queue command, not a transform segment.
+  if (data?.kind === 'dropThroughOneWay') {
+    if (queueActionError(data) || data.loop === true) return null;
+    try {
+      const target = copyActionTarget(data.target);
+      return { kind:data.kind, ...(target !== undefined && {target}),
+        ...(data.queued !== undefined && {queued:data.queued}),
+        ...(data.label !== undefined && {label:data.label}) };
+    } catch { return null; }
+  }
   if (data?.kind === 'cancelQueuedByLabel') {
     if (typeof data.label !== 'string' || !data.label.trim()) return null;
     try {
@@ -305,7 +315,7 @@ export function startMove(node, definition, owner = node) {
   const action = copyMoveAction(definition);
   if (!node?.transform || !action || retiredMovers.has(node) || retiredMovers.has(owner)) return false;
   if (action.kind === 'cancelQueuedByLabel') return cancelQueuedOnNode(node, action.label);
-  const channel = action.kind.startsWith('move') ? 'position'
+  const channel = action.kind === 'dropThroughOneWay' || action.kind.startsWith('move') ? 'position'
     : action.kind.startsWith('rotate') ? 'rotation' : 'scale';
   const channels = glides.get(node) ?? {};
   // Detach definitions now, but capture relative endpoints only at segment start.
@@ -315,6 +325,8 @@ export function startMove(node, definition, owner = node) {
     (channels[channel].queue ??= []).push({ action, owner, segmentId: nextSegmentId++ });
     return true;
   }
+  // Immediate requests do not replace a glide or change position or velocity.
+  if (action.kind === 'dropThroughOneWay') return beginOneWayPass(node);
   const vector = node.transform[channel];
   const axes = channel === 'rotation' ? ['z'] : ['x', 'y'];
   const from = axes.map(axis => vector[axis]);
@@ -390,7 +402,7 @@ export function setQueueDepthLimit(node, limit) {
  */
 export function queueDepthError(node, action) {
   if (!action?.queued) return null;
-  const channel = action.kind?.startsWith('move') ? 'position'
+  const channel = action.kind === 'dropThroughOneWay' || action.kind?.startsWith('move') ? 'position'
     : action.kind?.startsWith('rotate') ? 'rotation' : 'scale';
   const running = glides.get(node)?.[channel];
   return running && node.queueDepthLimit !== undefined
@@ -571,7 +583,14 @@ function advanceMove(node, dt) {
       let entry;
       while (queue.length) {
         const candidate = queue.shift();
-        if (!retiredMovers.has(candidate.owner)) { entry = candidate; break; }
+        if (retiredMovers.has(candidate.owner)) continue;
+        // Instant commands consume their ordinary FIFO slot, then keep draining.
+        // They never manufacture a zero-time loop or strand following segments.
+        if (candidate.action.kind === 'dropThroughOneWay') {
+          startMove(node,candidate.action,candidate.owner);
+          continue;
+        }
+        entry = candidate; break;
       }
       if (!entry) break;
       // Restore this record before dispatch so other channels survive even when
@@ -608,4 +627,21 @@ function advanceMove(node, dt) {
  */
 export function cancelQueuedByLabel(world, id, { label, target }) {
   return moveById(world, id, { kind: 'cancelQueuedByLabel', label, ...(target !== undefined && { target }) });
+}
+
+/**
+ * Request deliberate passage through every admitted one-way face for at most
+ * thirty collision passes, ending earlier at full geometric clearance. Refresh
+ * replaces the one countdown. No transform, Drift or saved project data changes.
+ * Optional queued waits behind position work with the existing FIFO depth cap;
+ * labels allow cancellation before dispatch. Looping requests are invalid.
+ * @param {object} world Disposable play tree.
+ * @param {string} id Stable owner identity.
+ * @param {{target?:object,queued?:boolean,label?:string}} [options] Exact name or tag selector.
+ * @returns {boolean} Whether any live recipient accepted the shared command.
+ */
+export function dropThroughOneWay(world,id,{target,queued,label} = {}) {
+  return moveById(world,id,{kind:'dropThroughOneWay',
+    ...(target !== undefined && {target}), ...(queued !== undefined && {queued}),
+    ...(label !== undefined && {label})});
 }
