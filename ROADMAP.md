@@ -203,3 +203,26 @@ Absent hinges preserve the old path without a schema bump or new dependency.
 Motors, SPRING hinge, limit bounce, rotational sweep, spawn-recipe joints,
 per-part mass in joint translation, center of mass, joint torque beyond hinges
 and residual-time multi-impact integration remain open ground.
+
+
+## Hinge speed motor milestone
+
+December 10, 2026. Optional motorEnabled, motorSpeed and motorStrength fields
+extend HINGE without a new kind. The signed speed servo applies an acceleration
+cap on relative spin, defaulting to 360 degrees per second squared, shared by
+inverse origin inertia. Authoring accepts degrees; storage uses radians.
+Stops outrank outward drive, inward reversal works, collision stays last, and
+the off or absent path preserves existing free and limited hinge behavior.
+The actual panel exposes on/off, speed, optional strength and a drive arrow;
+its code example and editor state share the production validation API.
+Deterministic ordinary CI exercises acceleration, signed steady targets, inertia,
+static partners, jitter-free stops, admission, project roundtrip, replay and
+mounted panel parity alongside the existing movement and collision protections.
+
+Motors change spin only. They do not translate or roll a wheel through surface
+friction. Gravity remains torque-free; offset-origin hinge wobble remains.
+Position servos, slider motors, a separate MOTOR kind, rules-language motor
+speed actions, SPRING hinge, limit bounce, rotational sweep, spawn-recipe joints,
+per-part joint mass, center of mass and rolling from spin remain open ground.
+Node templates carry angular state but do not create project joint endpoints.
+No new dependency or schema change is required.
