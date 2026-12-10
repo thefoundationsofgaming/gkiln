@@ -3473,3 +3473,112 @@ queue caps and retirement, runtime-only codec roundtrips, deterministic replay,
 and the mounted production action picker. Open ground is hinges, sliders,
 motors, angular dynamics, per-part mass, per-part layers, rotational sweep and
 spawn-recipe cross-instance joints.
+
+
+## Slider joints: doors on rails
+
+December 10, 2026. A slider lets an attachment travel freely along one rail
+while resisting perpendicular drift. Use it for sliding doors, lifts and a
+body sliding down an inclined guide. It constrains a point, not the orientation
+of a tray. Offsets follow composed transforms but never generate torque.
+
+### Visual controls and the matching code door
+
+Drag a circle or rectangle from Palette into the viewport. Select it in the
+hierarchy and attach Physics in the inspector. In Joints choose Add slider
+joint. The default is a fixed world A anchor at that body's current center,
+B attached to the body, RIGID mode and an unbounded +X rail. Endpoint node picks
+and XY offsets use the same controls as distance joints. Choose SLIDER in Joint
+kind to convert an existing link; distance RIGID and distance SPRING stay there.
+
+Axis X and Axis Y are endpoint A local components, composed through all its
+ancestors each solve. With a fixed world A they are world components. Default
+local +X rotates with a node anchor, rather than secretly staying world X.
+The selected gizmo shows the composed rail and stop ticks, with a dashed line
+between attachments. Rotation, reflection, scale and shear transform direction;
+normalization keeps travel distances in world units, not scaled local units.
+
+Minimum travel and Maximum travel are independent signed B-minus-A distances
+along the normalized axis from A. Leave either text field blank for that side
+to be unbounded. Negative values are legal. Minimum cannot exceed maximum.
+For an inclined gravity demonstration use world A, axis (1,1), a positive
+maximum, and enable project gravity Y in the inspector. Play the disposable
+preview to slide down to the stop. Stops clamp, not drive, and do not bounce.
+
+Slider mode chooses RIGID or SPRING. Spring stiffness and damping appear for
+SPRING. To see transverse oscillation, move the body off the rail by changing
+its inspector position while leaving A fixed, then Play. A transverse spring
+restores it to the rail, without damping its free axial travel. Selected code
+is printed beside controls; editing and code share the same validated APIs:
+
+```js
+import { addJoint, setJoints, jointAxis, jointPoints, jointWarning }
+  from './src/joints.js';
+
+addJoint(world, {name:'Inclined rail', kind:'SLIDER', mode:'RIGID',
+  a:{x:100,y:100}, b:{nodeId:body.id,x:0,y:0},
+  axis:{x:1,y:1}, minTravel:0, maxTravel:160});
+addJoint(world, {name:'Soft guide', kind:'SLIDER', mode:'SPRING',
+  a:{nodeId:anchor.id,x:0,y:0}, b:{nodeId:otherBody.id,x:0,y:0},
+  axis:{x:1,y:0}, stiffness:30, damping:6});
+const direction = jointAxis(world, world.joints[0]);
+const attachments = jointPoints(world, world.joints[0]);
+const warning = jointWarning(world.joints[0], world);
+// state.addJoint and state.setJoints are the same authoring door in the editor.
+// Replace atomically; undefined removes the optional list entirely.
+setJoints(world, world.joints);
+```
+
+### Solver semantics and honest limits
+
+SLIDER plus mode separates geometry from response without changing historical
+RIGID and SPRING distance definitions. All share the same optional project
+list, 64-entry cap, unique names, endpoint validation and destroy retirement.
+Both endpoints may be nodes or one may be a fixed world point. A nonphysics
+node is immovable. Same-body endpoints are legal, visibly warned and inert.
+Endpoint identities never rebind a retired joint to a replacement body.
+
+Rigid transverse projection visits authored order eight times, correcting 80
+percent of current error each visit. Inverse-mass shares move the lighter node
+farther. Perpendicular relative Drift is removed; axial travel stays free.
+This deliberately partial numerical solver leaves residual drift, especially
+with crowded constraints, ancestor coupling and contacts. No exact-zero claim.
+
+Spring force is k times signed perpendicular offset plus c times relative
+perpendicular Drift. Equal opposite mass-scaled kicks enter ordinary Drift
+before gravity and movement. Defaults are stiffness 30 and damping 6. No global
+or axial drag is added. Large timesteps, tiny masses or stiff springs can be
+unstable. Keep dt*sqrt(k*(1/ma+1/mb)) well below 2 and dt*c*(1/ma+1/mb) below 2
+as guidelines, not a guarantee. The production loop remains variable delta.
+
+Both flavors clamp signed axial position in the same fixed-count projection
+pass after movement, removing only outward axial Drift at a stop. They do not
+apply motors, restitution or perpendicular rigid correction to spring mode.
+The solver uses no wall-clock, randomness or adaptive iteration count. The
+same timestep sequence produces the same history.
+
+Collision follows projection and keeps final authority. Rails do not disable
+partner collision or bypass sensors, one-way admission or layers. A wall can
+leave rail or stop error rather than permit penetration. Frame-start to final
+translation sweeps remain the collision path, not an arc reconstructed from
+constraint visits. There is no offset torque, angular velocity coupling,
+per-part mass or orientation lock.
+
+Nonfinite axis, limits, stiffness and damping reject before mutation. Axis
+components must be numeric with finite nonzero length; stiffness and damping
+must be nonnegative. If a later composed transform collapses or overflows the
+axis, the selected panel warns and solving that joint is suspended until it is
+representable. An arbitrary fallback direction would not be the authored rail.
+
+Axes, optional stops and spring parameters roundtrip through the existing
+codec. Absent joints remain absent and follow the old numerical path unchanged.
+The schema is unchanged and the implementation adds no dependencies. Ordinary
+CI runs deterministic headless regressions for transverse and free motion,
+mass sharing, diagonal gravity settling, spring oscillation and convergence,
+both stops, rotating anchors, walls and partner collision, cap and retirement,
+invalid input, codec, repeated histories and editor/code parity. Existing
+queue-depth, spawn and destroy-retire regressions still execute.
+
+Open ground: hinges, motors, angular dynamics, per-part mass, per-part layers,
+rotational sweep, limit bounce, spawn-recipe cross-instance joints, residual-time
+multi-impact integration and readable impact strength everywhere.
