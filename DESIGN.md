@@ -214,3 +214,59 @@ and the renderer reads a live composite surface for every referencing node.
 Play camera smoothing and play zoom remain disposable play behavior, not a
 second editing-coordinate system. Painting without a selected drawing node,
 painting across nodes, pressure and tilt remain open ground.
+
+## Magnetic creation and portable asset history
+
+December 10, 2026. Edge alignment is attraction between world-space AABB
+minimum, center and maximum anchors, not an additional editing mode. Bounds
+use the same composed ancestor transforms as rendering and alignment. Each
+axis chooses its nearest candidate within an inclusive world-unit threshold,
+default six. Equal distances choose ascending code-unit node identity, then
+target anchor and moving anchor order: minimum, center, maximum. The moving
+node and all its descendants are excluded. A multi-selection excludes every
+moving root and its descendants from stationary targets. The scene root is
+not a target. Zero threshold disables node attraction.
+
+Alt already means reparent, so held Control suppresses node attraction during
+Move and palette drop without disabling the grid. Cyan world-anchored guides
+exist only during an attracted Move gesture. Creation and Move call the same
+resolver. No sample or guide creates history: the existing workspace gesture
+transaction owns the whole drag, with one entry on completion.
+
+Square remains the default and retains its parent-local quantizer and existing
+uncluttered view. Isometric uses a world-space diamond lattice with basis
+(s, s/2) and (-s, s/2), where s is the configured cell size. Convert a world
+point to u = x/(2s) + y/s and v = y/s - x/(2s), round each with Math.round,
+then recover x = s(u-v) and y = s(u+v)/2. Ties round toward positive infinity.
+This is coordinate-wise lattice rounding, not an added Euclidean search.
+Diamond lines are an authoring overlay; dense views may sample lines without
+changing the exact snap lattice. Grid settings remain project data.
+
+Nearest node anchors are measured from the unsnapped proposed AABB. An
+attracted axis overrides the grid result on that axis; an unattracted axis
+keeps its grid result. Node attraction can therefore leave a diamond
+intersection. Rotation snapping stays independent and its composed AABB is
+used by subsequent position samples. Typed inspector edits and runtime motion
+stay exact. This explicit priority avoids pretending that incompatible node
+anchors and lattice intersections can both be satisfied.
+
+An asset's optional history is an oldest-to-newest list of full previous
+content snapshots: name, embedded pixels and optional retained drawing layers.
+Every successful in-place overwrite appends the previous content before the
+replacement lands. The ten-snapshot cap drops the oldest because full pixels
+and layers increase portable project and browser-storage size. Reading an old
+asset invents no lost history. Rename alone is not a content overwrite.
+
+Restore clones its chosen snapshot before appending the current content, then
+makes the chosen content current. It does not consume the chosen snapshot,
+except when the ordinary cap drops the oldest entry. The pre-restore content
+remains recoverable through asset history and the restore is one ordinary
+workspace undoable edit. Catalog record identity and all node and captured
+spawn references remain unchanged. Histories contain no recursive histories.
+Existing optional project fields accommodate these choices, with no schema
+bump or new dependency. Absent grid type means square; absent threshold means
+six; absent asset history means an empty history.
+
+Snap falloff, alignment-operation snapping, scene or camera bounds, hexagonal
+and custom grids, per-layer or per-node exclusions, history labels and diffs,
+exporting or archiving older snapshots and larger caps remain open ground.
