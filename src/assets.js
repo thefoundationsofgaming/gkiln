@@ -1,4 +1,5 @@
-import { validateDrawing } from './drawing.js';
+import { validateDrawing, clearDrawingSurface } from './drawing.js';
+import { rememberAssetSnapshot } from './asset-history.js';
 
 /**
  * Manage embedded image records on a scene root. Records are plain data and
@@ -82,7 +83,8 @@ export function replaceAsset(root, id, dataURL, name) {
     throw new Error('Expected a name and an embedded web image.');
   }
   // Commit only detached strings, leaving unsaved painter work outside the world.
-  rememberAsset(asset);
+  rememberAssetSnapshot(asset);
+  clearDrawingSurface(asset);
   asset.name = nextName.trim();
   asset.dataURL = dataURL;
   delete asset.drawing;
@@ -103,17 +105,6 @@ export function replaceDrawing(root, id, drawing, dataURL, name) {
   replaceAsset(root, id, dataURL, name);
   root.assets.find(asset => asset.id === id).drawing = detached;
   return listAssets(root).find(asset => asset.id === id);
-}
-
-/**
- * Capture only current content, never recursive history. Full snapshots retain
- * imported pixels and layered drawings alike. The oldest of ten is discarded.
- * @param {object} asset Existing catalog record, mutated only after validation.
- */
-function rememberAsset(asset) {
-  const { name, dataURL, drawing } = asset;
-  const snapshot = { name, dataURL, ...(drawing !== undefined && { drawing: structuredClone(drawing) }) };
-  asset.versions = [...(asset.versions ?? []), snapshot].slice(-10);
 }
 
 /**
@@ -138,8 +129,25 @@ export function restoreAssetVersion(root, id, index) {
   const asset = root.assets?.find(asset => asset.id === id);
   if (!asset || !Number.isInteger(index) || !asset.versions?.[index]) return false;
   const snapshot = structuredClone(asset.versions[index]);
-  rememberAsset(asset);
+  rememberAssetSnapshot(asset);
   delete asset.drawing;
   Object.assign(asset, snapshot);
+  clearDrawingSurface(asset);
   return true;
+}
+
+/**
+ * Create a retained drawing as one initial catalog state, not an overwrite of
+ * a temporary PNG-only record. New drawings start with no invented history.
+ * @param {object} root Workspace. @param {string} name Asset name.
+ * @param {object} drawing Retained layers. @param {string} dataURL Composite PNG.
+ * @returns {object} Detached newly created record with stable identity.
+ */
+export function importDrawing(root, name, drawing, dataURL) {
+  validateDrawing(drawing);
+  const detached = structuredClone(drawing);
+  const asset = importAsset(root, name, dataURL);
+  const record = root.assets.find(entry => entry.id === asset.id);
+  record.drawing = detached;
+  return structuredClone(record);
 }
