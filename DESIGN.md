@@ -963,3 +963,28 @@ or dependency is needed: absence still means today's behavior.
 Open ground: motors, SPRING hinge, limit bounce, rotational sweep, spawn-recipe
 cross-instance joints, per-part mass flowing into joint translation, center of
 mass, joint torque beyond hinges and residual-time multi-impact integration.
+
+
+## Hinge motor ruling
+
+December 10, 2026. An optional motor lives on HINGE, not a new joint kind.
+Its required finite speed is target relative spin in radians per second,
+positive B forward relative to A in the same world turn convention as limits.
+Missing speed rejects rather than silently inventing motion. Optional strength
+is positive finite torque: each endpoint change is bounded by strength times
+dt divided by origin inertia. Without strength the relative target is fully
+enforced each frame. Both angular endpoints share by inverse inertia; one
+movable angular endpoint takes the whole reaction. Neither movable means a
+warned no-op. Same-body hinges remain no-ops.
+
+Motors change spin, never position, alongside spring forces before gravity.
+They remove the remaining speed error without overshoot; capped torque reaches
+the target at a bounded rate. Limits and then collision retain final authority.
+An outward motor at a bound or locked hinge does no work and accumulates no
+drift; inward motion remains free. Full enforcement can fight contacts and
+stops and is a kinematic drive, not unlimited physical realism. Origin-near-pin
+doors remain the faithful pattern. Missing motors preserve the existing path
+exactly, so no schema change or dependency is needed. Editor controls and code
+use the same validated state API. Standalone spin drives, motor easing curves,
+SPRING hinge, limit bounce, rotational sweep, spawn-recipe joints, per-part mass
+in joints and center of mass remain open ground.
