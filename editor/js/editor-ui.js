@@ -550,6 +550,16 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         };
         label.append(name,input); row.append(label);
       }
+      // One part can detect freely while its siblings continue to support weight.
+      const sensorLabel = doc.createElement('label'), sensor = doc.createElement('input');
+      sensor.type = 'checkbox'; sensor.checked = part.sensor === true;
+      sensorLabel.append('Sensor part',sensor); row.append(sensorLabel);
+      sensor.onchange = () => {
+        if (playing) return;
+        const next = structuredClone(node.collisionParts);
+        next[index].sensor = sensor.checked;
+        state.setCollisionParts(node,next); assetHooks.changed?.();
+      };
       const remove = doc.createElement('button'); remove.type = 'button';
       remove.textContent = 'Remove part '+(index+1);
       remove.onclick = () => {
@@ -865,6 +875,18 @@ export function createEditorUI(doc, state, assetHooks = {}) {
             if (other) other.id ??= crypto.randomUUID();
             return api.attachBehavior(node, { ...node.behaviors[kind], target: other?.id ?? '' });
           });
+      }
+      // The optional body flag overrides all parts, using the same validated API.
+      if (kind === 'physics') {
+        const wrapper = doc.createElement('label'), input = doc.createElement('input');
+        input.type = 'checkbox'; input.checked = behavior.sensor === true;
+        wrapper.append('Physics sensor',input); section.append(wrapper);
+        input.onchange = () => {
+          if (!playing) api.attachBehavior(node,{...node.behaviors[kind],sensor:input.checked});
+        };
+        const help = doc.createElement('p');
+        help.textContent = 'Sensor detects without response. Code: state.attachBehavior(node, {kind:"physics", sensor:true}); Parts: state.setCollisionParts(node, [{x:0,y:0,w:100,h:64,sensor:true}]);';
+        section.append(help);
       }
       for (const axis of Object.keys(defaults).filter(key => typeof defaults[key] === 'number')) {
         // Read the latest data so editing the second axis keeps the first edit.
