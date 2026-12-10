@@ -684,3 +684,26 @@ test('servo travels with captured internal joint recipes',()=>{
   assert.equal(root.joints.length,1);assert.equal(root.children[1].behaviors.physics.positionServo.enabled,true);
   near(root.children[1].behaviors.physics.positionServo.target.x,120);
 });
+
+
+/**
+ * Actual editor clocks vary their step. A landing must not reserve braking for
+ * a future frame of the same duration. These deterministic schedules include
+ * abrupt long-to-short changes and the measured browser-frame scale.
+ */
+for(const schedule of [[1/20,1/240],[0.0166,0.0167,0.0167,0.0083,0.0333],[1/1000,1/15,1/60]]) {
+  test('servo variable-step rest approach never crosses the world mark '+schedule,()=>{
+    const {n,root}=servoFixture({positionServo:servoData({x:700,y:300})});
+    Object.assign(n.transform.position,{x:480,y:300});
+    let prior=480,vx=0,vy=0;
+    for(let i=0;i<2400;i++){
+      const dt=schedule[i%schedule.length];update(root,dt);
+      const p=n.transform.position,v=n.behaviors.drift;
+      assert.ok(p.x>=prior-1e-10);assert.ok(p.x<=700+1e-10);near(p.y,300);
+      assert.ok(Math.hypot(v.vx,v.vy)<=120+1e-8);
+      assert.ok(Math.hypot(v.vx-vx,v.vy-vy)<=360*dt+1e-8);
+      prior=p.x;vx=v.vx;vy=v.vy;
+    }
+    near(n.transform.position.x,700);near(vx,0);near(vy,0);
+  });
+}
