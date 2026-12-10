@@ -242,3 +242,49 @@ for (const kind of ['moveBy', 'moveTo']) test('actual queued ' + kind + ' checkb
   assert.equal(checkbox(), undefined);
   assert.deepEqual(v.errors, []);
 });
+
+/** Actual mounted condition controls, not a parallel renderer or mocked rule core. */
+test('visual groups toggle modes and move members in and out through list buttons', () => {
+  const v = visual();
+  v.state.addRule(v.node, { id: 'mixed-ui', when: start, then: setName('Guest') }); v.controls.refresh();
+  v.button('Add condition group').onclick();
+  assert.equal(v.node.rules[0].conditions[0].kind, 'group');
+  assert.equal(v.node.rules[0].conditions[0].conditions.length, 1);
+  v.field('Condition mode').value = 'ANY'; v.field('Condition mode').onchange();
+  v.field('Group mode').value = 'ANY'; v.field('Group mode').onchange();
+  assert.equal(v.node.rules[0].conditionMode, 'ANY'); assert.equal(v.node.rules[0].conditions[0].mode, 'ANY');
+  v.button('Add variable condition to group').onclick();
+  assert.equal(v.node.rules[0].conditions[0].conditions.length, 2);
+  v.button('Add is not touching condition').onclick();
+  assert.equal(v.node.rules[0].conditions[1].kind, 'isNotTouching');
+  v.button('Move into group 1').onclick();
+  assert.equal(v.node.rules[0].conditions.length, 1);
+  assert.equal(v.node.rules[0].conditions[0].conditions.length, 3);
+  v.button('Move out of group').onclick();
+  assert.equal(v.node.rules[0].conditions[0].conditions.length, 2);
+  assert.equal(v.node.rules[0].conditions[1].kind, 'isTouching');
+  assert.deepEqual(v.errors, []);
+});
+test('visual group removal never leaves an empty unit and touch negation toggles', () => {
+  const v = visual();
+  v.state.addRule(v.node, { id: 'group-ui', when: start, then: setName('Guest') }); v.controls.refresh();
+  v.button('Add condition group').onclick();
+  v.field('Touch test').value = 'isNotTouching'; v.field('Touch test').onchange();
+  assert.equal(v.node.rules[0].conditions[0].conditions[0].kind, 'isNotTouching');
+  v.button('Move out of group').onclick();
+  assert.equal(v.node.rules[0].conditions.length, 1);
+  assert.equal(v.node.rules[0].conditions[0].kind, 'isNotTouching');
+  v.button('Remove condition').onclick(); assert.deepEqual(v.node.rules[0].conditions, []);
+});
+test('visual append offers only string targets and retains literal brace template', () => {
+  const v = visual();
+  v.state.addRule(v.node, { id: 'append-ui', when: start, then: setName('Guest') }); v.controls.refresh();
+  v.field('Then').value = 'appendVariable'; v.field('Then').onchange();
+  assert.equal(v.node.rules[0].then.kind, 'appendVariable');
+  assert.deepEqual(v.field('Variable').children.map(e => e.value), ['playerName']);
+  assert.equal(v.field('Append template').type, 'text');
+  v.field('Append template').value = '{score}!'; v.field('Append template').oninput();
+  assert.equal(v.node.rules[0].then.value, '{score}!');
+  runRules(v.state.root, [], true);
+  assert.equal(getVariable(v.state.root, 'playerName'), 'Guest0!');
+});
