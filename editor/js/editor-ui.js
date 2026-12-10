@@ -1051,7 +1051,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           });
         if (rule.then.initialVelocity) for (const axis of ['x', 'y']) {
           field('Initial velocity ' + axis.toUpperCase(), 'number', rule.then.initialVelocity[axis], value =>
-            edit({ then: { ...current().then, initialVelocity: { ...current().then.initialVelocity, [axis]: value } } }));
+            edit({ then: { ...current().then, initialVelocity: { ...current().then.initialVelocity, [axis]: value } } }), panel);
         }
         // Parent selectors use the same plain data and controls as action targets.
         // Blank removes the field entirely so old root spawning stays unchanged.
