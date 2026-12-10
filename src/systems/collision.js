@@ -113,6 +113,7 @@ export function collisionShapes(node,m) {
     ? [collisionShape(node,m)] : [];
   return parts.map(p => ({...collisionShape({shape:{kind:'rect',w:p.w,h:p.h}},m),node,
     ...(p.layer !== undefined && {layer:p.layer}),
+    ...(p.mass !== undefined && {mass:p.mass}),
     ...((p.sensor === true || node.behaviors?.physics?.sensor === true) && {sensor:true}),
     ...((p.oneWay ?? node.behaviors?.physics?.oneWay) === true && {oneWay:localUp(m)}),
     x:m[4]+m[0]*p.x+m[2]*p.y, y:m[5]+m[1]*p.x+m[3]*p.y}));
@@ -167,7 +168,7 @@ function responseContact(a,b,aa=a,bb=b,travel=[0,0],admits=()=>true) {
     if (!admits(a[x],b[y]) || a[x].sensor || b[y].sensor) continue;
     const hit = contactTranslation(a[x],b[y]);
     if (hit && allowsResponse(aa[x],bb[y],hit,travel)
-        && (!best || hit.depth < best.depth)) best = hit;
+        && (!best || hit.depth < best.depth)) best = {...hit,massA:a[x].mass,massB:b[y].mass};
   }
   return best;
 }
@@ -621,7 +622,7 @@ function sweptContact(a,b,old,admits) {
   for (const x of aa) for (const y of bb) {
     if (!admits(x,y)) continue;
     const hit = sweepTranslation(x,y,travel);
-    if (hit && allowsResponse(x,y,hit,travel) && (!best || hit.time < best.time)) best = {...hit,travel};
+    if (hit && allowsResponse(x,y,hit,travel) && (!best || hit.time < best.time)) best = {...hit,travel,massA:x.mass,massB:y.mass};
   }
   return best;
 }
@@ -657,10 +658,20 @@ export function resolvePhysics(world,dt) {
   const resolved = [];
   impacts.set(world,resolved);
   const key = (i,j) => i+':'+j;
-  function separate(a,b,vector) {
+  /**
+   * Weight this chosen contact, not the body as a whole. Scaling by the
+   * smaller effective mass avoids inverse overflow for tiny positive values.
+   * Missing part mass takes the exact legacy arithmetic path. Walls stay fixed;
+   * joints, Drift restitution and tangent damping keep their node contracts.
+   * @param {object} a First body. @param {object} b Second body.
+   * @param {number[]} vector World correction. @param {object} hit Chosen parts.
+   */
+  function separate(a,b,vector,hit) {
     const pa = solid(a), pb = solid(b);
-    const smallest = Math.min(pa?.mass ?? Infinity,pb?.mass ?? Infinity);
-    const wa = pa ? smallest/pa.mass : 0, wb = pb ? smallest/pb.mass : 0;
+    const ma = pa ? hit.massA ?? pa.mass : Infinity;
+    const mb = pb ? hit.massB ?? pb.mass : Infinity;
+    const smallest = Math.min(ma,mb);
+    const wa = pa ? smallest/ma : 0, wb = pb ? smallest/mb : 0;
     if (!wa && !wb) return;
     if (pa) translate(a,-vector[0]*wa/(wa+wb),-vector[1]*wa/(wa+wb));
     if (pb) translate(b,vector[0]*wb/(wa+wb),vector[1]*wb/(wa+wb));
@@ -678,7 +689,7 @@ export function resolvePhysics(world,dt) {
       const {i,j} = event, a = entries[i], b = entries[j];
       // Re-read the remaining segment after any earlier pair correction.
       const hit = sweptContact(a,b,old,admits); if (!hit) continue;
-      separate(a,b,hit.travel.map(v=>v*(1-hit.time)));
+      separate(a,b,hit.travel.map(v=>v*(1-hit.time)),hit);
       contacts.set(key(i,j),hit); corrected.add(key(i,j));
       entries = responseShapes(world);
     }
@@ -694,7 +705,7 @@ export function resolvePhysics(world,dt) {
       const hit = gatedContact(a,b);
       const tolerance = 1e-10*Math.max(1,...[...a.shapes,...b.shapes].flatMap(s=>[length(s.u),length(s.v)]));
       if (!hit || hit.depth <= tolerance) continue;
-      separate(a,b,hit.normal.map(n=>n*hit.depth));
+      separate(a,b,hit.normal.map(n=>n*hit.depth),hit);
       contacts.set(id,hit); corrected.add(id); changed = true;
       entries = responseShapes(world);
     }
