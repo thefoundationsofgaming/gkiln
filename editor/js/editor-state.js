@@ -563,12 +563,15 @@ export function createEditorState() {
     addRule(node, rule) {
       if (!contains(node) || !rule?.when || !rule.then) return false;
       if (rule.then.kind === 'sequence') {
+        if (rule.id !== undefined && (typeof rule.id !== 'string' || !rule.id)) return false;
         try {
           // Reuse complete import validation, including captured spawn templates.
           const project = serializeScene(root);
           project.world.rules.push({ ...rule, id: crypto.randomUUID() });
           validateProject(project);
           const detached = copyRule({ ...rule, id: rule.id ?? crypto.randomUUID() });
+          // A freshly created node has no rules array until its first attachment.
+          node.rules ??= [];
           const index = node.rules.findIndex(entry => entry.id === detached.id);
           if (index < 0) node.rules.push(detached); else node.rules[index] = detached;
           return true;
