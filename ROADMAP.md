@@ -288,3 +288,28 @@ Open ground: position servo, slider motors, a separate MOTOR kind, joint name
 selectors, limit bounce, rotational sweep, per-part mass in joints, center of
 mass, rest and sleep, and one-endpoint capture if ever wanted. SPRING hinges
 and residual-time multi-impact integration remain separate future work.
+
+
+## Position servo delivered
+
+December 10, 2026. The node's optional physics.positionServo now drives its
+origin to a world target and holds there. Speed and strength are the complete
+control contract: default 120 world units per second and 360 world units per
+second squared, both positive finite. Missing or disabled stays inert. Targets
+are finite world coordinates; a moving parent carries the child first, and the
+child fights back within the same caps. There is no local-space mode here.
+
+The drive is torque-free, follows gravity before linear integration, and yields
+to position glides, joint projection and final collision response. It holds at
+zero offset against affordable gravity. Pushes beyond strength cause temporary
+yield and a bounded return after release, not an infinite constraint. Disabling
+releases retained velocity immediately. Singular parent transforms warn once
+and remain no-ops. The Physics controls, display-only selected target crosshair,
+code data, snapshots and spawn recipes share the same validation and storage.
+
+No servo rules action ships in this leg. Remaining ground: setServoTarget rules
+action, slider motors, separate MOTOR kind, joint name selectors, limit bounce,
+rotational sweep, per-part mass in joints, center of mass, rest and sleep,
+rolling resistance and local-space servo targets. The existing headless CI suite
+executes the bounded profile, hold, push, gravity, torque, parent, glide,
+collision, capture, validation, parity and deterministic replay contracts.
