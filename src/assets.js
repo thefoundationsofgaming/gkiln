@@ -11,7 +11,8 @@ export function isImageDataURL(value) {
 
 /** Return detached copies in project order. */
 export function listAssets(root) {
-  return (root.assets ?? []).map(({ id, name, dataURL, drawing }) => ({ id, name, dataURL,
+  return (root.assets ?? []).map(({ id, name, dataURL, drawing, versions }) => ({ id, name, dataURL,
+    ...(versions !== undefined && { versions: structuredClone(versions) }),
     ...(drawing !== undefined && { drawing: JSON.parse(JSON.stringify(drawing)) }) }));
 }
 
@@ -81,8 +82,10 @@ export function replaceAsset(root, id, dataURL, name) {
     throw new Error('Expected a name and an embedded web image.');
   }
   // Commit only detached strings, leaving unsaved painter work outside the world.
+  rememberAsset(asset);
   asset.name = nextName.trim();
   asset.dataURL = dataURL;
+  delete asset.drawing;
   return { ...asset };
 }
 
@@ -100,4 +103,43 @@ export function replaceDrawing(root, id, drawing, dataURL, name) {
   replaceAsset(root, id, dataURL, name);
   root.assets.find(asset => asset.id === id).drawing = detached;
   return listAssets(root).find(asset => asset.id === id);
+}
+
+/**
+ * Capture only current content, never recursive history. Full snapshots retain
+ * imported pixels and layered drawings alike. The oldest of ten is discarded.
+ * @param {object} asset Existing catalog record, mutated only after validation.
+ */
+function rememberAsset(asset) {
+  const { name, dataURL, drawing } = asset;
+  const snapshot = { name, dataURL, ...(drawing !== undefined && { drawing: structuredClone(drawing) }) };
+  asset.versions = [...(asset.versions ?? []), snapshot].slice(-10);
+}
+
+/**
+ * Read detached historical content in oldest-to-newest order. An absent list
+ * means no overwrites yet; reading an old project never invents old content.
+ * @param {object} root Workspace root. @param {string} id Stable asset identity.
+ * @returns {object[]} Full detached snapshots, without recursive histories.
+ */
+export function listAssetVersions(root, id) {
+  return structuredClone(root.assets?.find(asset => asset.id === id)?.versions ?? []);
+}
+
+/**
+ * Restore one historical snapshot without consuming it or changing identity.
+ * Capture the chosen entry before appending, since the cap may drop that entry.
+ * The caller wraps this ordinary catalog edit in its workspace transaction.
+ * @param {object} root Workspace root. @param {string} id Stable identity.
+ * @param {number} index Oldest-to-newest history index.
+ * @returns {boolean} False for a missing asset or stale history selection.
+ */
+export function restoreAssetVersion(root, id, index) {
+  const asset = root.assets?.find(asset => asset.id === id);
+  if (!asset || !Number.isInteger(index) || !asset.versions?.[index]) return false;
+  const snapshot = structuredClone(asset.versions[index]);
+  rememberAsset(asset);
+  delete asset.drawing;
+  Object.assign(asset, snapshot);
+  return true;
 }
