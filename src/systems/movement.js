@@ -82,8 +82,9 @@ const servoWarnings = new WeakSet();
  * Steer the node origin, without torque, after gravity and before linear motion.
  * Incoming Drift includes external impulses. Limit the world velocity change,
  * not external forces: an excessive push necessarily yields before returning.
- * The braking envelope reserves one step of stopping distance. A reachable
- * final step lands exactly when its speed can also be stopped next frame.
+ * The braking envelope reserves this step plus continuous stopping distance.
+ * It never borrows braking time from an unknown next frame. Landing converges
+ * to floating-point tolerance without a position snap or velocity reset.
  * A moving parent relocates the origin first; only relative Drift is controlled.
  * @param {object} node Live body. @param {number[]} parent Composed parent matrix.
  * @param {number} dt Positive finite step, in seconds.
@@ -107,11 +108,11 @@ function steerPosition(node,parent,dt) {
   const distance = Math.hypot(dx,dy), kick = servo.strength*dt;
   const drift = node.behaviors.drift ?? {kind:'drift',vx:0,vy:0};
   const vx = a*drift.vx+c*drift.vy, vy = b*drift.vx+d*drift.vy;
-  let approach = Math.min(servo.speed,
-    Math.sqrt(2*servo.strength*distance+kick*kick/4)-kick/2);
-  // Reach the exact target only when landing and next-step braking fit the cap.
-  if (distance/dt <= Math.min(servo.speed,kick)
-      && Math.hypot(dx/dt-vx,dy/dt-vy) <= kick) approach = distance/dt;
+  // Solve u*dt + u*u/(2*strength) <= distance. The rational form avoids
+  // cancellation near the mark, and remains safe when the next dt shrinks.
+  const energy = 2*servo.strength*distance;
+  const approach = Math.min(servo.speed,
+    distance ? energy/(Math.sqrt(energy+kick*kick)+kick) : 0);
   const tx = distance ? dx/distance*approach : 0;
   const ty = distance ? dy/distance*approach : 0;
   const change = Math.hypot(tx-vx,ty-vy);
