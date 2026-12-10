@@ -1024,7 +1024,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       button.onclick = () => { if (!playing) { state[operation](); refresh(); } };
       section.append(button);
     }
-    const actions = [['changeColor', 'Change color'], ['destroy', 'Destroy'], ['stop', 'Stop'],
+    const actions = [['changeColor', 'Change color'], ['destroy', 'Destroy'], ['dropThroughOneWay', 'Drop through one-way platforms'], ['stop', 'Stop'],
       ['reverse', 'Reverse'], ['push', 'Push'], ['spawn', 'Spawn'], ['moveBy', 'Move by'], ['moveTo', 'Move to'],
       ['rotateBy', 'Rotate by'], ['rotateTo', 'Rotate to'], ['scaleTo', 'Scale to'], ['scaleBy', 'Scale by'], ['cancelQueuedByLabel', 'Cancel queued by label'], ['runPreset', 'Run preset'],
       ['setVariable', 'Set variable'], ['changeVariable', 'Change variable'], ['appendVariable', 'Append to variable']];
@@ -1147,7 +1147,8 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           ['ease-out', 'Ease out'], ['smooth', 'Smooth (ease in out)']], rule.then.easing,
           easing => edit({ then: { ...current().then, easing } }));
       }
-      if (['moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy'].includes(rule.then.kind)) {
+      if (['dropThroughOneWay', 'moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy'].includes(rule.then.kind)) {
+        // Drop uses the position FIFO without becoming a transform or loop.
         // Use the same validated action edit path as numeric and easing fields.
         const label = doc.createElement('label');
         const wait = doc.createElement('input');
@@ -1160,7 +1161,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           // Queueing changes which metadata controls exist, not just values.
           if (edit({ then })) refresh();
         };
-        const channelName = rule.then.kind.startsWith('move') ? 'move'
+        const channelName = rule.then.kind === 'dropThroughOneWay' || rule.then.kind.startsWith('move') ? 'move'
           : rule.then.kind.startsWith('rotate') ? 'rotation' : 'scale';
         label.append(wait, 'Wait for the current ' + channelName + ' to finish');
         panel.append(label);
@@ -1172,6 +1173,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
             else then.label = value;
             edit({ then });
           }, panel);
+          if (rule.then.kind !== 'dropThroughOneWay') {
           const loopLabel = doc.createElement('label');
           const loop = doc.createElement('input');
           loop.type = 'checkbox';
@@ -1184,6 +1186,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           };
           loopLabel.append(loop, 'Loop at the back of this channel queue');
           panel.append(loopLabel);
+          }
         }
       }
       if (rule.then.kind === 'cancelQueuedByLabel') {
