@@ -4266,3 +4266,14 @@ setServoTarget rules action, slider motors, separate MOTOR kind, joint name
 selectors, limit bounce, rotational sweep, per-part mass in joints, center of
 mass, rest and sleep, rolling resistance and local-space servo targets. Existing
 unfinished physics work is not implied by this drive. Zero dependencies added.
+
+
+### Landing precision under the actual preview clock
+
+December 10, 2026. The earlier exact-final-step description is superseded by a
+more conservative braking envelope. It reserves this step's travel plus the
+continuous stopping distance, without relying on the next step's duration.
+Arrival and zero Drift converge to floating-point tolerance with no position
+snap or unbounded velocity reset. There is no intentional holding offset.
+The normal CI suite also exercises abruptly varying deterministic step lengths;
+fixed-step landing alone is not treated as proof for the actual preview clock.
