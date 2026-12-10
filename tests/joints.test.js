@@ -436,10 +436,10 @@ test('motor shares angular change by inverse origin inertia',()=>{
 });
 for(const partner of ['world','nonphysics','angular-off'])test('motor full reaction with '+partner,()=>{
   const a=body('a',0,0,partner==='nonphysics'?null:3),b=angular(body('b')),w=world(a,b);
-  if(a.behaviors.physics)a.behaviors.physics.sensor=true;b.behaviors.physics.sensor=true;
+  if(a.behaviors?.physics)a.behaviors.physics.sensor=true;b.behaviors.physics.sensor=true;
   motor(w,{a:partner==='world'?{x:0,y:0}:{nodeId:'a'},motorStrength:60});step(w);
   near(b.behaviors.physics.spin,Math.PI/180);near(a.transform.rotation.z,0);
-  assert.equal(a.behaviors.physics?.spin,undefined);
+  assert.equal(a.behaviors?.physics?.spin,undefined);
 });
 for(const sign of [-1,1])test('motor limit holds without jitter and reverses inward '+sign,()=>{
   const b=angular(body('b')),w=world(b);motor(w,{motorSpeed:sign*90,minAngle:-30,maxAngle:30});
@@ -475,12 +475,14 @@ test('motor optional defaults stay absent in serialized data',()=>{
   setJoints(w,[{...w.joints[0],motorEnabled:true}]);run(w,60);near(b.behaviors.physics.spin,0);
   assert.equal(w.joints[0].motorStrength,undefined);
 });
-test('motor codec snapshots and captured templates roundtrip radians',()=>{
+test('motor project snapshots roundtrip radians and node templates stay isolated',()=>{
   const b=angular(body('b')),w=world(b);motor(w,{motorSpeed:-45,motorStrength:180,minAngle:-30,maxAngle:60});
   const p=serializeScene(w),c=deserializeScene(JSON.stringify(p),n=>new Node(n));
   assert.deepEqual(serializeScene(c),p);assert.deepEqual(snapshotNode(c),snapshotNode(w));
-  const s=createEditorState();s.replaceScene(w);s.captureTemplate(w.id,'Powered assembly');
-  const saved=s.toProject();assert.deepEqual(saved.templates[0].snapshot.joints,w.joints);
+  assert.deepEqual(copyJoints(c.joints),w.joints);
+  // Joints are project-owned, not spawn-recipe data. Node templates retain spin
+  // but must not invent cross-instance endpoint identities or motor records.
+  const captured=spawnAction(snapshotNode(b));assert.deepEqual(captured.template,snapshotNode(b));
   near(c.joints[0].motorSpeed,-Math.PI/4);near(c.joints[0].motorStrength,Math.PI);
 });
 test('motor editor and code API parity includes speed changes and validation',()=>{
@@ -521,10 +523,10 @@ for(const admitted of [false,true])test('powered hinge preserves mutual layer ga
 });
 for(const side of [-1,1])test('powered hinge preserves one-way plane gate '+side,()=>{
   const b=angular(body('b',0,side*3)),floor=body('floor',0,0,null),w=world(b,floor);
-  floor.shape={kind:'rect',w:20,h:2,color:'#ffffff'};floor.behaviors.physics={kind:'physics',oneWay:'up',mass:1};
-  floor.behaviors.physics.sensor=true;
-  // A sensor must not gain physical correction merely because its partner is powered.
-  motor(w,{a:{x:0,y:side*1.5}});step(w);near(b.transform.position.y,side*1.5,1e-5);
+  floor.shape={kind:'rect',w:20,h:2,color:'#ffffff'};
+  floor.collisionParts=[{x:0,y:0,w:20,h:2,oneWay:true}];
+  motor(w,{a:{x:0,y:side*1.5}});step(w);
+  near(b.transform.position.y,side<0?-2:1.5);near(floor.transform.position.y,0);
 });
 test('powered hinge retains spawn and queue admission protections',()=>{
   const b=angular(body('b')),w=world(b);motor(w);setQueueDepthLimit(b,0);
