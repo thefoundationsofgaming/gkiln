@@ -26,7 +26,7 @@ export function forgetOverlaps(world, removed) {
 }
 
 /** Discard history when a caller reuses a root for a fresh play session. */
-export function resetOverlaps(world) { overlaps.delete(world); }
+export function resetOverlaps(world) { overlaps.delete(world); motionFrames.delete(world); }
 
 /**
  * Build the exact affine image of a centered primitive. Rectangles may become
@@ -359,7 +359,14 @@ function separation(a,b) {
  * @returns {{time:number,normal:number[]}|null} First incoming contact, or no hit.
  */
 export function sweepTranslation(a,b,travel) {
-  if (shapesTouch(a,b)) return null;
+  const initial = contactTranslation(a,b);
+  if (initial) {
+    const tolerance = 1e-10*Math.max(1,length(a.u),length(a.v),length(b.u),length(b.v));
+    // Penetrating starts retain discrete recovery. An incoming edge is a hit at
+    // zero time, so a scripted target cannot cross the wall on the next frame.
+    return initial.depth <= tolerance && dot(travel,initial.normal) > 0
+      ? {time:0,normal:initial.normal} : null;
+  }
   if (a.kind === 'rect' && b.kind === 'rect') {
     let enter = 0, exit = 1, normal = null;
     const axes = [a.u,a.v,b.u,b.v].map(([x,y])=>[-y,x]);
@@ -406,7 +413,7 @@ export function sweepTranslation(a,b,travel) {
 /** Earliest part-pair impact, with stable authored-order ties. */
 function sweptContact(a,b,old) {
   const aa = old.get(a.node), bb = old.get(b.node);
-  if (!aa || !bb || aa.length !== a.shapes.length || bb.length !== b.shapes.length || compoundContact(aa,bb)) return null;
+  if (!aa || !bb || aa.length !== a.shapes.length || bb.length !== b.shapes.length) return null;
   const da = sub(center(a.shapes[0]),center(aa[0])), db = sub(center(b.shapes[0]),center(bb[0]));
   const travel = sub(da,db);
   let best = null;
