@@ -84,3 +84,89 @@ export function moveCondition(rule, from, parent, to) {
   pruneEmptyGroups(rule.conditions);
   return true;
 }
+
+/**
+ * Copy the shared project catalog. Presets are identity records, never copied
+ * into referencing rules. Only leaf actions are legal, so nesting and cycles
+ * cannot be authored, even through a sequence wrapper. Values stay plain JSON.
+ * @param {object} root Project or scene root. @returns {object[]} Detached catalog.
+ */
+export function listSequencePresets(root) {
+  const catalog = root.sequencePresets ?? [];
+  if (!Array.isArray(catalog)) throw new TypeError('Sequence presets must be a list.');
+  const ids = new Set();
+  const kinds = ['changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn',
+    'playSound', 'moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy',
+    'cancelQueuedByLabel', 'setVariable', 'changeVariable', 'appendVariable'];
+  return catalog.map(preset => {
+    if (!preset || typeof preset.id !== 'string' || !preset.id.trim() || ids.has(preset.id)
+        || typeof preset.name !== 'string' || !preset.name.trim()
+        || !Array.isArray(preset.actions) || !preset.actions.length
+        || preset.actions.some(action => !action || !kinds.includes(action.kind))) {
+      throw new TypeError('A preset needs a unique identity, a name and leaf actions; nesting and cycles are forbidden.');
+    }
+    ids.add(preset.id);
+    return JSON.parse(JSON.stringify(preset));
+  });
+}
+
+/**
+ * Create or edit a shared definition atomically. Existing references keep their
+ * identity and therefore read new actions at the next firing. Call with a new
+ * identity and a copied definition to duplicate; names are display text only.
+ * @param {object} root Project root. @param {object} preset Full definition.
+ * @returns {object} Detached accepted definition. Invalid catalogs throw.
+ */
+export function putSequencePreset(root, preset) {
+  const catalog = listSequencePresets(root);
+  const index = catalog.findIndex(entry => entry.id === preset?.id);
+  if (index < 0) catalog.push(preset); else catalog[index] = preset;
+  const validated = listSequencePresets({ sequencePresets: catalog });
+  root.sequencePresets = validated;
+  return JSON.parse(JSON.stringify(validated.find(entry => entry.id === preset.id)));
+}
+
+/** Find live authored references, including captured spawn templates. */
+export function sequencePresetReferences(root, id) {
+  const references = [];
+  function visit(node) {
+    for (const rule of node.rules ?? []) for (const action of actionEntries(rule.then)) {
+      if (action?.kind === 'runPreset' && action.presetId === id) references.push({ nodeId: node.id ?? null, ruleId: rule.id });
+      if (action?.kind === 'spawn' && action.template) visit(action.template);
+    }
+    for (const child of node.children ?? []) visit(child);
+  }
+  visit(root.world ?? root);
+  return references;
+}
+
+/**
+ * Block deletion while any authored rule refers to the identity. Silent dangling
+ * references would change a game on the next firing, so the UI explains the block.
+ * @returns {{deleted:boolean,reason:string}} Explicit authoring receipt.
+ */
+export function deleteSequencePreset(root, id) {
+  const references = sequencePresetReferences(root, id);
+  if (references.length) return { deleted: false, reason: 'Preset is referenced by ' + references.length + ' rule action(s).' };
+  const catalog = listSequencePresets(root);
+  if (!catalog.some(entry => entry.id === id)) return { deleted: false, reason: 'Preset not found.' };
+  root.sequencePresets = catalog.filter(entry => entry.id !== id);
+  return { deleted: true, reason: '' };
+}
+
+/**
+ * Expand one firing after its condition gate. Expansion is enqueue order, not
+ * completion order. Missing runtime identities are no-ops; authoring rejects them.
+ * A target on runPreset supplies defaults only for leaves without a target.
+ * @param {object} root Scene root. @param {object} then Rule action or sequence.
+ * @returns {object[]} Ordered leaves, resolved from the current shared catalog.
+ */
+export function expandSequenceActions(root, then) {
+  const catalog = listSequencePresets(root);
+  return actionEntries(then).flatMap(action => {
+    if (action?.kind !== 'runPreset') return [action];
+    const preset = catalog.find(entry => entry.id === action.presetId);
+    return (preset?.actions ?? []).map(leaf => ({ ...leaf,
+      ...(leaf.target === undefined && action.target !== undefined && { target: action.target }) }));
+  });
+}
