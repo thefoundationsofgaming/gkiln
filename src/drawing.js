@@ -144,7 +144,15 @@ export function drawingSurface(asset) { return surfaces.get(asset); }
 export function publishDrawing(asset, drawing, canvas) {
   validateDrawing(drawing);
   const dataURL = canvas.toDataURL('image/png');
-  asset.drawing = clone(drawing); asset.dataURL = dataURL; surfaces.set(asset,canvas);
+  asset.drawing = clone(drawing); asset.dataURL = dataURL;
+  // A later panel draft must not mutate the saved scene surface by aliasing it.
+  let surface = canvas;
+  if (canvas.ownerDocument) {
+    surface = canvas.ownerDocument.createElement('canvas');
+    surface.width = canvas.width; surface.height = canvas.height;
+    surface.getContext('2d').drawImage(canvas,0,0);
+  }
+  surfaces.set(asset,surface);
   return clone(asset);
 }
 
