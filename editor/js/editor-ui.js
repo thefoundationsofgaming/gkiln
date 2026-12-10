@@ -833,6 +833,8 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       input.oninput = null;
     };
     const library = [
+      // Shared plain-data defaults feed both single and group inspector APIs.
+      ['Physics', { kind: 'physics', mass: 1, bounce: 0, friction: 0 }],
       ['Drift', { kind: 'drift', vx: 80, vy: 45 }], ['Bounce', { kind: 'bounce', vx: 80, vy: 45 }],
       ['Wander', { kind: 'wander', speed: 80, turn: 1 }], ['Seek', { kind: 'seek', speed: 80, target: '' }],
       ['Follow', { kind: 'follow', speed: 80, target: '', distance: 60 }], ['Pulse', { kind: 'pulse', speed: 0.5, amount: 0.2 }],
@@ -886,6 +888,8 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       section.append(control);
     }
     const library = [
+      // Shared plain-data defaults feed both single and group inspector APIs.
+      ['Physics', { kind: 'physics', mass: 1, bounce: 0, friction: 0 }],
       ['Drift', { kind: 'drift', vx: 80, vy: 45 }],
       ['Bounce', { kind: 'bounce', vx: 80, vy: 45 }],
       ['Wander', { kind: 'wander', speed: 80, turn: 1 }],
