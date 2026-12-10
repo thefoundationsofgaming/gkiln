@@ -2477,3 +2477,28 @@ snapping to scene or camera bounds; hexagonal and custom grids; per-layer or
 per-node snap exclusion; asset snapshot labels and diffs; exporting or archiving
 old snapshots separately; larger snapshot caps. No hidden implementation of
 those choices is implied by the controls delivered here.
+
+### Initial drawings, completed publications and restore caches
+
+December 10, 2026. The shared snapshot writer also covers completed scene
+painting publications. Transient pointer previews are browser-surface-only:
+they neither replace portable asset records nor append snapshots, and cancel
+returns to the last committed drawing without a historical entry. Repeating
+an identical committed publication does not append another snapshot. Explicit
+catalog overwrite and Save drawing remain content writes. This clarifies what
+"live content overwrite" means in the preceding section.
+
+importDrawing(root, name, drawing, dataURL) in src/assets.js creates a layered
+asset as one initial state with empty history, rather than importing a temporary
+PNG-only asset and treating its layers as a later overwrite. It validates and
+detaches all retained data. The visual painter uses this same code door for
+new drawings and Save as copy. Existing images still use replaceDrawing.
+
+publishDrawing(asset, drawing, canvas, { preview: true }) in src/drawing.js
+updates only the transient composite. Its default committed publication uses
+the shared leaf-module snapshot writer in src/asset-history.js. Both browser
+surface invalidation on restore and replacement are handled automatically by
+the catalog API. A stale live surface therefore cannot mask restored pixels.
+History restore is inaccessible behind the panel's modal draft dialog, and
+its controls are explicitly disabled during scene Paint and Play. Regression
+tests cover these initial-state, preview, completion and render-cache seams.
