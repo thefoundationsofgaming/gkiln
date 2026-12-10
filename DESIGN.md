@@ -666,19 +666,49 @@ walls. A singular parent transform is immovable too. Two endpoints on one node
 are legal, warned and inert. Destroying a subtree immediately retires its
 joints with movement and collision history. A detached endpoint retires at the
 next positive simulation step; existing endpoint bindings cannot rebind to a
-replacement object with the same identity. Editing deletion also prunes joints
-so exports remain valid. Invalid additions and the sixty-fifth joint reject
-before mutation. Queue caps, spawn caps and destroy-retire semantics remain.
+replacement object with the same identity. Editing deletion also prunes joi
 
-The Distance joints panel calls the shared addJoint and setJoints core through
-the editor state. It exposes endpoint picks and offsets, kind, target and
-set-to-current, spring settings, same-body feedback, code and a selected world
-attachment line. History and autosave use the existing whole-workspace boundary.
-Absent joints perform no work and remain absent on export. The schema is
-unchanged and no dependency is introduced.
+## Drop-through command ruling
 
-Spawn recipes do not yet express cross-instance joints. Code can addJoint after
-a birth once the live identities exist. Hinges, sliders, motors, angular
-dynamics, per-part mass, per-part layers, rotational sweep, residual-time
-multi-impact integration, readable impact strength everywhere and an explicit
-rules-language drop-through command remain open ground.
+December 10, 2026. The rules action dropThroughOneWay makes its recipient
+non-landing against every admitted one-way face. Self is the default target;
+exact names and tags use the existing selector contract. The key pressed
+trigger already supplies the down-to-drop door, with no new trigger kind.
+Rules still run after collision, so a request affects the next collision pass.
+The action changes neither position nor velocity. Gravity or authored movement
+must actually carry the recipient through the platform.
+
+One-way passage is runtime-only, weakly keyed by the live recipient. It never
+adds a field to saved nodes or project data. A request starts or refreshes one
+countdown of thirty collision passes. Requests do not stack. After each
+collision pass, full clearance from all admitted partner one-way geometry,
+including inclusive edge contact, ends the state early. Otherwise the countdown
+expires after thirty passes regardless of elapsed seconds. Every composed part
+of the recipient participates in clearance; filtered pairs cannot keep it alive.
+Sensor geometry still counts for clearance but never becomes solid response.
+
+While active, the one-way response gate rejects that partner before checking
+the support plane. No correction, bounce, friction or one-way velocity change
+occurs. Ordinary solid siblings, floors and walls retain full response. Sensors,
+isTouching, collision edges and realized-path crossings remain detection, not
+response. Mutual layer admission still runs first. Once passage ends, normal
+frame-start support-plane admission resumes. A top-resting body can land again;
+a body still below the plane at timeout is not snapped up or corrected out.
+After falling below and later rising through, it can descend onto the same top.
+
+The code helper dropThroughOneWay(world, ownerId, options) dispatches through
+the same startMove and executeNodeAction core as the visual action. Immediate
+requests do not cancel a position glide. Optional queued requests wait in the
+position FIFO, use its per-node waiting-depth cap and cancellation label, and
+leave following entries intact. They are instantaneous at dispatch and cannot
+loop. Destroy retires waiting owners immediately and clears recipients' pass
+state; new play reset clears it too. Existing sequence length caps remain in
+force. Parent-before-child order, rule-array order, per-firing rechecks and
+consumed failed conditions are unchanged.
+
+The action picker offers Drop through one-way platforms, the shared target
+selector, and optional wait and label controls. No dependency or schema change
+is needed because absent action and runtime state mean today's behavior. This
+extends, without rewriting, the historical one-way platform ruling. Hinges,
+sliders, motors, angular dynamics, per-part mass, per-part layers, rotational
+sweep and spawn-recipe cross-instance joints remain open ground.
