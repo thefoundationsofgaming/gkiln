@@ -184,3 +184,22 @@ the production inspector parity test uses real event handlers.
 Hinges and motors remain open ground. Also open: limit bounce, rotational
 sweep, spawn-recipe joints, per-part mass flowing into joints, center of mass,
 joint torque and residual-time multi-impact integration.
+
+
+## Hinge joints milestone
+
+December 10, 2026. HINGE adds a RIGID point-to-point pin to the common joint
+list, cap, validation, identity binding, retirement and codec. Composed local
+anchors use the existing eight partial projections and whole-node mass sharing.
+Hinge corrections now carry origin-based torque through the shared collision
+angular impulse machinery. Distance and slider constraints stay torque-free.
+Optional angle clamps are measured from the authored initial pose; equal bounds
+lock, outward relative spin is removed by inverse-inertia sharing, and inward
+motion remains free. The panel exposes anchors and degree limits beside the
+same code API, with an allowed-swing wedge. The dated canon documents the
+origin-near-anchor door pattern and possible offset-origin wobble honestly.
+Absent hinges preserve the old path without a schema bump or new dependency.
+
+Motors, SPRING hinge, limit bounce, rotational sweep, spawn-recipe joints,
+per-part mass in joint translation, center of mass, joint torque beyond hinges
+and residual-time multi-impact integration remain open ground.
