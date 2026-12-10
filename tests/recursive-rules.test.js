@@ -543,3 +543,17 @@ test('one preset firing gate precedes all leaves even when an early leaf changes
   assert.equal(getVariable(state.root, 'score'), 1);
   assert.equal(readQueueState(actor).channels.position.running.action.label, 'after-write');
 });
+
+
+test('spawned templates and descendants retain their own authored queue caps', () => {
+  const { root, actor, other } = queueFixture(); setQueueDepthLimit(other, 0);
+  const child = new Node('Child'); child.id = 'child'; setQueueDepthLimit(child, 1); other.addChild(child);
+  const template = serializeScene(root).world.children[1];
+  actor.rules = [{ id: 'birth', when: start, then: { kind: 'spawn', template } }];
+  runRules(root, [], true);
+  const born = root.children.at(-1); assert.notEqual(born, other);
+  assert.equal(born.queueDepthLimit, 0); assert.equal(born.children[0].queueDepthLimit, 1);
+  assert.equal(enqueueMove(born, segment()).accepted, true);
+  assert.equal(enqueueMove(born, segment()).accepted, false);
+  for (const accepted of [true, true, false]) assert.equal(enqueueMove(born.children[0], segment()).accepted, accepted);
+});
