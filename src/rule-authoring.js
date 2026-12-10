@@ -96,7 +96,7 @@ export function listSequencePresets(root) {
   if (!Array.isArray(catalog)) throw new TypeError('Sequence presets must be a list.');
   const ids = new Set();
   const kinds = ['changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn',
-    'playSound', 'moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy',
+    'dropThroughOneWay', 'playSound', 'moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy',
     'cancelQueuedByLabel', 'setVariable', 'changeVariable', 'appendVariable'];
   return catalog.map(preset => {
     if (!preset || typeof preset.id !== 'string' || !preset.id.trim() || ids.has(preset.id)
