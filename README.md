@@ -2463,7 +2463,1182 @@ same camera-aware overlay used by the controls.
 ### Proof and remaining open ground
 
 The normal CI node:test suite exercises composed bounds, threshold math,
-deterministic ties, descendant and group exclusions
+deterministic ties, descendant and group exclusions, modifier suppression,
+actual creation and Move handlers, single-transaction drag undo, world diamond
+mapping across several cell sizes, square compatibility, absent settings,
+codec roundtrips, deterministic replay, snapshot caps, non-destructive restore,
+stable node/template references and retained hidden drawing layers. Control
+and render-call tests complement data tests; they do not pretend to compare
+browser canvas pixels. Actual deployment observations are reported with the
+build rather than hard-coded as timeless claims here.
+
+Open ground: snap strength or falloff; snapping during alignment operations;
+snapping to scene or camera bounds; hexagonal and custom grids; per-layer or
+per-node snap exclusion; asset snapshot labels and diffs; exporting or archiving
+old snapshots separately; larger snapshot caps. No hidden implementation of
+those choices is implied by the controls delivered here.
+
+### Initial drawings, completed publications and restore caches
+
+December 10, 2026. The shared snapshot writer also covers completed scene
+painting publications. Transient pointer previews are browser-surface-only:
+they neither replace portable asset records nor append snapshots, and cancel
+returns to the last committed drawing without a historical entry. Repeating
+an identical committed publication does not append another snapshot. Explicit
+catalog overwrite and Save drawing remain content writes. This clarifies what
+"live content overwrite" means in the preceding section.
+
+importDrawing(root, name, drawing, dataURL) in src/assets.js creates a layered
+asset as one initial state with empty history, rather than importing a temporary
+PNG-only asset and treating its layers as a later overwrite. It validates and
+detaches all retained data. The visual painter uses this same code door for
+new drawings and Save as copy. Existing images still use replaceDrawing.
+
+publishDrawing(asset, drawing, canvas, { preview: true }) in src/drawing.js
+updates only the transient composite. Its default committed publication uses
+the shared leaf-module snapshot writer in src/asset-history.js. Both browser
+surface invalidation on restore and replacement are handled automatically by
+the catalog API. A stale live surface therefore cannot mask restored pixels.
+History restore is inaccessible behind the panel's modal draft dialog, and
+its controls are explicitly disabled during scene Paint and Play. Regression
+tests cover these initial-state, preview, completion and render-cache seams.
+
+## Observable choreography, shared presets and cross-node steps
+
+December 10, 2026. Choreography now has a live inspection door, optional waiting
+limits, shared project presets and targets on ordered action steps. These extend
+the existing sequence record and transform channels, not a second scheduler.
+
+### The flow, before and after these controls
+
+Movement advances captured local transform segments, collision settles and
+collects contacts, rules dispatch, and render draws. Rules visit parents before
+children, then use rule-array order. Each firing rechecks its conditions. One
+gate consumes that event before the ordered leaves; earlier writes are visible
+to later rules and leaves. A failed gate consumes the event too.
+
+Each node owns independent position, rotation and scale channels. All six timed
+transform actions support opt-in queued FIFO entries. A replacement still
+replaces, rather than accidentally queuing. Entries carry the action, duration,
+easing, optional label and loop flag. Relative endpoints are captured when a
+segment starts. Pause freezes the play clock; Stop discards the play plan.
+Cancel by label removes matching waiting entries across channels and suppresses
+a matching active loop's next turn, without aborting its current interpolation.
+
+The new controls observe and feed that same machinery. Preset expansion happens
+inside the firing after its one gate. Cross-node sequences dispatch each leaf
+in order onto each resolved recipient's own channels. They do NOT wait for an
+earlier segment to finish before a later leaf enqueues. Enqueue order is not
+completion order. Different channels and different nodes can run concurrently.
+
+### Live queue inspector
+
+The Live queues panel sits beside the inspector without inheriting the editing
+controls' play lock. Select an editor node or use Inspect node in the panel.
+Play and Play in new tab both show the disposable live tree. For each channel,
+the panel shows its running action, elapsed and remaining seconds, progress,
+then the waiting list in FIFO order, including labels, durations, easing and
+loop flags. Unset loop flags display as false. Its independent display refresh
+continues during Pause without advancing simulation.
+
+Enter an exact label in Cancel queue label and press Cancel by label. This is
+the existing cancellation operation, including active-loop suppression. It
+never replaces the running segment. Labels on other work and unlabeled work
+are untouched. There is no live reorder, drag edit or duration editor here.
+Stop in the disposable player empties its retained inspector view; Stop in the
+editor returns inspection to the preserved editing tree.
+
+The source of truth is readQueueState(node) in src/systems/movement.js. It returns
+a detached snapshot with nodeId, limit (null means unlimited), rejections and
+channels.position/rotation/scale. Each channel has running or null and queued.
+Running includes segmentId, a copied action, elapsed, remaining and progress.
+Queued contains copied actions with segmentId in dispatch order. An identity
+survives promotion from waiting to running; a loop's new turn gets a new one.
+Callers cannot edit live queues by mutating snapshots. Runtime identities,
+clocks and latest rejection records are not portable project data.
+
+mountQueueInspector in editor/js/editor-ui.js renders that API in either player.
+Its getRoot/getSelectedId getters and optional requestFrame/cancelFrame seam
+allow another host or deterministic tests. It returns refresh, inspect and
+dispose. cancelInspectorQueue calls cancelQueuedOnNode without changing policy.
+The mounted panel's data-snapshot attribute is the detached API value used for
+rendering, useful when browser automation has an isolated script realm. Do not
+import the editor entry module again merely to inspect an existing editor.
+
+### Waiting-depth limits
+
+Select one node and set Queue depth limit (blank means unlimited), near its rule
+controls. Only nonnegative safe integers are accepted. The optional plain node
+field is queueDepthLimit. The running segment does not count. The same limit is
+applied independently to each channel, never pooled across them. At capacity,
+a new waiting enqueue is rejected before it lands. Other channels remain free.
+A zero cap permits an active segment but no waiting entries. Lowering a cap
+keeps existing accepted entries and blocks further admission until space exists.
+Replacement still clears its channel and starts immediately.
+
+Automatic loop re-entry is also a tail enqueue. If its channel's waiting list
+is full at that boundary, the current turn finishes and the next turn is
+rejected. The inspector shows the latest rejection per channel, including these
+automatic attempts and rule-driven attempts. It is bounded evidence, not an
+unbounded event log. A cap never silently drops an existing waiting segment.
+
+Code uses the same setter and admission core:
+
+```js
+import { setQueueDepthLimit, enqueueMove, readQueueState } from './src/systems/movement.js';
+setQueueDepthLimit(node, 2);
+const receipt = enqueueMove(node, { kind: 'moveBy', dx: 40, dy: 0,
+  seconds: 1, easing: 'smooth', queued: true, label: 'intro', loop: false });
+if (!receipt.accepted) console.log(receipt.reason);
+console.log(readQueueState(node));
+setQueueDepthLimit(node, undefined); // Unlimited again.
+```
+
+Boolean startMove and by-ID transform helpers retain their true/false contracts.
+Use enqueueMove for an explicit accepted/reason receipt, or queueDepthError for
+a preflight explanation. A later dispatch is still authoritative. Rules use the
+same startMove core, so their rejections appear in readQueueState too.
+
+### Project sequence presets
+
+The Sequence presets fieldset lists the shared catalog. Select a node and a
+Source rule on selected node. Its existing visual sequence controls are the
+preset action editor: set up the ordered leaves there, enter Preset name, then
+Create preset from source. Without a source, creation starts with one queued
+no-op move ready to load and edit. Rename preset changes display text only.
+Duplicate preset creates a new identity and detached actions. Delete preset
+is blocked with a reason while any rule references it, including captured spawn
+templates in the scene or in another preset. Unreferenced deletion succeeds.
+
+To edit a definition, choose a source rule and Load preset into source for
+editing. This explicitly makes that source inline, so its visual action fields
+can be changed. Update preset from source replaces the shared definition.
+Other Run preset references keep their identity and use the updated leaves at
+the next firing. The editable source can itself be switched back to Run preset
+after updating. Already enqueued segments keep their captured definitions.
+Loading is an explicit editing copy, not a change to reference semantics.
+
+Choose Then: Run preset in a rule or sequence leaf and pick Sequence preset.
+Saved references are { kind: 'runPreset', presetId: 'identity' }. Definitions are
+root.sequencePresets records with id, name and actions. They are plain portable
+data. Presets accept every current leaf action except Run preset itself; nested
+sequence wrappers are rejected as well. This makes nesting and cycles impossible
+at authoring time. Invalid catalog edits report a reason before committing.
+Missing referenced identities are rejected by project validation; a runtime
+identity removed by external code resolves to no leaves rather than crashing.
+
+The shared core in src/rule-authoring.js exposes listSequencePresets (detached),
+putSequencePreset (create/update), deleteSequencePreset (deleted/reason),
+sequencePresetReferences, and expandSequenceActions. Rename is put with the
+same id; duplicate is put with a new id and a copied definition. The editor state
+exposes listSequencePresets, putSequencePreset and deleteSequencePreset using
+complete project action validation. Code can use that same state API, including
+all current action-specific checks. Low-level core catalog checks do not replace
+complete project validation for externally constructed action data.
+
+### Targets on ordered leaves
+
+Every action editor now offers Target matching (Exact node name or Node tag)
+and Target (blank means this node). Selectors are case-sensitive plain data:
+{ kind: 'name', value: 'Lamp' } or { kind: 'tag', value: 'cast' }. They use the
+same shared resolver as existing addressed actions. Every matching recipient
+is visited in tree order, including duplicate names. Missing matches silently
+skip that step and do not block later leaves. An absent selector means the
+actor and keeps old projects unchanged. A selector on Run preset supplies a
+default only for leaves without their own target.
+
+Transforms remain recipient-local. Addressing a rotated or parented node does
+not change its parent, rotation, scale or coordinate system. Each target's cap
+applies normally. Non-transform effects also resolve targets; project-wide
+variable and sound effects run once per recipient when explicitly addressed.
+An untargeted Spawn keeps its earlier touch-anchor behavior. Targets do not
+introduce completion waits or a new timing language.
+
+### Code examples and portable data
+
+```js
+import { createEditorState } from './editor/js/editor-state.js';
+const state = createEditorState();
+const actor = state.addNode('rect');
+state.putSequencePreset({ id: 'intro', name: 'Introduction', actions: [
+  { kind: 'moveBy', dx: 80, dy: 0, seconds: 1, easing: 'linear', queued: true },
+  { kind: 'rotateBy', degrees: 90, seconds: 1, easing: 'smooth', queued: true,
+    target: { kind: 'tag', value: 'cast' } },
+] });
+state.addRule(actor, { id: 'start', when: { kind: 'worldStart' },
+  then: { kind: 'runPreset', presetId: 'intro' } });
+state.setQueueDepthLimit(actor, 3);
+// A sequence can mix identities and direct leaves without waiting for completion.
+state.setRuleActions(actor, 'start', [
+  { kind: 'runPreset', presetId: 'intro' },
+  { kind: 'moveTo', x: 120, y: 40, seconds: 2, easing: 'linear', queued: true,
+    target: { kind: 'name', value: 'Lamp' } },
+]);
+```
+
+All these changes fit optional fields in the existing project envelope, with no
+schema bump. Absent catalog means no presets, absent cap means unlimited, and
+absent target retains the old actor behavior. serializeScene/deserializeScene
+roundtrip definitions, references, caps and targets but not live work. The same
+editor history/autosave boundary records preset and cap edits. A disposable
+preview never writes its queue changes into the authoring world.
+
+### Proof and open ground
+
+The normal CI headless suite executes exact simulated frames, pause/resume,
+stable segment identities, FIFO metadata and timing, snapshot detachment,
+mounted inspector cancellation, cap boundaries on every transform kind,
+replacement and channel independence, loop rejection, shared references and
+edits, blocked deletion including captured templates, nesting rejection,
+inline equivalence, target resolution, local parented transforms, serialization
+and absent-data compatibility. Live browser observations are reported with the
+build, not promised here as canvas pixel comparisons.
+
+Open ground: editing and reordering live queues; distinct per-channel limits;
+completion-ordered choreography and wait-for-finish steps; preset parameters or
+arguments; preset folders; separate importing or exporting of presets; spanning
+targets computed from rule-time expressions. None is implied by today's fields.
+
+
+## Spawn at the actor, choose a space, and launch with Drift
+
+December 10, 2026. Spawn actions now optionally choose the acting node's world
+origin, one space for both their offset and initial velocity, and a one-time
+Drift vector. This extends the existing captured-subtree action rather than
+introducing a second spawning or physics system.
+
+### Visual controls
+
+Select a node, add or edit a rule, and choose Spawn in Then. Spawn source still
+captures a detached subtree now, not when the rule later fires. Its names, tags,
+shapes, assets, transforms, behaviors, rules and queue limits travel with it.
+
+- Spawn origin: Legacy anchor keeps existing event behavior. Acting node world
+  position sets atOwner and uses that node's composed origin through every
+  ancestor, including rotated or scaled grandparents. On touch, this deliberately
+  chooses the actor instead of the touched-node anchor.
+- Spawn space: Legacy placement omits the field. World or Owner local explicitly
+  chooses composed placement. There is one space per action, shared by Spawn X
+  offset, Spawn Y offset and Initial velocity X/Y. Local vectors use the actor's
+  complete linear transform, with X/Y scale, rotation, reflection and shear.
+  World vectors do not rotate or scale with the actor. Translation applies to
+  the origin, never to a velocity vector.
+- Initial velocity: Template Drift unchanged omits the new vector. Set Drift at
+  birth exposes finite X/Y components in units per play second. Supplying it
+  replaces only the spawned root's captured Drift once. Descendant Drift stays
+  captured. Choosing zero explicitly is different from omitting the vector.
+- Parent (blank means scene root) and its name/tag selector remain independent
+  of the vector space. A selected parent receives the world landing through its
+  inverse composed transform. The spawned node follows that parent thereafter.
+  A collapsed destination that cannot represent the result skips the birth
+  before consuming numbered identities. Source and cooldown controls are unchanged.
+
+The world origin includes the full scene transform, not just the owner's own
+position or rotation. Local offset (3, 4) under a ninety-degree owner rotation
+and X/Y scale (2, 3) contributes (-12, 6) in world space before any further
+ancestor transforms. World offset (3, 4) contributes exactly (3, 4). The same
+linear conversion applies to the initial velocity. Copied Z, rotation and scale
+are untouched; this uses the existing two-dimensional Drift behavior, not new
+Z motion, inherited rotation or an automatic facing direction.
+
+### Compatibility is explicit rather than a silent reinterpretation
+
+Today's old root landing sums ancestor translations, subtracts the scene root
+translation, and adds X/Y offsets. That is not full world placement under
+rotation and scale. With new placement fields absent, that exact path remains.
+Legacy touch spawns remain anchored on the touched node. Existing selected-parent
+spawns already used composed anchor origins plus world offsets, and retain that
+behavior. The current child mechanism is a parent selector, not a boolean flag.
+
+atOwner true opts into the composed actor origin. With atOwner and no space,
+offsets and velocity default to world vectors. Explicit world or local space
+also opts into composed placement. Initial velocity alone does not silently
+change old position semantics. Omitting initial velocity creates no new Drift
+and preserves a Drift already present in the template. None of these defaults
+rewrites an old project or adds absent fields on an unchanged round trip.
+
+### The same code door
+
+~~~js
+import { spawnAction } from './src/systems/rules.js';
+import { snapshotNode } from './editor/js/project.js';
+
+const options = {
+  atOwner: true,
+  space: 'local',
+  x: 3,
+  y: 4,
+  initialVelocity: { x: 5, y: 6 },
+};
+const action = spawnAction(snapshotNode(source), options);
+// Optional attachment uses the existing selector, without changing vector space.
+const attached = spawnAction(snapshotNode(source), {
+  ...options, parent: { kind: 'name', value: 'Carrier' },
+});
+
+// The editor captures and validates the same action through the shared API.
+const visualAction = state.makeSpawnAction(source, options);
+state.addRule(owner, {
+  id: 'launch',
+  when: { kind: 'worldStart' },
+  then: visualAction,
+});
+~~~
+
+spawnAction detaches the template and velocity vector and rejects malformed
+atOwner, space or initialVelocity. The existing project validator checks the
+same new options on import, including nested spawn templates and sequence
+leaves. state.makeSpawnAction requires a source in the authored scene, exactly
+as the source picker does. state.addRule uses the same action builder and
+complete project validation before mutation. runRules dispatches both doors
+through one implementation. Shared optional action fields fit the existing
+project envelope, so no schema change or extra dependency is needed.
+
+### Birth-time velocity belongs to existing physics afterward
+
+World velocity is converted to the chosen birth parent's coordinates because
+Drift is stored and integrated in parent space. Local velocity first passes
+through the actor's full composed linear transform, then the birth-parent
+inverse. This conversion is done once at the firing, never recomputed every
+frame and never added repeatedly like an acceleration. Moving or rotating a
+parent later affects its child in the existing parent-space way.
+
+Births render after the rule pass and join movement, collision and rules on the
+next frame. A template with Physics uses its own mass, bounce and friction:
+inverse-mass separation, normal-only incoming Drift reflection, and exponential
+play-time damping of the tangential Drift. A non-physics shape is an immovable
+wall. Without Physics, Drift still moves but does not gain solid response.
+This does not change the frame order: movement, collision, rules, render.
+
+All previous protections remain: whole-subtree lifetime birth accounting,
+collision-free numbered identities with copied display names, detached subtree
+data, queue-depth limits on each root and descendant with the active segment
+excluded, and destroy retirement of all pending movement. A later same-pass
+destroy of the destination still suppresses its queued births.
+
+### Proof and honest limits
+
+The normal headless CI suite executes tests/spawn-extras.test.js. It checks
+hand-derived chain positions and velocities to 1e-9, including a rotated
+grandparent, nonuniform scale, reflection, shear and a transformed scene root.
+It also exercises local/world divergence, inverse destination conversion,
+touch and absent-field compatibility, one-time Drift assignment, wall bounce,
+friction, mass ratios, tunneling, subtree caps, queue admission, destroy,
+serialization, input rejection and editor/code action parity. Live observations
+are reported with the build rather than implied by these headless proofs.
+
+Physics remains discrete: fast objects can tunnel. There is no added gravity,
+joint solver, continuous collision or rotation dynamics. Open ground remains:
+per-axis velocity spaces, velocity inherited from the owner's own Drift,
+spawn-time rotation inheritance, relative spawn to non-owner nodes, and spawn
+facing direction. The existing action-target and parent selectors are not a
+new arbitrary relative-origin expression.
+
+
+## Compound collision bodies and continuous translation
+
+December 10, 2026. Physics can now use several local offset rectangles as one
+body, and moving bodies sweep their translation against their partners rather
+than waiting for an end-frame overlap. This closes the fast-projectile crossing
+a thin wall case. The visible artwork does not need to be the collision outline.
+
+### Inspector and matching code door
+
+Select one node. In **Collision sub-shapes**, use **Add collision part**. Each
+part has X offset, Y offset, Width and Height. Offsets are relative to the node
+origin, not the screen. Dimensions must be positive; all values must be finite.
+**Remove part** removes that row. Removing the final row restores the original
+visible-shape collision. Edits participate in undo and autosave. Parts apply
+through every ancestor's scale, rotation, reflection and shear. They do not
+change rendering. Physics settings remain in the existing behavior inspector.
+
+```js
+import { setCollisionParts, copyCollisionParts } from './src/collision-parts.js';
+
+setCollisionParts(node, [
+  { x: 0, y: 0, w: 100, h: 64 },
+  { x: 70, y: 0, w: 40, h: 24 }
+]);
+// The mounted editor uses the same validation and records workspace history.
+state.setCollisionParts(node, [{ x: 0, y: 0, w: 100, h: 64 }]);
+// Invalid edits return false without changing the old list.
+// The copy helper throws for invalid import data and detaches all part records.
+const detached = copyCollisionParts(node.collisionParts);
+setCollisionParts(node, []); // Restore the legacy visible primitive.
+```
+
+The optional plain field is collisionParts. Missing or empty means exactly the
+old collision geometry. A single origin part matching a visible rectangle is
+identical for isolated contacts. No project schema bump is needed. Export,
+import, clipboard copies, duplicated nodes and spawned templates retain detached
+part lists. The code door works on containers too; parts supply their collision
+even without visible artwork. Circles remain supported as legacy primitives,
+but the new sub-shape list accepts rectangles only.
+
+### Contact and sweep semantics
+
+All sub-shape pairs are considered. The pair with the smallest penetration wins;
+equal depths preserve authored pair order. There is one separation per frame
+per compound body pair, not a pile of pushes from every overlapping part. A
+deeper overlap can remain in an interlocked compound by this deliberate rule.
+Whole-node inverse mass shares that translation. A partner without Physics is
+an immovable wall. Bounce reflects only incoming normal Drift velocity, while
+friction multiplies tangent Drift by exp(-friction * playSeconds), once per
+chosen contact. No per-part mass, momentum exchange or glide velocity rewrite
+is introduced. Movement, collision, rules, render remains the frame order.
+
+Movement captures the composed start and end geometry. Relative displacement
+supports two moving bodies as well as a stationary wall. Rectangle sweep uses
+continuous separating-axis intervals, true circles use their quadratic first
+impact, and affine curved primitives use support-distance conservative
+advancement, not a polygon approximation or a time-sampling loop. First impact
+wins within a part list; node pairs are considered by impact time with stable
+tree-order ties. Incoming edge contact stops at time zero. An already penetrating
+start retains discrete recovery. No-hit translation is unchanged.
+
+The residual relative displacement after impact is removed using inverse mass.
+Against a stationary wall this puts the moving body at first contact. A moving
+non-physics wall keeps its authored end position, so the solid's impact is in
+that wall's relative frame. The remaining frame time is discarded rather than
+integrating the reflected Drift again. That Drift moves away on the next frame.
+The sweep measures actual applied movement, including ancestor motion and queue
+segments. Existing ownership still holds: an active position glide suppresses
+its own Drift, while parent Drift and child queued movement can combine. Queue
+caps, running-loop cancellation, destroy retirement and spawn protections are
+unchanged. Pause and Stop still own the disposable play clock and world.
+
+### Honest limits and open ground
+
+Straight translational tunneling through a thin wall is now swept, including
+relative motion of two fast bodies. This is a bounded finite-precision solver,
+not a claim of unlimited exact rigid-body dynamics. Smooth affine support
+refinement has an iteration cap. Crowded simultaneous contacts and interlocked
+compounds can remain constrained. A frame uses one straight endpoint segment;
+it does not reconstruct intermediate corners when several queue segments turn
+inside that frame. Rotation and scale are frozen at frame start during sweep;
+end-frame discrete detection still sees their final geometry. Rotational sweep
+is not modeled. No gravity, joints or rotational dynamics are added.
+
+Open ground: circles and convex polygons as sub-shapes, per-part mass, rotational
+sweep, joints, gravity, sensor-only shapes that overlap without resolving, and
+residual-time integration for several ricochets in one frame.
+
+### Executable proof
+
+The ordinary CI test glob executes tests/compound-sweep.test.js with hand-derived
+contact positions and velocities. It covers legacy origin-part equivalence,
+smallest-pair resolution, whole-node mass, compound bounce and friction, walls,
+relative fast sweeps, queued child motion plus parent Drift, deterministic
+replays, codec compatibility, spawn and destroy protections, and the actual
+mounted inspector's add, offset, edit and remove handlers. The former tunneling
+limit test in tests/spawn-extras.test.js now requires the radius-one projectile
+moving 100 units in one second to stop at x=3 against a width-two wall centered
+at x=5, with Drift reflected to -100 rather than crossing to x=100.
+
+
+## Collision events and project gravity
+
+December 10, 2026. Falling objects can now react to a first collision without
+polling a persistent touch condition. Gravity supplies acceleration, while the
+existing physics solver still owns collision correction, sweep, bounce and
+friction. These features share the same code and visual authoring doors.
+
+### Controls and meaning
+
+In a node's Rules panel, Add rule and choose When: Collides with or Separates
+from. Overlap filter chooses Any node, Exact node name or Tag. Collision target
+offers authored names or tags; the text field also accepts a future spawned
+target. Names and tags are exact and case-sensitive. Blank means any eligible
+body. A rectangle, circle or compound collider can be the other body without
+Physics attached. Shapeless nodes are not collision targets unless they carry
+collision parts. A compound node is one body, not one event per part pair.
+
+Collides with fires once for each pair that did not touch at frame start and
+does contact this frame. Separates from is the reverse edge. Frame-start
+geometry is captured before any movement, including ancestor movement. The
+current event snapshot includes resolved swept first impacts even if later
+correction leaves a numerical gap. Starting a frame already touching never
+synthesizes another begin. Continuous contact therefore does not refire; after
+separation a later approach can fire again. Each partner can carry independent
+rules. Events run in normal parent-before-child, then rule-array order, not
+solver impact-time order. Each firing rechecks its conditions, and a failed
+condition consumes that edge. Sequence actions remain ordered and share one
+gate. Destroyed subtrees and retired partners cannot spend remaining events;
+new births enter the simulation next frame. Existing birth and movement queue
+caps are not bypassed. Destroying a node does not synthesize separation.
+
+Legacy Overlap begins and Overlap ends still compare consecutive snapshots.
+They are not renamed. isTouching and isNotTouching still query the same settled
+geometry snapshot as before, not the transient collision event queue. This
+separate event door preserves existing projects while adding frame-local impact
+meaning. Non-physics shapes still detect endpoint contact only; continuous
+resolution requires at least one physics body, as in the existing solver.
+
+Project physics in the Inspector offers Gravity X and Gravity Y, in world units
+per second squared. Positive Y follows the canvas downward. Both default to
+zero and an absent project vector means off. Attach Physics to a body, then set
+Physics gravityScale: default one, zero to float, larger magnitude to accelerate
+more, or negative to accelerate oppositely. Mass still controls separation, not
+the gravity multiplier. Non-physics nodes ignore gravity. There is no new
+terminal velocity, sleep or joint system.
+
+The fixed order is capture frame-start geometry, apply gravity to physics Drift,
+movement, collision, rules, render. Gravity is integrated as velocity plus
+acceleration times elapsed play seconds before position movement. World vectors
+are converted through the full composed parent inverse into parent-local Drift.
+A singular parent receives no impulse. Invalid vectors and scales are rejected
+at authoring/import; a finite input whose resulting runtime velocity overflows
+is skipped instead of poisoning the scene. This is an overflow guard, not a
+speed cap. Zero gravity or zero scale creates no Drift record. Pause performs
+no simulation steps and Stop discards the disposable play world as before.
+
+### Code APIs beside the controls
+
+
+Creators can author the same optional records directly, or use editor state methods:
+
+"```js
+import { setGravity, copyGravity, copyBehavior, update } from './src/systems/movement.js';
+import { collectTouches } from './src/systems/collision.js';
+import { runRules } from './src/systems/rules.js';
+
+setGravity(world, { x: 0, y: 300 });
+body.behaviors ??= {};
+body.behaviors.physics = copyBehavior({
+  kind: 'physics', mass: 1, bounce: 0.5, friction: 0.2, gravityScale: 1
+});
+body.rules = [{
+  id: 'land',
+  when: { kind: 'collidesWith', filter: 'name', name: 'Floor' },
+  then: { kind: 'changeColor', color: '#00ff00' }
+}, {
+  id: 'leave',
+  when: { kind: 'separatesFrom', filter: 'tag', tag: 'ground' },
+  then: { kind: 'changeColor', color: '#ffffff' }
+}];
+// Any collider: { kind: 'collidesWith', filter: 'any' }.
+// Existing frame callers retain their movement, collision, rules ordering.
+update(world, dt);
+const pairs = collectTouches(world, dt);
+runRules(world, pairs, firstFrame, keys, dt);
+
+// Editor-state methods validate and copy the same authored data.
+state.setGravity({ x: 0, y: 300 });
+state.attachBehavior(body, { kind: 'physics', gravityScale: 0 });
+state.addRule(body, body.rules[0]);
+setGravity(world, undefined); // Restore absent, off gravity.
+```
+
+copyGravity returns a detached vector or preserves undefined. copyBehavior
+validates finite gravityScale and preserves its absence. serializeScene and
+deserializeScene roundtrip optional project gravity, physics settings and both
+collision selectors. No schema bump is needed: missing fields mean exactly the
+previous behavior. No dependency is added. collectTouches attaches a transient,
+non-enumerable collisionEdges object with begins and ends arrays. Consumers
+should use it in that rules pass only, never serialize or replay it. Existing
+pairs.edges remains the legacy overlap history API.
+
+### Proof and open ground
+
+The normal CI suite executes real movement, collision, rules, codec and mounted
+editor-control tests. Coverage includes initial-contact suppression, lingering,
+separation and reentry, swept first impact, compound pair deduplication, both
+partners, selectors, failed-gate consumption, retirement, queue admission,
+default-off preservation, scale zero, acceleration, bounce, friction, parent
+transforms, deterministic replay and detached serialization. Mounted control
+callbacks are compared with the shared code authoring APIs. Headless tests do
+not claim browser canvas pixel comparison; live editor evidence is reported
+separately for each build.
+
+Open ground: sensor-only shapes that touch without resolving; per-part mass;
+collision filtering by layer; impact-strength conditions; rotational sweep;
+joints. The existing translation-only sweep and discarded residual impact time
+are unchanged. There is no sleep, angular velocity or terminal velocity feature.
+
+
+## Sensor-only shapes
+
+December 10, 2026. Trigger regions can detect bodies without becoming obstacles.
+Physics has an optional boolean sensor flag; each collisionParts rectangle can
+also have its own sensor flag. A body sensor overrides every part. A contact
+involving either sensor is detection-only: no push, bounce, friction, wall
+behavior or collision-induced velocity change. Gravity and Drift keep running.
+Two sensors detect each other. A non-physics node's sensor part is never a wall.
+Mixed compounds resolve only solid-solid part pairs, keeping existing shallowest
+contact, authored tie order and one correction per compound pair.
+
+### Visual and code doors
+
+Select a node, Attach Physics, then check Physics sensor in the inspector.
+Under Collision parts, Add collision part exposes a Sensor part checkbox on
+each local rectangle. Leave some unchecked for a compound with solid feet and
+an overlapping trigger region. The same validated data is available in code:
+
+
+~~~js
+import { copyBehavior } from './src/systems/movement.js';
+import { setCollisionParts } from './src/collision-parts.js';
+body.behaviors ??= {};
+body.behaviors.physics = copyBehavior({kind:'physics', sensor:true});
+// The inspector uses these same editor-state APIs.
+state.attachBehavior(body, {kind:'physics', sensor:false, gravityScale:1});
+state.setCollisionParts(body, [
+  {x:0, y:0, w:20, h:20},
+  {x:0, y:30, w:60, h:20, sensor:true}
+]);
+// Core-only callers can use setCollisionParts(body, parts) directly.
+state.addRule(body, {
+  id:'region', when:{kind:'collidesWith', filter:'name', name:'Sensor floor'},
+  then:{kind:'changeColor', color:'#00ff00'}
+});
+~~~
+
+isTouching reads inclusive final overlap, including sensors. collidesWith and
+separatesFrom retain body-pair frame-start edge semantics, exact name/tag/any
+selectors, independent rules on both partners, and failed-condition consumption.
+Sensor sweeps use realized start-to-final translation after solid first-impact
+resolution. Crossing a sensor never stops travel. A sensor before a wall fires;
+one beyond a blocking wall does not. A complete transient crossing fires begin
+without latching isTouching or manufacturing an exit on the next frame. Leaving
+an overlap present at frame start fires separatesFrom normally. The path remains
+a straight endpoint segment with frozen start orientation and scale, not a
+rotational sweep or reconstructed path through queued turns.
+
+Absent and false sensor flags preserve previous numerical behavior. Absence
+stays absent through copying and export. Boolean flags roundtrip through the
+existing optional-data envelope, so no schema bump or dependency is needed.
+Queue caps, destroy-retire protection and spawn admission remain unchanged.
+The normal CI suite exercises movement, events, gravity, mixed compounds,
+transient crossings, serialization, determinism and actual mounted inspector
+handlers, including each checkbox's shared-API parity.
+
+Open ground: per-part mass, layer filtering, impact-strength conditions,
+rotational sweep, joints and one-way platforms. This section extends rather
+than rewrites the earlier feature history.
+
+
+## Collision layers and impact gates
+
+December 10, 2026. Layers let makers build intentional relationships: an actor
+can pass a decorative wall but bounce off a gameplay wall, while a sensor sees
+only eligible partners. Impact gates let a landing react to a hard fall without
+reacting to every soft touch. Both doors edit the same optional project data.
+
+### Visual controls
+
+The inspector's Collision layers panel is available even without a selected
+shape. Add a named layer, rename it in place, or remove it. Default is permanent.
+Renaming updates body and permission references, including captured spawn
+recipes. Removal reassigns members to Default and retargets permission entries
+to Default, removing duplicates. Unknown imported names warn instead of being
+silently rewritten.
+
+Select a rectangle or circle, including a nonphysics wall, and use Body collision
+filter. Choose one Collision layer and use Collides with layers as a multiselect.
+Control-click or Command-click toggles entries in the browser's native list;
+clearing the selection means all layers. A physics body or sensor uses these
+same controls. Parts inherit the whole body's layer and permissions.
+
+In a rule, choose Collides with and edit Minimum impact speed. Blank means any
+begin. A number is a finite nonnegative minimum in world units per play second.
+The filter by name, tag or any body still applies independently. Exits have no
+strength field. A weak begin is spent, just like a failed condition; lowering a
+threshold later does not refire an already touching pair.
+
+### Code door
+
+The public layer helpers are in src/collision-layers.js. The editor state wraps
+the same helpers, with autosave and history at the visual mutation boundary:
+
+
+    state.addCollisionLayer('Actor');
+    state.addCollisionLayer('Wall');
+    state.setCollisionFilter(actor, {
+      collisionLayer: 'Actor', collidesWithLayers: ['Wall']
+    });
+    state.setCollisionFilter(wall, {
+      collisionLayer: 'Wall', collidesWithLayers: ['Actor']
+    });
+    state.renameCollisionLayer('Wall', 'Terrain');
+    state.removeCollisionLayer('Terrain');
+
+
+Standalone scripts may import addCollisionLayer(root,name),
+renameCollisionLayer(root,from,to), removeCollisionLayer(root,name) and
+setCollisionFilter(node,filter) directly. All return acceptance booleans and
+validate before mutation. copyCollisionLayers, copyCollisionFilter and
+collisionLayerWarnings provide detached reads and diagnostics.
+
+A rule uses the existing shared authoring API:
+
+
+    state.addRule(actor, {
+      id: 'hard-landing',
+      when: { kind: 'collidesWith', filter: 'tag', tag: 'floor', minImpactSpeed: 80 },
+      then: { kind: 'changeColor', color: '#00ff00' }
+    });
+
+
+The optional project field is collisionLayers. The optional node fields are
+collisionLayer and collidesWithLayers. Unspecified membership means Default;
+absent or empty permissions allow all known layers. Permission is mutual, not
+one-way: A allowing B is insufficient if B denies A. Unknown membership or any
+unknown permission name makes that body interact with nothing until repaired.
+Unknown names survive import and export. Filtered pairs have no response,
+sweeps, sensor detection, contact queries, legacy overlap edges or collision
+edges. A changed filter does not invent a separation event.
+
+### Strength and event semantics
+
+collectTouches(root,seconds).collisionEdges.begins contains body-pair arrays
+with optional non-enumerable impactSpeed metadata. Each pair remains two nodes;
+both partners read the same scalar. Solid strength is relative incoming world
+velocity projected on the chosen response normal, clamped to zero, captured
+before separation and bounce. Velocity is measured frame translation divided by
+play seconds, including ancestor motion, scripted translation and gravity-fed
+Drift. This is the existing translation model, not new sub-frame acceleration.
+
+Sensors never bounce or truncate travel. A crossing's strength uses realized
+relative translation divided by play seconds on its first crossing normal.
+A sensor beyond a blocking wall still cannot fire. Static or unmeasured overlap
+begins have no strength and cannot pass an explicit threshold, even zero;
+omitting the threshold preserves every old begin. A mixed compound prefers its
+solid impact strength; sensor-only compounds choose the first authored crossing
+part pair. Separates from is an exit and carries no strength.
+
+This build provides the trigger gate and event metadata, not a new general
+condition operand. A readable impact value everywhere remains open ground.
+Parent-before-child, rule-array order, per-firing condition rechecks, consumed
+failed events and movement, collision, rules, render ordering are unchanged.
+Existing queue admission, birth caps and destroy retirement remain in force.
+Optional fields preserve legacy snapshots and numerical behavior, so the schema
+is unchanged and no dependencies are introduced.
+
+Open ground: per-part mass, per-part layers, impact strength as a readable value
+everywhere, rotational sweep, joints and one-way platforms.
+
+## One-way platforms
+
+December 10, 2026. A creator can make a surface that supports a landing from
+above while a jumping body passes through from below. One-way is not a sensor:
+admitted top contacts retain ordinary separation, bounce, friction and mass
+sharing. Its sides and underside are open so side entry does not become an
+unexpected wall. This is useful for layered platformer spaces without weakening
+ordinary solid geometry.
+
+### Inspector and code doors
+
+Select a shape and Attach Physics to expose **One-way physics body**. In
+**Collision sub-shapes**, Add collision part and use **One-way part** on each
+rectangle. The help beside these controls gives the same code API. Body one-way
+is the default for its parts; an explicitly unchecked part overrides it to
+false so solid siblings remain solid. A body sensor still overrides response
+for every part. A part sensor always remains detection-only.
+
+	state.attachBehavior(body, {kind:'physics', mass:1, bounce:0, friction:0, oneWay:true});
+	state.setCollisionParts(platform, [{x:0,y:0,w:240,h:20,oneWay:true}]);
+	state.setCollisionParts(mixed, [
+	  {x:0,y:0,w:100,h:20,oneWay:false},
+	  {x:120,y:0,w:100,h:20,oneWay:true}
+	]);
+	state.setGravity({x:0,y:600});
+
+In the examples, state is the createEditorState result used by the editor. The underlying shared functions are copyBehavior in
+src/systems/movement.js and copyCollisionParts/setCollisionParts in
+src/collision-parts.js. Both validators reject nonboolean flags. A nonphysics
+platform part is an immovable wall on its allowed face; attaching Physics makes
+it dynamic with ordinary inverse-mass sharing. Gravity scale zero disables its
+gravity, not its collision mass. For a fixed platform, use the part control on
+a shape without Physics. Give the jumper Physics and Drift, set project Gravity
+Y positive, and set an upward negative Drift Y to test jumping from below.
+
+### Direction, contacts and compatibility
+
+Local up is negative local Y through the full composed transform, including
+ancestor rotation, reflection and scale. Only the outward local-up supporting
+face responds. The other shape must start wholly on or above that support plane
+and approach it or rest against it. Side and below overlaps are never corrected
+out. Small numerical tolerance preserves a resting top contact across frames.
+Downward sweeps land at first admitted impact; upward sweeps continue. Mixed
+compounds choose among admitted solid pairs, never let an open one-way overlap
+suppress a solid sibling, and retain authored-order ties. Walking beyond the
+footprint has no extra latch. The existing solver still discards whole residual
+travel at first impact, including tangent travel; this is not a new sliding or
+residual-time integration solver.
+
+Passed-through geometry remains detectable. isTouching uses inclusive final
+geometry. collidesWith and separatesFrom compare frame-start contacts against
+final contacts and realized-path crossings, as sensors do. A full transient
+crossing begins without latching isTouching or creating a synthetic later end.
+A real start overlap that ends fires separation. Crossing impact strength uses
+realized relative travel, and a blocking solid still truncates that path.
+Layer filtering happens first: a filtered pair remains invisible regardless of
+one-way or sensor flags. Sensors remain pure detection in every direction.
+
+Absent and false flags retain ordinary response and old numeric results.
+Absent data stays absent on export; no schema change or dependency is needed.
+The production CI suite exercises rising, falling, resting, sides, rotations,
+sweeps, mixed parts, layers, sensors, edges, codecs, determinism, queue caps,
+spawn detachment, destroy retirement and both inspector checkboxes.
+
+Open ground: per-part mass, per-part layers, rotational sweep, joints,
+residual-time multi-impact integration, readable impact strength everywhere and
+an explicit drop-through command. Down plus jump is intentionally not wired:
+it needs a rules-language request hook rather than a hidden input exception.
+
+
+## Distance joints: first joints shelf
+
+December 10, 2026. Connect two physics bodies, or a body and a fixed anchor,
+to make a rope-like rigid link or an elastic spring. This is a translation
+constraint, not angular dynamics. A body without Physics is an immovable anchor.
+Use this for pendulums, suspended props and elastic connections without writing
+a custom constraint loop. Hinges, sliders and motors are not implied.
+
+### Visual controls
+
+Create bodies with the real Palette and attach Physics in the Inspector. Set
+project Gravity X/Y for gravity. The **Distance joints** panel in the details
+column has **Add distance joint** and **Selected joint**. An addition initially
+uses the first two nodes, or the sole node and a world point above it. Pick the
+actual endpoints afterward: each endpoint offers a node or **Fixed world point**
+and X/Y coordinates. Coordinates on nodes are local attachment offsets through
+the full composed transform; coordinates without a node are fixed world points.
+At least one endpoint must name a node.
+
+Choose **Joint kind** RIGID or SPRING. Edit **Target distance**, or press
+**Set target to current separation**. Changing an endpoint does not silently
+change the target. Springs expose **Spring stiffness** and **Spring damping**.
+Defaults are 30 and 6. The panel shows the exact code record, a warning for
+same-body endpoints, and **Remove selected joint**. A selected joint draws a
+cyan line and attachment dots in the editing viewport, not in the game.
+Edits share ordinary autosave and whole-workspace Undo/Redo. Play uses only a
+disposable copy; Stop retains the authored joint unchanged.
+
+For a pendulum, pick a node for one endpoint and a fixed point above it for the
+other, choose RIGID, set the target to current separation and give the body
+Physics and project downward gravity. Start it displaced to one side. For an
+elastic pair, choose two Physics nodes, SPRING and a target shorter than their
+initial separation. Damping should produce oscillation that decays.
+
+### Same code door
+
+    import { addJoint, setJoints, jointPoints, jointWarning } from './src/joints.js';
+    addJoint(world, {
+      name: 'Suspension', kind: 'RIGID',
+      a: {nodeId: bob.id, x: 0, y: -8},
+      b: {x: 300, y: 80}
+    });
+    addJoint(world, {
+      name: 'Elastic pair', kind: 'SPRING',
+      a: {nodeId: left.id, x: 4, y: 0},
+      b: {nodeId: right.id, x: -4, y: 0},
+      distance: 100, stiffness: 30, damping: 6
+    });
+    const points = jointPoints(world, world.joints[0]);
+    const warning = jointWarning(world.joints[0]);
+    setJoints(world, world.joints.filter(j => j.name !== 'Suspension'));
+    setJoints(world, undefined); // Remove the optional project list.
+
+The mounted panel calls state.addJoint(definition) and state.setJoints(list),
+which delegate to exactly these core functions. addJoint returns the accepted
+record and captures current separation only when distance is omitted. setJoints
+validates a complete list atomically; saved records require explicit targets.
+copyJoints provides a detached validated copy. Unique nonblank names, live node
+references, finite endpoint coordinates and finite nonnegative targets,
+stiffness and damping are required. The maximum is 64 joints. Beyond that,
+admission throws without changing the accepted list.
+
+### Solver order and honest limits
+
+The old model is parent-local Drift and scripted movement, world gravity
+converted into Drift, then swept/discrete collision with whole-node inverse
+mass, incoming-normal bounce and tangent friction, followed by rules and render.
+The extension samples spring forces from incoming Drift before the gravity
+kick. Both impulses use ordinary movement integration. Rigid constraints then
+run their own pass before collision. Collision has the last word, so jointed
+partners still collide normally with one another and with walls unless the
+creator filters their layers. A spring pressing into a wall cannot bypass it.
+Conflicting contacts can leave joint error. Sweeps observe the net straight
+frame-start to post-joint segment, not a reconstructed curved pendulum arc.
+
+RIGID runs eight deterministic iterations in authored order, correcting 80
+percent of each current distance error per visit. Lighter bodies move more.
+Relative radial Drift is removed; tangent motion survives. This is not exact
+zero error, and interacting constraints or wall separation can cause drift.
+Anchor pendulums lose energy numerically and settle; this is not modeled air
+friction, torque or rotational dynamics. Off-center attachments do not spin
+the body. Same-body endpoints are accepted but warned and do nothing.
+
+SPRING uses F = k*(length-target) + c*(relative radial velocity), with opposite
+forces divided by whole-node mass and integrated into Drift. Damping acts only
+along the connection, not on free tangential motion. Springs may oscillate and
+settle, with gravity extending their equilibrium length. At a chosen fixed step
+h, keep h*sqrt(k*(1/ma+1/mb)) well below 2 and h*c*(1/ma+1/mb) below 2. These
+are guidance, not a guarantee for arbitrary coupled worlds. Tiny masses, very
+stiff springs and large steps can destabilize explicit force integration.
+
+The actual browser loop remains variable delta, not a fixed-step clock. Headless
+regressions use identical fixed inputs, normally 1/60 second. The solver reads
+no wall clock or randomness and never adapts its iteration count. A long browser
+stall is not a supported stiff-spring stability case. Nonfinite resulting
+impulses are rejected rather than poisoning subsequent frames. Singular parent
+transforms cannot accept arbitrary world movement and are treated as fixed.
+
+Destroyed subtree endpoints retire joints immediately with the existing destroy
+sweep. Detached endpoints retire on the next positive simulation step, and a
+new object with a reused identity cannot revive an already bound joint. Editor
+deletion prunes references too. Queue caps, birth caps and spawn validation
+retain their existing protections. Spawn recipes do not yet carry cross-instance
+joints: code may call addJoint after a birth once concrete live identities exist.
+
+The project-level joints list is optional. Absent data creates no joint work or
+new fields, old snapshots remain unchanged, and the schema is not bumped. Zero
+dependencies remain the rule. CI executes real headless joint, mass, pendulum,
+spring, collision, retirement, cap, nonfinite, codec, determinism and editor/code
+parity contracts alongside the complete prior regression suite.
+
+Open ground: hinges, sliders, motors, angular dynamics, per-part mass, per-part
+layers, rotational sweep, a rules-language drop-through command, spawn-recipe
+cross-instance joints, residual-time multi-impact integration and readable
+impact strength everywhere.
+
+
+## Deliberately drop through one-way platforms
+
+December 10, 2026. A one-way platform lets a body jump up through its underside.
+The companion dropThroughOneWay command supplies the deliberate down-to-drop
+mechanic without turning platforms into sensors or disabling solid walls.
+
+In the editor, select the falling body, attach Physics and enable project gravity
+(or provide downward Drift). Add a rule, choose the existing key trigger, record
+ArrowDown and choose its pressed/tapped mode rather than held. In Then choose
+Drop through one-way platforms. Leave Target blank for this node, or choose
+exact-name or tag matching and enter the target. The same action is available
+inside sequences and reusable presets. A held trigger deliberately refreshes the
+window every firing; a pressed key normally requests one bounded drop.
+
+The request runs in the rules pass after collision and affects the next collision
+pass. It supplies no downward impulse and changes no position or velocity. While
+active, the recipient cannot land on any admitted one-way face: no correction,
+bounce or friction comes from those faces. Normal solid siblings, floors and
+walls still block it. Sensors, inclusive touching and collision edges continue
+to detect on the realized path. Layer-filtered pairs stay invisible.
+
+One weakly held runtime countdown lasts at most thirty collision passes, not
+thirty seconds. It ends earlier after a pass leaves every recipient part fully
+clear of every admitted partner one-way part. Inclusive edge contact counts as
+not yet clear. Refresh replaces the countdown with thirty; it never stacks.
+No shape means clear. Destroy and fresh play reset discard state. Saved projects
+contain the action definition but never the pass countdown, before, during or
+after play. No schema change or dependency is required.
+
+After expiry the original frame-start support-plane rule applies again. A body
+still on the top is supported on the next pass. A body below the plane is not
+snapped upward or corrected out at timeout. Falling below, rising through and
+then descending onto the same platform works normally once the state ends.
+
+Code uses the same validated dispatch core as the action picker:
+
+```js
+
+import { dropThroughOneWay } from './src/systems/movement.js';
+import { executeNodeAction } from './src/systems/rules.js';
+
+// Immediate self request on a disposable play tree, addressed by stable ID.
+dropThroughOneWay(world, player.id);
+// Name and tag selectors use the existing exact, case-sensitive contract.
+dropThroughOneWay(world, controller.id, {target:{kind:'tag',value:'players'}});
+executeNodeAction(world, player, {kind:'dropThroughOneWay'});
+// Plain rule data for the existing key pressed machinery.
+player.rules.push({id:'drop',
+  when:{kind:'key',code:'ArrowDown',label:'ArrowDown',mode:'tapped'},
+  then:{kind:'dropThroughOneWay'}});
+```
+
+Immediate requests do not cancel an active position glide. Optional queued:true
+waits behind position work, consumes an ordinary FIFO waiting slot and respects
+the recipient's queue-depth limit. An optional label allows cancellation before
+dispatch. Destroyed owners cannot dispatch waiting requests. The visual Wait for
+the current move to finish and Queue label controls author these same options.
+Drop commands are instantaneous when dispatched and cannot loop; refresh through
+an explicit trigger instead. Following queued actions remain intact. Sequence
+length caps, rule order, condition rechecks and consumed failed events are
+unchanged.
+
+The ordinary headless CI suite executes rest-to-drop-to-solid-floor motion,
+solid and compound response during passage, clear and timeout expiry, same-top
+relanding, refresh, sensor events, layer filtering, selectors, consumed gates,
+queue caps and retirement, runtime-only codec roundtrips, deterministic replay,
+and the mounted production action picker. Open ground is hinges, sliders,
+motors, angular dynamics, per-part mass, per-part layers, rotational sweep and
+spawn-recipe cross-instance joints.
+
+
+## Slider joints: doors on rails
+
+December 10, 2026. A slider lets an attachment travel freely along one rail
+while resisting perpendicular drift. Use it for sliding doors, lifts and a
+body sliding down an inclined guide. It constrains a point, not the orientation
+of a tray. Offsets follow composed transforms but never generate torque.
+
+### Visual controls and the matching code door
+
+Drag a circle or rectangle from Palette into the viewport. Select it in the
+hierarchy and attach Physics in the inspector. In Joints choose Add slider
+joint. The default is a fixed world A anchor at that body's current center,
+B attached to the body, RIGID mode and an unbounded +X rail. Endpoint node picks
+and XY offsets use the same controls as distance joints. Choose SLIDER in Joint
+kind to convert an existing link; distance RIGID and distance SPRING stay there.
+
+Axis X and Axis Y are endpoint A local components, composed through all its
+ancestors each solve. With a fixed world A they are world components. Default
+local +X rotates with a node anchor, rather than secretly staying world X.
+The selected gizmo shows the composed rail and stop ticks, with a dashed line
+between attachments. Rotation, reflection, scale and shear transform direction;
+normalization keeps travel distances in world units, not scaled local units.
+
+Minimum travel and Maximum travel are independent signed B-minus-A distances
+along the normalized axis from A. Leave either text field blank for that side
+to be unbounded. Negative values are legal. Minimum cannot exceed maximum.
+For an inclined gravity demonstration use world A, axis (1,1), a positive
+maximum, and enable project gravity Y in the inspector. Play the disposable
+preview to slide down to the stop. Stops clamp, not drive, and do not bounce.
+
+Slider mode chooses RIGID or SPRING. Spring stiffness and damping appear for
+SPRING. To see transverse oscillation, move the body off the rail by changing
+its inspector position while leaving A fixed, then Play. A transverse spring
+restores it to the rail, without damping its free axial travel. Selected code
+is printed beside controls; editing and code share the same validated APIs:
+
+```js
+import { addJoint, setJoints, jointAxis, jointPoints, jointWarning }
+  from './src/joints.js';
+
+addJoint(world, {name:'Inclined rail', kind:'SLIDER', mode:'RIGID',
+  a:{x:100,y:100}, b:{nodeId:body.id,x:0,y:0},
+  axis:{x:1,y:1}, minTravel:0, maxTravel:160});
+addJoint(world, {name:'Soft guide', kind:'SLIDER', mode:'SPRING',
+  a:{nodeId:anchor.id,x:0,y:0}, b:{nodeId:otherBody.id,x:0,y:0},
+  axis:{x:1,y:0}, stiffness:30, damping:6});
+const direction = jointAxis(world, world.joints[0]);
+const attachments = jointPoints(world, world.joints[0]);
+const warning = jointWarning(world.joints[0], world);
+// state.addJoint and state.setJoints are the same authoring door in the editor.
+// Replace atomically; undefined removes the optional list entirely.
+setJoints(world, world.joints);
+```
+
+### Solver semantics and honest limits
+
+SLIDER plus mode separates geometry from response without changing historical
+RIGID and SPRING distance definitions. All share the same optional project
+list, 64-entry cap, unique names, endpoint validation and destroy retirement.
+Both endpoints may be nodes or one may be a fixed world point. A nonphysics
+node is immovable. Same-body endpoints are legal, visibly warned and inert.
+Endpoint identities never rebind a retired joint to a replacement body.
+
+Rigid transverse projection visits authored order eight times, correcting 80
+percent of current error each visit. Inverse-mass shares move the lighter node
+farther. Perpendicular relative Drift is removed; axial travel stays free.
+This deliberately partial numerical solver leaves residual drift, especially
+with crowded constraints, ancestor coupling and contacts. No exact-zero claim.
+
+Spring force is k times signed perpendicular offset plus c times relative
+perpendicular Drift. Equal opposite mass-scaled kicks enter ordinary Drift
+before gravity and movement. Defaults are stiffness 30 and damping 6. No global
+or axial drag is added. Large timesteps, tiny masses or stiff springs can be
+unstable. Keep dt*sqrt(k*(1/ma+1/mb)) well below 2 and dt*c*(1/ma+1/mb) below 2
+as guidelines, not a guarantee. The production loop remains variable delta.
+
+Both flavors clamp signed axial position in the same fixed-count projection
+pass after movement, removing only outward axial Drift at a stop. They do not
+apply motors, restitution or perpendicular rigid correction to spring mode.
+The solver uses no wall-clock, randomness or adaptive iteration count. The
+same timestep sequence produces the same history.
+
+Collision follows projection and keeps final authority. Rails do not disable
+partner collision or bypass sensors, one-way admission or layers. A wall can
+leave rail or stop error rather than permit penetration. Frame-start to final
+translation sweeps remain the collision path, not an arc reconstructed from
+constraint visits. There is no offset torque, angular velocity coupling,
+per-part mass or orientation lock.
+
+Nonfinite axis, limits, stiffness and damping reject before mutation. Axis
+components must be numeric with finite nonzero length; stiffness and damping
+must be nonnegative. If a later composed transform collapses or overflows the
+axis, the selected panel warns and solving that joint is suspended until it is
+representable. An arbitrary fallback direction would not be the authored rail.
+
+Axes, optional stops and spring parameters roundtrip through the existing
+codec. Absent joints remain absent and follow the old numerical path unchanged.
+The schema is unchanged and the implementation adds no dependencies. Ordinary
+CI runs deterministic headless regressions for transverse and free motion,
+mass sharing, diagonal gravity settling, spring oscillation and convergence,
+both stops, rotating anchors, walls and partner collision, cap and retirement,
+invalid input, codec, repeated histories and editor/code parity. Existing
+queue-depth, spawn and destroy-retire regressions still execute.
+
+Open ground: hinges, motors, angular dynamics, per-part mass, per-part layers,
+rotational sweep, limit bounce, spawn-recipe cross-instance joints, residual-time
+multi-impact integration and readable impact strength everywhere.
+
+
+## Per-part collision layers
+
+December 10, 2026. A compound can now carry different collision teams. A tank
+can put its shield on Armor while its hull inherits the body team; a platform
+can admit a deck separately from its rails. In the inspector, add collision
+parts under Collision sub-shapes and choose each Part layer. Inherit body layer
+is the default. An explicit Default is a real choice, not inheritance.
+
+The body still owns collidesWithLayers. Each part pair uses both effective
+memberships and both bodies' permission lists. Both sides must admit the other
+team; empty or absent lists allow every known team. An override fully replaces
+body membership for that part. It does not change mass, torque, joints, sensor
+or one-way meaning. Without parts, the base rectangle or circle still uses the
+body layer. Filtered pairs contribute no response, contacts, sensor crossings,
+collision or overlap events, touches, impact strength or one-way clearance.
+Collision events remain one edge per body pair, not one per rectangle.
+
+The visual controls and code share one atomic setter:
+
+	authoringState.addCollisionLayer('Armor');
+	authoringState.setCollisionFilter(tank, {
+	  collisionLayer:'Default', collidesWithLayers:['Default','Armor']
+	});
+	authoringState.setCollisionParts(tank, [
+	  {x:0,y:0,w:100,h:64},
+	  {x:60,y:0,w:20,h:80,layer:'Armor'}
+	]);
+
+Here authoringState is the state returned by createEditorState. The standalone
+setCollisionParts(node, parts) in src/collision-parts.js is the same validator.
+Omit layer to inherit; remove an existing layer property to restore inheritance.
+Other part flags such as sensor and oneWay can be authored beside layer.
+
+Unknown names are retained on save and load, fail closed and warn visibly in
+the inspector's Collision layers panel with the part number. The selector keeps
+an unknown current choice so it can be repaired. A known explicit override can
+still work when the body's membership is unknown; unknown body permission names
+still invalidate its parts. addCollisionLayer validates and can restore a
+missing name. renameCollisionLayer rewrites explicit part references along
+with body members and permission lists, including captured spawn templates.
+removeCollisionLayer keeps explicit part references unknown and failed closed.
+Historical body removal behavior stays intact: body members and permission
+references retarget to Default, deduplicating lists. Default is permanent.
+
+Optional part layers roundtrip through snapshots, project export/import and
+captured spawn data. No schema bump or dependency is required: omitted overrides
+preserve the old data and numerical path. Deterministic ordinary CI exercises
+mutual admission, override and inheritance, strength gates, filtered siblings,
+sensors, one-way response, unknown-name warnings, rename/remove, codec, replay
+and the real mounted inspector. Existing queue, spawn, retirement and joints
+contracts continue to run in the same suite.
+
+Open ground: hinges, motors, angular dynamics, per-part mass, rotational sweep,
+limit bounce and spawn-recipe joints. Per-part layers do not claim any of those.
+
 
 ## Per-part mass
 
