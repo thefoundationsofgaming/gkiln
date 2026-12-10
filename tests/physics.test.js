@@ -563,7 +563,8 @@ for(const target of [{x:120,y:0},{x:-120,y:0},{x:72,y:96},{x:0.001,y:0}]) {
 }
 test('servo pushed through rules returns after release and excessive impulse yields',()=>{
   const {n,root}=servoFixture();servoRun(root);
-  executeNodeAction(root,n,{kind:'push',vx:600,vy:0});
+  n.rules=[{id:'push-once',when:{kind:'worldStart'},then:{kind:'push',vx:600,vy:0}}];
+  runRules(root,[],true);
   const old=n.transform.position.x;update(root,1/60);
   assert.ok(n.transform.position.x>old);near(n.behaviors.drift.vx,594);
   servoRun(root,1800);near(n.transform.position.x,120);near(n.behaviors.drift.vx,0);
@@ -665,4 +666,21 @@ test('servo exact deterministic replay across project serialization',()=>{
     for(const tree of copies)update(tree,1/60);
     assert.deepEqual(serializeScene(copies[0]),serializeScene(copies[1]));
   }
+});
+
+test('disabling servo immediately releases its retained Drift',()=>{
+  const {n,root}=servoFixture();update(root,1/60);
+  const v=n.behaviors.drift.vx,p=n.transform.position.x;
+  n.behaviors.physics.positionServo.enabled=false;update(root,1/60);
+  near(n.behaviors.drift.vx,v);near(n.transform.position.x,p+v/60);
+});
+test('servo travels with captured internal joint recipes',()=>{
+  const s=createEditorState(),source=s.addNode('circle');source.id='servo-recipe';
+  const child=new Node('Child');child.id='servo-child';source.addChild(child);
+  s.attachBehavior(source,{kind:'physics',positionServo:servoData()});
+  s.addJoint({name:'Internal',kind:'RIGID',a:{nodeId:source.id},b:{nodeId:child.id},distance:0});
+  const action=s.makeSpawnAction(source),owner=new Node('Owner'),root=world(owner);
+  owner.rules=[{id:'birth',when:{kind:'worldStart'},then:action}];runRules(root,[],true);
+  assert.equal(root.joints.length,1);assert.equal(root.children[1].behaviors.physics.positionServo.enabled,true);
+  near(root.children[1].behaviors.physics.positionServo.target.x,120);
 });
