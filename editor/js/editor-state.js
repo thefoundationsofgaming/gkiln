@@ -1,3 +1,4 @@
+import { moveRule, moveCondition, moveAction, actionEntries } from '../../src/rule-authoring.js';
 import { readEditorSettings, setEditorSettings, snapPosition, snapRotation, nodeBounds } from './workspace-tools.js';
 import { copyActionTarget, TARGETED_ACTIONS } from '../../src/systems/action-targets.js';
 import { listVariables, createVariable, renameVariable, removeVariable, setVariableStart, getVariable, setVariable, changeVariable, appendVariable, copyConditions, variableAction, conditionMode, copyOverlapFilter, variableType, validateVariableRule } from '../../src/variables.js';
@@ -561,6 +562,18 @@ export function createEditorState() {
      */
     addRule(node, rule) {
       if (!contains(node) || !rule?.when || !rule.then) return false;
+      if (rule.then.kind === 'sequence') {
+        try {
+          // Reuse complete import validation, including captured spawn templates.
+          const project = serializeScene(root);
+          project.world.rules.push({ ...rule, id: crypto.randomUUID() });
+          validateProject(project);
+          const detached = copyRule({ ...rule, id: rule.id ?? crypto.randomUUID() });
+          const index = node.rules.findIndex(entry => entry.id === detached.id);
+          if (index < 0) node.rules.push(detached); else node.rules[index] = detached;
+          return true;
+        } catch { return false; }
+      }
       const { kind: event, target, code, label, mode } = rule.when;
       const { kind: action, color, vx, vy } = rule.then;
       // The existing rule shape grows by an event kind, not a schema change.
@@ -617,6 +630,29 @@ export function createEditorState() {
       if (!contains(source)) return null;
       return spawnAction(snapshotNode(source), options);
     },
+    /** Reorder attached rules using original-list gaps; IDs move with records. */
+    moveRule(node, from, to) { return contains(node) && moveRule(node, from, to); },
+
+    /** Move an entry by source path and destination group path in one rule. */
+    moveCondition(node, ruleId, from, parent, to) {
+      const rule = contains(node) && node.rules.find(entry => entry.id === ruleId);
+      return !!rule && moveCondition(rule, from, parent, to);
+    },
+
+    /** Reorder a sequence's leaf actions using the same move as visual dragging. */
+    moveAction(node, ruleId, from, to) {
+      const rule = contains(node) && node.rules.find(entry => entry.id === ruleId);
+      return !!rule && moveAction(rule, from, to);
+    },
+
+    /** Replace an ordered action list; old single-action rules remain unchanged. */
+    setRuleActions(node, ruleId, actions) {
+      const rule = contains(node) && node.rules.find(entry => entry.id === ruleId);
+      if (!rule) return false;
+      try { actionEntries({ kind: 'sequence', actions }); } catch { return false; }
+      return this.addRule(node, { ...rule, then: { kind: 'sequence', actions } });
+    },
+
     /** Remove only the identified rule from an attached node. */
     removeRule(node, ruleId) {
       if (!contains(node)) return false;
