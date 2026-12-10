@@ -3054,3 +3054,64 @@ Open ground: sensor-only shapes that touch without resolving; per-part mass;
 collision filtering by layer; impact-strength conditions; rotational sweep;
 joints. The existing translation-only sweep and discarded residual impact time
 are unchanged. There is no sleep, angular velocity or terminal velocity feature.
+
+
+## Sensor-only shapes
+
+December 10, 2026. Trigger regions can detect bodies without becoming obstacles.
+Physics has an optional boolean sensor flag; each collisionParts rectangle can
+also have its own sensor flag. A body sensor overrides every part. A contact
+involving either sensor is detection-only: no push, bounce, friction, wall
+behavior or collision-induced velocity change. Gravity and Drift keep running.
+Two sensors detect each other. A non-physics node's sensor part is never a wall.
+Mixed compounds resolve only solid-solid part pairs, keeping existing shallowest
+contact, authored tie order and one correction per compound pair.
+
+### Visual and code doors
+
+Select a node, Attach Physics, then check Physics sensor in the inspector.
+Under Collision parts, Add collision part exposes a Sensor part checkbox on
+each local rectangle. Leave some unchecked for a compound with solid feet and
+an overlapping trigger region. The same validated data is available in code:
+
+
+~~~js
+import { copyBehavior } from './src/systems/movement.js';
+import { setCollisionParts } from './src/collision-parts.js';
+body.behaviors ??= {};
+body.behaviors.physics = copyBehavior({kind:'physics', sensor:true});
+// The inspector uses these same editor-state APIs.
+state.attachBehavior(body, {kind:'physics', sensor:false, gravityScale:1});
+state.setCollisionParts(body, [
+  {x:0, y:0, w:20, h:20},
+  {x:0, y:30, w:60, h:20, sensor:true}
+]);
+// Core-only callers can use setCollisionParts(body, parts) directly.
+state.addRule(body, {
+  id:'region', when:{kind:'collidesWith', filter:'name', name:'Sensor floor'},
+  then:{kind:'changeColor', color:'#00ff00'}
+});
+~~~
+
+isTouching reads inclusive final overlap, including sensors. collidesWith and
+separatesFrom retain body-pair frame-start edge semantics, exact name/tag/any
+selectors, independent rules on both partners, and failed-condition consumption.
+Sensor sweeps use realized start-to-final translation after solid first-impact
+resolution. Crossing a sensor never stops travel. A sensor before a wall fires;
+one beyond a blocking wall does not. A complete transient crossing fires begin
+without latching isTouching or manufacturing an exit on the next frame. Leaving
+an overlap present at frame start fires separatesFrom normally. The path remains
+a straight endpoint segment with frozen start orientation and scale, not a
+rotational sweep or reconstructed path through queued turns.
+
+Absent and false sensor flags preserve previous numerical behavior. Absence
+stays absent through copying and export. Boolean flags roundtrip through the
+existing optional-data envelope, so no schema bump or dependency is needed.
+Queue caps, destroy-retire protection and spawn admission remain unchanged.
+The normal CI suite exercises movement, events, gravity, mixed compounds,
+transient crossings, serialization, determinism and actual mounted inspector
+handlers, including each checkbox's shared-API parity.
+
+Open ground: per-part mass, layer filtering, impact-strength conditions,
+rotational sweep, joints and one-way platforms. This section extends rather
+than rewrites the earlier feature history.
