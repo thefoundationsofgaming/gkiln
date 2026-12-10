@@ -3216,3 +3216,72 @@ is unchanged and no dependencies are introduced.
 
 Open ground: per-part mass, per-part layers, impact strength as a readable value
 everywhere, rotational sweep, joints and one-way platforms.
+
+## One-way platforms
+
+December 10, 2026. A creator can make a surface that supports a landing from
+above while a jumping body passes through from below. One-way is not a sensor:
+admitted top contacts retain ordinary separation, bounce, friction and mass
+sharing. Its sides and underside are open so side entry does not become an
+unexpected wall. This is useful for layered platformer spaces without weakening
+ordinary solid geometry.
+
+### Inspector and code doors
+
+Select a shape and Attach Physics to expose **One-way physics body**. In
+**Collision sub-shapes**, Add collision part and use **One-way part** on each
+rectangle. The help beside these controls gives the same code API. Body one-way
+is the default for its parts; an explicitly unchecked part overrides it to
+false so solid siblings remain solid. A body sensor still overrides response
+for every part. A part sensor always remains detection-only.
+
+	state.attachBehavior(body, {kind:'physics', mass:1, bounce:0, friction:0, oneWay:true});
+	state.setCollisionParts(platform, [{x:0,y:0,w:240,h:20,oneWay:true}]);
+	state.setCollisionParts(mixed, [
+	  {x:0,y:0,w:100,h:20,oneWay:false},
+	  {x:120,y:0,w:100,h:20,oneWay:true}
+	]);
+	state.setGravity({x:0,y:600});
+
+In the examples, state is the createEditorState result used by the editor. The underlying shared functions are copyBehavior in
+src/systems/movement.js and copyCollisionParts/setCollisionParts in
+src/collision-parts.js. Both validators reject nonboolean flags. A nonphysics
+platform part is an immovable wall on its allowed face; attaching Physics makes
+it dynamic with ordinary inverse-mass sharing. Gravity scale zero disables its
+gravity, not its collision mass. For a fixed platform, use the part control on
+a shape without Physics. Give the jumper Physics and Drift, set project Gravity
+Y positive, and set an upward negative Drift Y to test jumping from below.
+
+### Direction, contacts and compatibility
+
+Local up is negative local Y through the full composed transform, including
+ancestor rotation, reflection and scale. Only the outward local-up supporting
+face responds. The other shape must start wholly on or above that support plane
+and approach it or rest against it. Side and below overlaps are never corrected
+out. Small numerical tolerance preserves a resting top contact across frames.
+Downward sweeps land at first admitted impact; upward sweeps continue. Mixed
+compounds choose among admitted solid pairs, never let an open one-way overlap
+suppress a solid sibling, and retain authored-order ties. Walking beyond the
+footprint has no extra latch. The existing solver still discards whole residual
+travel at first impact, including tangent travel; this is not a new sliding or
+residual-time integration solver.
+
+Passed-through geometry remains detectable. isTouching uses inclusive final
+geometry. collidesWith and separatesFrom compare frame-start contacts against
+final contacts and realized-path crossings, as sensors do. A full transient
+crossing begins without latching isTouching or creating a synthetic later end.
+A real start overlap that ends fires separation. Crossing impact strength uses
+realized relative travel, and a blocking solid still truncates that path.
+Layer filtering happens first: a filtered pair remains invisible regardless of
+one-way or sensor flags. Sensors remain pure detection in every direction.
+
+Absent and false flags retain ordinary response and old numeric results.
+Absent data stays absent on export; no schema change or dependency is needed.
+The production CI suite exercises rising, falling, resting, sides, rotations,
+sweeps, mixed parts, layers, sensors, edges, codecs, determinism, queue caps,
+spawn detachment, destroy retirement and both inspector checkboxes.
+
+Open ground: per-part mass, per-part layers, rotational sweep, joints,
+residual-time multi-impact integration, readable impact strength everywhere and
+an explicit drop-through command. Down plus jump is intentionally not wired:
+it needs a rules-language request hook rather than a hidden input exception.
