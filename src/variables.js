@@ -1,3 +1,4 @@
+import { actionEntries } from './rule-authoring.js';
 import { isTouching } from './systems/collision.js';
 import { validTag } from './node.js';
 
@@ -72,12 +73,12 @@ function references(node, oldName, newName) {
       (whole, name) => name === oldName ? '{' + newName + '}' : whole);
   }
   for (const rule of node.rules ?? []) {
-    for (const field of [rule.then, ...conditionLeaves(rule.conditions ?? [])]) {
+    for (const field of [...actionEntries(rule.then), ...conditionLeaves(rule.conditions ?? [])]) {
       if (field.variable === oldName) field.variable = newName;
       if (field.kind === 'appendVariable' && typeof field.value === 'string') field.value = field.value.replace(/\{([^{}]+)\}/g,
         (whole, name) => name === oldName ? '{' + newName + '}' : whole);
     }
-    if (rule.then.kind === 'spawn') references(rule.then.template, oldName, newName);
+    for (const action of actionEntries(rule.then)) if (action.kind === 'spawn') references(action.template, oldName, newName);
   }
   for (const child of node.children ?? []) references(child, oldName, newName);
 }
