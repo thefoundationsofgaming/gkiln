@@ -1,3 +1,4 @@
+import { addCollisionLayer, renameCollisionLayer, removeCollisionLayer, setCollisionFilter, copyCollisionFilter } from '../../src/collision-layers.js';
 import { setGravity } from '../../src/systems/movement.js';
 import { copyCollisionParts, setCollisionParts } from '../../src/collision-parts.js';
 import { moveRule, moveCondition, moveAction, actionEntries, listSequencePresets, putSequencePreset, deleteSequencePreset } from '../../src/rule-authoring.js';
@@ -38,6 +39,7 @@ export function createEditorState() {
   /** Rebuild a detached tree without rewriting references to existing data. */
   function cloneNode(data) {
     const node = new Node(data.name);
+    Object.assign(node,copyCollisionFilter(data));
     node.tags = copyTags(data.tags);
     if (data.queueDepthLimit !== undefined) node.queueDepthLimit = data.queueDepthLimit;
     node.id = crypto.randomUUID();
@@ -82,6 +84,11 @@ export function createEditorState() {
   }
   return {
     root,
+    /** Project layers and body filters use the same atomic API as scripts. */
+    addCollisionLayer(name) { return addCollisionLayer(root,name); },
+    renameCollisionLayer(from,to) { return renameCollisionLayer(root,from,to); },
+    removeCollisionLayer(name) { return removeCollisionLayer(root,name); },
+    setCollisionFilter(node,filter) { return contains(node) && setCollisionFilter(node,filter); },
     /** Set scene-wide world acceleration through the shared validated code API. */
     setGravity(vector) { return setGravity(root,vector); },
     /**
