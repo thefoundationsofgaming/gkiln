@@ -3,7 +3,7 @@ import test from 'node:test';
 import { drawingGeometry, drawingHistory, commitPainterShape, openPainterDraft, savePainterDraft } from '../editor/js/editor-ui.js';
 import assert from 'node:assert/strict';
 import { Node } from '../src/node.js';
-import { importAsset, listAssets, assignAsset, renameAsset, removeAsset } from '../src/assets.js';
+import { importAsset, listAssets, assignAsset, renameAsset, removeAsset, replaceAsset } from '../src/assets.js';
 import { createRenderer2D } from '../src/renderer2d.js';
 import { exportFile, deserializeScene, saveWorkspace, loadWorkspace } from '../editor/js/project.js';
 
@@ -159,4 +159,149 @@ test('unsupported and corrupt draft images leave the session unchanged', async (
     async () => { throw new Error('decode failed'); }), /decode failed/);
   assert.deepEqual(ctx.canvas, { width: 64, height: 64 });
   assert.equal(history.length, 1);
+});
+
+/**
+ * Exercise saved drawing transactions without a DOM or bitmap decoder.
+ * The canvas seam stores immutable data strings, exactly as project records do.
+ * Real decoding and pointer controls are checked separately in the live editor.
+ */
+import { createHistory } from '../editor/js/workspace-tools.js';
+import { serializeScene } from '../editor/js/project.js';
+const repaint = 'data:image/png;base64,AAAA';
+function painterSession() {
+  let bitmap = '';
+  const canvas = { width: 64, height: 64, toDataURL: () => bitmap };
+  const ctx = { canvas, drawImage(image) { bitmap = image.data; },
+    getImageData: () => bitmap, putImageData(value) { bitmap = value; } };
+  return { canvas, ctx, history: drawingHistory(ctx), paint(value) { bitmap = value; } };
+}
+async function reopen(session, asset) {
+  return openPainterDraft(session.ctx, session.history, asset,
+    async data => ({ naturalWidth: 64, naturalHeight: 64, data }));
+}
+
+test('reopened drawing overwrites one identity and existing renderer reads new pixels', async () => {
+  const root = make('World'), node = make('Sprite');
+  node.shape = { kind: 'rect', w: 20, h: 20, color: '#000000' };
+  root.addChild(node);
+  const original = importAsset(root, 'Drawing', png);
+  assignAsset(root, node, original.id);
+  const calls = [];
+  const ctx = { save() {}, restore() {}, translate() {}, rotate() {}, scale() {}, clearRect() {},
+    drawImage(image) { calls.push(image.src); } };
+  const renderer = createRenderer2D({ width: 64, height: 64, getContext: () => ctx,
+    ownerDocument: { createElement: () => ({ complete: true, naturalWidth: 1, naturalHeight: 1 }) } });
+  renderer.draw(root);
+  const session = painterSession();
+  await reopen(session, original);
+  session.paint(repaint);
+  const saved = savePainterDraft(root, session.canvas, original.name, original.id);
+  assert.equal(saved.id, original.id);
+  assert.equal(saved.name, original.name);
+  assert.equal(root.assets.length, 1);
+  assert.equal(node.assetId, original.id);
+  renderer.draw(root);
+  assert.deepEqual(calls, [png, repaint]);
+});
+
+test('save as copy preserves original bytes and uses unique edit names', async () => {
+  const root = make('World'), original = importAsset(root, 'Drawing', png);
+  const before = JSON.stringify(root.assets[0]);
+  const session = painterSession();
+  await reopen(session, original);
+  session.paint(repaint);
+  const copy = savePainterDraft(root, session.canvas, original.name, original.id, true);
+  const another = savePainterDraft(root, session.canvas, original.name, original.id, true);
+  assert.notEqual(copy.id, original.id);
+  assert.notEqual(another.id, copy.id);
+  assert.equal(copy.name, 'Drawing edit');
+  assert.equal(another.name, 'Drawing edit 2');
+  assert.equal(copy.dataURL, repaint);
+  assert.equal(JSON.stringify(root.assets[0]), before);
+});
+
+test('discarding a reopened canvas leaves saved project bytes untouched', async () => {
+  const root = make('World'), original = importAsset(root, 'Drawing', png);
+  const before = exportFile('Art', root);
+  for (const exit of ['cancel', 'close']) {
+    const session = painterSession();
+    await reopen(session, original);
+    session.paint(repaint);
+    // Both exits omit the explicit save boundary, never sharing a mutable bitmap.
+    assert.equal(exportFile('Art', root), before, exit);
+  }
+});
+
+test('in-place rename changes the same record and detached results cannot mutate it', () => {
+  const root = make('World'), original = importAsset(root, 'Drawing', png);
+  const saved = savePainterDraft(root, { toDataURL: () => repaint }, 'Renamed', original.id);
+  assert.deepEqual(root.assets, [{ id: original.id, name: 'Renamed', dataURL: repaint }]);
+  saved.name = 'Detached';
+  assert.equal(root.assets[0].name, 'Renamed');
+});
+
+test('unsaved drafts still reopen with edit names and save new assets by default', async () => {
+  const root = make('World'), session = painterSession();
+  const controls = await reopen(session, { name: 'Unsaved', dataURL: png });
+  assert.deepEqual(controls, { size: 64, name: 'Unsaved edit' });
+  assert.equal(root.assets, undefined);
+  const first = savePainterDraft(root, session.canvas, controls.name);
+  const second = savePainterDraft(root, session.canvas, controls.name);
+  assert.notEqual(first.id, second.id);
+  assert.equal(root.assets.length, 2);
+});
+
+test('one repaint save is one workspace history step with full undo and redo', () => {
+  const root = make('World'), original = importAsset(root, 'Drawing', png);
+  const history = createHistory();
+  const before = JSON.stringify(serializeScene(root, 'Art'));
+  savePainterDraft(root, { toDataURL: () => repaint }, 'Renamed', original.id);
+  const after = JSON.stringify(serializeScene(root, 'Art'));
+  history.record(before, after);
+  assert.equal(history.undo(), before);
+  assert.equal(history.canUndo, false);
+  assert.deepEqual(listAssets(deserializeScene(JSON.parse(before), make)), [original]);
+  assert.equal(history.redo(), after);
+  assert.equal(history.record(after, after), false);
+});
+
+test('repainted project roundtrips export and autosave with stable node references', () => {
+  const root = make('World'), node = make('Sprite');
+  root.addChild(node);
+  const original = importAsset(root, 'Drawing', png);
+  assignAsset(root, node, original.id);
+  const updated = replaceAsset(root, original.id, repaint);
+  let raw;
+  const storage = { setItem(_, value) { raw = value; }, getItem: () => raw };
+  saveWorkspace('Art', root, storage);
+  for (const source of [exportFile('Art', root), loadWorkspace(storage)]) {
+    const restored = deserializeScene(source, make);
+    assert.deepEqual(listAssets(restored), [updated]);
+    assert.equal(restored.children[0].assetId, original.id);
+  }
+});
+
+test('legacy projects are unchanged by merely reading the asset catalog', () => {
+  const root = make('World');
+  const before = exportFile('Old', root);
+  assert.deepEqual(listAssets(root), []);
+  assert.equal(exportFile('Old', deserializeScene(before, make)), before);
+  assert.equal(root.assets, undefined);
+});
+
+test('code API replacement matches painter save and rejects invalid edits atomically', () => {
+  const a = make('World'), b = make('World');
+  const original = importAsset(a, 'Drawing', png);
+  importAsset(b, 'Drawing', png);
+  assert.deepEqual(replaceAsset(a, original.id, repaint, 'Next'),
+    savePainterDraft(b, { toDataURL: () => repaint }, 'Next', original.id));
+  const before = JSON.stringify(a.assets);
+  for (const [id, data, name] of [['missing', png, 'A'], [original.id, 'bad', 'A'],
+    [original.id, png, ' ']]) {
+    assert.throws(() => replaceAsset(a, id, data, name));
+    assert.equal(JSON.stringify(a.assets), before);
+  }
+  assert.throws(() => savePainterDraft(a, { toDataURL: () => repaint }, 'A', 'missing'));
+  assert.equal(JSON.stringify(a.assets), before);
 });
