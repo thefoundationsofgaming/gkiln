@@ -3977,3 +3977,107 @@ The servo retains inverse origin inertia sharing, acceleration strength, signed 
 Deterministic ordinary CI tests exercise key firing, plain-hinge creation, disable and reenable, relative zero-speed braking and holding, all attached hinges and either endpoint, explicit warned no-op, finite validation, consumed failed conditions, codec and templates, shared presets, replay, collision priority, queue and spawn protections. Mounted production rules controls exercise the actual degree field and all three enabled states against the shared code helper.
 
 Open ground: joint name selectors, position servos, slider motors, a separate MOTOR kind, SPRING hinge, limit bounce, rotational sweep, spawn-recipe joints, per-part mass in joints, center of mass, rolling from spin and residual-time multi-impact integration. No dependency or schema change is introduced.
+
+
+## Rolling contact traction
+
+December 10, 2026. A motorized wheel can now roll instead of only spinning in
+place, and a wheel shoved sideways can start turning. Traction is optional on
+each physics node. Old projects and contacts without an opted-in endpoint keep
+the old behavior and arithmetic. Nothing adds a dependency or changes the schema.
+
+### Controls and code
+
+Select a shape, Attach Physics, enable Angular response, then enable the adjacent
+Traction checkbox. Set Friction above zero. Spin is radians per second. The
+inspector uses the same validated state.attachBehavior call as script:
+
+```js
+state.attachBehavior(wheel, {
+  kind: 'physics', mass: 1, bounce: 0, friction: 1,
+  angularResponse: true, traction: true, spin: 2
+});
+```
+
+Turn traction off with the same call and traction:false, retaining other physics
+settings by spreading wheel.behaviors.physics before that field. Only booleans
+are accepted. Missing flags remain absent. Projects, snapshots, captured node
+templates and spawned instances preserve the flag through the existing codec.
+A template still does not invent project-owned joint endpoints.
+
+For a driven wheel, add a hinge in the Joints panel between a movable chassis
+and the wheel, enable its motor and choose a signed speed in degrees per second.
+A fixed world pin holds the wheel in place; it is not a traveling axle. A tiny
+sensor physics chassis can avoid self-collision with a concentric wheel while
+still acting as a movable hinge endpoint. A solid axle overlapping its wheel
+will separate like every other solid pair. Motor strength still caps angular
+acceleration, limits outrank outward drive, and collision remains final.
+
+### Exact meaning and friction budget
+
+At the chosen resolved contact, point velocity is v + omega cross r. The arm r
+is from the node origin to the chosen contact patch, not a center of mass.
+Along unit tangent t, no-slip is:
+
+```text
+dot(vA - vB, t) + omegaA * cross(rA, t) - omegaB * cross(rB, t) = 0
+```
+
+On a stationary horizontal floor a centered circular wheel with lower arm
+(0,R) approaches vx = omega*R in screen coordinates. Reverse spin reverses
+travel. Off-origin, compound and scaled shapes use their actual patch arms.
+Spin-driven wheels gain Drift; shoved wheels exchange Drift for matching spin.
+This is contact traction, not a position servo or a separate motor joint kind.
+
+One traction-enabled angular physics endpoint activates the pair. Both angular
+physics endpoints can receive equal opposite impulses, shared by inverse
+whole-body mass and inverse origin inertia. Angular-off and nonphysics partners
+take no rolling reaction. Their measured translation still supplies relative
+surface motion. The pair replaces legacy absolute tangent damping with contact
+slip damping. It uses the larger endpoint friction coefficient mu, retaining
+exp(-mu*dt) of slip. Friction is a rate in inverse seconds, not a Coulomb normal
+load coefficient. Zero supplies no coupling. Low friction leaves slip longer.
+The impulse never exceeds either this budget or the exact no-slip impulse.
+
+For hand editing, let K be the sum of 1/m + cross(r,t)^2/I over movable angular
+endpoints. The scalar impulse is -slip*(1-exp(-mu*dt))/K. Apply equal opposite
+linear impulses and their cross(r,J)/I spin changes together. Chosen-part mass
+still weights separation; rolling translation uses node mass. Origin inertia
+includes the visible base plus parts, with explicit part mass or body fallback.
+The old twenty-radians-per-second impact torque clamp is untouched. Rolling is
+a Drift response with its own coupled slip cap, not impact torque routed through
+that clamp. This preserves the exact linear/angular exchange instead of clipping
+only half of it.
+
+### Ordering, platforms and honest boundaries
+
+Movement still captures frame-start geometry, runs joint forces and gravity,
+then parent-before-child linear behaviors, spin and glides. Joint projections
+precede collision. Rolling runs in collision after separation and normal
+bounce/impact response, before rules. Collision retains final authority over
+joints and limits. Rules see the resulting state; a motor-speed rule changes the
+next movement pass. Distance and slider joints remain torque-free. Gravity
+never adds torque. Sensors, bypassed one-way passes and layer-filtered contacts
+never produce rolling impulses. Spawn protections and queue caps stay intact.
+
+Moving platforms contribute measured frame translation, including ancestor and
+scripted motion, to relative slip. This is more specific than the old absolute
+Drift damping. Rolling writes only Drift, never the platform's scripted glide.
+An angular-off surface does not supply inferred rotational surface motion.
+No center of mass is modeled. Arms and rotation remain origin-based, so an
+origin far from the shape retains the documented wobble. Slopes work only as
+the chosen contact normals and arms allow. There is no rest, sleep or rolling
+resistance. Without friction spin cannot propel a wheel and motion does not
+stop by itself; even with friction, pure no-slip rolling can continue forever.
+There is no rotational sweep or residual-time multi-impact integration here.
+
+The ordinary headless CI test glob executes signed motor travel, shove-to-spin,
+low and zero friction, legacy parity, sensor and one-way bypasses, part inertia,
+layer gates, partner sharing, moving platforms, joint authority, locked limits,
+codecs, template spawning, replay and the actual mounted inspector listener.
+
+Updated open ground: position servo, slider motors, a separate MOTOR kind,
+joint name selectors, limit bounce, rotational sweep, spawn-recipe joints,
+per-part mass in joints, center of mass, rest and sleep. SPRING hinges and
+residual-time multi-impact integration also remain open. These are not implied
+by the traction checkbox.
