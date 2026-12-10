@@ -474,6 +474,7 @@ test('fast sensor crossing fires once without latching touching or a synthetic e
 test('gravity falls through a sensor floor and collision rule recolors during overlap',()=>{
   const a=solid(box()),b=sensorBody(solid(box(0,5,100,2))),w=world(a,b);
   a.rules=[{id:'color',when:{kind:'collidesWith'},then:{kind:'changeColor',color:'#00ff00'}}];
+  b.behaviors.physics.gravityScale=0; // A stationary trigger floor still owns physics data.
   setGravity(w,{x:0,y:10});collisionStep(w,0.6,true);
   near(a.transform.position.y,3.6);near(a.behaviors.drift.vy,6);
   assert.equal(a.shape.color,'#00ff00');assert.equal(isTouching(w,a),true);
