@@ -235,3 +235,31 @@ December 10, 2026. The Rules panel and shared code API now author setJointMotorS
 The rule's acting node addresses every live hinge attached at either endpoint, with no joint-name or node-selector targeting. Missing hinges warn once per firing and do nothing. This warning is explicit for the new motor rule; older impossible movement targets remain silent. Writes affect the next movement pass. Existing key consumption, condition rechecks, ordered rules, origin-inertia sharing, retirement, limits and collision authority remain unchanged. Real simulation, codec, replay and mounted panel handlers execute in ordinary CI. No dependency or schema change is introduced.
 
 Open ground: joint name selectors, position servos, slider motors, a separate MOTOR kind, SPRING hinge, limit bounce, rotational sweep, spawn-recipe joints, per-part mass in joints, center of mass, rolling from spin and residual-time multi-impact integration.
+
+
+## Contact traction milestone
+
+December 10, 2026. Optional physics.traction couples angular contact-point slip
+into node-owned Drift and spin. The inspector toggle beside Angular response and
+the code API share copyBehavior validation. Missing flags retain legacy data.
+The existing resolved contact chooses the origin arms; whole-node inverse mass
+and origin inertia share a no-overshoot impulse. The larger endpoint friction
+rate gives its exponential slip budget. Angular-off or nonphysics partners are
+kinematic reaction sinks but contribute measured translation to relative slip.
+For a centered circle on a stationary horizontal floor, vx = omega*R. General
+no-slip means equal tangential v + omega cross r at the chosen origin arms.
+
+Collision remains final after joints and before rules. Gravity is torque-free.
+Sensors and bypassed one-way passes never roll. Existing impact torque retains
+its twenty-radians-per-second clamp; rolling has a separate coupled friction
+budget, not a second impact kick. Headless CI executes signed motor travel,
+shove-to-spin, friction caps, part inertia, layer gates, bypasses, joint authority,
+limits, moving platforms, serialization, replay and mounted inspector parity.
+No new dependency or schema change is required.
+
+Boundaries: no center of mass, far-origin wobble, no rest or sleep, no rolling
+resistance, no rotational sweep, and slope behavior limited by contact normals.
+Open ground: position servo, slider motors, separate MOTOR kind, joint name
+selectors, limit bounce, rotational sweep, spawn-recipe joints, per-part mass in
+joints, center of mass, rest and sleep, SPRING hinge and residual-time multi-impact
+integration. Pure no-slip rolling does not decay merely because friction exists.
