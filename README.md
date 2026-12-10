@@ -1768,3 +1768,109 @@ label action and the cancelQueuedByLabel code helper follow the same ruling.
 The additional CI proofs cancel during every transform channel and easing,
 check the unchanged intermediate samples and landing, advance far beyond that
 landing to prove no re-entry, and verify named-run visual/code parity.
+
+## Physics: solids that push back
+
+December 9, 2026. Physics is opt-in response, not a full dynamics engine. Select
+any shape and choose **Attach Physics** in Behaviors. The familiar numeric fields
+are **Physics mass** (positive, default 1), **Physics bounce** (0 to 1, default 0)
+and **Physics friction** (0 to 1, default 0). Group selection offers the same
+settings and Attach Physics to all. Removing Physics returns a shape to its old
+detection-only role. Adding Physics does not add Drift.
+
+A solid resolves against every rectangle or circle collision shape. A partner
+without Physics is an immovable wall, even if rotated or scaled. Two solids
+both move, in inverse-mass shares: mass 3 moves one quarter of a penetration
+while mass 1 moves three quarters. No behavior means no response and no changes
+to old project data. The existing serializable behavior envelope absorbs this
+new kind, so the project schema is unchanged and migrations add nothing.
+
+### One printed flow
+
+The frame still runs movement, collision, rules, render. Movement advances Drift
+and scripted transform channels first. Collision now separates solids before
+collecting the inclusive settled contact snapshot and its begin/separation
+edges. Rules see those corrected positions and that snapshot, not a stale
+pre-response pair list. Parent-before-child and rule-array order, same-pass
+writes, rechecked conditions and consumed failed events remain unchanged.
+
+Separation is the full minimum translation, not a soft percentage. Rectangles
+use their world face normals and circles use true center/corner distances.
+Inherited nonuniform scale and shear use the same affine support shapes as
+detection; ellipse translation uses deterministic numerical angular refinement.
+Corrections and Drift projections go through the complete inverse parent
+transform. A singular parent cannot represent an arbitrary world displacement,
+so a solid under that parent is fixed until the parent becomes invertible.
+Pair traversal is stable tree order. Later pairs can disturb earlier contacts,
+so the solver revisits them, up to 32 full-correction sweeps. A scale-relative
+roundoff threshold of one ten-billionth avoids chasing microscopic overlap.
+Impossible packed configurations can remain constrained at that bound; this is
+not a promise of a globally optimal packing solver.
+
+### Bounce and friction are deliberately simple
+
+Only Drift velocity responds. The incoming world-space normal component becomes
+its negative times that node's bounce. Bounce 0 stops the incoming component;
+bounce 1 reflects it fully. The tangent is unchanged by bounce. Outgoing normal
+velocity is never reflected back into a wall. Both solids use their own settings
+against the shared normal. This is not momentum exchange: a resting partner
+does not acquire Drift or receive the other node's velocity.
+
+While touching, friction multiplies the tangent by exp(-friction * playSeconds),
+once per contacting pair per frame. Friction 0 changes nothing. Friction 1 is a
+rate leaving exp(-seconds) of the tangent, not an instant sticky switch. This
+choice composes over elapsed contact time rather than counting frames. Multiple
+walls can each damp a contact. Drift stores parent-local vx and vy; response
+projects them into world space and back, so rotated/scaled parents stay honest.
+Scripted glides keep their captured endpoints, easing and queue progress. They
+can keep driving into separation; that conflict is the creator's choice.
+
+Pause holds the entire play clock, including response and friction. Resume
+rebases the clock without charging paused wall time. Stop discards the preview
+copy and restores the untouched workspace. Destroy removes the whole subtree
+from subsequent collision passes without synthetic separation events for dead
+nodes. Spawned children copy Physics data and resolve in their new parent's
+space on the next collision pass, like any other solid.
+
+### The same code door
+
+Use the same shared authoring API as the inspector:
+
+```js
+state.attachBehavior(ball, { kind: 'physics', mass: 1, bounce: 0.8, friction: 0 });
+state.attachBehavior(ball, { kind: 'drift', vx: 120, vy: 75 });
+state.detachBehavior(ball, 'physics');
+```
+
+Headless callers can validate/detach records with copyBehavior from
+src/systems/movement.js, store them in node.behaviors keyed by kind, and run:
+
+```js
+movePreview(world, dt);
+const pairs = collectTouches(world, dt);
+runRules(world, pairs, firstFrame, keys, dt);
+```
+
+collectTouches is exported by src/systems/collision.js. Omitting dt preserves
+the old detection-only API; zero, negative or nonfinite deltas do not respond.
+resolvePhysics(world, dt) and contactTranslation(a, b) are also exported for
+headless use. The latter consumes collisionShape geometry and returns a unit
+normal from a toward b plus nonnegative depth; a moves opposite that normal.
+Do not call resolvePhysics separately and then collectTouches with dt in the
+same frame, since that would apply friction twice.
+
+### Proof and open ground
+
+The headless physics test file runs in the regular CI test glob beside every
+old-project regression. It covers geometry, inverse mass, walls, several bounce
+values, tangent preservation, continuous-time friction, repeated ordinary-speed
+contacts, affine parents, no-behavior invariance, pause, destruction, spawned
+children, serialization and shared code/visual authoring. Contact damping and
+static correction compose across frame partitions. Discrete impact positions
+and impact times can vary with frame partition: this is not continuous collision,
+and fast objects can tunnel through thin walls between samples.
+
+Open ground: gravity as a Drift preset or a later behavior; momentum exchange
+between drifting nodes; rotation from off-center hits; compound shapes;
+continuous collision; per-pair response rules such as one-way platforms. There
+is no gravity, no joints and no rotation dynamics in this response build.
