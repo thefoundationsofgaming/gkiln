@@ -43,7 +43,7 @@ test('typed definitions default, roundtrip and reject unsupported starts without
   assert.throws(() => state.setVariableStart('number', '7'), /requires number/);
   assert.equal(state.createVariable('text', 1), false);
   const project = serializeScene(state.root);
-  assert.equal(project.schemaVersion, 11);
+  assert.equal(project.schemaVersion, 12);
   assert.deepEqual(serializeScene(deserializeScene(project, make)), project);
   assert.equal(state.listVariables()[0].type, 'string');
 });
