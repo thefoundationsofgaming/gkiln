@@ -1874,3 +1874,94 @@ Open ground: gravity as a Drift preset or a later behavior; momentum exchange
 between drifting nodes; rotation from off-center hits; compound shapes;
 continuous collision; per-pair response rules such as one-way platforms. There
 is no gravity, no joints and no rotation dynamics in this response build.
+
+
+## Crowd authoring workflow
+
+The inspector shares one authoring API with code. Select a crowd in the tree or
+viewport, then edit it without repeating operations node by node. The existing
+single-node Name field keeps its exact literal behavior. Names are not required
+to be unique; exact name selectors may intentionally address a crowd.
+
+### Copy and append rules
+
+In Rules, **Copy rules** captures the focused node's entire ordered rule list.
+With a multi-selection, focus means the last selected node. **Paste rules**
+appends that list to every selected node, including selected descendants. Paste
+never replaces existing rules. Copy is a deep snapshot: later source edits and
+later pasted edits cannot change the clipboard or another target's rules.
+
+Each paste allocates fresh rule identities and remaps internal record identities
+and identity references when present. Conditions, groups and actions currently
+have no stored identity fields, so no new fields are invented for them. Names
+and tag selector text copy verbatim by design: references are meaningful plain
+text, not requests to rename other nodes. The clipboard lives only in the editor
+session, survives workspace undo/remount, and never enters autosave or export.
+Reloading the page clears it. An empty list disables Paste rules.
+
+Code uses state.copyRules(node = state.selection) and
+state.pasteRules(ids = selectedIds). Copy accepts an attached source, including
+one with no rules. Paste returns whether it appended data. Target IDs are stable
+scene node IDs; omitted target lists use all explicit selected nodes.
+
+### Numbered crowd names
+
+For multiple nodes, **Selection base name** commits on field change. Entering
+Crowd produces Crowd, Crowd 2, Crowd 3 in parent-before-child tree order, not
+selection click order, even across different parents. Other nodes stay untouched.
+This is honest crowd naming, not a new unique-name restriction.
+Code uses state.renameSelection(base, ids = selectedIds). One target receives
+the base literally; the existing state.renameNode(node, name) is unchanged.
+
+### Tag painting
+
+**Tag selection** works for one or many nodes. Enter **Tag name**, then choose
+**Add to selection** or **Remove from selection**. Existing adds and absent
+removals are silent no-ops. Other labels keep their stored order. Tags remain
+case-sensitive, nonempty labels without outer spaces, braces or line breaks.
+Code uses state.paintTag(tag, remove = false, ids = selectedIds).
+This is additive or subtractive painting, never replacement of the whole list.
+
+### World-space layout
+
+**Align** offers left, center X, right, top, middle Y and bottom. Each node's
+world-space axis-aligned box uses its composed translation, rotation and scale.
+Edges align to the selection's outer edge; center lines align to the midpoint
+of the combined selection bounds. Circles use transformed ellipse extents.
+Text uses the same measured layout rectangle as viewport selection.
+
+**Distribute horizontally** and **Distribute vertically** sort current world
+centers on that axis, keep the two extremes fixed, and space centers evenly.
+Equal centers break ties in tree order. This is even centers, not even gaps.
+Alignment needs at least two nodes; distribution needs at least three. Controls
+disable below those thresholds and the code API rejects the same edits.
+
+Code uses state.alignSelection(mode, ids = selectedIds, textBounds = new Map()).
+Modes are left, centerX, right, top, middleY, bottom, horizontal and vertical.
+A text selection requires a Map from text nodes to measured {w, h} rectangles;
+the visual control supplies viewport measurements. Code can supply those same
+measurements without depending on DOM. Missing text metrics reject safely instead
+of guessing font geometry.
+
+Positions write back through the inverse composed parent transform, so rotated,
+scaled and mirrored parents work. If both ancestor and descendant are selected,
+each receives its own frozen world goal in tree order. Singular parent matrices
+reject the whole edit before writing. Layout bypasses snapping intentionally,
+so a correct world alignment is not disturbed by local grid rounding. These are
+authoring edits only; runtime evaluation and frame ordering are unchanged.
+
+### Undo, persistence and boundaries
+
+Paste, crowd rename, tag paint and layout each use the normal whole-workspace
+undo/redo and autosave transaction. Copy changes no project data and therefore
+creates no history entry. The existing codec carries every authored edit with
+no schema change and no dependencies. Headless tests exercise real inspector
+handlers alongside public code paths, including transformed parents and
+codec-backed history. Existing projects acquire no new authoring fields.
+
+Open ground: copying one selected rule instead of the whole list, paste with
+replace, per-node tag editing in a tag manager, alignment to the scene or camera
+instead of the selection, optional snapping during align, and distributing with
+even gaps instead of even centers. Deeper condition groups and drag reordering
+remain a separate build. No new canon ruling was needed for these workflow
+surfaces, so DESIGN.md and ROADMAP.md remain untouched.
