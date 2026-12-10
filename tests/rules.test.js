@@ -365,6 +365,8 @@ import { validateProject } from '../editor/js/project.js';
 /** Return fresh authoring data with stable IDs for deterministic comparisons. */
 function parentScene() {
   const state = createEditorState();
+  // Runtime landing tests author exact fixtures, independent of editor magnets.
+  state.setEditorSettings({ nodeSnapThreshold: 0 });
   const owner = state.addNode('rect', { x: 40, y: 50 });
   const parent = state.addNode('rect', { x: 100, y: 80 });
   owner.id = 'owner'; parent.id = 'parent';
