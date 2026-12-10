@@ -140,9 +140,9 @@ test('old project import adds no physics and survives an unchanged round trip',(
 test('scripted glide remains active and lands after honest separation',()=>{
   const a=physics(shape()),wall=shape('rect',2,0),root=world(a,wall);
   assert.equal(startMove(a,{kind:'moveBy',dx:4,dy:0,seconds:1,easing:'linear'}),true);
-  update(root,0.5);collectTouches(root,0.5);near(a.transform.position.x,0);
+  update(root,0.25);collectTouches(root,0.25);near(a.transform.position.x,0);
   // Separation does not rewrite the captured glide endpoint or its progress.
-  update(root,0.5);near(a.transform.position.x,4);assert.equal(a.behaviors.drift,undefined);
+  update(root,0.75);near(a.transform.position.x,4);assert.equal(a.behaviors.drift,undefined);
 });
 test('ordinary-speed drifting solids repeatedly separate inside two walls',()=>{
   const a=drift(physics(shape('circle',-2,0),{bounce:1}),3,0);
@@ -178,7 +178,7 @@ test('destroyed solid is detached and cannot resolve again',()=>{
 test('spawn copies solid child data and resolves on its next collision pass',()=>{
   const template=physics(shape()),parent=new Node('Nest'),anchor=new Node('Anchor');
   const wall=shape('rect',1,0),root=world(parent,anchor,wall);
-  anchor.rules=[{id:'birth',when:{kind:'worldStart'},then:spawnAction(snapshotNode(template),{parent:{kind:'name',name:'Nest'}})}];
+  anchor.rules=[{id:'birth',when:{kind:'worldStart'},then:spawnAction(snapshotNode(template),{parent:{kind:'name',value:'Nest'}})}];
   runRules(root,[],true,undefined,0.1);
   assert.equal(parent.children.length,1);const born=parent.children[0];
   assert.deepEqual(born.behaviors.physics,template.behaviors.physics);
