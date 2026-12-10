@@ -1,3 +1,4 @@
+import { importAsset, replaceAsset, listAssetVersions } from '../src/assets.js';
 /**
  * Deterministic editor snapping contracts. The small DOM and affine adapters
  * exercise the real palette, toolbar, inspector and pointer handlers headlessly.
@@ -109,7 +110,7 @@ test('settings serialize roundtrip and autosave without changing node data', () 
   const world = serializeScene(state.root).world;
   state.setEditorSettings({ ...defaults, snapEnabled: false, gridSize: 3.25, rotationStep: 0 });
   const saved = serializeScene(state.root), restored = deserializeScene(saved, make);
-  assert.deepEqual(saved.editorSettings, { snapEnabled: false, gridSize: 3.25, rotationStep: 0 });
+  assert.deepEqual(saved.editorSettings, { ...defaults, snapEnabled: false, gridSize: 3.25, rotationStep: 0 });
   assert.deepEqual(serializeScene(restored), saved); assert.deepEqual(saved.world, world);
   let value; const storage = { setItem: (_, text) => { value = text; }, getItem: () => value };
   saveWorkspace('Snap workshop', state.root, storage);
@@ -629,4 +630,43 @@ test('node anchors take precedence over iso only on attracted axes; rotation rem
   ui.state.moveNode(ui.target,{x:103,y:101});ui.state.moveNode(ui.moving,{x:207,y:400},true);
   close(ui.moving.transform.position.x,203);ui.state.rotateNode(ui.moving,23,true);close(angle(ui.moving),30);
   const saved=serializeScene(ui.state.root);assert.deepEqual(serializeScene(deserializeScene(saved,make)),saved);
+});
+
+/** The visual controls invoke the same catalog and geometry APIs as code. */
+test('actual catalog restore control is one non-destructive workspace edit',()=>{
+  let changes=0;const ui=uiFixture(undefined,[],{changed(){changes++;}});
+  const asset=importAsset(ui.state.root,'First','data:image/png;base64,AAAA');
+  replaceAsset(ui.state.root,asset.id,'data:image/png;base64,BBBB','Second');
+  replaceAsset(ui.state.root,asset.id,'data:image/png;base64,CCCC','Third');ui.api.refresh();
+  const control=ui.doc.querySelector('#asset-list').all().find(n=>n.tagName==='button'&&n.textContent==='Restore snapshot 1: First');
+  assert.ok(control);assert.equal(control.disabled,false);control.onclick();
+  assert.equal(changes,1);assert.equal(ui.state.root.assets[0].id,asset.id);
+  assert.equal(ui.state.root.assets[0].name,'First');
+  assert.deepEqual(listAssetVersions(ui.state.root,asset.id).map(s=>s.name),['First','Second','Third']);
+});
+
+test('active magnetic guides render at the snapped world anchor through the camera',()=>{
+  const ui=magneticFixture();ui.choose('move');ui.pointer(ui.canvas,'pointerdown',400,300);
+  ui.pointer(ui.doc,'pointermove',204,300);
+  const calls=[],ctx=new Proxy({}, {get:(_,key)=>(...args)=>calls.push([key,...args])});
+  ui.api.drawSelection(ctx);
+  assert.ok(calls.some(([kind,x,y])=>kind==='moveTo'&&x===150&&y===0));
+  assert.ok(calls.some(([kind,x,y])=>kind==='lineTo'&&x===150&&y===ui.canvas.height));
+  assert.ok(ui.api.snapEvidence.guides.some(g=>g.value===150));
+  ui.pointer(ui.doc,'pointerup',204,300);assert.deepEqual(ui.api.snapEvidence.guides,[]);
+});
+
+test('isometric overlay draws two diagonal line families without changing square rendering',()=>{
+  const ui=uiFixture(),calls=[],ctx=new Proxy({}, {get:(_,key)=>(...args)=>calls.push([key,...args])});
+  ui.api.drawSelection(ctx);assert.equal(calls.filter(c=>c[0]==='lineTo').length,0);
+  ui.state.setEditorSettings({gridType:'isometric',gridSize:32});ui.api.drawSelection(ctx);
+  const segments=[];for(let i=1;i<calls.length;i++)if(calls[i][0]==='lineTo'&&calls[i-1][0]==='moveTo')segments.push([calls[i][1]-calls[i-1][1],calls[i][2]-calls[i-1][2]]);
+  assert.ok(segments.some(([x,y])=>Math.abs(y/x-.5)<1e-10));
+  assert.ok(segments.some(([x,y])=>Math.abs(y/x+.5)<1e-10));
+});
+
+test('magnetic placement replay is deterministic with stable candidate identities',()=>{
+  function replay(){const ui=magneticFixture();for(const point of [{x:204,y:300},{x:106,y:104},{x:154,y:206}])ui.state.moveNode(ui.moving,point,true);
+    return JSON.stringify({position:ui.moving.transform.position,guides:ui.state.snapGuides});}
+  assert.equal(replay(),replay());
 });
