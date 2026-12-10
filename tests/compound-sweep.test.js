@@ -1309,7 +1309,10 @@ test('part mass replay is deterministic through codec and collision',()=>{
 });
 test('mounted optional mass input inherits rejects and matches the code API',()=>{
   const state=createEditorState(),node=state.addNode('rect'),doc=new Element('document');
-  const host=new Element('main');host.id='editor';doc.append(host);host.append(new Element('section'));
+  doc.createElement=tag=>new Element(tag);const host=new Element('main');doc.append(host);
+  for(const id of ['viewport','tree','inspector','palette','tool-status','help']) {
+    const e=new Element('div');e.id=id;host.append(e);
+  }
   const toolbar=new Element('div');host.append(toolbar);const query=doc.querySelector.bind(doc);
   doc.querySelector=s=>s==='.toolbar'?toolbar:query(s);state.selectNode(node);createEditorUI(doc,state,{});
   doc.all().find(e=>e.tag==='button'&&e.textContent==='Add collision part').onclick();
