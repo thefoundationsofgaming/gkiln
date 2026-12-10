@@ -1498,6 +1498,7 @@ The visual destination list contains strings only. Missing destinations remain
 dangling fail-closed references and do nothing at runtime.
 
 The appended text is a brace template, resolved once when that action fires
+
 through the exact interpolation function used by text nodes. Number variables
 can appear inside the template. Earlier writes in the same pass are visible;
 unknown tokens stay literal. Self references read the value before this append.
@@ -2998,6 +2999,7 @@ no simulation steps and Stop discards the disposable play world as before.
 Creators can author the same optional records directly, or use editor state methods:
 
 "```js
+
 import { setGravity, copyGravity, copyBehavior, update } from './src/systems/movement.js';
 import { collectTouches } from './src/systems/collision.js';
 import { runRules } from './src/systems/rules.js';
@@ -4081,3 +4083,87 @@ joint name selectors, limit bounce, rotational sweep, spawn-recipe joints,
 per-part mass in joints, center of mass, rest and sleep. SPRING hinges and
 residual-time multi-impact integration also remain open. These are not implied
 by the traction checkbox.
+
+
+## Spawn assemblies with their joints
+
+December 10, 2026. A captured car can now arrive with its wheels attached rather
+than spawning loose parts. Captured node templates optionally contain a
+jointRecipes array. The existing Spawn source picker captures a selected source
+subtree, so use a container to capture a group. Only joints whose two node
+endpoints are inside that subtree are included. One-endpoint external links
+and fixed world anchors are deliberately excluded to prevent dangling wires.
+
+The capture freezes every canonical authored joint field: kind, local anchors,
+distance targets, spring settings, slider mode and axis, travel stops, hinge
+reference pose, angle limits and motor fields. It is a detached recipe, not a
+live reference to the original project joints. Editing the source afterwards
+does not update an existing capture. Select the source again to recapture it.
+The existing Spawn rule section displays Captured joints with its saved count.
+
+### The same capture and birth APIs for code
+
+With an editor state and an attached source container:
+
+```js
+const action = state.makeSpawnAction(source, {x: 200, y: 0});
+state.addRule(launcher, {when: {kind: 'worldStart'}, then: action});
+```
+
+The lower-level detached capture boundary uses the same data and dispatcher:
+
+```js
+import { captureJointRecipes } from './src/joints.js';
+import { snapshotNode } from './editor/js/project.js';
+import { spawnAction } from './src/systems/rules.js';
+const template = captureJointRecipes(world, snapshotNode(source));
+const action = spawnAction(template, {x: 200, y: 0});
+// Put action in a rule or sequence through the existing rule authoring API.
+```
+
+Recipes use canonical joint storage units, including radians for stored hinge
+angles, motor speed and strength. Do not reapply addJoint's degree conversion.
+copyJointRecipes validates a detached template. Births resolve captured endpoint
+keys only through their own fresh allocation map, never through original nodes
+or matching raw live IDs. Every birth gets fresh uniquely named joint records
+in authored order. The shared setJoints validation path installs the complete
+list while retaining existing records and their live identity retirement guards.
+New records bind immediately to the newborn objects. Repeated births cannot
+cross-wire, even if the original nodes are still present.
+
+### Admission, persistence and honest boundaries
+
+The shared joint pool still allows at most 64 records, including reservations
+for births pending in the current rules pass. Admission is whole-subtree and
+whole-recipe in rule order. Overflow skips that birth before allocating IDs or
+consuming lifetime birth budget, and does not advance its spawn cooldown. It is
+not an automatic retry job; a later eligible rule firing may retry. The existing
+lifetime subtree birth cap and movement queue admission settings remain intact.
+A later same-pass destruction of the destination parent cancels its queued
+birth and joints together. New nodes begin simulation on the next frame.
+
+A missing captured endpoint key logs console.error with
+"Spawn rejected: Joint recipe endpoint mapping missing." and spawns nothing.
+Other invalid recipe fields reject likewise with their validation message.
+The final installation rolls back the whole attached subtree if validation
+fails, rather than leaving a half-wired assembly. Project imports reject invalid
+recipes at the existing validation boundary. Same-body and both-immovable
+warnings and no-op behavior remain the current joint semantics. Destroyed or
+replaced endpoint objects retire their recipe joints without resurrection.
+Distance and slider constraints remain torque-free. Hinge motors, limits and
+collision priority are unchanged; collision retains final authority.
+
+Recipes live inside serialized spawn templates and survive rule copies,
+snapshots, presets and project save/load. No schema change or dependency is
+needed. Templates without recipes gain no optional field and retain their old
+bytes and spawning behavior. The ordinary deterministic headless CI test glob
+executes capture, hinge motor and limit fields, every joint kind, nested
+hierarchies, one-endpoint exclusions, fresh-ID isolation, cap reservations,
+loud atomic mapping failure, validation, destroy and replacement retirement,
+queue and birth limits, codecs, legacy absence, code/editor parity and replay.
+
+Updated open ground: position servo, slider motors, a separate MOTOR kind,
+joint name selectors, limit bounce, rotational sweep, per-part mass in joints,
+center of mass, rest and sleep, and one-endpoint capture if ever wanted. SPRING
+hinges and residual-time multi-impact integration also remain open. Captured
+recipes do not imply any of these additional physics features.
