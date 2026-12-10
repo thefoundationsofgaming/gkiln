@@ -1,3 +1,4 @@
+import { actionEntries } from '../../src/rule-authoring.js';
 import { readEditorSettings } from './workspace-tools.js';
 import { copyActionTarget, TARGETED_ACTIONS } from '../../src/systems/action-targets.js';
 import { copyTags } from '../../src/node.js';
@@ -26,7 +27,8 @@ export function copyRule({ id, when, then, conditions, conditionMode: mode }) {
     : ['overlapBegins', 'overlapEnds'].includes(when.kind) ? { kind: when.kind, ...copyOverlapFilter(when) }
     : when.kind === 'touch' ? { kind: when.kind, target: when.target }
     : ['every', 'after'].includes(when.kind) ? { kind: when.kind, seconds: when.seconds } : { kind: when.kind },
-    then: ['moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'cancelQueuedByLabel'].includes(then.kind) ? copyMoveAction(then)
+    then: then.kind === 'sequence' ? { kind: 'sequence', actions: actionEntries(then).map(action => copyRule({ id, when, then: action }).then) }
+      : ['moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'cancelQueuedByLabel'].includes(then.kind) ? copyMoveAction(then)
       : ['setVariable', 'changeVariable', 'appendVariable'].includes(then.kind) ? variableAction(then.kind, then.variable, then.value, typeof then.value)
       : then.kind === 'spawn' ? JSON.parse(JSON.stringify(then))
       : then.kind === 'playSound' ? { kind: then.kind, soundId: then.soundId, cooldown: then.cooldown }
@@ -145,7 +147,11 @@ export function validateProject(project) {
         if (!object(rule) || typeof rule.id !== 'string' || !rule.id || ids.has(rule.id)
             || !object(rule.when) || !object(rule.then)) return false;
         ids.add(rule.id);
-        const { when, then } = rule;
+        const { when } = rule;
+        // Validate recursive groups before action iteration to preserve clear depth errors.
+        copyConditions(rule.conditions);
+        for (const then of actionEntries(rule.then)) {
+        if (!object(then)) return false;
         try { if (TARGETED_ACTIONS.includes(then.kind)) copyActionTarget(then.target);
           // Spawn parents share target validation without adding absent legacy fields.
           if (then.kind === 'spawn') copyActionTarget(then.parent);
@@ -172,6 +178,7 @@ export function validateProject(project) {
         if (then.kind === 'scaleBy' && scaleByError(then)) throw new Error(scaleByError(then));
         if ((['moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'cancelQueuedByLabel'].includes(then.kind)) && !copyMoveAction(then)) return false;
         if (then.kind === 'push' && ![then.vx, then.vy].every(Number.isFinite)) return false;
+        }
       }
     }
     return node.children.every(child => validNode(child, seen));
@@ -181,10 +188,14 @@ export function validateProject(project) {
   }
   // Older projects never stored rules. Preserve existing movement without mutating the input.
   // Normalize a detached tree, including captured templates. Never mutate imports.
+  /** Normalize captured subtrees inside every action, without editing imports. */
+  function withActionTags(then) {
+    if (then.kind === 'sequence') return { ...then, actions: actionEntries(then).map(withActionTags) };
+    return then.kind === 'spawn' ? { ...then, template: withTags(then.template) } : then;
+  }
   function withTags(node) {
     return { ...node, tags: copyTags(node.tags),
-      rules: (node.rules ?? []).map(rule => ({ ...rule,
-        ...(rule.then.kind === 'spawn' && { then: { ...rule.then, template: withTags(rule.then.template) } }) })),
+      rules: (node.rules ?? []).map(rule => ({ ...rule, then: withActionTags(rule.then) })),
       children: node.children.map(withTags) };
   }
   if (!hasRules) {
