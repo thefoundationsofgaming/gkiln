@@ -1,3 +1,4 @@
+import { spawnAction } from '../../src/systems/rules.js';
 import { validateDrawing } from '../../src/drawing.js';
 import { actionEntries, listSequencePresets } from '../../src/rule-authoring.js';
 import { readEditorSettings } from './workspace-tools.js';
@@ -178,7 +179,7 @@ export function validateProject(project) {
         if (!object(then)) return false;
         try { copyActionTarget(then.target);
           // Spawn parents share target validation without adding absent legacy fields.
-          if (then.kind === 'spawn') copyActionTarget(then.parent);
+          if (then.kind === 'spawn') spawnAction(then.template, then);
           copyConditions(rule.conditions); conditionMode(rule.conditionMode);
           validateVariableRule(variableRoot, then, rule.conditions);
           if (['overlapBegins', 'overlapEnds'].includes(when.kind)) copyOverlapFilter(when); } catch { return false; }
