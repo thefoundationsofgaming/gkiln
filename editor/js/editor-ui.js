@@ -522,6 +522,54 @@ export function createEditorUI(doc, state, assetHooks = {}) {
   let focusedPreset = null;
   let sourceRuleId = null;
 
+  /**
+   * A small explicit door into compound data, backed by the public state API.
+   * Numeric edits validate the entire replacement before writing. No half-valid
+   * part list reaches physics or autosave. Parts affect contact, not artwork.
+   */
+  function renderCollisionParts(node) {
+    const panel = doc.createElement('fieldset'), title = doc.createElement('legend');
+    title.textContent = 'Collision sub-shapes'; panel.append(title);
+    const help = doc.createElement('p');
+    help.textContent = 'Local rectangles replace collision only. Empty uses the visible shape. Code: state.setCollisionParts(node, [{x:0,y:0,w:100,h:64}]);';
+    panel.append(help);
+    const parts = node.collisionParts ?? [];
+    parts.forEach((part,index) => {
+      const row = doc.createElement('fieldset'), legend = doc.createElement('legend');
+      legend.textContent = 'Part ' + (index+1); row.append(legend);
+      for (const [key,name] of [['x','X offset'],['y','Y offset'],['w','Width'],['h','Height']]) {
+        const label = doc.createElement('label'), input = doc.createElement('input');
+        input.type = 'number'; input.step = 'any'; input.value = part[key];
+        input.setAttribute('aria-label','Part '+(index+1)+' '+name);
+        input.oninput = () => {
+          if (playing) return;
+          const next = structuredClone(node.collisionParts);
+          next[index][key] = input.valueAsNumber;
+          const ok = state.setCollisionParts(node,next);
+          input.setCustomValidity(ok ? '' : 'Offsets must be finite; dimensions must be positive.');
+        };
+        label.append(name,input); row.append(label);
+      }
+      const remove = doc.createElement('button'); remove.type = 'button';
+      remove.textContent = 'Remove part '+(index+1);
+      remove.onclick = () => {
+        if (playing) return;
+        state.setCollisionParts(node,(node.collisionParts ?? []).filter((_,i)=>i!==index));
+        refresh(); assetHooks.changed?.();
+      };
+      row.append(remove); panel.append(row);
+    });
+    const add = doc.createElement('button'); add.type = 'button'; add.textContent = 'Add collision part';
+    add.onclick = () => {
+      if (playing) return;
+      const shape = node.shape;
+      state.setCollisionParts(node,[...(node.collisionParts ?? []),{x:0,y:0,
+        w:shape?.w ?? (shape?.r ? 2*shape.r : 100),h:shape?.h ?? (shape?.r ? 2*shape.r : 64)}]);
+      refresh(); assetHooks.changed?.();
+    };
+    panel.append(add); inspector.append(panel);
+  }
+
   function refresh() {
     renderPresetCatalog();
     renderAssets();
@@ -537,6 +585,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       note.textContent = 'Group inspector: relative moves shift outer selected roots in parent-local coordinates. Typed deltas are exact; Move gestures use project snapping. Shared visual fields edit all selected nodes. Logic is a union: behaviors match by kind and rules by array slot. Logic fields show the first available copy, not necessarily a shared value. Edits change only edited settings on existing copies; missing items are skipped. Attach buttons replace that behavior on all nodes; Add rule appends one independent rule to each. Crowd names are numbered in tree order.';
       inspector.append(note);
     }
+    if (!group) renderCollisionParts(node);
     const pos = node.transform.position;
     function field(label, type, value, apply, panel = inspector) {
       const wrapper = doc.createElement('label');
