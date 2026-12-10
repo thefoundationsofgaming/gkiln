@@ -12,6 +12,13 @@ const runtime = new WeakMap();
  */
 export function copyBehavior(data) {
   const { kind, vx, vy, speed, turn, target, distance, amount } = data ?? {};
+  // Physics is data only here; collision owns response, never movement.
+  if (kind === 'physics') {
+    const { mass = 1, bounce = 0, friction = 0 } = data;
+    return Number.isFinite(mass) && mass > 0
+      && [bounce, friction].every(n => Number.isFinite(n) && n >= 0 && n <= 1)
+      ? { kind, mass, bounce, friction } : null;
+  }
   const nonnegative = n => Number.isFinite(n) && n >= 0;
   if (kind === 'drift' || kind === 'bounce') {
     return [vx, vy].every(Number.isFinite) ? { kind, vx, vy } : null;
