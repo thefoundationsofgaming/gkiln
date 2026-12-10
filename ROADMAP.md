@@ -105,3 +105,18 @@ schema remain unchanged, with no new dependency. Hinges, sliders, motors,
 angular dynamics, per-part mass, per-part layers, rotational sweep, a
 rules-language drop-through command and spawn-recipe cross-instance joints
 remain open ground.
+
+
+## Drop-through command milestone
+
+December 10, 2026. The rules-language door for deliberate one-way passage now
+shares the existing key trigger, exact-name and tag selectors, visual action
+picker and code command. A single runtime-only thirty-collision-pass window
+refreshes without stacking and ends early at full admitted geometric clearance.
+Normal solids and detection are unchanged. Optional position FIFO dispatch uses
+the existing queue caps, labels and destroy retirement. The dated canon and
+README explain expiry and support-plane limits. Deterministic headless tests
+exercise physics, rules, codec, queues and the mounted editor in ordinary CI.
+No schema change or dependency is introduced. Hinges, sliders, motors, angular
+dynamics, per-part mass, per-part layers, rotational sweep and spawn-recipe
+cross-instance joints remain future work.
