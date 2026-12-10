@@ -10,7 +10,8 @@ const runtime = new WeakMap();
 /**
  * Copy and validate one supported behavior record for code and inspector edits.
  * Optional boolean physics.sensor disables every collision response, not motion
- * or gravity. Preserve absence so legacy serialized records remain unchanged.
+ * or gravity. Optional boolean physics.oneWay gates solid response to local top.
+ * Preserve absence so legacy serialized records remain unchanged.
  * @param {object} data Plain behavior settings.
  * @returns {object|null} Detached parameters, or null for invalid settings.
  */
@@ -18,13 +19,15 @@ export function copyBehavior(data) {
   const { kind, vx, vy, speed, turn, target, distance, amount } = data ?? {};
   // Physics is data only here; collision owns response, never movement.
   if (kind === 'physics') {
-    const { mass = 1, bounce = 0, friction = 0, gravityScale, sensor } = data;
-    return (sensor === undefined || typeof sensor === 'boolean')
+    const { mass = 1, bounce = 0, friction = 0, gravityScale, sensor, oneWay } = data;
+    return (oneWay === undefined || typeof oneWay === 'boolean')
+      && (sensor === undefined || typeof sensor === 'boolean')
       && (gravityScale === undefined || Number.isFinite(gravityScale))
       && Number.isFinite(mass) && mass > 0
       && [bounce, friction].every(n => Number.isFinite(n) && n >= 0 && n <= 1)
       ? { kind, mass, bounce, friction, ...(gravityScale !== undefined && { gravityScale }),
-        ...(sensor !== undefined && { sensor }) } : null;
+        ...(sensor !== undefined && { sensor }),
+        ...(oneWay !== undefined && { oneWay }) } : null;
   }
   const nonnegative = n => Number.isFinite(n) && n >= 0;
   if (kind === 'drift' || kind === 'bounce') {
