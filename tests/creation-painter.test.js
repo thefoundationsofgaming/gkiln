@@ -4,7 +4,7 @@ import assert from 'node:assert/strict';
 import { Node } from '../src/node.js';
 import { readDrawing, validateDrawing, createBrushSession, renderDrawing, publishDrawing,
   drawingSurface, drawingWorldMatrix, sceneDrawingPoint, BRUSH_HISTORY_LIMIT } from '../src/drawing.js';
-import { importAsset, assignAsset, listAssets, replaceDrawing } from '../src/assets.js';
+import { importAsset, importDrawing, assignAsset, listAssets, replaceDrawing, replaceAsset, restoreAssetVersion, listAssetVersions } from '../src/assets.js';
 import { serializeScene, deserializeScene, exportFile, validateProject } from '../editor/js/project.js';
 import { createHistory } from '../editor/js/workspace-tools.js';
 import { paintTransaction } from '../editor/js/creation-painter.js';
@@ -134,6 +134,48 @@ test('mounted scene save ends exactly one workspace boundary and brush session',
 test('mounted cancellation removes live preview without making a stroke entry',async()=>{
   const m=mountedPainter();await m.api.beginScene(m.node);
   m.viewport.emit('pointerdown');m.viewport.emit('pointermove',{clientX:110});
-  assert.equal(m.root.assets[0].drawing.layers[0].strokes.length,1);
+  assert.equal(m.root.assets[0].drawing.layers[0].strokes.length,0);
+  assert.ok(drawingSurface(m.root.assets[0]));
   m.viewport.emit('pointercancel');assert.equal(m.root.assets[0].drawing.layers[0].strokes.length,0);assert.equal(m.api.session.length,0);
+});
+
+/** Content history follows commits, while pointer previews remain render-only. */
+test('new layered asset has one initial state and no invented historical PNG',()=>{
+  const root=make('World'),d=readDrawing(null),asset=importDrawing(root,'New',d,png);
+  assert.deepEqual(listAssetVersions(root,asset.id),[]);assert.equal(root.assets[0].versions,undefined);
+  d.layers[0].name='External';asset.drawing.layers[0].name='Detached';
+  assert.equal(root.assets[0].drawing.layers[0].name,'Layer 1');
+});
+
+test('completed live publication snapshots prior retained data only once',()=>{
+  const root=make('World'),initial=readDrawing(null),asset=importDrawing(root,'New',initial,png),record=root.assets[0],out=surface();
+  const next=structuredClone(initial);next.layers[0].strokes.push(ink());
+  publishDrawing(record,next,out.canvas,{preview:true});assert.equal(record.drawing.layers[0].strokes.length,0);
+  assert.equal(record.versions,undefined);assert.ok(drawingSurface(record));
+  publishDrawing(record,next,out.canvas);assert.equal(record.versions.length,1);assert.equal(record.versions[0].drawing.layers[0].strokes.length,0);
+  publishDrawing(record,next,out.canvas);assert.equal(record.versions.length,1);
+});
+
+test('catalog overwrite and restore invalidate stale live drawing composites',()=>{
+  const root=make('World'),initial=readDrawing(null),asset=importDrawing(root,'New',initial,png),record=root.assets[0],out=surface();
+  const next=structuredClone(initial);next.layers[0].strokes.push(ink());publishDrawing(record,next,out.canvas);
+  assert.ok(drawingSurface(record));assert.equal(restoreAssetVersion(root,asset.id,0),true);
+  assert.equal(drawingSurface(record),undefined);assert.equal(record.drawing.layers[0].strokes.length,0);
+  publishDrawing(record,next,out.canvas);assert.ok(drawingSurface(record));replaceAsset(root,asset.id,png);
+  assert.equal(drawingSurface(record),undefined);assert.equal(record.drawing,undefined);
+});
+
+test('mounted preview cancellation preserves asset history and completion appends once',async()=>{
+  const m=mountedPainter();await m.api.beginScene(m.node);const count=listAssetVersions(m.root,m.asset.id).length;
+  m.viewport.emit('pointerdown');m.viewport.emit('pointermove',{clientX:110});
+  assert.equal(listAssetVersions(m.root,m.asset.id).length,count);
+  m.viewport.emit('pointercancel');assert.equal(listAssetVersions(m.root,m.asset.id).length,count);
+  gesture(m.viewport);assert.equal(listAssetVersions(m.root,m.asset.id).length,count+1);
+});
+
+test('mounted new drawing save starts with empty history',async()=>{
+  const m=mountedPainter();await m.button('Draw image').onclick();
+  m.all.find(e=>e['aria-label']==='Asset name').value='New layered drawing';gesture(m.panel());
+  await m.button('Save drawing').onclick();const asset=m.root.assets.at(-1);
+  assert.equal(asset.name,'New layered drawing');assert.equal(asset.versions,undefined);assert.equal(asset.drawing.layers[0].strokes.length,1);
 });
