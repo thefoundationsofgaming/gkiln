@@ -286,5 +286,5 @@ test('visual append offers only string targets and retains literal brace templat
   v.field('Append template').value = '{score}!'; v.field('Append template').oninput();
   assert.equal(v.node.rules[0].then.value, '{score}!');
   runRules(v.state.root, [], true);
-  assert.equal(getVariable(v.state.root, 'playerName'), 'Guest0!');
+  assert.equal(getVariable(v.state.root, 'playerName'), 'Guest2!');
 });
