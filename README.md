@@ -1562,3 +1562,92 @@ Deeper group nesting, group drag reordering, negated string comparisons such as
 is not exactly, and appending to number destinations if ever wanted remain
 unimplemented. String comparison still offers only is exactly. Number append
 would need a new explicit ruling rather than quiet coercion.
+
+
+## Spawn as a child
+
+The existing Spawn action can now attach its copied subtree to a chosen parent.
+This is the same spawn flow, not a second constructor. A spawn snapshot copies
+its node, descendants, name, tags, transform data, shape or image reference,
+behaviors and rules exactly as before. Internal behavior and touch IDs are
+remapped to fresh runtime IDs. The displayed names stay the snapshot names.
+Births live only in the disposable Play tree; Stop leaves the workspace intact.
+They render at the end of the firing pass and join movement, collision and rules
+on the next frame. Existing cooldowns and the cumulative birth cap still apply.
+
+### Landing honestly without changing old projects
+
+Spawn already takes **offsets**, not absolute world coordinates. It anchors on
+the rule owner, or on the touched node for a touch event. That existing meaning
+is kept. When a parent selector is present, Spawn takes the anchor's composed
+world origin plus the X and Y offsets, then converts that requested world point
+through the inverse of the parent's composed transform into local X and Y.
+This conversion is why a rotated or scaled parent cannot displace the copy at
+birth. From the next frame onward, the copy rides the parent's translation,
+rotation and scale through the same world-transform routine as every child.
+Its copied local rotation and scale still compose with its new ancestors; this
+is world-origin preservation, not a promise to preserve world orientation.
+The current world-space contract is two-dimensional; other stored axes retain
+the existing snapshot behavior.
+
+A blank Parent control omits the optional field entirely. Such actions use the
+old root-level additive landing path unchanged, including its existing handling
+of transformed ancestors. Older projects gain no parent field during loading.
+The generic rule envelope already carries the optional selector, so neither a
+schema change nor a migration is needed.
+
+### Choosing a parent visually or in code
+
+The Spawn action editor now has **Parent matching** with **Exact node name** and
+**Node tag**, and **Parent (blank means scene root)** in the same style as other
+actions' target controls. Matching is exact and case-sensitive. Clearing the
+text restores root spawning. Changing the Spawn source keeps these options.
+The code door uses the same action factory and dispatcher:
+
+```js
+import { spawnAction, runRules } from './src/systems/rules.js';
+import { snapshotNode } from './editor/js/project.js';
+
+const then = spawnAction(snapshotNode(source), {
+  x: 24,
+  y: -12,
+  parent: { kind: 'name', value: 'Carrier' }
+});
+state.addRule(creator, { when: { kind: 'worldStart' }, then });
+
+// The visual editor's source capture is equivalent:
+const tagged = state.makeSpawnAction(source, {
+  parent: { kind: 'tag', value: 'fleet' }
+});
+// Both code-authored and visually authored rules execute through runRules.
+```
+
+Every matching parent receives one independent copy, in parent-before-child tree
+order. A tag can therefore produce several copies from a single firing.
+Cooldown is per rule firing, not per recipient. The existing cumulative cap
+counts every copied descendant and may stop a multi-parent firing partway.
+No matching parent means no birth and no error. An explicit empty selector in
+code matches nothing, consistent with action targets; the blank visual control
+instead removes the field. A collapsed parent transform cannot represent the
+requested point, so it is skipped, just as existing reparenting rejects it.
+
+Destroying a parent retires its spawned children and their descendants through
+the existing subtree retirement path. A later destroy in the firing pass also
+suppresses births queued for that parent. Root protection is unchanged.
+A spawned child can itself spawn children through ordinary later events. New
+births do not receive a second world-start event. Parent matching snapshots the
+live recipients before queuing births, so one tag firing cannot recursively
+select the copies it is creating. Existing reparenting behavior is unchanged.
+
+The headless tests cover legacy root spawning across event kinds, composed
+world landing and transform inheritance, tag order, missing parents, descendant
+retirement, a child spawning a child, snapshot detachment and ID remapping,
+older data, serialization, deterministic replay, malformed selectors, collapsed
+parents, touch anchors, same-pass transforms and editor/code parity.
+
+### Open ground
+
+Spawn at the owner's position as a distinct explicit choice; spawn with an
+initial velocity; choosing local versus world landing per action; per-parent
+spawn counts; spawning into a chosen depth of a tree. These remain open, not
+claims about controls or APIs that exist today.
