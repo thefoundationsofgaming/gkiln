@@ -2292,3 +2292,188 @@ a separate module cache. Use that inspection door for live proofs. The mounted
 controller tests additionally exercise real control callbacks, both panel and
 scene pointer listeners sharing one history, panel draft isolation, save-time
 history reset, scene save flushing once, and cancelled live previews.
+
+## Magnetic placement, diamond grids and asset history
+
+December 10, 2026. The next creation tools are now implemented. This section
+supersedes the earlier open-ground listing of these three features without
+rewriting that historical record. All controls use shared, dependency-free APIs.
+
+### What changed from the previous flow
+
+Previously, creation and Move quantized parent-local XY to the square grid,
+and Rotate quantized its local gesture angle. Those project-owned settings
+already traveled through autosave, export and import. The viewport did not
+paint a lattice. Move samples already shared one workspace gesture transaction.
+Catalog images already had stable identities, embedded pixels and optional
+retained drawing layers; painter saves replaced that identity in place.
+Those seams are extended rather than replaced here.
+
+### Magnetic edges and centers
+
+Keep Snap on and use Move. A dragged shape's world AABB minimum, center and
+maximum anchors find the same anchors on other scene nodes, horizontally and
+vertically. This includes edge-to-edge, edge-to-center and center-to-center.
+The AABBs include every ancestor's translation, rotation and scale, including
+nonuniform and negative scales. Ellipse extents use their transformed radii.
+Cyan guide lines mark attracted world edges or centers while the Move gesture
+is active. They are transient editor overlays, not saved scene geometry.
+
+Node snap threshold in world units sits beside Grid type, Grid size in pixels
+and Rotation snap step in degrees. The modest default is 6 world units; it is
+not a zoom-dependent screen distance. Set it to 0 to disable node attraction.
+Hold Control to suppress node attraction for the current pointer samples and
+palette drop while preserving grid snapping. Alt is deliberately not reused:
+Alt-drag already reparents a node. Releasing Control resumes node attraction.
+The master Snap toggle disables position, node and rotation gesture snapping.
+
+The nearest anchor pair wins independently per world axis, within an inclusive
+threshold. Distance ties choose ascending code-unit node id, then target anchor
+order and moving anchor order: minimum, center, maximum. Candidate order does
+not depend on tree drawing order. The dragged node, its descendants, and all
+other moving selected roots and their descendants are never stationary snap
+targets. The scene root itself is not a target. Creation uses the same targets
+and priority as Move. Paste and relative group-inspector shifts retain their
+existing grid-only APIs; typed inspector edits, nudges, alignment and runtime
+movement do not silently acquire attraction.
+
+The resolver never writes undo history. Pointerdown opens the existing
+workspace gesture and pointerup closes it once; all magnetic samples belong
+to that one transaction, with no extra entries for guides or candidate changes.
+
+### Isometric lattice
+
+Grid type offers square and isometric. Square is the default, retains the
+existing parent-local quantizer and keeps the previous uncluttered viewport.
+Isometric paints a diamond lattice through the editor camera. Cell size uses
+the existing Grid size in pixels field, expressed in world units before zoom.
+Dense views may display a sampled subset of lines to bound rendering work;
+this never coarsens the snap lattice.
+
+For cell size s, the world basis is (s, s/2) and (-s, s/2). Convert world XY to
+u = x/(2s) + y/s and v = y/s - x/(2s), round u and v, then convert back with
+x = s(u-v), y = s(u+v)/2. Math.round ties go toward positive infinity, including
+negative ties. This exact, deterministic coordinate-wise lattice rounding is
+not an extra Euclidean-nearest-intersection search. Created and dragged nodes
+with no active node attraction land at world diamond intersections even under
+rotated or scaled parents.
+
+Priority is explicit: measure node candidates from the raw proposed world
+AABB; an attracted axis overrides the grid only on that axis. The other axis
+keeps its grid result. Node alignment may therefore move a node off an iso
+intersection. Set node threshold to 0 or hold Control when the lattice alone
+must win. Rotation snap remains its independent local-angle quantizer; later
+position snapping uses the resulting composed AABB. Nothing claims to satisfy
+incompatible grid and node anchors simultaneously.
+
+Grid type, size and threshold serialize with the existing editor settings.
+An absent grid type means square and an absent threshold means 6. Old node
+positions are not rewritten on load. There is no project-envelope change.
+
+### Asset snapshots and non-destructive restore
+
+Every created or imported catalog image has an initially empty history. A
+successful in-place overwrite, including a retained layered drawing save,
+appends the previous name, embedded pixels and optional drawing layers before
+installing new content. Rename alone is not a content overwrite. Layer names,
+visibility and stroke records survive in their full snapshot, not only the PNG.
+
+Open an asset's History details in the asset panel to see oldest-to-newest
+snapshots and Restore snapshot controls. The cap is 10 previous snapshots per
+asset, excluding current content. The oldest drops when the cap is exceeded.
+These are full snapshots, not diffs: large imported images and layered drawings
+increase browser storage and exported project size. Existing autosave failure
+reporting still advises exporting a copy if browser storage is exhausted.
+
+Restore is non-destructive. It first clones the chosen content, appends the
+pre-restore current content, then makes the chosen content current. The chosen
+entry is not consumed, except when the ordinary oldest-drop cap removes it.
+The catalog id and record identity do not change; all live nodes and captured
+spawn templates keep their existing references. Restore is one ordinary
+workspace edit and can be undone/redone there as well as recovered through
+asset history. History controls are disabled while painting or playing.
+Absent histories in older projects mean empty, without invented prior states.
+Validation rejects malformed, over-cap or recursively nested history data.
+
+### Code doors beside the controls
+
+The same editor state API implements the visual settings and placements:
+
+```js
+import { createEditorState } from './editor/js/editor-state.js';
+const state = createEditorState();
+state.setEditorSettings({ gridType: 'isometric', gridSize: 32,
+  nodeSnapThreshold: 6, rotationStep: 15, snapEnabled: true });
+const shape = state.addNode('rect', { x: 123, y: 87 });
+state.moveNode(shape, { x: 209, y: 141 }, true);
+state.moveNode(shape, { x: 209, y: 141 }, { suppressed: true });
+state.addNode('circle', { x: 127, y: 91 }, state.root, { suppressed: true });
+state.rotateNode(shape, 23, true);
+const settings = state.readEditorSettings();
+const guides = state.snapGuides;
+```
+
+readEditorSettings and setEditorSettings in editor/js/workspace-tools.js also
+operate directly on a root or project envelope. snapPosition is the existing
+grid-only parent-local helper, while snapNodePlacement(root, node, point,
+options) is the world-aware creation/Move resolver. Its options accept
+suppressed, entries and excludedRoots. worldEntries uses the renderer's shared
+composeWorldTransform; callers may provide exact text bounds through its bounds
+callback. The visual Move handler supplies its measured text entries. The
+headless default follows the editor alignment API's conservative text estimate.
+nodeBounds and snapBounds expose AABB construction and nearest-pair selection.
+worldToLattice, latticeToWorld and snapGridPoint expose the complete diamond
+math and unchanged square quantizer. transformGroup accepts the same resolver
+options as its placement field. These helpers return detached results and do
+not create history entries themselves.
+
+Catalog controls call the corresponding asset APIs:
+
+```js
+import { listAssets, replaceAsset, replaceDrawing,
+  listAssetVersions, restoreAssetVersion } from './src/assets.js';
+const asset = listAssets(state.root)[0];
+// Supply complete embedded image bytes, never an external URL.
+replaceAsset(state.root, asset.id, embeddedImage, 'Edited image');
+replaceDrawing(state.root, asset.id, retainedLayers, embeddedComposite);
+const snapshots = listAssetVersions(state.root, asset.id);
+restoreAssetVersion(state.root, asset.id, 0);
+```
+
+History indexes are oldest-to-newest and can shift when the cap drops an old
+entry. Read a fresh list before restoring. importAsset remains the common
+new-image path for imports and newly created drawings. replaceDrawing retains
+both its layer data and composite PNG; replaceAsset removes stale retained
+drawing data when replacing it with plain imported pixels. listAssets and
+listAssetVersions return detached histories. Serialization includes those
+optional histories through the existing catalog seam.
+
+The visual asset panel calls its existing changed hook once after restore.
+Code integrations should similarly group asset edits inside their workspace
+transaction, as the painter does. Drawing brush history remains separate from
+workspace undo; an asset snapshot is captured for each successful live content
+overwrite, including live scene-paint publication. It is not a replacement for
+the painting session's brush undo/redo.
+
+The mounted gkilnCreation.inspect() evidence now also includes snapping.active
+and detached world guides. It observes the actual editor without starting a
+second module instance. drawIsometricGrid is exported by editor-ui.js for the
+same camera-aware overlay used by the controls.
+
+### Proof and remaining open ground
+
+The normal CI node:test suite exercises composed bounds, threshold math,
+deterministic ties, descendant and group exclusions, modifier suppression,
+actual creation and Move handlers, single-transaction drag undo, world diamond
+mapping across several cell sizes, square compatibility, absent settings,
+codec roundtrips, deterministic replay, snapshot caps, non-destructive restore,
+stable node/template references and retained hidden drawing layers. Control
+and render-call tests complement data tests; they do not pretend to compare
+browser canvas pixels. Actual deployment observations are reported with the
+build rather than hard-coded as timeless claims here.
+
+Open ground: snap strength or falloff; snapping during alignment operations;
+snapping to scene or camera bounds; hexagonal and custom grids; per-layer or
+per-node snap exclusion; asset snapshot labels and diffs; exporting or archiving
+old snapshots separately; larger snapshot caps. No hidden implementation of
+those choices is implied by the controls delivered here.
