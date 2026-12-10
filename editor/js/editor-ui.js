@@ -1122,6 +1122,21 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           ['ease-out', 'Ease out'], ['smooth', 'Smooth (ease in out)']], rule.then.easing,
           easing => edit({ then: { ...current().then, easing } }));
       }
+      if (['moveBy', 'moveTo'].includes(rule.then.kind)) {
+        // Use the same validated action edit path as numeric and easing fields.
+        const label = doc.createElement('label');
+        const wait = doc.createElement('input');
+        wait.type = 'checkbox';
+        wait.checked = rule.then.queued === true;
+        wait.addEventListener('change', () => {
+          const then = { ...current().then };
+          if (wait.checked) then.queued = true;
+          else delete then.queued;
+          edit({ then });
+        });
+        label.append(wait, doc.createTextNode('Wait for the current move to finish'));
+        panel.append(label);
+      }
       if (rule.then.kind === 'playSound') {
         const choices = sounds.map(sound => [sound.id, sound.name]);
         if (!sounds.some(sound => sound.id === rule.then.soundId)) choices.unshift([rule.then.soundId, '(missing sound)']);
