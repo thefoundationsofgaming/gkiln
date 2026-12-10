@@ -38,7 +38,7 @@ export function mountCreationPainter(doc, state, hooks = {}) {
   const field = (text, tag, type) => { const el=add(add(dialog,'label',text+' '),tag); if(type)el.type=type; el.setAttribute('aria-label',text); return el; };
   const dialog = add(viewport.ownerDocument.body,'dialog'); dialog.id='asset-drawing';
   dialog.setAttribute('aria-label','Draw image');
-  dialog.style.cssText='background:#282018;color:#fff4e4;max-width:92vw;max-height:90vh;overflow:auto';
+  dialog.style.cssText='background:#282018;color:#fff4e4;max-width:92vw;max-height:90vh;overflow:auto;box-sizing:border-box;padding:12px';
   add(dialog,'h2','Drawing layers');
   const name=field('Asset name','input','text'), size=field('Canvas size','select');
   for(const n of [64,128,256,512]) { const o=add(size,'option',String(n)); o.value=String(n); } size.value='128';
@@ -120,8 +120,8 @@ export function mountCreationPainter(doc, state, hooks = {}) {
     }
     fresh(drawing);status.textContent=node?'Paint on the selected scene drawing. Brush sizes use asset pixels.':'Edits remain a draft until saved.';
     mode.setAttribute('aria-pressed',String(!!node));mode.textContent=node?'End Paint':'Paint';
-    if(node) {dialog.show();dialog.style.position='fixed';dialog.style.inset='auto 10px 10px auto';}
-    else {dialog.style.position='';dialog.style.inset='';dialog.showModal();}
+    if(node) {dialog.style.width='320px';dialog.style.maxHeight='70vh';dialog.show();dialog.style.position='fixed';dialog.style.inset='150px 10px auto auto';}
+    else {dialog.style.width='';dialog.style.maxHeight='90vh';dialog.style.position='';dialog.style.inset='';dialog.showModal();}
   }
   /** Save ends this brush history. Subsequent editing begins a new session. */
   function save(copy=false) {
