@@ -1205,3 +1205,14 @@ This leg ships the field, not a setServoTarget rules action. That action, slider
 motors, a separate MOTOR kind, joint name selectors, limit bounce, rotational
 sweep, per-part mass in joints, center of mass, rest and sleep, rolling resistance
 and local-space servo targets remain open ground. Zero dependencies are added.
+
+
+## Position servo landing precision clarification
+
+December 10, 2026. Live preview uses varying frame durations. The shipped
+braking envelope reserves both this frame's travel and continuous stopping
+distance; it never assumes the next frame has the same duration. The earlier
+reachable-final-step wording is superseded: landing converges to floating-point
+tolerance without a position snap or instant velocity reset. Hold has no
+intentional equilibrium offset. Deterministic varying-step regressions cover
+abrupt duration changes as well as the ordinary fixed-step profile.
