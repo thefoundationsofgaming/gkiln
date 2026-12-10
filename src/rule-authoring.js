@@ -171,6 +171,7 @@ export function expandSequenceActions(root, then) {
     if (action?.kind !== 'runPreset') return [action];
     const preset = catalog.find(entry => entry.id === action.presetId);
     return (preset?.actions ?? []).map(leaf => ({ ...leaf,
-      ...(leaf.target === undefined && action.target !== undefined && { target: action.target }) }));
+      // Motor leaves always address the firing actor, never preset node selectors.
+      ...(leaf.kind !== 'setJointMotorSpeed' && leaf.target === undefined && action.target !== undefined && { target: action.target }) }));
   });
 }
