@@ -1,5 +1,7 @@
 /**
  * Optional compound collision data shared by code, inspector and project codec.
+ * Optional layer replaces body membership for this part; omission inherits.
+ * Unknown names remain portable data and fail closed during admission.
  * Parts replace the visible primitive only for collision. Offsets and dimensions
  * are node-local and inherit the complete composed affine transform. Mass and
  * response settings remain on the node. Optional boolean sensor marks only this
@@ -18,12 +20,14 @@ export function copyCollisionParts(parts) {
   if (!Array.isArray(parts) || parts.some(p => !p ||
       ![p.x,p.y,p.w,p.h].every(Number.isFinite) || p.w <= 0 || p.h <= 0 ||
       (p.sensor !== undefined && typeof p.sensor !== 'boolean') ||
-      (p.oneWay !== undefined && typeof p.oneWay !== 'boolean'))) {
+      (p.oneWay !== undefined && typeof p.oneWay !== 'boolean') ||
+      (p.layer !== undefined && (typeof p.layer !== 'string' || !p.layer.length || p.layer.trim() !== p.layer)))) {
     throw new TypeError('Collision parts require finite X and Y and positive width and height.');
   }
-  return parts.map(({x,y,w,h,sensor,oneWay}) => ({x,y,w,h,
+  return parts.map(({x,y,w,h,sensor,oneWay,layer}) => ({x,y,w,h,
     ...(sensor !== undefined && {sensor}),
-    ...(oneWay !== undefined && {oneWay})}));
+    ...(oneWay !== undefined && {oneWay}),
+    ...(layer !== undefined && {layer})}));
 }
 
 /**
