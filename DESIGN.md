@@ -1036,3 +1036,20 @@ is the shipped canon: strength caps relative acceleration, default 360 degrees
 per second squared; authoring speed and strength use degrees, stored values
 use radians. The earlier entry remains in this append-only ledger as history,
 not an alternate supported motor mode.
+
+
+## Rules drive hinge motor speed
+
+December 10, 2026. The leaf action setJointMotorSpeed connects existing when-then logic to live hinge motors. jointMotorSpeedAction(speed, {on}) is the code authoring boundary: required finite signed speed is degrees per second there and in the Rules panel, radians per second in the stored action. copyJointMotorAction validates canonical records. The optional boolean on is absent by default, preserving an existing enabled state. Speed remains required when on is false; it is stored for later without applying drive. The same editor-state addRule and project validator accept panel and script data. No new trigger, joint kind, dependency or schema change is introduced.
+
+The acting node is the node owning the firing rule, not a touched partner or a selector recipient. Every live HINGE attached to either endpoint of that exact node receives the write, in joint order. Multiple attached hinges all receive it. Other joint kinds are untouched. Joint names and node selectors do not address this action. A preset selector cannot redirect its motor leaf away from the firing actor. Endpoint identity retirement still wins, including a replacement node reusing an old identity.
+
+First use on a hinge with no motor fields creates motorEnabled true, the given motorSpeed and the default motorStrength of 360 degrees per second squared in stored radians. Explicit on false overrides that initial enabled state. Partially authored or existing motors retain their enabled state and strength unless on explicitly changes enabled state. Zero speed with the motor on is a brake: relative B-minus-A spin approaches zero at the motor acceleration cap and holds zero. It is not an absolute angle or position servo, and common spin of two movable endpoints can remain.
+
+Rules still follow movement and collision. A write changes motor data now but spin only on the next movement pass, with no mid-solve integration. Parent-before-child and array order, per-firing condition rechecks, one tap per physical press and consumed failed gates remain unchanged. Motors still affect spin only, origin inertia shares reaction, stops outrank outward drive and collision retains final authority.
+
+No attached live hinge produces one console.warn per firing and no motor or node mutation. Existing impossible movement targets return false silently; the motor rule deliberately adds an explicit warning rather than claiming those actions already warn. Author-time jointWarning feedback for inert endpoints is unchanged. A same-body hinge can receive data but remains inert under the existing solver convention.
+
+The Rules panel offers Motor speed (degrees/s) and a three-state Motor on toggle: Leave unchanged, On, Off. Absence roundtrips without becoming false or true. Its adjacent code uses jointMotorSpeedAction through the same validated state API. Sequences, shared presets, snapshots, project imports and captured node templates preserve the action. Templates still do not carry cross-instance joints.
+
+Open ground: joint name selectors, position servos, slider motors, a separate MOTOR kind, SPRING hinge, limit bounce, rotational sweep, spawn-recipe joints, per-part mass in joints, center of mass, rolling from spin and residual-time multi-impact integration.
