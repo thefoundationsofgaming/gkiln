@@ -352,3 +352,224 @@ test('code API overlap rules and destroy roundtrip through the same authoring co
   edgeStep(play, true); assert.equal(getVariable(play, 'score'), 1);
   assert.equal(play.children.length, 1); assert.equal(root.children.length, 2);
 });
+
+/**
+ * Parent spawning uses the production rule dispatcher and shared affine kernel.
+ * Every clock step is explicit. These contracts run in the ordinary CI suite,
+ * with no DOM, browser timers, replacement scene model or test-only spawning.
+ */
+import { composeWorldTransform } from '../src/transform.js';
+import { executeNodeAction } from '../src/systems/rules.js';
+import { validateProject } from '../editor/js/project.js';
+
+/** Return fresh authoring data with stable IDs for deterministic comparisons. */
+function parentScene() {
+  const state = createEditorState();
+  const owner = state.addNode('rect', { x: 40, y: 50 });
+  const parent = state.addNode('rect', { x: 100, y: 80 });
+  owner.id = 'owner'; parent.id = 'parent';
+  state.renameNode(owner, 'Creator'); state.renameNode(parent, 'Carrier');
+  const source = new Node('Copy');
+  source.id = 'source'; source.behaviors = {}; source.rules = [];
+  source.shape = { kind: 'circle', r: 3, color: '#123456' };
+  return { state, world: state.root, owner, parent, template: snapshotNode(source) };
+}
+const parentName = { kind: 'name', value: 'Carrier' };
+/** Find matrices through the same composition routine as collision and render. */
+function parentMatrix(world, target) {
+  function walk(node, previous) {
+    const here = composeWorldTransform(previous, node.transform);
+    if (node === target) return here;
+    for (const child of node.children) { const found = walk(child, here); if (found) return found; }
+  }
+  return walk(world, [1, 0, 0, 1, 0, 0]);
+}
+function near(actual, expected) { assert.ok(Math.abs(actual - expected) < 1e-8, actual + ' != ' + expected); }
+function armParent(f, options = {}) {
+  f.owner.rules = [{ id: 'birth', ...start(spawnAction(f.template, options)) }];
+}
+
+for (const event of ['worldStart', 'touch', 'key', 'every', 'after']) {
+  test('spawn parent omitted preserves root landing for ' + event, () => {
+    const f = parentScene();
+    f.world.transform.position.x = 11;
+    f.owner.transform.rotation.z = 0.7;
+    f.owner.transform.scale.x = 2;
+    const when = event === 'touch' ? { kind: event, target: f.parent.id }
+      : event === 'key' ? { kind: event, code: 'KeyS', label: 's', mode: 'tapped' }
+      : ['every', 'after'].includes(event) ? { kind: event, seconds: 1 } : { kind: event };
+    const then = spawnAction(f.template, { x: 3, y: -2 });
+    assert.ok(!Object.hasOwn(then, 'parent'));
+    f.owner.rules = [{ id: 'birth', when, then }];
+    runRules(f.world, [[f.owner, f.parent]], true, { held: new Set(), taps: ['KeyS'] }, 1);
+    const born = f.world.children.at(-1);
+    assert.equal(f.world.children.length, 3);
+    assert.equal(born.name, 'Copy');
+    assert.equal(born.transform.position.x, (event === 'touch' ? 100 : 40) + 3);
+    assert.equal(born.transform.position.y, (event === 'touch' ? 80 : 50) - 2);
+  });
+}
+
+test('spawn parent name lands at world offset then follows movement rotation and scale', () => {
+  const f = parentScene();
+  f.world.transform.position.x = 13; f.world.transform.rotation.z = 0.2;
+  f.parent.transform.rotation.z = Math.PI / 2;
+  Object.assign(f.parent.transform.scale, { x: 2, y: 3 });
+  armParent(f, { parent: parentName, x: 7, y: -4 });
+  const origin = parentMatrix(f.world, f.owner);
+  runRules(f.world, [], true);
+  const born = f.parent.children[0];
+  let matrix = parentMatrix(f.world, born);
+  near(matrix[4], origin[4] + 7); near(matrix[5], origin[5] - 4);
+  const local = structuredClone(born.transform);
+  f.parent.behaviors = { drift: { kind: 'drift', vx: 12, vy: 6 } };
+  move(f.world, 0.5);
+  f.parent.transform.rotation.z += 0.4; f.parent.transform.scale.x = 4;
+  runRules(f.world, [], false);
+  matrix = parentMatrix(f.world, born);
+  const expected = composeWorldTransform(parentMatrix(f.world, f.parent), local);
+  matrix.forEach((value, i) => near(value, expected[i]));
+  assert.notEqual(matrix[4], origin[4] + 7);
+  assert.deepEqual(born.transform, local);
+});
+
+test('spawn parent rotation composes the full copied child basis', () => {
+  const f = parentScene(); f.template.rotation = { x: 0, y: 0, z: 0.3 };
+  f.parent.transform.rotation.z = 0.6;
+  armParent(f, { parent: parentName }); runRules(f.world, [], true);
+  const matrix = parentMatrix(f.world, f.parent.children[0]);
+  near(matrix[0], Math.cos(0.9)); near(matrix[1], Math.sin(0.9));
+});
+
+test('spawn tag parents dispatch once each in parent-before-child tree order', () => {
+  const f = parentScene();
+  const nested = new Node('Nested'); nested.tags = ['fleet']; nested.id = 'nested';
+  f.parent.tags = ['fleet']; f.parent.addChild(nested);
+  armParent(f, { parent: { kind: 'tag', value: 'fleet' }, cooldown: 1000 });
+  runRules(f.world, [], true);
+  assert.equal(f.parent.children[1].id, 'spawn-1');
+  assert.equal(nested.children[0].id, 'spawn-2');
+  for (const born of [f.parent.children[1], nested.children[0]]) {
+    const matrix = parentMatrix(f.world, born); near(matrix[4], 40); near(matrix[5], 50);
+  }
+});
+
+test('spawn parent missing selector creates nothing and consumes no IDs', () => {
+  const f = parentScene(); armParent(f, { parent: { kind: 'name', value: 'Missing' } });
+  runRules(f.world, [], true); assert.equal(f.world.children.length, 2);
+  f.owner.rules = [{ id: 'next', when: { kind: 'key', code: 'KeyS', mode: 'tapped' },
+    then: spawnAction(f.template, { parent: parentName }) }];
+  runRules(f.world, [], false, { taps: ['KeyS'] });
+  assert.equal(f.parent.children[0].id, 'spawn-1');
+});
+
+test('spawn explicit empty parent matches nothing rather than root or owner', () => {
+  const f = parentScene(); armParent(f, { parent: { kind: 'tag', value: '' } });
+  runRules(f.world, [], true); assert.equal(f.world.children.length, 2); assert.equal(f.parent.children.length, 0);
+});
+
+test('spawn child subtree retires with its parent including pending births', () => {
+  const f = parentScene(); armParent(f, { parent: parentName });
+  f.owner.rules.push({ id: 'retire', ...start({ kind: 'destroy', target: parentName }) });
+  runRules(f.world, [], true); assert.equal(f.world.children.length, 1);
+  assert.equal(f.parent.children.length, 0);
+});
+
+test('spawn attached descendants are retired by the existing destroy dispatcher', () => {
+  const f = parentScene(); armParent(f, { parent: parentName }); runRules(f.world, [], true);
+  const born = f.parent.children[0]; const descendant = new Node('Descendant'); born.addChild(descendant);
+  const retired = new Set(); executeNodeAction(f.world, f.owner, { kind: 'destroy', target: parentName }, retired);
+  assert.ok(retired.has(born)); assert.ok(retired.has(descendant));
+});
+
+test('spawned child can spawn its own child on the next frame', () => {
+  const f = parentScene();
+  const leaf = structuredClone(f.template); leaf.name = 'Leaf'; leaf.id = 'leaf';
+  f.template.rules = [{ id: 'nested-birth', when: { kind: 'key', code: 'KeyS', label: 's', mode: 'tapped' },
+    then: spawnAction(leaf, { parent: { kind: 'name', value: 'Copy' }, x: 5 }) }];
+  armParent(f, { parent: parentName }); runRules(f.world, [], true);
+  const born = f.parent.children[0]; assert.equal(born.children.length, 0);
+  runRules(f.world, [], false, { taps: ['KeyS'] });
+  assert.equal(born.children[0].name, 'Leaf');
+  near(parentMatrix(f.world, born.children[0])[4], 45);
+});
+
+test('spawn parent copies attached data and remaps internal IDs without sharing', () => {
+  const f = parentScene();
+  const child = structuredClone(f.template); child.id = 'inside'; child.name = 'Inside';
+  f.template.tags = ['copied']; f.template.children.push(child);
+  f.template.rules.push({ id: 'touch', when: { kind: 'touch', target: 'inside' }, then: { kind: 'stop' } });
+  armParent(f, { parent: parentName }); runRules(f.world, [], true);
+  const born = f.parent.children[0];
+  assert.deepEqual(born.tags, ['copied']); assert.deepEqual(born.shape, f.template.shape);
+  assert.equal(born.rules[0].when.target, born.children[0].id);
+  born.tags.push('runtime'); born.shape.color = '#ffffff';
+  assert.deepEqual(f.template.tags, ['copied']); assert.equal(f.template.shape.color, '#123456');
+});
+
+test('spawn parent selector serialization and visual authoring equal code API', () => {
+  const f = parentScene(); const options = { parent: parentName, x: 8, y: -9 };
+  const visual = f.state.makeSpawnAction(f.owner, options);
+  assert.deepEqual(visual, spawnAction(snapshotNode(f.owner), options));
+  assert.equal(f.state.addRule(f.owner, { id: 'birth', ...start(visual) }), true);
+  const saved = serializeScene(f.world);
+  const restored = deserializeScene(saved, name => new Node(name));
+  assert.deepEqual(serializeScene(restored), saved);
+  const before = JSON.stringify(saved); runRules(restored, [], true);
+  assert.equal(JSON.stringify(serializeScene(f.world)), before);
+  assert.equal(restored.children[1].children.length, 1);
+});
+
+test('spawn parent absent in older data is never injected by project loading', () => {
+  const f = parentScene(); armParent(f);
+  for (const schemaVersion of [10, 11, 12]) {
+    const saved = serializeScene(f.world); saved.schemaVersion = schemaVersion;
+    const restored = deserializeScene(saved, name => new Node(name));
+    assert.ok(!Object.hasOwn(restored.children[0].rules[0].then, 'parent'));
+    runRules(restored, [], true); assert.equal(restored.children.length, 3);
+  }
+});
+
+test('spawn parent invalid selectors reject atomically in code editor and import', () => {
+  const f = parentScene();
+  for (const parent of [null, {}, { kind: 'id', value: 'parent' }, { kind: 'name', value: 4 }]) {
+    assert.throws(() => spawnAction(f.template, { parent }), TypeError);
+    assert.equal(f.state.addRule(f.owner, { id: 'bad', ...start({ kind: 'spawn', template: f.template, parent }) }), false);
+    const saved = serializeScene(f.world);
+    saved.world.rules.push({ id: 'bad', ...start({ kind: 'spawn', template: f.template, parent }) });
+    assert.throws(() => validateProject(saved));
+  }
+});
+
+test('spawn parent collapsed transform follows reparent rejection and creates no node', () => {
+  const f = parentScene(); f.parent.transform.scale.x = 0;
+  armParent(f, { parent: parentName }); runRules(f.world, [], true);
+  assert.equal(f.parent.children.length, 0);
+});
+
+test('spawn parent deterministic replay preserves IDs transforms and tree order', () => {
+  function replay() {
+    const f = parentScene(); f.owner.tags = ['fleet']; f.parent.tags = ['fleet'];
+    armParent(f, { parent: { kind: 'tag', value: 'fleet' } }); runRules(f.world, [], true);
+    return JSON.stringify(serializeScene(f.world));
+  }
+  assert.equal(replay(), replay());
+});
+
+test('spawn parent touch landing remains anchored on the touched node', () => {
+  const f = parentScene(); f.parent.transform.rotation.z = 0.7;
+  f.owner.rules = [{ id: 'birth', ...touch('parent', spawnAction(f.template, { parent: parentName, x: 4, y: 5 })) }];
+  runRules(f.world, [[f.owner, f.parent]], true);
+  const matrix = parentMatrix(f.world, f.parent.children[0]);
+  near(matrix[4], 104); near(matrix[5], 85);
+});
+
+test('spawn parent selector is detached and later same-pass rules see earlier transforms', () => {
+  const f = parentScene(); const parent = { ...parentName };
+  const then = spawnAction(f.template, { parent }); parent.value = 'Missing';
+  f.owner.rules = [{ id: 'move', ...start({ kind: 'moveBy', dx: 20, dy: 0, seconds: 0, easing: 'linear', target: parentName }) },
+    { id: 'birth', ...start(then) }];
+  runRules(f.world, [], true);
+  near(parentMatrix(f.world, f.parent.children[0])[4], 40);
+  assert.equal(f.parent.transform.position.x, 120);
+});
