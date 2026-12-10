@@ -1,4 +1,4 @@
-import { actionEntries } from '../rule-authoring.js';
+import { actionEntries, expandSequenceActions } from '../rule-authoring.js';
 import { TARGETED_ACTIONS, copyActionTarget, resolveActionTargets } from './action-targets.js';
 import { resetVariableValues, conditionsPass, setVariable, changeVariable, appendVariable } from '../variables.js';
 import { startMove, cancelMove, retireMove } from './movement.js';
@@ -255,8 +255,16 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
         // Recheck for each queued tap or timer tick, never cache a whole frame.
         if (!conditionsPass(world, rule.conditions, rule.conditionMode, node)) continue;
         // One gate consumes one event; each leaf action sees earlier writes.
-        for (const then of actionEntries(rule.then)) {
-        if (destroyed.has(node)) break;
+        const actor = node;
+        for (const step of expandSequenceActions(world, rule.then)) {
+        if (destroyed.has(actor)) break;
+        // Transform actions already resolve targets and retain actor ownership.
+        // Other leaves use the same exact-name and tag discipline here.
+        const recipients = TARGETED_ACTIONS.includes(step.kind) ? [actor]
+          : resolveActionTargets(world, actor, step.target, destroyed);
+        for (const node of recipients) {
+        const then = step;
+        if (destroyed.has(node)) continue;
         if (then.kind === 'setVariable') setVariable(world, then.variable, then.value);
         else if (then.kind === 'appendVariable') {
           // A deferred template can become nonnumeric during play. Reject only this write.
@@ -265,9 +273,9 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
           }
         }
         else if (then.kind === 'changeVariable') changeVariable(world, then.variable, then.value);
-        else if (then.kind === 'spawn') spawn({ when, then }, touched || node);
+        else if (then.kind === 'spawn') spawn({ when, then }, then.target === undefined ? touched || node : node);
         else if (then.kind === 'playSound') playSound({ when, then });
-        else if (TARGETED_ACTIONS.includes(then.kind)) executeNodeAction(world, node, then, destroyed);
+        else if (TARGETED_ACTIONS.includes(then.kind)) executeNodeAction(world, actor, then, destroyed);
         else if (then.kind === 'changeColor') {
           if (node.shape) node.shape.color = then.color;
         } else {
@@ -284,6 +292,7 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
             if (then.kind === 'stop') mover.vx = mover.vy = 0;
             if (then.kind === 'reverse') { mover.vx = -mover.vx; mover.vy = -mover.vy; }
           }
+        }
         }
         }
       }
