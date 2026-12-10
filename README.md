@@ -1282,3 +1282,76 @@ Assignment clarification: the current image catalog is not a draggable palette.
 For a painted image, create or select a scene node, then choose the saved image
 in its Appearance control. The earlier drag wording in this section describes
 the general shape palette, not an image-catalog capability.
+
+## Opt-in move choreography (December 9, 2026)
+
+REPLACE NOT QUEUE remains the default. A move action without `queued` still
+replaces its running position glide from the current interpolated position.
+An explicit `queued: true` on Move by or Move to opts into FIFO choreography.
+In the rule editor, check **Wait for the current move to finish**. Unchecking
+removes the flag rather than adding data to older actions.
+
+A queued move starts immediately on an idle channel. Otherwise it waits behind
+the running move and earlier queued entries on that target node. Each segment
+keeps its own seconds and easing. Move by captures its relative origin when it
+starts, not when it joins the queue. Move to keeps its authored local endpoint.
+Frame overshoot is carried into following segments, so there is no extra frame
+between moves. Zero-second queued segments land at their turn, including at an
+exact boundary, before the following segment starts.
+
+Queues belong to each target node's position channel, not to a rule owner.
+Target selectors resolve when the action fires. Two targets can start the same
+queued action at different times because their channels have different work.
+Rotation and scale remain independent replacement-only channels. A direct,
+unmarked position move cancels both the running move and its entire waiting
+queue. Replacement is the boss: a direct order breaks the plan.
+
+Pause advances neither the current segment nor the queue because both share the
+play clock. Resume continues from that same point without paused wall time.
+A Stop rule cancels all of its node's transform channels and empties the position
+queue. The editor's Stop discards the disposable play world, including all its
+runtime work. Destroy retires every node in the removed subtree and its queue.
+Waiting entries whose owner is destroyed are silently skipped on dispatch,
+without delaying surviving entries. Destroyed targets never dispatch again.
+All endpoints, elapsed time, owners and waiting lists are session-only state in
+the existing per-node WeakMap, not a second movement system or saved project data.
+
+### Code door
+
+The visual editor and code use the same validation and channel machinery:
+
+~~~js
+import { moveBy, moveTo } from './src/systems/movement.js';
+moveBy(world, 'actor', { dx: 120, dy: 0, seconds: 2 });
+moveBy(world, 'actor', { dx: 0, dy: 80, seconds: 1, easing: 'ease-in', queued: true });
+moveTo(world, 'actor', { x: 0, y: 80, seconds: 1, easing: 'smooth', queued: true });
+// Targeted calls queue independently on each matched play node.
+moveBy(world, 'director', { dx: 40, dy: 0, seconds: 1, queued: true,
+  target: { kind: 'tag', value: 'cast' } });
+// A normal call cancels that target's running position move and waiting plan.
+moveTo(world, 'actor', { x: 0, y: 0, seconds: 1 });
+~~~
+
+Rule definitions accept the same boolean flag in `then`. Code that calls
+`startMove(node, action, owner)` directly may provide the play owner for waiting
+entry retirement; omitting it uses the moving node. `executeNodeAction` and the
+by-ID helpers pass the resolved owner automatically. Omit `queued` or use false
+for replacement. The flag is rejected on rotation and scale actions.
+
+### Project compatibility and proof
+
+The project schema advances from 11 to 12. Like the previous migration, it adds
+nothing to existing action data: absence still means replacement, and the input
+project is never mutated. The codec roundtrips authored boolean queue flags,
+but never saves live queues. Existing projects retain their movement behavior.
+The headless glide suite exercises FIFO boundaries, duration and easing, idle
+start, large frame overshoot, zero-time segments, replacement, pause, Stop,
+destroyed targets and owners, per-target dispatch, old-data migration,
+serialization, deterministic frame partitions and code/rule API parity.
+The existing replace, rotation and scale matrices remain active in CI.
+
+### Open ground
+
+Queueing rotation and scale channels, named sequences, looping a queue,
+cancelling one queued item without clearing the rest, and queue depth limits
+remain open. This is explicit move choreography only, not a general scheduler.
