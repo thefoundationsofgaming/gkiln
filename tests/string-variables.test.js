@@ -204,7 +204,7 @@ test('actual rule UI has typed literals, string-only comparison and number-only 
   const v = visual();
   v.state.addRule(v.node, { id: 'set', when: start, then: setName('Guest'), conditions: [eq('Guest')] }); v.controls.refresh();
   assert.equal(v.field('Text literal').type, 'text'); assert.equal(v.field('Compare text').type, 'text');
-  assert.deepEqual(v.field('Comparison').children.map(e => e.value), ['isExactly']);
+  assert.deepEqual(v.field('Comparison').children.map(e => e.value), ['isExactly', 'isNotExactly']);
   v.field('Text literal').value = '007'; v.field('Text literal').oninput();
   assert.equal(v.node.rules[0].then.value, '007');
   v.field('Then').value = 'changeVariable'; v.field('Then').onchange();
