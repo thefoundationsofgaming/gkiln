@@ -6,7 +6,7 @@
  */
 import { readDrawing, createBrushSession, renderDrawing, publishDrawing,
   drawingWorldMatrix, sceneDrawingPoint } from '../../src/drawing.js';
-import { importAsset, replaceDrawing } from '../../src/assets.js';
+import { importDrawing, replaceDrawing } from '../../src/assets.js';
 
 /** One idempotent workspace boundary around any number of brush operations. */
 export function paintTransaction(hooks) {
@@ -62,7 +62,7 @@ export function mountCreationPainter(doc, state, hooks = {}) {
     if(!drawing)return;
     canvas.width=drawing.width;canvas.height=drawing.height;
     records=renderDrawing(ctx,drawing,makeCanvas,bitmaps);
-    if(node && currentAsset()) publishDrawing(currentAsset(),drawing,canvas);
+    if(node && currentAsset()) publishDrawing(currentAsset(),drawing,canvas,{preview:!!stroke});
     undo.disabled=!session?.canUndo;redo.disabled=!session?.canRedo;
   }
   function layerControls() {
@@ -132,8 +132,7 @@ export function mountCreationPainter(doc, state, hooks = {}) {
     if(sourceId&&!copy)replaceDrawing(state.root,sourceId,data,canvas.toDataURL('image/png'),name.value);
     else {
       let label=name.value.trim();if(copy){const base=label+' edit';label=base;let n=2;while(state.root.assets?.some(a=>a.name===label))label=base+' '+n++;}
-      sourceId=importAsset(state.root,label,canvas.toDataURL('image/png')).id;
-      replaceDrawing(state.root,sourceId,data,canvas.toDataURL('image/png'),label);
+      sourceId=importDrawing(state.root,label,data,canvas.toDataURL('image/png')).id;
     }
     if(node) { stop();hooks.refresh?.();return; }
     hooks.changed?.();hooks.refresh?.();name.value=currentAsset().name;size.disabled=true;
