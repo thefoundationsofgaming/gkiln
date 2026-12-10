@@ -1,0 +1,272 @@
+/**
+ * Crowd authoring contracts. Real model, codec, history, rules and inspector
+ * handlers run headlessly. Only DOM and text measurement boundaries are faked.
+ * Fixed identities and poses keep comparisons deterministic without a browser.
+ */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { createEditorState } from '../editor/js/editor-state.js';
+import { createEditorUI } from '../editor/js/editor-ui.js';
+import { Node } from '../src/node.js';
+import { composeWorldTransform } from '../src/transform.js';
+import { nodeBounds, createHistory } from '../editor/js/workspace-tools.js';
+import { serializeScene, deserializeScene, validateProject } from '../editor/js/project.js';
+import { runRules } from '../src/systems/rules.js';
+const close = (a,b) => assert.ok(Math.abs(a-b)<1e-8, a+' != '+b);
+const make = name => new Node(name);
+/** A minimal affine DOMMatrix adapter for the actual viewport hit testing. */
+class Matrix {
+  constructor(a = 1, b = 0, c = 0, d = 1, e = 0, f = 0) { Object.assign(this, { a, b, c, d, e, f }); }
+  multiply(m) { return new Matrix(this.a*m.a + this.c*m.b, this.b*m.a + this.d*m.b,
+    this.a*m.c + this.c*m.d, this.b*m.c + this.d*m.d,
+    this.a*m.e + this.c*m.f + this.e, this.b*m.e + this.d*m.f + this.f); }
+  translate(x, y) { return this.multiply(new Matrix(1, 0, 0, 1, x, y)); }
+  rotate(degrees) { const r = degrees*Math.PI/180, c = Math.cos(r), s = Math.sin(r); return this.multiply(new Matrix(c, s, -s, c)); }
+  scale(x, y) { return this.multiply(new Matrix(x, 0, 0, y)); }
+  inverse() { const k = this.a*this.d-this.b*this.c; return new Matrix(this.d/k, -this.b/k, -this.c/k, this.a/k,
+    (this.c*this.f-this.d*this.e)/k, (this.b*this.e-this.a*this.f)/k); }
+  transformPoint({ x, y }) { return { x: this.a*x+this.c*y+this.e, y: this.b*x+this.d*y+this.f }; }
+}
+globalThis.DOMMatrix = Matrix;
+
+/** Only DOM boundaries are faked. Model operations and event handlers are real. */
+class Element {
+  constructor(tag = 'div') { this.tagName = tag; this.children = []; this.style = {}; this.dataset = {}; this.events = {}; this.attrs = {}; }
+  append(...nodes) { for (const node of nodes) { if (typeof node === 'object') { node.parentElement = this; } this.children.push(node); } }
+  replaceChildren(...nodes) { this.children = []; this._text = ''; this.append(...nodes); }
+  set textContent(value) { this._text = String(value); this.children = []; }
+  get textContent() { return (this._text ?? '') + this.children.map(n => typeof n === 'string' ? n : n.textContent).join(''); }
+  setAttribute(key, value) { this.attrs[key] = value; }
+  get valueAsNumber() { return this.value === '' ? NaN : Number(this.value); }
+  addEventListener(type, fn) { (this.events[type] ??= []).push(fn); }
+  emit(type, event = {}) { const e = { button: 0, pointerId: 1, detail: 0, target: this, preventDefault() {}, ...event }; for (const fn of this.events[type] ?? []) fn(e); }
+  all() { return this.children.filter(n => typeof n === 'object').flatMap(n => [n, ...n.all()]); }
+  matches(selector) { return selector[0] === '#' ? this.id === selector.slice(1)
+    : selector === '[data-tool]' ? !!this.dataset.tool : selector === '[data-shape]' ? !!this.dataset.shape
+    : selector === '.toolbar' ? this.className === 'toolbar' : selector === this.tagName; }
+  querySelector(selector) { return this.all().find(n => n.matches(selector)) ?? null; }
+  querySelectorAll(selector) { return this.all().filter(n => n.matches(selector)); }
+  closest(selector) { if (selector.includes('[data-tool]') && this.dataset.tool) return this; return this.matches(selector) ? this : null; }
+  insertBefore(node, before) { node.parentElement = this; this.children.splice(this.children.indexOf(before), 0, node); }
+  remove() { if (this.parentElement) this.parentElement.children = this.parentElement.children.filter(n => n !== this); }
+  focus() {}
+  setPointerCapture() {}
+  getBoundingClientRect() { return { left: 0, top: 0, width: this.width, height: this.height }; }
+  getContext() { return { save() {}, restore() {}, measureText: () => ({ width: 48 }) }; }
+}
+
+/** Build just the shell required by the production UI, with no network or clock. */
+function uiFixture(view = { x: 0, y: 0, zoom: 1 }, errors = []) {
+  const doc = new Element(), shell = new Element(); doc.append(shell);
+  doc.createElement = tag => new Element(tag);
+  for (const id of ['viewport', 'tree', 'inspector', 'palette', 'tool-status', 'help']) { const e = new Element(); e.id = id; shell.append(e); }
+  const toolbar = new Element(); toolbar.className = 'toolbar'; shell.append(toolbar);
+  for (const tool of ['select', 'move', 'rotate', 'scale']) { const button = new Element('button'); button.dataset.tool = tool; toolbar.append(button); }
+  const canvas = doc.querySelector('#viewport'); canvas.width = 806; canvas.height = 606;
+  const state = createEditorState(), api = createEditorUI(doc, state, { view, error: message => errors.push(message) });
+  const palette = doc.querySelector('#palette');
+  const choose = tool => doc.emit('click', { target: toolbar.all().find(n => n.dataset.tool === tool) });
+  const pointer = (target, type, x, y) => target.emit(type, { clientX: x, clientY: y });
+  const drop = (kind, x, y) => { const button = new Element('button'); button.dataset.shape = kind;
+    palette.emit('pointerdown', { target: button }); pointer(doc, 'pointerup', x, y); return state.selection; };
+  const activate = kind => { const button = new Element('button'); button.dataset.shape = kind; palette.emit('click', { target: button, detail: 0 }); return state.selection; };
+  const field = label => doc.querySelector('#inspector').all().find(n => n.tagName === 'label' && n.textContent === label)?.children.find(n => n.tagName === 'input');
+  return { state, doc, canvas, api, choose, pointer, drop, activate, field };
+}
+
+
+/** Stable tree fixture includes unequal shape bounds, mirrored scales and rotation. */
+function crowd() {
+  const state = createEditorState(); state.setEditorSettings({ snapEnabled: false });
+  const p = state.addNode('rect', { x: 40, y: -15 }); p.id = 'p';
+  p.transform.rotation.z = .63; p.transform.scale.x = 2; p.transform.scale.y = .6;
+  const a = state.addNode('rect', { x: -30, y: 70 }, p); a.id = 'a';
+  const q = state.addNode('rect', { x: -15, y: 55 }); q.id = 'q';
+  q.transform.rotation.z = -.41; q.transform.scale.x = -.8; q.transform.scale.y = 1.7;
+  const b = state.addNode('circle', { x: 80, y: -22 }, q); b.id = 'b';
+  const c = state.addNode('rect', { x: 170, y: 120 }); c.id = 'c'; c.shape.w = 44;
+  state.selectNodes([c,b,a]);
+  return { state, p,q,a,b,c, nodes: [a,b,c] };
+}
+/** Independent measurement reads the actual composed model after every edit. */
+function world(state) {
+  const matrices = new Map([[state.root, composeWorldTransform([1,0,0,1,0,0],state.root.transform)]]);
+  const result = new Map();
+  for (const { node,parent } of state.listNodes()) {
+    const m = composeWorldTransform(matrices.get(parent),node.transform); matrices.set(node,m);
+    const [a,b,c,d,e,f] = m;
+    result.set(node, { x:e,y:f,...nodeBounds({node,matrix:{a,b,c,d,e,f}}) });
+  }
+  return result;
+}
+const snapshot = state => JSON.stringify(serializeScene(state.root));
+const seed = state => {
+  state.createVariable('score',0);
+  return { id:'source-rule', when:{kind:'worldStart'}, then:{kind:'changeColor',color:'#123456'},
+    conditions:[{kind:'group',mode:'all',conditions:[{kind:'atLeast',variable:'score',value:0}]}] };
+};
+
+test('rule copy freezes semantics and paste appends independently to every target', () => {
+  const {state,a,b,c} = crowd(); a.rules = [seed(state)];
+  b.rules = [{id:'existing',when:{kind:'worldStart'},then:{kind:'stop'}}];
+  const existing = b.rules[0], before = snapshot(state);
+  assert.equal(state.copyRules(a),true); assert.equal(snapshot(state),before);
+  a.rules[0].then.color = '#abcdef';
+  assert.equal(state.pasteRules([b.id,c.id]),true);
+  assert.equal(b.rules[0],existing); assert.equal(b.rules.length,2); assert.equal(c.rules.length,1);
+  assert.equal(new Set([a.rules[0].id,b.rules[1].id,c.rules[0].id]).size,3);
+  assert.equal(b.rules[1].then.color,'#123456');
+  assert.deepEqual(b.rules[1].conditions,c.rules[0].conditions);
+  runRules(state.root,[],true);
+  assert.equal(b.shape.color,'#123456'); assert.equal(c.shape.color,'#123456');
+  b.rules[1].conditions[0].conditions[0].value = 500;
+  b.rules[1].then.color = '#000000';
+  assert.equal(c.rules[0].conditions[0].conditions[0].value,0);
+  assert.equal(c.rules[0].then.color,'#123456');
+  assert.equal(state.pasteRules([c.id]),true); assert.equal(c.rules.length,2);
+});
+
+test('internal record identities remap but name and tag text copy verbatim', () => {
+  const {state,a,b} = crowd();
+  a.rules = [{ id:'rule',when:{kind:'touch',target:'condition'},
+    conditions:[{id:'group',kind:'group',conditions:[{id:'condition',kind:'isTouching',tag:'rule'}]}],
+    then:{id:'action',kind:'destroy',target:{kind:'name',value:'condition'}} }];
+  state.copyRules(a); state.pasteRules([b.id]);
+  const copy=b.rules[0];
+  assert.notEqual(copy.id,'rule'); assert.notEqual(copy.conditions[0].id,'group');
+  assert.notEqual(copy.then.id,'action'); assert.equal(copy.when.target,copy.conditions[0].conditions[0].id);
+  assert.equal(copy.conditions[0].conditions[0].tag,'rule');
+  assert.deepEqual(copy.then.target,{kind:'name',value:'condition'});
+  const read=state.readRulesClipboard(); read[0].then.kind='stop';
+  assert.equal(state.readRulesClipboard()[0].then.kind,'destroy');
+});
+
+test('empty clipboard, detached source and missing target never mutate data', () => {
+  const {state,a}=crowd(), before=snapshot(state);
+  assert.equal(state.pasteRules(),false); assert.equal(state.copyRules(new Node('Detached')),false);
+  state.copyRules(a); assert.equal(state.canPasteRules,false); assert.equal(state.pasteRules(),false);
+  a.rules=[seed(state)]; state.copyRules(a);
+  const next=snapshot(state); assert.equal(state.pasteRules(['missing']),false); assert.equal(snapshot(state),next);
+  assert.ok(before);
+});
+
+test('crowd names number in tree order across parents, not selection order', () => {
+  const {state,a,b,c,p,q}=crowd(); const names=[p.name,q.name];
+  assert.equal(state.renameSelection('Crowd'),true);
+  assert.deepEqual([a.name,b.name,c.name],['Crowd','Crowd 2','Crowd 3']);
+  assert.deepEqual([p.name,q.name],names); assert.equal(state.renameSelection('Crowd'),false);
+});
+
+test('single rename retains literal blanks and duplicate names are still legal', () => {
+  const {state,a,b}=crowd(); state.selectNode(a);
+  state.renameSelection(''); assert.equal(a.name,'');
+  state.renameNode(b,'Same'); state.renameSelection('Same'); assert.equal(a.name,b.name);
+  assert.equal(state.renameNode(a,'  literal  '),true); assert.equal(a.name,'  literal  ');
+});
+
+test('tag painting adds once, removes silently and preserves all unrelated tags', () => {
+  const {state,a,b,c}=crowd(); a.tags=['keep','crowd']; b.tags=['keep'];
+  assert.equal(state.paintTag('crowd'),true);
+  assert.deepEqual(a.tags,['keep','crowd']); assert.deepEqual(b.tags,['keep','crowd']); assert.deepEqual(c.tags,['crowd']);
+  assert.equal(state.paintTag('crowd'),false); assert.equal(state.paintTag('missing',true),false);
+  assert.equal(state.paintTag('crowd',true),true); assert.deepEqual(a.tags,['keep']); assert.deepEqual(c.tags,[]);
+  const before=snapshot(state); assert.equal(state.paintTag(' invalid '),false); assert.equal(snapshot(state),before);
+  state.selectNode(c); assert.equal(state.paintTag('solo'),true); assert.equal(state.paintTag('solo',true),true);
+});
+
+for (const mode of ['left','centerX','right','top','middleY','bottom']) test('world AABB alignment under transformed parents: '+mode, () => {
+  const {state,nodes,p,q}=crowd(), before=world(state), parents=[structuredClone(p.transform),structuredClone(q.transform)];
+  const axis=['left','centerX','right'].includes(mode)?'x':'y';
+  const low=axis==='x'?'left':'top', high=axis==='x'?'right':'bottom';
+  const target=mode===low?Math.min(...nodes.map(n=>before.get(n)[low]))
+    :mode===high?Math.max(...nodes.map(n=>before.get(n)[high]))
+    :(Math.min(...nodes.map(n=>before.get(n)[low]))+Math.max(...nodes.map(n=>before.get(n)[high])))/2;
+  assert.equal(state.alignSelection(mode),true);
+  const after=world(state);
+  for (const node of nodes) { close(after.get(node)[mode===low?low:mode===high?high:axis],target);
+    close(after.get(node)[axis==='x'?'y':'x'],before.get(node)[axis==='x'?'y':'x']); }
+  assert.deepEqual(structuredClone(p.transform),parents[0]); assert.deepEqual(structuredClone(q.transform),parents[1]);
+  assert.equal(state.alignSelection(mode),false);
+});
+
+for (const [mode,axis] of [['horizontal','x'],['vertical','y']]) test('distribution keeps extreme centers fixed with even spacing: '+mode, () => {
+  const {state,nodes}=crowd(); const before=world(state);
+  const order=nodes.slice().sort((a,b)=>before.get(a)[axis]-before.get(b)[axis]);
+  assert.equal(state.alignSelection(mode),true); const after=world(state);
+  close(after.get(order[0])[axis],before.get(order[0])[axis]); close(after.get(order[2])[axis],before.get(order[2])[axis]);
+  close(after.get(order[1])[axis],(after.get(order[0])[axis]+after.get(order[2])[axis])/2);
+  for(const n of nodes) close(after.get(n)[axis==='x'?'y':'x'],before.get(n)[axis==='x'?'y':'x']);
+});
+
+test('selected ancestor and child reach independent world targets exactly once', () => {
+  const {state,p,a,c}=crowd(); state.selectNodes([a,c,p]); const before=world(state);
+  const target=Math.min(...[p,a,c].map(n=>before.get(n).left));
+  assert.equal(state.alignSelection('left'),true); const after=world(state);
+  for(const n of [p,a,c]) close(after.get(n).left,target);
+});
+
+test('collapsed parent rejects layout atomically and text requires explicit measured bounds', () => {
+  const {state,p,a,b}=crowd(); p.transform.scale.x=0;
+  const before=snapshot(state); assert.equal(state.alignSelection('left'),false); assert.equal(snapshot(state),before);
+  const text=state.addNode('text',{x:333}); state.selectNodes([b,text]);
+  assert.equal(state.alignSelection('left'),false);
+  assert.equal(state.alignSelection('left',[b.id,text.id],new Map([[text,{w:48,h:38.4}]])),true);
+});
+
+test('threshold checks and unknown modes do not edit a project', () => {
+  const {state,a,b}=crowd(); state.selectNode(a); let before=snapshot(state);
+  for(const mode of ['left','centerX','right','top','middleY','bottom','horizontal','vertical','unknown']) assert.equal(state.alignSelection(mode),false);
+  assert.equal(snapshot(state),before); state.selectNodes([a,b]); before=snapshot(state);
+  assert.equal(state.alignSelection('horizontal'),false); assert.equal(state.alignSelection('vertical'),false); assert.equal(snapshot(state),before);
+});
+
+test('all crowd document edits roundtrip and undo as one complete workspace step', () => {
+  const {state,a}=crowd(); a.rules=[seed(state)]; state.copyRules(a);
+  const history=createHistory(); const initial=snapshot(state);
+  for(const operation of [()=>state.pasteRules(),()=>state.renameSelection('Crew'),()=>state.paintTag('crew'),
+    ()=>state.paintTag('crew',true),()=>state.alignSelection('top'),()=>state.alignSelection('horizontal')]) {
+    const before=snapshot(state); assert.equal(operation(),true); const after=snapshot(state);
+    history.record(before,after); assert.equal(history.undo(),before); assert.equal(history.redo(),after);
+    assert.deepEqual(serializeScene(deserializeScene(JSON.parse(after),make)),JSON.parse(after));
+  }
+  const restored=createEditorState(); Object.assign(restored.root,deserializeScene(JSON.parse(initial),make));
+  restored.shareClipboardFrom(state); restored.selectAll(); assert.equal(restored.canPasteRules,true);
+  const before=snapshot(restored); assert.equal(before,initial); assert.equal(restored.pasteRules(),true);
+  const fresh=createEditorState(); Object.assign(fresh.root,deserializeScene(JSON.parse(initial),make));
+  assert.equal(fresh.canPasteRules,false);
+  assert.deepEqual(validateProject(JSON.parse(initial)),JSON.parse(initial));
+});
+
+test('layout, numbering and tags are deterministic independent of selection order', () => {
+  const one=crowd(),two=crowd(); two.state.selectNodes(two.nodes);
+  for(const {state} of [one,two]) { state.renameSelection('Crowd'); state.paintTag('test'); state.alignSelection('top'); state.alignSelection('horizontal'); }
+  assert.equal(snapshot(one.state),snapshot(two.state));
+});
+
+/** Drive actual inspector handlers, then compare against the public code path. */
+test('visual controls and code API agree for rule paste, rename, tags and every layout mode', () => {
+  const visual=uiFixture(), code=crowd(); Object.assign(visual.state.root,deserializeScene(serializeScene(code.state.root),make));
+  const vs=visual.state, cs=code.state;
+  const vn=['a','b','c'].map(id=>vs.listNodes().find(row=>row.node.id===id).node);
+  vn[0].rules=[seed(vs)]; code.a.rules=[seed(cs)];
+  const click=text=>{ const button=visual.doc.querySelector('#inspector').all().find(n=>n.tagName==='button'&&n.textContent===text);
+    assert.ok(button,text); assert.equal(!!button.disabled,false,text); button.onclick(); };
+  const refresh=()=>visual.api.refresh();
+  vs.selectNode(vn[0]); cs.selectNode(code.a); refresh(); click('Copy rules'); cs.copyRules();
+  vs.selectNodes(vn); cs.selectNodes(code.nodes); refresh(); click('Paste rules'); cs.pasteRules();
+  // Fresh IDs must differ between independent invocations; compare semantics instead.
+  const normalized=s=>JSON.parse(snapshot(s),(key,value)=>key==='id'&&String(value).length>20?'fresh':value);
+  assert.deepEqual(normalized(vs),normalized(cs));
+  const name=visual.field('Selection base name'); name.value='Crowd'; name.onchange(); cs.renameSelection('Crowd');
+  for(const remove of [false,true]) { const tag=visual.field('Tag name'); tag.value='crew'; tag.oninput();
+    click(remove?'Remove from selection':'Add to selection'); cs.paintTag('crew',remove); }
+  for(const [mode,label] of [['left','Align left'],['centerX','Align center X'],['right','Align right'],['top','Align top'],
+    ['middleY','Align middle Y'],['bottom','Align bottom'],['horizontal','Distribute horizontally'],['vertical','Distribute vertically']]) {
+    click(label); cs.alignSelection(mode); assert.deepEqual(normalized(vs),normalized(cs));
+  }
+  vs.selectNode(vn[0]); refresh();
+  const buttons=visual.doc.querySelector('#inspector').all().filter(n=>n.tagName==='button');
+  for(const button of buttons.filter(b=>/^(Align |Distribute )/.test(b.textContent))) assert.equal(button.disabled,true);
+  vs.selectNodes(vn.slice(0,2)); refresh();
+  for(const button of visual.doc.querySelector('#inspector').all().filter(n=>n.tagName==='button'&&/^Distribute /.test(n.textContent))) assert.equal(button.disabled,true);
+});
