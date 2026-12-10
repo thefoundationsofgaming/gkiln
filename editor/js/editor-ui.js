@@ -1212,7 +1212,8 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           const then = { ...current().then };
           if (wait.checked) then.queued = true;
           else { delete then.queued; delete then.label; delete then.loop; }
-          edit({ then });
+          // Queueing changes which metadata controls exist, not just values.
+          if (edit({ then })) refresh();
         };
         const channelName = rule.then.kind.startsWith('move') ? 'move'
           : rule.then.kind.startsWith('rotate') ? 'rotation' : 'scale';
