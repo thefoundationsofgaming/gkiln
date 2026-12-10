@@ -1,3 +1,4 @@
+import { mountJointsPanel } from './joints-panel.js';
 import { bindPlayZoom, mountPlaySettings } from './play-camera-controls.js';
 /**
  * Start the editor with the same renderer and clock as the walking skeleton.
@@ -43,6 +44,7 @@ let projectName = 'untitled';
 let state, ui, renderer, ctx, bindings;
 let preview = null;
 let queueInspector;
+let jointPanel;
 let keys = createKeyState();
 let disarmKeys;
 let firstPlayFrame = false;
@@ -181,6 +183,10 @@ function mount(world) {
     },
     changed: workspaceChanged,
     error: report,
+  });
+  jointPanel = mountJointsPanel(document, document.querySelector('.details'), editing, {
+    active: () => !mountSignal.aborted && !preview,
+    changed: workspaceChanged, report, view,
   });
   queueInspector = mountQueueInspector(document, document.querySelector('.details'), {
     getRoot: () => preview ?? state.root, getSelectedId: () => state.selection?.id ?? null,
@@ -470,6 +476,7 @@ const loop = createLoop({
     if (preview) renderer.drawPlay(preview);
     else renderer.draw(state.root, view);
     if (!preview) ui.drawSelection(ctx);
+    jointPanel?.draw(ctx);
   },
 });
 loop.start();
