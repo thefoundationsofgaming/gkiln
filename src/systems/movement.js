@@ -1,3 +1,4 @@
+import { applyJointForces, solveDistanceJoints } from '../joints.js';
 import { composeWorldTransform } from '../transform.js';
 import { capturePhysicsFrame } from './collision.js';
 import { copyActionTarget, resolveActionTargets } from './action-targets.js';
@@ -109,6 +110,8 @@ export function update(world, dt) {
   // Snapshot composed geometry before any parent or child movement changes it.
   capturePhysicsFrame(world);
   applyGravity(world,dt);
+  // Joint spring forces share Drift integration, never a second movement path.
+  applyJointForces(world,dt);
 
   // Capture target positions before anyone moves so traversal order cannot bias pursuit.
   const targets = new Map();
@@ -145,6 +148,8 @@ export function update(world, dt) {
     for (const child of node.children) visit(child, parentX + p.x, parentY + p.y);
   }
   visit(world, 0, 0);
+  // Rigid constraints project before collision so walls retain final authority.
+  solveDistanceJoints(world,dt);
 }
 
 /** Fold overshoot back into the interval, even after multiple wall crossings. */
