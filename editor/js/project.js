@@ -27,7 +27,7 @@ export const WORKSPACE_KEY = 'gkiln.workspace';
 /** Copy supported rule fields so saved snapshots cannot alias editor state. */
 function copyRuleContents({ id, when, then, conditions, conditionMode: mode }) {
   return { id, ...(mode !== undefined && { conditionMode: conditionMode(mode) }), ...(conditions !== undefined && { conditions: copyConditions(conditions) }), when: when.kind === 'key' ? { kind: when.kind, code: when.code, label: when.label, mode: when.mode }
-    : ['overlapBegins', 'overlapEnds'].includes(when.kind) ? { kind: when.kind, ...copyOverlapFilter(when) }
+    : ['overlapBegins', 'overlapEnds', 'collidesWith', 'separatesFrom'].includes(when.kind) ? { kind: when.kind, ...copyOverlapFilter(when) }
     : when.kind === 'touch' ? { kind: when.kind, target: when.target }
     : ['every', 'after'].includes(when.kind) ? { kind: when.kind, seconds: when.seconds } : { kind: when.kind },
     then: then.kind === 'sequence' ? { kind: 'sequence', actions: actionEntries(then).map(action => copyRule({ id, when, then: action }).then) }
@@ -185,13 +185,13 @@ export function validateProject(project) {
           if (then.kind === 'spawn') spawnAction(then.template, then);
           copyConditions(rule.conditions); conditionMode(rule.conditionMode);
           validateVariableRule(variableRoot, then, rule.conditions);
-          if (['overlapBegins', 'overlapEnds'].includes(when.kind)) copyOverlapFilter(when); } catch { return false; }
+          if (['overlapBegins', 'overlapEnds', 'collidesWith', 'separatesFrom'].includes(when.kind)) copyOverlapFilter(when); } catch { return false; }
         if (['setVariable', 'changeVariable', 'appendVariable'].includes(then.kind) && !variableAction(then.kind, then.variable, then.value, typeof then.value)) return false;
         // The rule shape was built to grow. This adds an event kind, not a schema change.
         const { code, label, mode } = when;
         const validKey = ['held', 'tapped'].includes(mode) && typeof code === 'string' && typeof label === 'string'
           && (code === '' ? label === '' : code !== 'Unidentified' && label.trim() !== '');
-        if (['overlapBegins', 'overlapEnds'].includes(when.kind) ? typeof (when.name ?? '') !== 'string'
+        if (['overlapBegins', 'overlapEnds', 'collidesWith', 'separatesFrom'].includes(when.kind) ? typeof (when.name ?? '') !== 'string'
           : ['every', 'after'].includes(when.kind) ? !positive(when.seconds)
           : when.kind === 'key' ? !validKey : when.kind !== 'worldStart'
             && (when.kind !== 'touch' || typeof when.target !== 'string' || !when.target)) return false;
