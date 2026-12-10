@@ -147,6 +147,8 @@ export function validateProject(project) {
         ids.add(rule.id);
         const { when, then } = rule;
         try { if (TARGETED_ACTIONS.includes(then.kind)) copyActionTarget(then.target);
+          // Spawn parents share target validation without adding absent legacy fields.
+          if (then.kind === 'spawn') copyActionTarget(then.parent);
           copyConditions(rule.conditions); conditionMode(rule.conditionMode);
           validateVariableRule(variableRoot, then, rule.conditions);
           if (['overlapBegins', 'overlapEnds'].includes(when.kind)) copyOverlapFilter(when); } catch { return false; }
