@@ -1053,3 +1053,59 @@ No attached live hinge produces one console.warn per firing and no motor or node
 The Rules panel offers Motor speed (degrees/s) and a three-state Motor on toggle: Leave unchanged, On, Off. Absence roundtrips without becoming false or true. Its adjacent code uses jointMotorSpeedAction through the same validated state API. Sequences, shared presets, snapshots, project imports and captured node templates preserve the action. Templates still do not carry cross-instance joints.
 
 Open ground: joint name selectors, position servos, slider motors, a separate MOTOR kind, SPRING hinge, limit bounce, rotational sweep, spawn-recipe joints, per-part mass in joints, center of mass, rolling from spin and residual-time multi-impact integration.
+
+
+## Contact traction ruling
+
+December 10, 2026. Optional boolean physics.traction opts an angular physics
+body into spin-to-translation coupling at admitted, resolved solid contacts.
+Missing or false leaves the previous numerical path unchanged unless the other
+endpoint opts the pair in. Angular response is also required. The same
+copyBehavior validation and state.attachBehavior API serve code and the
+inspector. Absent fields stay absent through projects, snapshots and templates.
+
+A contact point moves at v + omega cross r, with r from the node origin to the
+chosen patch, not from a center of mass. Along unit tangent t the relative slip
+is dot(vA-vB,t) + omegaA*cross(rA,t) - omegaB*cross(rB,t). World spin includes
+parent reflection. The no-slip relation is that expression equal to zero. On a
+stationary horizontal floor a centered circular wheel with lower arm (0,R) has
+vx = omega*R in screen coordinates. General offset, scaled and compound shapes
+use the actual chosen origin arms, not an assumed radius.
+
+Rolling is a node-owned Drift response in collision's friction stage, after
+separation and normal bounce/impact response, before rules. The pair uses the
+larger endpoint friction coefficient as an inverse-second rate mu, retaining
+exp(-mu*dt) of slip. With K equal to the sum of inverse whole-body masses plus
+cross(r,t)^2 times inverse origin inertias, J = -slip*(1-exp(-mu*dt))/K.
+The budget fraction is clipped to [0,1], so the impulse cannot reverse slip.
+Zero friction supplies no rolling impulse. Existing tangent damping is replaced
+only for active traction pairs, never added on top of their slip impulse.
+
+Both angular physics endpoints share equal opposite linear impulses and origin
+angular impulses, even if only one enables traction. An angular-off or
+nonphysics endpoint absorbs reaction without a rolling change. Its measured
+frame translation still supplies surface velocity. This extends the old
+node-owned friction, which damped absolute Drift rather than partner-relative
+contact speed. Measured motion includes ancestor and scripted translation;
+rolling writes Drift, not a glide, and does not rewrite that authored motion.
+No angular movement is inferred for an angular-off kinematic surface.
+
+Origin inertia still includes the base and all parts with explicit part mass
+or body-mass fallback. Chosen-part mass continues to weight separation only;
+rolling linear momentum uses whole-node mass. The correction and impact torque
+path retains its existing twenty-radians-per-second contact clamp unchanged.
+Rolling does not enter that clamp: its common linear/angular impulse uses the
+friction and no-overshoot caps above. Gravity stays torque-free. Sensors and
+bypassed one-way passes receive no rolling response. Layer admission, spawn
+protection, queue caps and deterministic pair order remain unchanged.
+
+Joint forces and motors still precede movement; spin integrates before glides;
+joint projection precedes collision. Collision retains final authority, even
+against a hinge or its limits. A rule sees post-collision state and motor writes
+apply on the next movement pass. Distance and slider joints remain torque-free.
+
+There is no center of mass, rest state, sleep or rolling resistance. Far-origin
+bodies retain offset-origin wobble. Slopes work only through the contact normals
+and patch arms the current geometry produces. Friction exchanges slip; once
+no-slip is reached it does not drain pure rolling motion. Without friction a
+wheel does not stop or acquire traction by itself. Rotational sweep remains open.
