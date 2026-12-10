@@ -728,3 +728,60 @@ is needed because absent action and runtime state mean today's behavior. This
 extends, without rewriting, the historical one-way platform ruling. Hinges,
 sliders, motors, angular dynamics, per-part mass, per-part layers, rotational
 sweep and spawn-recipe cross-instance joints remain open ground.
+
+
+## Slider joint ruling
+
+December 10, 2026. The second joints shelf extends the existing project list
+with kind SLIDER and mode RIGID or SPRING. Existing RIGID and SPRING records
+remain distance joints without migration. This separates constraint geometry
+from response flavor without rewriting the earlier saved records. All kinds
+share one 64-entry cap, unique names, validation, endpoint identity binding,
+retirement, editor history, panel and codec. Absent joints retain the old path
+and serialization exactly. No schema change or dependency is introduced.
+
+Endpoints retain composed local offsets or fixed world points. Endpoint A is
+the rail origin; B minus A defines signed travel. The authored axis belongs to
+A's local space and defaults to local +X, or world +X when A is a world point.
+The full composed linear transform rotates, reflects, scales and shears the
+axis at each solve, then normalization makes travel and optional minTravel and
+maxTravel signed world distances. Limits are independently optional; absent
+means unbounded. Neither changing axis magnitude nor anchor scale rescales the
+world-distance stops. The gizmo draws the composed rail and ticks at stops.
+
+Authored axes must have finite numeric components and a finite nonzero length.
+They reject atomically, like invalid velocities and nonfinite spring constants.
+A later composed zero or nonfinite axis warns and suspends that joint's force,
+projection and stops until representable again. Guessing an alternate rail
+would move a body along an unauthored direction. Same-body endpoints remain
+legal warned no-ops. Nonphysics endpoints and singular parents are immovable.
+Destroy or despawn retirement and the existing identity-reuse guard apply.
+
+RIGID corrects perpendicular error by 80 percent per visit for eight fixed
+iterations in authored list order. Relative perpendicular Drift is removed;
+axial Drift survives. There is residual drift, never a zero-error promise.
+SPRING applies signed perpendicular force k*offset+c*relative normal velocity
+through the existing pre-gravity Drift kick. Defaults remain stiffness 30 and
+damping 6. It is not axial drag. Tiny masses, large steps and stiff settings
+can be unstable; the earlier timestep guidelines still apply. Axis motion is
+recomposed geometrically, not an angular velocity or torque simulation.
+
+Both flavors clamp axial position at optional stops in that same deterministic
+projection pass. Normalized inverse-mass shares move lighter nodes farther.
+Outward axial Drift is removed at a stop; inward travel stays free. Stops are
+clamps, not motors or bouncing bumpers. Perpendicular spring motion is not
+position-projected by a stop. Whole-node mass and translation only remain the
+model: an offset point on a rail is not a rigid tray and generates no torque.
+
+Frame-start capture, spring kick, gravity, movement, joint projection, collision,
+rules and rendering retain their order. Jointed bodies still collide. Walls
+have final authority, including a rail or stop pressing a body into a wall;
+contact can leave either perpendicular or travel-limit error. Existing swept
+translation and discarded residual-travel limitations remain unchanged.
+
+The Joints panel shares addJoint and setJoints with code. It adds a slider
+button, kind and mode picks, A-local axis components, independently blankable
+limit fields, spring settings, composed-axis warning, code API beside controls
+and a selected rail with stop ticks. Historical distance controls remain.
+Hinges, motors, angular dynamics, per-part mass, per-part layers, rotational
+sweep, limit bounce and spawn-recipe cross-instance joints remain open ground.
