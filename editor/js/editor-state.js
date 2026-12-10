@@ -1,5 +1,5 @@
 import { moveRule, moveCondition, moveAction, actionEntries } from '../../src/rule-authoring.js';
-import { readEditorSettings, setEditorSettings, snapPosition, snapRotation, nodeBounds } from './workspace-tools.js';
+import { readEditorSettings, setEditorSettings, snapPosition, snapRotation, nodeBounds, snapNodePlacement } from './workspace-tools.js';
 import { copyActionTarget, TARGETED_ACTIONS } from '../../src/systems/action-targets.js';
 import { listVariables, createVariable, renameVariable, removeVariable, setVariableStart, getVariable, setVariable, changeVariable, appendVariable, copyConditions, variableAction, conditionMode, copyOverlapFilter, variableType, validateVariableRule } from '../../src/variables.js';
 import { setCameraSmoothing, setDefaultPlayZoom } from '../../src/play-camera.js';
@@ -18,6 +18,7 @@ import { Node, reparentNode, copyTags, addTag, removeTag, validTag } from '../..
 export function createEditorState() {
   const root = new Node('Scene');
   const selected = new Set();
+  let snapGuides = [];
   let clipboard = [];
   let ruleClipboard = null;
   // Keep only the outermost selected nodes so descendants are not edited twice.
@@ -77,6 +78,8 @@ export function createEditorState() {
   }
   return {
     root,
+    /** Detached active world guides; never serialized or put in workspace history. */
+    get snapGuides() { return structuredClone(snapGuides); },
     /**
      * Snapshot all focused rules into a detached editor-session clipboard.
      * Copy is not a document edit. Names and tags remain literal references.
@@ -467,8 +470,11 @@ export function createEditorState() {
       node.id = crypto.randomUUID();
       // Copy defaults so inspector edits cannot change future shapes.
       node.shape = { kind, ...defaults[kind] };
-      Object.assign(node.transform.position, snapPosition(root, { x, y }));
+      Object.assign(node.transform.position, { x, y });
       parent.addChild(node);
+      const placement = snapNodePlacement(root, node, { x, y });
+      Object.assign(node.transform.position, placement.position);
+      snapGuides = placement.guides;
       return node;
     },
     /** Select an attached node by reference, or clear selection with null. */
@@ -486,7 +492,10 @@ export function createEditorState() {
      */
     moveNode(node, { x, y }, gesture = false) {
       if (!contains(node) || ![x, y].every(Number.isFinite)) return false;
-      Object.assign(node.transform.position, gesture ? snapPosition(root, { x, y }) : { x, y });
+      const placement = gesture ? snapNodePlacement(root, node, { x, y }, typeof gesture === 'object' ? gesture : {})
+        : { position: { x, y }, guides: [] };
+      Object.assign(node.transform.position, placement.position);
+      snapGuides = placement.guides;
       return true;
     },
     /** Change the human-readable label without changing identity. */
