@@ -1,3 +1,4 @@
+import { copyCollisionLayers, copyCollisionFilter, collisionAdmission, addCollisionLayer, renameCollisionLayer, removeCollisionLayer, setCollisionFilter, collisionLayerWarnings } from '../src/collision-layers.js';
 /**
  * Compound and continuous collision contracts execute in the ordinary CI glob.
  * Expected contact positions, times and velocities are hand-derived. The real
@@ -185,6 +186,7 @@ class Element {
   constructor(tag) { this.tag = tag; this.children = []; this.style = {}; this.dataset = {}; this.value = ''; this._text = ''; }
   get textContent() { return this._text + this.children.map(c => typeof c === 'string' ? c : c.textContent).join(''); }
   set textContent(value) { this._text = String(value); this.children = []; }
+  get options() { return this.children.filter(child => child?.tag === 'option'); }
   get valueAsNumber() { return this.value === '' ? NaN : Number(this.value); }
   append(...items) { for (const item of items) { this.children.push(item); if (typeof item !== 'string') item.parentElement = this; } }
   replaceChildren(...items) { this.children = []; this._text = ''; this.append(...items); }
@@ -534,4 +536,159 @@ test('mounted body and per-part sensor checkboxes equal the shared code API',()=
   expected.setCollisionParts(other,[{x:0,y:0,w:100,h:64,sensor:true}]);
   assert.deepEqual(node.behaviors,other.behaviors);assert.deepEqual(node.collisionParts,other.collisionParts);
   control.checked=false;control.onchange();assert.equal(node.collisionParts[0].sensor,false);
+});
+
+/**
+ * Layer and impact regressions use the real movement/collision/rules pipeline.
+ * No replacement solver or clock is used. Speeds are world units per play second.
+ * These tests run in the existing CI glob alongside queue and spawn protections.
+ */
+function layeredScene() {
+  const scene=collisionScene(true);
+  addCollisionLayer(scene.w,'Actor');addCollisionLayer(scene.w,'Wall');
+  setCollisionFilter(scene.a,{collisionLayer:'Actor',collidesWithLayers:['Wall']});
+  setCollisionFilter(scene.b,{collisionLayer:'Wall',collidesWithLayers:['Actor']});
+  return scene;
+}
+for(const mode of ['mutual','absent','empty']) test('layer permission admits '+mode,()=>{
+  const {a,b,w}=layeredScene();
+  if(mode==='absent'){setCollisionFilter(a,{collisionLayer:'Actor'});setCollisionFilter(b,{collisionLayer:'Wall'});}
+  if(mode==='empty'){a.collidesWithLayers=[];b.collidesWithLayers=[];}
+  const pairs=collisionStep(w,1,true);
+  near(a.transform.position.x,3);assert.equal(pairs.collisionEdges.begins.length,1);
+  near(getVariable(w,'hits'),1);assert.equal(isTouching(w,a),true);
+});
+for(const mode of ['one way','reverse one way','unknown member','unknown permission','compound','sensor A','sensor B']) {
+  test('filtered body pair is fully invisible: '+mode,()=>{
+    const {a,b,w}=layeredScene();
+    b.collidesWithLayers=['Wall'];
+    if(mode==='reverse one way'){b.collidesWithLayers=['Actor'];a.collidesWithLayers=['Actor'];}
+    if(mode==='unknown member')a.collisionLayer='Lost';
+    if(mode==='unknown permission')a.collidesWithLayers=['Lost'];
+    if(mode==='compound')setCollisionParts(a,[part(),part(2)]);
+    if(mode==='sensor A')sensorBody(a);
+    if(mode==='sensor B')sensorBody(b);
+    const pairs=collisionStep(w,1,true);
+    near(a.transform.position.x,10);near(a.behaviors.drift.vx,10);
+    assert.equal(pairs.length,0);assert.equal(pairs.edges.begins.length,0);
+    assert.equal(pairs.collisionEdges.begins.length,0);assert.equal(pairs.collisionEdges.ends.length,0);
+    assert.equal(isTouching(w,a),false);assert.equal(isTouching(w,b),false);near(getVariable(w,'hits'),0);
+    a.transform.position.x=5;a.behaviors.drift.vx=0;
+    const overlap=collisionStep(w,0.1);assert.equal(overlap.length,0);assert.equal(isTouching(w,a),false);
+  });
+}
+test('filtering a previously touching pair does not synthesize exit events',()=>{
+  const {a,b,w}=layeredScene();collisionStep(w,0.3,true);
+  b.collidesWithLayers=['Wall'];a.rules=[collideRule('exit','separatesFrom')];
+  const pairs=collisionStep(w,0.1);assert.equal(pairs.edges.ends.length,0);
+  assert.equal(pairs.collisionEdges.ends.length,0);near(getVariable(w,'hits'),1);
+});
+test('layer rename and removal repair members permissions and captured templates',()=>{
+  const {a,b,w}=layeredScene();
+  const template=snapshotNode(a);b.rules=[{id:'spawn',when:{kind:'worldStart'},then:spawnAction(template)}];
+  assert.equal(renameCollisionLayer(w,'Actor','Player'),true);
+  assert.equal(a.collisionLayer,'Player');assert.deepEqual(b.collidesWithLayers,['Player']);
+  assert.equal(b.rules[0].then.template.collisionLayer,'Player');
+  assert.equal(removeCollisionLayer(w,'Player'),true);assert.equal(a.collisionLayer,'Default');
+  assert.deepEqual(b.collidesWithLayers,['Default']);assert.equal(b.rules[0].then.template.collisionLayer,'Default');
+  assert.equal(removeCollisionLayer(w,'Default'),false);assert.equal(renameCollisionLayer(w,'Default','X'),false);
+});
+test('layer data validates atomically detaches and warns without rejecting unknown names',()=>{
+  const {a,w}=layeredScene();const before=JSON.stringify(a);
+  for(const bad of [{collisionLayer:''},{collidesWithLayers:['Wall','Wall']},{collidesWithLayers:null}]) {
+    assert.equal(setCollisionFilter(a,bad),false);assert.equal(JSON.stringify(a),before);
+  }
+  const input={collisionLayer:'Lost',collidesWithLayers:['Gone']};setCollisionFilter(a,input);input.collidesWithLayers.push('Other');
+  assert.deepEqual(a.collidesWithLayers,['Gone']);assert.equal(collisionLayerWarnings(w).length,2);
+  assert.equal(collisionAdmission(w)(a,w.children[1]),false);
+  assert.throws(()=>copyCollisionLayers(['A','A']));assert.throws(()=>copyCollisionFilter({collisionLayer:null}));
+});
+test('unknown layers survive full project roundtrip and still interact with nothing',()=>{
+  const {a,w}=layeredScene();a.collisionLayer='Missing';a.collidesWithLayers=['Not defined'];
+  const saved=serializeScene(w),copy=deserializeScene(saved,name=>new Node(name));
+  assert.deepEqual(serializeScene(copy),saved);const pairs=collisionStep(copy,1,true);
+  assert.equal(pairs.length,0);assert.equal(pairs.collisionEdges.begins.length,0);
+  near(copy.children[0].transform.position.x,10);
+});
+test('default-only project leaves absent layer data and legacy motion byte identical',()=>{
+  function sample(explicit){const {a,b,w}=collisionScene(true);
+    if(explicit){w.collisionLayers=['Default'];setCollisionFilter(a,{collisionLayer:'Default',collidesWithLayers:[]});setCollisionFilter(b,{collisionLayer:'Default'});}
+    collisionStep(w,1,true);return JSON.stringify([a.transform,a.behaviors,b.transform,getVariable(w,'hits')]);}
+  assert.equal(sample(false),sample(true));
+  const {w}=collisionScene();const saved=serializeScene(w);
+  assert.equal('collisionLayers' in saved,false);assert.equal('collisionLayer' in saved.world.children[0],false);
+  assert.deepEqual(serializeScene(deserializeScene(saved,name=>new Node(name))),saved);
+});
+for(const [speed,threshold,expected] of [[20,10,1],[4,10,0],[4,undefined,1],[4,4,1],[0.1,undefined,1]]) {
+  test('collision strength gate '+speed+' minimum '+threshold,()=>{
+    const {a,w}=collisionScene(true);a.behaviors.drift.vx=speed;
+    a.rules=[collideRule('hit','collidesWith',threshold===undefined?{}:{minImpactSpeed:threshold})];
+    const pairs=collisionStep(w,40,true);near(pairs.collisionEdges.begins[0].impactSpeed,speed);
+    near(getVariable(w,'hits'),expected);
+    for(let i=0;i<3;i++)collisionStep(w,0.1);near(getVariable(w,'hits'),expected);
+  });
+}
+test('impact speed is relative symmetric normal speed not tangential speed',()=>{
+  const {a,b,w}=collisionScene(true);drift(a,20,30);drift(b,5,30);
+  const pairs=collisionStep(w,0.3,true);near(pairs.collisionEdges.begins[0].impactSpeed,15);
+  assert.equal(Object.keys(pairs.collisionEdges.begins[0]).length,2);
+});
+test('separation carries no strength and a rejected weak begin is consumed',()=>{
+  const {a,w}=collisionScene(true);a.rules=[collideRule('weak','collidesWith',{minImpactSpeed:100})];
+  collisionStep(w,1,true);near(getVariable(w,'hits'),0);
+  a.rules[0].when.minImpactSpeed=0;collisionStep(w,1);near(getVariable(w,'hits'),0);
+  a.behaviors.drift.vx=-10;const pairs=collisionStep(w,0.1);
+  assert.equal(pairs.collisionEdges.ends.length,1);assert.equal(pairs.collisionEdges.ends[0].impactSpeed,undefined);
+});
+test('sensor crossing reports realized normal approach speed but stationary overlap has none',()=>{
+  const {a,b,w}=collisionScene(true);sensorBody(b);a.rules[0].when.minImpactSpeed=5;
+  let pairs=collisionStep(w,1,true);near(pairs.collisionEdges.begins[0].impactSpeed,10);near(getVariable(w,'hits'),1);
+  assert.equal(isTouching(w,a),false);near(a.transform.position.x,10);
+  const s=collisionScene();sensorBody(s.b);s.a.behaviors.drift.vx=0;
+  collectTouches(s.w);s.a.transform.position.x=5;
+  pairs=collectTouches(s.w);assert.equal(pairs.collisionEdges.begins.length,0);
+});
+test('gravity fall strength scales with fall height and hard threshold rejects soft drop',()=>{
+  function fall(height){const a=solid(box(0,0)),b=box(0,height+2,100,2),w=world(a,b);
+    createVariable(w,'hits',0);a.rules=[collideRule('drop','collidesWith',{minImpactSpeed:8})];setGravity(w,{x:0,y:10});
+    for(let i=0;i<300;i++){const pairs=collisionStep(w,0.02,i===0);if(pairs.collisionEdges.begins.length)return {speed:pairs.collisionEdges.begins[0].impactSpeed,hits:getVariable(w,'hits')};}
+    assert.fail('fall never landed');}
+  const soft=fall(1),hard=fall(10);assert.ok(hard.speed>soft.speed*2);
+  near(soft.hits,0);near(hard.hits,1);
+});
+test('layer and threshold deterministic replay survives codec with detached fields',()=>{
+  function replay(){const {a,w}=layeredScene();a.rules[0].when.minImpactSpeed=5;
+    const copy=deserializeScene(serializeScene(w),name=>new Node(name));
+    let trace=[];for(let i=0;i<8;i++){const pairs=collisionStep(copy,0.1,i===0);trace.push([copy.children[0].transform.position.x,getVariable(copy,'hits'),pairs.collisionEdges.begins.map(p=>p.impactSpeed)]);}
+    return JSON.stringify([trace,serializeScene(copy)]);}
+  assert.equal(replay(),replay());
+});
+test('threshold roundtrip rejects malformed gates through the shared editor API',()=>{
+  const state=createEditorState(),a=state.addNode('rect');
+  const rule={id:'threshold',when:{kind:'collidesWith',filter:'any',minImpactSpeed:5},then:{kind:'changeColor',color:'#00ff00'}};
+  assert.equal(state.addRule(a,rule),true);
+  const saved=serializeScene(state.root);assert.deepEqual(serializeScene(deserializeScene(saved,name=>new Node(name))),saved);
+  for(const minImpactSpeed of [-1,NaN,Infinity,'5'])assert.equal(state.addRule(a,{...rule,when:{...rule.when,minImpactSpeed}}),false);
+});
+test('mounted layer picker multiselect threshold and project controls equal code authoring',()=>{
+  const state=createEditorState(),node=state.addNode('rect'),doc=new Element('document');
+  doc.createElement=tag=>new Element(tag);const host=new Element('main');doc.append(host);
+  for(const id of ['viewport','tree','inspector','palette','tool-status','help']){const e=new Element('div');e.id=id;host.append(e);}
+  const toolbar=new Element('div');host.append(toolbar);const query=doc.querySelector.bind(doc);
+  doc.querySelector=s=>s==='.toolbar'?toolbar:query(s);state.selectNode(node);createEditorUI(doc,state,{});
+  const button=text=>doc.all().find(e=>e.tag==='button'&&e.textContent===text);
+  const field=label=>doc.all().find(e=>e.tag==='label'&&e.children[0]===label)?.children.find(e=>e.tag==='input'||e.tag==='select');
+  let input=doc.all().find(e=>e['aria-label']==='New collision layer');input.value='Player';button('Add collision layer').onclick();
+  input=field('Collision layer');input.value='Player';input.onchange();
+  input=doc.all().find(e=>e['aria-label']==='Collides with layers');input.options.forEach(o=>o.selected=o.value==='Default');input.onchange();
+  button('Attach Physics').onclick();button('Add rule').onclick();input=field('When');input.value='collidesWith';input.onchange();
+  input=doc.all().find(e=>e['aria-label']==='Minimum impact speed');input.value='12';input.onchange();
+  const expected=createEditorState(),other=expected.addNode('rect');expected.addCollisionLayer('Player');
+  expected.setCollisionFilter(other,{collisionLayer:'Player',collidesWithLayers:['Default']});
+  expected.attachBehavior(other,{kind:'physics',mass:1,bounce:0,friction:0,gravityScale:1});
+  expected.addRule(other,{...node.rules[0],when:{kind:'collidesWith',name:'',minImpactSpeed:12}});
+  assert.deepEqual(copyCollisionFilter(node),copyCollisionFilter(other));assert.deepEqual(node.rules,other.rules);
+  assert.deepEqual(state.root.collisionLayers,expected.root.collisionLayers);
+  input=doc.all().find(e=>e['aria-label']==='Rename layer Player');input.value='Hero';input.onchange();
+  assert.equal(node.collisionLayer,'Hero');button('Remove layer Hero').onclick();assert.equal(node.collisionLayer,'Default');
 });
