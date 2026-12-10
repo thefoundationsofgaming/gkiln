@@ -4277,3 +4277,102 @@ Arrival and zero Drift converge to floating-point tolerance with no position
 snap or unbounded velocity reset. There is no intentional holding offset.
 The normal CI suite also exercises abruptly varying deterministic step lengths;
 fixed-step landing alone is not treated as proof for the actual preview clock.
+
+
+## Slider speed motors
+
+December 10, 2026. Elevators, drawers and sliding gates can now drive a node
+along a rail without hiding a Drift script behind the panel. An optional motor
+lives on the SLIDER joint, just as a hinge motor lives on its hinge. The same
+controls and validated data are available to code.
+
+### Authoring and meaning
+
+Select a slider in Joints. Slider motor toggles drive; Motor speed units per
+second is signed B minus A along the rail; Motor strength units per second
+squared is the acceleration cap, positive finite and default 360 when blank.
+Speed is finite and defaults to zero. Enabled is false when absent. Position
+and slider travel already use world units, so slider motor authoring and
+storage use world units directly without conversion. Hinge authoring still
+uses degrees and stores radians.
+
+The rail axis is A-local, transformed by A's composed linear transform and
+normalized. Travel is the current signed projection of B anchor minus A
+anchor, not distance from a captured pose. Stops are optional signed world
+distances. Positive motor speed increases that travel coordinate; negative
+speed decreases it. The yellow signed drive arrow is display-only, like the
+hinge arrow. Edit speed in the panel or code, not by dragging the arrow.
+
+The motor approaches relative axial Drift by at most strength times play
+seconds per movement pass. It shares the change by the projection's normalized
+inverse whole-node masses: A receives the negative change times its fraction,
+B the positive change times its fraction. An immovable endpoint has zero
+share, so the movable endpoint takes the full change. Stops outrank outward
+drive, including before integration: a pressed motor holds without repeated
+motor-induced jitter or creep, and reversing inward releases it. Equal stops
+lock travel. Zero speed brakes relative axial translation to zero within the
+cap; it does not remember a position to return to.
+
+Motor writes are axial translation only, never perpendicular velocity or
+torque. RIGID rails keep their existing transverse projection; SPRING rails
+keep soft perpendicular response. Missing or disabled motors leave the old
+numerical path bit-identical. Gravity follows joint forces; ordinary Drift and
+a position servo can oppose the motor through their own caps with no special
+case. The rail constrains the fight after movement, glides still own their
+channels, and collision remains final even when a wall conflicts with a rail
+or stop. Contact traction may turn driven translation into rolling spin, but
+that is contact response, not slider torque.
+
+### Code and rules
+
+```js
+import { addJoint, jointMotorSpeedAction } from './src/joints.js';
+
+addJoint(world, {
+  name: 'Lift rail', kind: 'SLIDER', mode: 'RIGID',
+  a: {nodeId: anchor.id}, b: {nodeId: platform.id},
+  axis: {x: 0, y: 1}, minTravel: 20, maxTravel: 200,
+  motorEnabled: true, motorSpeed: 60, motorStrength: 360
+});
+
+state.addRule(platform, {
+  id: 'lift-brake',
+  when: {kind: 'key', code: 'KeyB', label: 'b', mode: 'tapped'},
+  then: jointMotorSpeedAction(0, {jointKind: 'SLIDER', on: true})
+});
+```
+
+The existing setJointMotorSpeed action now accepts optional jointKind HINGE
+or SLIDER. Omission preserves old HINGE addressing and radians storage. The
+helper accepts degrees/s for HINGE and world units/s for SLIDER, so the kinds
+never share an ambiguous numeric speed. The Rules panel exposes that choice
+and the corresponding units through the same helper.
+
+Every live matching joint attached to either endpoint of the exact acting
+node receives the speed, in joint order. A plain joint creates an enabled
+motor with default strength on first use. on:true enables, on:false disables
+but stores the required speed, and absent on preserves an existing enabled
+state. First-use on:false creates the default strength but remains disabled.
+The write is in place, preserving stops, strength, endpoint bindings and order.
+Rules run after movement, so drive changes begin next movement pass. A firing
+with no matching live joint warns once and otherwise does nothing. Destroyed
+endpoint identities stay retired. No node selector or joint name selector
+redirects this action.
+
+Captured internal joint recipes preserve motor fields as plain detached data.
+Spawn remaps both endpoint identities to the new assembly, without converting
+linear units or sharing live motor records. Cross-instance links are not
+invented. Project imports, snapshots, panel edits and code use the same joint
+and action validation. No dependency or project migration is added.
+
+### Proof and open ground
+
+Ordinary headless CI runs fixed and varying-step slider motor tests for signed
+speed, acceleration caps, both stops and exact hold, braking, inverse mass,
+immovable partners, axis-only torque-free writes, disabled parity, gravity,
+servo competition, traction, collision authority, rule lifetimes and timing,
+recipes, mounted production panel parity and deterministic snapshot replay.
+
+Still open: a separate MOTOR kind, joint name selectors, limit bounce,
+rotational sweep, per-part mass in joints, center of mass, rest and sleep,
+rolling resistance, setServoTarget rules action and local-space servo targets.
