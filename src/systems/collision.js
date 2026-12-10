@@ -7,6 +7,44 @@ const overlaps = new WeakMap();
 /** Resolved impacts belong to this pass only, including swept first contacts. */
 const impacts = new WeakMap();
 
+/** Maximum collision passes after a drop request, independent of elapsed time. */
+export const DROP_THROUGH_FRAMES = 30;
+/** One weakly held countdown per recipient, never part of authored node data. */
+const oneWayPasses = new WeakMap();
+
+/**
+ * Refresh a recipient's single drop-through window without touching velocity.
+ * Collision, not a timer or serialized flag, owns clearance and expiry.
+ * @param {object} node Live recipient. @returns {boolean} Whether accepted.
+ */
+export function beginOneWayPass(node) {
+  if (!node?.transform) return false;
+  oneWayPasses.set(node, DROP_THROUGH_FRAMES);
+  return true;
+}
+
+/** Detached diagnostic countdown; zero means ordinary one-way admission. */
+export function readOneWayPass(node) { return oneWayPasses.get(node) ?? 0; }
+
+/**
+ * Finish each collision pass after response and detection have used its state.
+ * Inclusive contact counts as overlap so a resting request gets its first fall.
+ * Only admitted partner pairs count; sensors remain geometry for clearance but
+ * never acquire response. A fully clear body or an exhausted countdown expires.
+ * @param {object[]} entries Final composed bodies. @param {function} admits Layer gate.
+ */
+function finishOneWayPasses(entries, admits) {
+  for (const entry of entries) {
+    const remaining = oneWayPasses.get(entry.node);
+    if (remaining === undefined) continue;
+    const touching = entries.some(other => other.node !== entry.node
+      && admits(entry.node,other.node) && entry.shapes.some(shape =>
+        other.shapes.some(part => part.oneWay && shapesTouch(shape,part))));
+    if (!touching || remaining <= 1) oneWayPasses.delete(entry.node);
+    else oneWayPasses.set(entry.node,remaining - 1);
+  }
+}
+
 /**
  * Compare collision snapshots by node identity without repeating detection math.
  * @param {Array<[object, object]>} previous Previous collision pairs.
@@ -25,11 +63,16 @@ export function overlapEdges(previous, current) {
  * @param {Set<object>} removed All removed nodes including descendants.
  */
 export function forgetOverlaps(world, removed) {
+  for (const node of removed) oneWayPasses.delete(node);
   overlaps.set(world, (overlaps.get(world) ?? []).filter(pair => !pair.some(node => removed.has(node))));
 }
 
 /** Discard history when a caller reuses a root for a fresh play session. */
-export function resetOverlaps(world) { overlaps.delete(world); motionFrames.delete(world); }
+export function resetOverlaps(world) {
+  overlaps.delete(world); motionFrames.delete(world);
+  const visit = node => { oneWayPasses.delete(node); node.children.forEach(visit); };
+  visit(world);
+}
 
 /**
  * Build the exact affine image of a centered primitive. Rectangles may become
@@ -89,6 +132,8 @@ function localUp(m) {
  */
 function allowsFace(platform,other,outward,travel) {
   if (!platform.oneWay) return true;
+  // The partner opts out of this face only, never a normal solid sibling.
+  if (oneWayPasses.has(other.node)) return false;
   const up = platform.oneWay;
   const tolerance = 1e-10*Math.max(1,length(platform.u),length(platform.v),length(other.u),length(other.v));
   return dot(outward,up) > 1e-8 && dot(travel,up) <= tolerance
@@ -309,6 +354,7 @@ export function collectTouches(world, dt = 0) {
   }
   Object.defineProperty(pairs,'collisionEdges',{value:collisionEdges});
   impacts.delete(world);
+  finishOneWayPasses(entries,admits);
   return pairs;
 }
 
