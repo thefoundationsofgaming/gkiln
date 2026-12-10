@@ -241,7 +241,8 @@ export function deserializeScene(json, nodeFactory) {
   const root = decode(project.world);
   // Defaults need no live-tree property; exports still carry all editing choices.
   const settings = project.editorSettings;
-  if (!settings.snapEnabled || settings.gridSize !== 10 || settings.rotationStep !== 15) {
+  if (!settings.snapEnabled || settings.gridSize !== 10 || settings.rotationStep !== 15
+      || settings.gridType !== 'square' || settings.nodeSnapThreshold !== 6) {
     root.editorSettings = { ...settings };
   }
   if (project.variables.length) root.variables = listVariables(project);
