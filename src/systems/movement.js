@@ -10,6 +10,8 @@ const runtime = new WeakMap();
 
 /**
  * Copy and validate one supported behavior record for code and inspector edits.
+ * Optional boolean physics.traction couples spin and Drift at resolved contacts.
+ * It is inert unless angularResponse is true; absence preserves legacy records.
  * Optional physics.angularResponse opts into origin-based rotation; finite spin
  * is radians per second. Missing fields stay absent for legacy byte parity.
  * Spin advances after all linear behaviors and before transform glides.
@@ -23,8 +25,9 @@ export function copyBehavior(data) {
   const { kind, vx, vy, speed, turn, target, distance, amount } = data ?? {};
   // Collision owns impulses; movement alone integrates opted-in spin.
   if (kind === 'physics') {
-    const { mass = 1, bounce = 0, friction = 0, gravityScale, sensor, oneWay, angularResponse, spin } = data;
-    return (angularResponse === undefined || typeof angularResponse === 'boolean')
+    const { mass = 1, bounce = 0, friction = 0, gravityScale, sensor, oneWay, angularResponse, traction, spin } = data;
+    return (traction === undefined || typeof traction === 'boolean')
+      && (angularResponse === undefined || typeof angularResponse === 'boolean')
       && (spin === undefined || Number.isFinite(spin))
       && (oneWay === undefined || typeof oneWay === 'boolean')
       && (sensor === undefined || typeof sensor === 'boolean')
@@ -34,6 +37,7 @@ export function copyBehavior(data) {
       ? { kind, mass, bounce, friction, ...(gravityScale !== undefined && { gravityScale }),
         ...(sensor !== undefined && { sensor }),
         ...(angularResponse !== undefined && { angularResponse }),
+        ...(traction !== undefined && { traction }),
         ...(spin !== undefined && { spin }),
         ...(oneWay !== undefined && { oneWay }) } : null;
   }
