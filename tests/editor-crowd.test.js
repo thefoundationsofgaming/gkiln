@@ -281,9 +281,9 @@ test('angular inspector toggle and spin field exactly match code API',()=>{
   const toggle=visual.field('Angular response');assert.ok(toggle);assert.equal(toggle.checked,false);
   toggle.checked=true;toggle.onchange();visual.api.refresh();
   code.attachBehavior(b,{...b.behaviors.physics,angularResponse:true});
-  const field=visual.field('Spin (rad/s)');assert.ok(field);field.value='-1.25';field.onchange();
+  const field=visual.field('Spin (rad/s)');assert.ok(field);field.value='-1.25';field.oninput();
   code.attachBehavior(b,{...b.behaviors.physics,spin:-1.25});assert.deepEqual(a.behaviors,b.behaviors);
-  const before=structuredClone(a.behaviors);field.value='Infinity';field.onchange();assert.deepEqual(a.behaviors,before);
+  const before=structuredClone(a.behaviors);field.value='Infinity';field.oninput();assert.deepEqual(a.behaviors,before);
   visual.api.refresh();const off=visual.field('Angular response');off.checked=false;off.onchange();
   code.attachBehavior(b,{...b.behaviors.physics,angularResponse:false});assert.deepEqual(a.behaviors,b.behaviors);
 });
