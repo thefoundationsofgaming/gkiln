@@ -1224,6 +1224,18 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           cooldown => edit({ then: { ...current().then, cooldown: Number.isNaN(cooldown) ? undefined : cooldown } }), panel);
       }
       if (rule.then.kind === 'spawn') {
+        // Parent selectors use the same plain data and controls as action targets.
+        // Blank removes the field entirely so old root spawning stays unchanged.
+        let parentKind = rule.then.parent?.kind ?? 'name';
+        select(panel, 'Parent matching', [['name', 'Exact node name'], ['tag', 'Node tag']], parentKind, kind => {
+          parentKind = kind;
+          if (current().then.parent) edit({ then: { ...current().then,
+            parent: { kind, value: current().then.parent.value } } });
+        });
+        field('Parent (blank means scene root)', 'text', rule.then.parent?.value ?? '', value => {
+          const { parent, ...then } = current().then;
+          edit({ then: value === '' ? then : { ...then, parent: { kind: parentKind, value } } });
+        }, panel);
         // Replacing the source takes a new snapshot; ordinary edits never recapture it.
         const sources = api.listNodes().map(row => row.node);
         select(panel, 'Spawn source', [['', 'Snapshot: ' + rule.then.template.name],
