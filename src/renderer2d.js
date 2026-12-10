@@ -30,7 +30,7 @@ export function createRenderer2D(canvas) {
     const source = asset?.dataURL;
     const live = asset && drawingSurface(asset);
     let image = images.get(source);
-    if (source && !image) {
+    if (source && !image && !live) {
       image = canvas.ownerDocument.createElement('img');
       image.src = source;
       images.set(source, image);
@@ -93,7 +93,7 @@ export function createRenderer2D(canvas) {
       // Clear in canvas coordinates before applying any node transforms.
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       const assets = new Map((root.assets ?? []).map(asset => [asset.id, asset]));
-      const sources = new Set(assets.values());
+      const sources = new Set([...assets.values()].map(asset => asset.dataURL));
       for (const source of images.keys()) if (!sources.has(source)) images.delete(source);
       // The editor may supply a view; play and other callers use identity.
       ctx.save();
