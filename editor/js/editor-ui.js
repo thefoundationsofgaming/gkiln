@@ -529,12 +529,13 @@ export function createEditorUI(doc, state, assetHooks = {}) {
    * part list reaches physics or autosave. Parts affect contact, not artwork.
    * Each optional sensor checkbox edits only its own part through the same
    * atomic setter as code; body sensor overrides it without erasing the choice.
+   * One-way part is an explicit override of the body default, including false.
    */
   function renderCollisionParts(node) {
     const panel = doc.createElement('fieldset'), title = doc.createElement('legend');
     title.textContent = 'Collision sub-shapes'; panel.append(title);
     const help = doc.createElement('p');
-    help.textContent = 'Local rectangles replace collision only. Empty uses the visible shape. Sensor part detects without response. Code: state.setCollisionParts(node, [{x:0,y:0,w:100,h:64,sensor:true}]);';
+    help.textContent = 'Local rectangles replace collision only. Empty uses the visible shape. Sensor part detects without response. One-way part exposes local top only, sides and below pass. Body one-way is the default until a part overrides it. Code: state.setCollisionParts(node, [{x:0,y:0,w:100,h:64,oneWay:true}]);';
     panel.append(help);
     const parts = node.collisionParts ?? [];
     parts.forEach((part,index) => {
@@ -561,6 +562,18 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         if (playing) return;
         const next = structuredClone(node.collisionParts);
         next[index].sensor = sensor.checked;
+        state.setCollisionParts(node,next); assetHooks.changed?.();
+      };
+      // An explicit false is meaningful when the body default is one-way.
+      const oneWayLabel = doc.createElement('label'), oneWay = doc.createElement('input');
+      oneWay.type = 'checkbox';
+      oneWay.checked = (part.oneWay ?? node.behaviors?.physics?.oneWay) === true;
+      oneWay.setAttribute('aria-label','Part '+(index+1)+' one-way');
+      oneWayLabel.append('One-way part',oneWay); row.append(oneWayLabel);
+      oneWay.onchange = () => {
+        if (playing) return;
+        const next = structuredClone(node.collisionParts);
+        next[index].oneWay = oneWay.checked;
         state.setCollisionParts(node,next); assetHooks.changed?.();
       };
       const remove = doc.createElement('button'); remove.type = 'button';
@@ -932,6 +945,15 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         const help = doc.createElement('p');
         help.textContent = 'Sensor detects without response. Code: state.attachBehavior(node, {kind:"physics", sensor:true}); Parts: state.setCollisionParts(node, [{x:0,y:0,w:100,h:64,sensor:true}]);';
         section.append(help);
+        const oneWayLabel = doc.createElement('label'), oneWay = doc.createElement('input');
+        oneWay.type = 'checkbox'; oneWay.checked = behavior.oneWay === true;
+        oneWayLabel.append('One-way physics body',oneWay); section.append(oneWayLabel);
+        oneWay.onchange = () => {
+          if (!playing) api.attachBehavior(node,{...node.behaviors[kind],oneWay:oneWay.checked});
+        };
+        const oneWayHelp = doc.createElement('p');
+        oneWayHelp.textContent = 'Only composed local top supports a landing. Sides and below pass with detection. Sensors remain pure detection. Code: state.attachBehavior(node, {kind:"physics", oneWay:true}); Part override: state.setCollisionParts(node, [{x:0,y:0,w:100,h:64,oneWay:false}]); Drop-through command is not available yet.';
+        section.append(oneWayHelp);
       }
       for (const axis of Object.keys(defaults).filter(key => typeof defaults[key] === 'number')) {
         // Read the latest data so editing the second axis keeps the first edit.
