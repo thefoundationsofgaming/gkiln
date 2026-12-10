@@ -143,6 +143,8 @@ function applyBehavior(node, data, dt, targets, parentX, parentY) {
  * Only action definitions are project data. Endpoints and progress never serialize.
  */
 const glides = new WeakMap();
+const queueRejections = new WeakMap();
+let nextSegmentId = 1;
 // Retirement is distinct from Stop: waiting actions from dead owners are ignored.
 const retiredMovers = new WeakSet();
 export const MOVE_EASINGS = Object.freeze(['linear', 'ease-in', 'ease-out', 'smooth']);
@@ -237,8 +239,9 @@ export function startMove(node, definition, owner = node) {
   const channels = glides.get(node) ?? {};
   // Detach definitions now, but capture relative endpoints only at segment start.
   if (action.queued && channels[channel]) {
-    if (queueDepthError(node, action)) return false;
-    (channels[channel].queue ??= []).push({ action, owner });
+    const reason = queueDepthError(node, action);
+    if (reason) { recordQueueRejection(node, channel, action, reason); return false; }
+    (channels[channel].queue ??= []).push({ action, owner, segmentId: nextSegmentId++ });
     return true;
   }
   const vector = node.transform[channel];
@@ -254,7 +257,7 @@ export function startMove(node, definition, owner = node) {
   if (![...from, ...to].every(Number.isFinite)) return false;
   delete channels[channel];
   if (action.seconds === 0 && !action.loop) axes.forEach((axis, i) => { vector[axis] = to[i]; });
-  else channels[channel] = { axes, from, to, seconds: action.seconds,
+  else channels[channel] = { segmentId: nextSegmentId++, axes, from, to, seconds: action.seconds,
     easing: action.easing, elapsed: 0, action, owner };
   // Empty records are removed so finished nodes retain no pending runtime work.
   if (Object.keys(channels).length) glides.set(node, channels);
@@ -262,6 +265,13 @@ export function startMove(node, definition, owner = node) {
   return true;
 }
 
+
+/** Keep only the most recent rejection per channel, never an unbounded log. */
+function recordQueueRejection(node, channel, action, reason) {
+  const entries = queueRejections.get(node) ?? {};
+  entries[channel] = { action: JSON.parse(JSON.stringify(action)), reason };
+  queueRejections.set(node, entries);
+}
 
 /**
  * Read a detached live snapshot without advancing the play clock. Channel order
@@ -275,12 +285,13 @@ export function readQueueState(node) {
   const channels = glides.get(node) ?? {};
   const describe = action => action ? JSON.parse(JSON.stringify(action)) : null;
   return { nodeId: node?.id ?? null, limit: node?.queueDepthLimit ?? null,
+    rejections: JSON.parse(JSON.stringify(queueRejections.get(node) ?? {})),
     channels: Object.fromEntries(['position', 'rotation', 'scale'].map(channel => {
       const running = channels[channel];
-      return [channel, { running: running ? { action: describe(running.action),
+      return [channel, { running: running ? { segmentId: running.segmentId, action: describe(running.action),
         elapsed: running.elapsed, remaining: Math.max(0, running.seconds - running.elapsed),
         progress: running.seconds === 0 ? 1 : running.elapsed / running.seconds } : null,
-        queued: (running?.queue ?? []).map(entry => describe(entry.action)) }];
+        queued: (running?.queue ?? []).map(entry => ({ ...describe(entry.action), segmentId: entry.segmentId })) }];
     })) };
 }
 
@@ -326,7 +337,7 @@ export function queueDepthError(node, action) {
  */
 export function enqueueMove(node, action, owner = node) {
   const reason = queueDepthError(node, action);
-  if (reason) return { accepted: false, reason };
+  if (reason) { startMove(node, action, owner); return { accepted: false, reason }; }
   const accepted = startMove(node, action, owner);
   return { accepted, reason: accepted ? '' : 'Invalid or retired movement recipient or action.' };
 }
@@ -478,7 +489,10 @@ function advanceMove(node, dt) {
       // Re-entry is an ordinary tail entry; each turn recaptures relative bases.
       if (glide.action?.loop && !retiredMovers.has(glide.owner)
           && (node.queueDepthLimit === undefined || queue.length < node.queueDepthLimit)) {
-        queue.push({ action: glide.action, owner: glide.owner });
+        queue.push({ action: glide.action, owner: glide.owner, segmentId: nextSegmentId++ });
+      }
+      else if (glide.action?.loop && !retiredMovers.has(glide.owner)) {
+        recordQueueRejection(node, channel, glide.action, 'Queue depth limit reached for ' + channel + ' (' + node.queueDepthLimit + '); loop re-entry rejected.');
       }
       delete channels[channel];
       // Drain invalid owners and instantaneous segments, carrying frame overshoot.
@@ -495,6 +509,7 @@ function advanceMove(node, dt) {
       startMove(node, entry.action, entry.owner);
       glide = glides.get(node)?.[channel];
       if (glide) {
+        glide.segmentId = entry.segmentId;
         glide.queue = queue;
         channels[channel] = glide;
         glides.set(node, channels);
