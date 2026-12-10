@@ -347,3 +347,116 @@ test('angular replay is byte deterministic for a fixed timestep history',()=>{
     for(let i=0;i<180;i++){step(w,[0.01,0.02,0.015][i%3]);out.push(JSON.stringify(serializeScene(w)));}return out;}
   assert.deepEqual(replay(),replay());
 });
+
+
+/**
+ * Rolling contracts use the real fixed-step collision path. A unit circle on a
+ * wide static floor has origin arm (0,1), so no slip is vx = spin in screen
+ * coordinates. Assertions compare measurable state, never a second solver.
+ */
+function rollingFixture(options={}) {
+  const wheel=physics(shape(),{angularResponse:true,traction:true,friction:1,...options});
+  wheel.id='rolling-wheel';
+  const floor=shape('rect',0,2);floor.shape.w=100000;
+  return {wheel,floor,root:world(wheel,floor)};
+}
+for(const value of [0,1,'true',null,NaN])test('traction rejects nonboolean '+String(value),()=>{
+  assert.equal(copyBehavior({kind:'physics',traction:value}),null);
+});
+for(const sign of [-1,1])test('traction spin drives linear rolling with no overshoot '+sign,()=>{
+  const {wheel,root}=rollingFixture({spin:sign*3});
+  const slips=[];
+  for(let i=0;i<1200;i++){
+    step(root,1/60);const vx=wheel.behaviors.drift?.vx ?? 0;
+    slips.push(sign*(wheel.behaviors.physics.spin-vx));
+  }
+  assert.ok(wheel.transform.position.x*sign>10);
+  assert.ok(wheel.behaviors.drift.vx*sign>0.9);
+  near(wheel.behaviors.drift.vx,wheel.behaviors.physics.spin,1e-6);
+  assert.ok(slips.every((v,i)=>v>=-1e-8 && (!i||v<=slips[i-1]+1e-8)));
+});
+for(const sign of [-1,1])test('shoved traction wheel gains matching spin '+sign,()=>{
+  const {wheel,root}=rollingFixture();drift(wheel,sign*3,0);
+  for(let i=0;i<1200;i++)step(root,1/60);
+  near(wheel.behaviors.drift.vx,sign*2,1e-6);
+  near(wheel.behaviors.physics.spin,sign*2,1e-6);
+});
+test('traction low friction budget retains slip and zero friction does nothing',()=>{
+  for(const friction of [0,0.01]){
+    const {wheel,root}=rollingFixture({spin:3,friction});step(root,1);
+    const vx=wheel.behaviors.drift?.vx ?? 0;
+    near(vx,1-Math.exp(-friction));
+    near(wheel.behaviors.physics.spin,3-2*vx);
+    assert.ok(wheel.behaviors.physics.spin-vx>2.9);
+  }
+});
+test('nonphysics and angular-off floors absorb the full rolling reaction',()=>{
+  const samples=[];
+  for(const asPhysics of [false,true]){
+    const {wheel,floor,root}=rollingFixture({spin:3});
+    if(asPhysics)physics(floor,{mass:100,friction:0});
+    collectTouches(root,1);samples.push([wheel.behaviors.drift.vx,wheel.behaviors.physics.spin]);
+    assert.equal(floor.behaviors?.drift,undefined);near(floor.transform.position.x,0);
+  }
+  assert.deepEqual(samples[0],samples[1]);near(samples[0][0],1-Math.exp(-1));
+});
+for(const angularResponse of [false,true])test('traction false and absent keep exact old response '+angularResponse,()=>{
+  const runs=[];
+  for(const traction of [undefined,false]){
+    const {wheel,root}=rollingFixture({angularResponse,spin:3,friction:0.7,...(traction===undefined?{}:{traction})});
+    if(traction===undefined)delete wheel.behaviors.physics.traction;
+    drift(wheel,2,0);const states=[];
+    for(let i=0;i<90;i++){step(root,1/60);states.push([wheel.transform.position.x,wheel.transform.position.y,wheel.transform.rotation.z,{...wheel.behaviors}]);}
+    // Compare numerical response separately from the intentionally present flag.
+    runs.push(states.map(s=>[...s.slice(0,3),s[3].drift.vx,s[3].physics.spin]));
+  }
+  assert.deepEqual(...runs);
+});
+test('traction flag alone does not activate angular-off wheel',()=>{
+  const {wheel,root}=rollingFixture({angularResponse:false,spin:3});step(root,1);
+  assert.equal(wheel.behaviors.drift,undefined);near(wheel.behaviors.physics.spin,3);
+});
+for(const sensor of [true,false])test('traction bypasses sensors and upward one-way passes '+sensor,()=>{
+  const {wheel,floor,root}=rollingFixture({spin:3});
+  if(sensor)physics(floor,{sensor:true});
+  else {physics(floor,{oneWay:true});wheel.transform.position.y=3;drift(wheel,0,-1);}
+  step(root,0.1);near(wheel.behaviors.drift?.vx ?? 0,0);near(wheel.behaviors.physics.spin,3);
+});
+test('traction chosen part mass composes with origin inertia',()=>{
+  const values=[];
+  for(const mass of [1,8]){
+    const {wheel,root}=rollingFixture({spin:3});
+    wheel.collisionParts=[{x:0,y:0,w:1,h:2,mass}];
+    collectTouches(root,1);values.push(wheel.behaviors.drift.vx);
+    const inertia=momentOfInertia(wheel);
+    near(wheel.behaviors.drift.vx,3*(1-Math.exp(-1))/(1+1/inertia));
+  }
+  assert.ok(values[1]>values[0]);
+});
+for(const sign of [-1,1])test('hinge speed motor drives translating traction wheel '+sign,()=>{
+  const {wheel,root}=rollingFixture();
+  const axle=physics(shape('circle'),{gravityScale:0});axle.id='axle';axle.shape.r=0.1;root.addChild(axle);
+  addJoint(root,{name:'Drive',kind:'HINGE',a:{nodeId:axle.id},b:{nodeId:wheel.id},motorEnabled:true,motorSpeed:sign*90});
+  for(let i=0;i<1800;i++)step(root,1/60);
+  assert.ok(wheel.transform.position.x*sign>20);
+  assert.ok(wheel.behaviors.drift.vx*sign>1.5);
+  near(wheel.behaviors.drift.vx,wheel.behaviors.physics.spin,1e-4);
+});
+test('traction codec snapshot template and spawned flag are detached',()=>{
+  const s=createEditorState(),wheel=s.addNode('circle');wheel.id='traction-source';
+  s.attachBehavior(wheel,{kind:'physics',angularResponse:true,traction:true,spin:3,friction:1});
+  const snapshot=snapshotNode(wheel);assert.equal(snapshot.behaviors[0].traction,true);
+  const anchor=s.addNode('circle');anchor.rules=[{id:'birth',when:{kind:'worldStart'},then:spawnAction(snapshot)}];
+  const saved=serializeScene(s.root),restored=deserializeScene(saved,n=>new Node(n));
+  assert.deepEqual(serializeScene(restored),saved);runRules(restored,[],true,undefined,0.1);
+  const born=restored.children.at(-1);assert.equal(born.behaviors.physics.traction,true);
+  born.behaviors.physics.traction=false;assert.equal(snapshot.behaviors[0].traction,true);
+  const invalid=structuredClone(saved);invalid.world.children[0].behaviors[0].traction=1;
+  assert.throws(()=>validateProject(invalid));
+});
+test('traction replay is deterministic across serialization boundary',()=>{
+  const {root}=rollingFixture({spin:3});const saved=serializeScene(root);
+  const replay=()=>{const w=deserializeScene(saved,n=>new Node(n)),states=[];
+    for(let i=0;i<240;i++){step(w,[0.01,0.02,0.015][i%3]);states.push(serializeScene(w));}return states;};
+  assert.deepEqual(replay(),replay());
+});
