@@ -399,7 +399,9 @@ for(const admitted of [false,true])test('hinge preserves mutual layer permission
   near(b.transform.position.x,admitted?-1:0);near(wall.transform.position.x,1);
 });
 for(const side of [-1,1])test('hinged body respects one-way platform side '+side,()=>{
-  const b=angular(body('b',0,side*1.5)),floor=body('floor',0,0,null),w=world(b,floor);
+  // Begin clear of the plane, then let the hinge pull into it this frame.
+  // Initially penetrating one-way shapes deliberately do not invent support.
+  const b=angular(body('b',0,side*3)),floor=body('floor',0,0,null),w=world(b,floor);
   floor.shape={kind:'rect',w:20,h:2,color:'#ffffff'};
   floor.collisionParts=[{x:0,y:0,w:20,h:2,oneWay:true}];
   hinge(w,{a:{x:0,y:side*1.5}});step(w);
