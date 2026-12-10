@@ -192,8 +192,8 @@ export function queueActionError(action) {
 
 /**
  * Remove matching waiting entries across all channels, preserving active work.
- * A running labeled loop is not a waiting entry: cancel it while it waits behind
- * another segment, or use replacement or Stop to end its active turn.
+ * Matching active loops finish their captured interpolation, but do not re-enter.
+ * Only their loop flag is disabled; duration, easing, endpoints and clock stay put.
  * @param {object} node Disposable target node.
  * @param {string} label Exact serialized sequence name.
  * @returns {boolean} Whether a well-formed cancellation was accepted.
@@ -202,6 +202,8 @@ export function cancelQueuedOnNode(node, label) {
   if (!node?.transform || typeof label !== 'string' || !label.trim() || retiredMovers.has(node)) return false;
   for (const glide of Object.values(glides.get(node) ?? {})) {
     if (glide.queue) glide.queue = glide.queue.filter(entry => entry.action.label !== label);
+    // The current turn still lands normally. Disable only its future tail entry.
+    if (glide.action?.label === label && glide.action.loop) glide.action.loop = false;
   }
   return true;
 }
@@ -433,7 +435,8 @@ function advanceMove(node, dt) {
 
 /**
  * Cancel waiting entries on the owner or every exact-name or tag recipient.
- * Running segments, other labels and unlabeled work remain untouched.
+ * Running interpolation finishes; matching active loops lose only re-entry.
+ * Other labels and unlabeled work remain untouched.
  * @param {object} world Play tree.
  * @param {string} id Stable owner ID.
  * @param {{label:string,target?:object}} options Exact label and optional selector.
