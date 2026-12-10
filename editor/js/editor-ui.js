@@ -1033,6 +1033,26 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           cooldown => edit({ then: { ...current().then, cooldown: Number.isNaN(cooldown) ? undefined : cooldown } }), panel);
       }
       if (rule.then.kind === 'spawn') {
+        // One space controls both offset and birth velocity, never two hidden modes.
+        select(panel, 'Spawn origin', [['', 'Legacy anchor'], ['owner', 'Acting node world position']],
+          rule.then.atOwner ? 'owner' : '', value => {
+            const { atOwner, ...then } = current().then;
+            return edit({ then: value === 'owner' ? { ...then, atOwner: true } : then });
+          });
+        select(panel, 'Spawn space', [['', 'Legacy placement'], ['world', 'World'], ['local', 'Owner local']],
+          rule.then.space ?? '', value => {
+            const { space, ...then } = current().then;
+            return edit({ then: value ? { ...then, space: value } : then });
+          });
+        select(panel, 'Initial velocity', [['', 'Template Drift unchanged'], ['set', 'Set Drift at birth']],
+          rule.then.initialVelocity ? 'set' : '', value => {
+            const { initialVelocity, ...then } = current().then;
+            return edit({ then: value ? { ...then, initialVelocity: { x: 0, y: 0 } } : then });
+          });
+        if (rule.then.initialVelocity) for (const axis of ['x', 'y']) {
+          field('Initial velocity ' + axis.toUpperCase(), 'number', rule.then.initialVelocity[axis], value =>
+            edit({ then: { ...current().then, initialVelocity: { ...current().then.initialVelocity, [axis]: value } } }));
+        }
         // Parent selectors use the same plain data and controls as action targets.
         // Blank removes the field entirely so old root spawning stays unchanged.
         let parentKind = rule.then.parent?.kind ?? 'name';
