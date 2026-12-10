@@ -12,8 +12,8 @@ import { momentOfInertia, MAX_CONTACT_SPIN_CHANGE, collectTouches, collisionShap
 import { copyBehavior, update, startMove } from '../src/systems/movement.js';
 import { createEditorState } from '../editor/js/editor-state.js';
 import { serializeScene, deserializeScene, snapshotNode, validateProject } from '../editor/js/project.js';
-import { executeNodeAction, runRules, spawnAction } from '../src/systems/rules.js';
-import { addJoint, MAX_JOINTS } from '../src/joints.js';
+import { executeNodeAction, runRules, spawnAction, SPAWN_CAP } from '../src/systems/rules.js';
+import { addJoint, MAX_JOINTS, jointMotorSpeedAction } from '../src/joints.js';
 import { setQueueDepthLimit, readQueueState } from '../src/systems/movement.js';
 import { createLoop } from '../src/loop.js';
 const identity = [1,0,0,1,0,0];
@@ -323,7 +323,7 @@ test('codec snapshots captured templates and spawned instances preserve detached
   const invalid=structuredClone(saved);invalid.world.children[0].behaviors[0].spin=Infinity;assert.throws(()=>validateProject(invalid));
 });
 for(const kind of ['RIGID','SPRING','SLIDER'])test('angular bodies retain translation-only '+kind+' joint semantics',()=>{
-  const a=angularBox('a',20,20,2,2),w=world(a);
+  const a=angularBox('a',20,20,2,2,{traction:true}),w=world(a);
   addJoint(w,{name:'Link',kind,...(kind==='SLIDER'&&{mode:'RIGID',axis:{x:1,y:0}}),a:{x:0,y:0},b:{nodeId:'a',x:2,y:3},distance:10});
   for(let i=0;i<10;i++)step(w,1/60);near(spin(a),0);near(a.transform.rotation.z,0);
 });
@@ -501,4 +501,33 @@ test('hinge locked limits outrank outward motor drive with traction enabled',()=
   addJoint(root,{name:'Locked',kind:'HINGE',a:{x:0,y:0},b:{nodeId:wheel.id},minAngle:0,maxAngle:0,motorEnabled:true,motorSpeed:90});
   for(let i=0;i<120;i++)step(root,1/60);
   near(wheel.transform.rotation.z,0);near(wheel.behaviors.physics.spin ?? 0,0);near(wheel.transform.position.x,0);
+});
+
+
+/** Rules consume the post-contact world and do not integrate a second solve. */
+test('motor rule follows rolling response and takes effect next movement',()=>{
+  const {wheel,root}=rollingFixture({spin:3});
+  const axle=physics(shape(),{sensor:true});axle.id='rule-axle';root.addChild(axle);
+  addJoint(root,{name:'Rule drive',kind:'HINGE',a:{nodeId:axle.id},b:{nodeId:wheel.id}});
+  wheel.rules=[{id:'reverse',when:{kind:'worldStart'},then:jointMotorSpeedAction(-90,{on:true})}];
+  const pairs=step(root,1/60);
+  const spinAfter=wheel.behaviors.physics.spin,velocityAfter=wheel.behaviors.drift.vx;
+  assert.ok(velocityAfter>0);assert.ok(spinAfter<3);
+  runRules(root,pairs,true,undefined,1/60);
+  near(wheel.behaviors.physics.spin,spinAfter);near(wheel.behaviors.drift.vx,velocityAfter);
+  near(root.joints[0].motorSpeed,-Math.PI/2);assert.equal(root.joints[0].motorEnabled,true);
+  update(root,1/60);assert.ok(wheel.behaviors.physics.spin<spinAfter);
+});
+test('traction templates retain atomic subtree birth caps and queue admission',()=>{
+  const template=physics(shape(),{angularResponse:true,traction:true,spin:3,friction:1});
+  template.queueDepthLimit=0;const child=shape();child.queueDepthLimit=1;template.addChild(child);
+  const owner=new Node('Launcher'),root=world(owner);
+  owner.rules=[{id:'birth',when:{kind:'key',code:'KeyS',mode:'tapped'},then:spawnAction(snapshotNode(template))}];
+  for(let i=0;i<SPAWN_CAP/2+2;i++)runRules(root,[],i===0,{taps:['KeyS']});
+  assert.equal(root.children.length,1+SPAWN_CAP/2);
+  const born=root.children.at(-1);assert.equal(born.id,'spawn-'+(SPAWN_CAP-1));
+  assert.equal(born.children[0].id,'spawn-'+SPAWN_CAP);assert.equal(born.behaviors.physics.traction,true);
+  const action={kind:'moveBy',dx:1,dy:0,seconds:1,easing:'linear'};
+  assert.equal(startMove(born,action),true);assert.equal(startMove(born,{...action,queued:true}),false);
+  assert.equal(executeNodeAction(root,born,{kind:'destroy'}),1);assert.equal(startMove(born,action),false);
 });
