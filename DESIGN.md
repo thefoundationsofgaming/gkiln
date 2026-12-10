@@ -171,3 +171,46 @@ precedes the ordered leaves; later leaves see earlier writes. Destroying the
 owner stops its remaining actions. Existing single-action data is unchanged.
 Sequences, groups and comparison kinds fit the existing project envelope, so
 there is no schema bump and no dependency. The visual and code doors stay equal.
+
+
+## Layered drawing and two painting histories
+
+December 10, 2026. A drawing is an ordered bottom-to-top layer stack. Each
+layer has an editable name, a visible flag and retained stroke records. Hidden
+layers retain their data but do not composite. A drawing always keeps at least
+one layer. Layer moves use original-list destination gaps, matching positional
+rule authoring. Opacity, blending and locking are not implied by this ruling.
+
+The earlier painter stored flattened PNGs only, not historical brush records.
+Absent retained drawing data therefore means one visible bitmap-backed layer.
+Reading an old asset never rewrites it or invents its lost strokes. Explicitly
+saving an edit adds optional drawing data beside the existing PNG composite,
+without changing the project envelope or the asset identity. Nodes and spawn
+templates keep their references. Images remain portable embedded data.
+
+Brush history belongs to one painting session. Each completed stroke and each
+layer add, remove, move, visibility or rename is one undoable edit. Redo follows
+the same chronology, new edits discard its branch, and only the latest 100
+entries are retained. Selection of a layer is navigation, not an edit. Closing
+an unsaved panel draft discards it. Saving a panel draft commits one workspace
+edit and starts a fresh brush session. The old bitmap helper remains only for
+compatibility with earlier callers, not the visual painter.
+
+Paint mode holds the existing workspace gesture boundary open. Scene strokes
+and brush undo/redo publish to the original shared drawing live, while workspace
+undo remains unavailable. End Paint, Close drawing or Save drawing flushes that
+one boundary exactly once. Save exits scene Paint mode. Project export, import,
+replacement and Play end painting before crossing their own boundary. Unrelated
+node panels are inert during scene painting. Workspace undo outside painting
+keeps its prior whole-workspace meaning. This seam reuses the existing gesture
+transaction rather than creating a second project-history implementation.
+
+Scene pointer points pass through the editor camera inverse and the inverse
+composed world matrix, including root and every parent. The centered contain fit
+then converts node-local positions to original drawing pixels. Singular matrices
+and points outside the fitted image do not paint. Brush widths are asset pixels.
+The panel and scene retain identical stroke records, with layer-local erasure,
+and the renderer reads a live composite surface for every referencing node.
+Play camera smoothing and play zoom remain disposable play behavior, not a
+second editing-coordinate system. Painting without a selected drawing node,
+painting across nodes, pressure and tilt remain open ground.
