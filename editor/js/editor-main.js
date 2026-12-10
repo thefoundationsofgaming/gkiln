@@ -128,6 +128,7 @@ function autosave() {
 
 /** Rebind the panels and clear transient selection and pointer state. */
 function mount(world) {
+  ui?.painter?.stop();
   if (bindings) {
     bindings.abort();
     // Replacing the panels also removes listeners attached directly to them.
@@ -208,11 +209,13 @@ baseline = JSON.stringify(serializeScene(state.root, projectName));
 syncHistory();
 
 nameInput?.addEventListener('change', () => {
+  ui?.painter?.stop();
   if (preview) return;
   projectName = nameInput.value || 'untitled';
   workspaceChanged();
 });
 document.querySelector('#project-export')?.addEventListener('click', () => {
+  ui?.painter?.stop();
   if (preview) return;
   try {
     // Create a download only after the complete file has been serialized.
@@ -233,6 +236,7 @@ document.querySelector('#project-export')?.addEventListener('click', () => {
 
 /** Stage and validate the complete import before touching the active workspace. */
 async function importProject(file) {
+  ui?.painter?.stop();
   if (!file || preview) return;
   const revision = playRevision;
   try {
@@ -268,6 +272,7 @@ document.addEventListener('drop', event => {
   void importProject(files[0]);
 });
 document.querySelector('#project-new')?.addEventListener('click', () => {
+  ui?.painter?.stop();
   if (preview) return;
   if (!confirm('Replace this workspace with an empty world? Export first to keep a copy.')) return;
   projectName = 'untitled';
@@ -278,6 +283,7 @@ document.querySelector('#project-new')?.addEventListener('click', () => {
 
 /** Use the project round trip to keep preview behavior changes out of the editor. */
 function snapshotForPlay() {
+  ui?.painter?.stop();
   const snapshot = serializeScene(state.root, projectName);
   function orderBehaviors(node) {
     // Apply drift before bounce so bounce gets the final wall check.
@@ -398,6 +404,7 @@ surface?.addEventListener('keydown', event => {
 }, { capture: true });
 
 playButton?.addEventListener('click', () => {
+  ui?.painter?.stop();
   if (preview) {
     // The original never left the editor, so there is nothing to roll back.
     disarmZoom?.();
@@ -461,3 +468,15 @@ const loop = createLoop({
   },
 });
 loop.start();
+
+/**
+ * Detached authoring evidence for browser instrumentation and hand-written code.
+ * This reads the live workspace, not autosave, so scene strokes are observable
+ * while their single workspace transaction remains open. No mutable scene or
+ * browser history object leaks through this inspection door.
+ */
+export function inspectCreationSession() {
+  return { project: serializeScene(state.root, projectName),
+    painter: ui.painter.evidence, view: { ...view },
+    workspace: { canUndo: history.canUndo, canRedo: history.canRedo, gesture } };
+}
