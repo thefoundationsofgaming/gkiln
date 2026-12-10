@@ -296,6 +296,10 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
         if (destroyed.has(node)) break;
         // Earlier actions can retire a partner after this queue was counted.
         if (collisionEvents?.[i].some(partner => destroyed.has(partner))) continue;
+        // A weak hit is spent, not deferred until an already touching frame.
+        // Undefined sensor strength cannot satisfy an explicitly authored gate.
+        if (when.kind === 'collidesWith' && when.minImpactSpeed !== undefined
+            && !(collisionEvents[i].impactSpeed >= when.minImpactSpeed)) continue;
         // Recheck for each queued tap or timer tick, never cache a whole frame.
         if (!conditionsPass(world, rule.conditions, rule.conditionMode, node)) continue;
         // One gate consumes one event; each leaf action sees earlier writes.
