@@ -444,3 +444,43 @@ velocity or rotational dynamics are added. Circles and convex polygons as parts,
 per-part mass, sensor-only parts, rotational sweep and residual-time multi-impact
 integration remain open ground. Birth caps, queue admission and destroy
 retirement remain unchanged.
+
+
+## Collision event and gravity ruling
+
+December 10, 2026. Collides with and separates from are body-pair edge events.
+The movement pass captures composed frame-start geometry before anything moves.
+The collision pass compares those inclusive start contacts with this frame's
+resolved contacts, including swept first impact. A body already touching at
+frame start does not synthesize a begin. A compound is one body, so one contact
+begin or end belongs to the whole pair, not to each rectangle combination.
+Exact node name, exact tag and any eligible body are selectors; physics is not
+required on the other shape. Each member's rules fire independently.
+
+Events execute only in the normal parent-before-child and rule-array order.
+Conditions are rechecked for each firing and a failed gate consumes that event.
+Actions still use existing queue admission, birth caps and immediate subtree
+retirement. Retired partners cannot spend a later collision event. Rules-pass
+births render immediately but join the simulation on the next frame. Removal
+does not manufacture a separation event. Legacy overlap begins and overlap
+ends keep consecutive-snapshot semantics. isTouching and isNotTouching keep
+their existing resolved-geometry snapshot, separate from collision event queues.
+
+Project gravity is an optional world-space XY acceleration vector. Absent or
+zero means off, preserving old projects. Physics gravityScale is a per-node
+multiplier, default one; zero floats that body without changing its mass.
+Non-physics nodes ignore gravity. Before movement, a fixed tree-order pass adds
+gravity times scale times elapsed play seconds to Drift through the composed
+parent inverse. A missing Drift is created only for a nonzero applicable impulse.
+A singular parent cannot represent the world vector and receives no impulse.
+An unrepresentable nonfinite resulting velocity is rejected, not clamped.
+Gravity then uses the existing sweep, normal bounce and tangent friction. There
+is no terminal velocity, sleep, joint, angular integration or new response code.
+
+The visual trigger and target controls, Project physics gravity X/Y, and Physics
+gravityScale use the same plain records and validated authoring APIs as code.
+All additions are optional data with no schema migration or new dependency.
+Open ground remains sensor-only shapes that touch without resolving, per-part
+mass, collision filtering by layer, impact-strength conditions, rotational sweep
+and joints. This section extends the prior no-gravity build without rewriting
+its historical rulings.
