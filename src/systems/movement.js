@@ -1,3 +1,4 @@
+import { capturePhysicsFrame } from './collision.js';
 import { copyActionTarget, resolveActionTargets } from './action-targets.js';
 /**
  * Behavior library. Saved records contain only parameters; transient phase and
@@ -44,6 +45,9 @@ export function copyBehavior(data) {
  */
 export function update(world, dt) {
   if (!(dt > 0) || !Number.isFinite(dt)) return;
+
+  // Snapshot composed geometry before any parent or child movement changes it.
+  capturePhysicsFrame(world);
 
   // Capture target positions before anyone moves so traversal order cannot bias pursuit.
   const targets = new Map();
