@@ -1,3 +1,4 @@
+import { copyJoints, setJoints } from '../../src/joints.js';
 import { copyCollisionLayers, copyCollisionFilter } from '../../src/collision-layers.js';
 import { copyGravity } from '../../src/systems/movement.js';
 import { copyCollisionParts } from '../../src/collision-parts.js';
@@ -72,7 +73,7 @@ export function snapshotNode(node) {
 
 /** Serialize and validate the complete workspace. */
 export function serializeScene(sceneRoot, name = 'untitled') {
-  const project = { ...(sceneRoot.collisionLayers !== undefined && {collisionLayers:copyCollisionLayers(sceneRoot.collisionLayers)}), ...(sceneRoot.gravity !== undefined && { gravity:copyGravity(sceneRoot.gravity) }), kind: 'gkiln-project', schemaVersion: 12, variables: listVariables(sceneRoot), editorSettings: readEditorSettings(sceneRoot), playSettings: readPlaySettings(sceneRoot), sounds: listSounds(sceneRoot), assets: listAssets(sceneRoot), name, ...(sceneRoot.sequencePresets !== undefined && { sequencePresets: listSequencePresets(sceneRoot) }), world: snapshotNode(sceneRoot) };
+  const project = { ...(sceneRoot.joints !== undefined && {joints:copyJoints(sceneRoot.joints)}), ...(sceneRoot.collisionLayers !== undefined && {collisionLayers:copyCollisionLayers(sceneRoot.collisionLayers)}), ...(sceneRoot.gravity !== undefined && { gravity:copyGravity(sceneRoot.gravity) }), kind: 'gkiln-project', schemaVersion: 12, variables: listVariables(sceneRoot), editorSettings: readEditorSettings(sceneRoot), playSettings: readPlaySettings(sceneRoot), sounds: listSounds(sceneRoot), assets: listAssets(sceneRoot), name, ...(sceneRoot.sequencePresets !== undefined && { sequencePresets: listSequencePresets(sceneRoot) }), world: snapshotNode(sceneRoot) };
   // A removed target is equivalent to no target in the saved workspace.
   if (findCameraTarget(sceneRoot, sceneRoot.cameraTargetId)) project.cameraTargetId = sceneRoot.cameraTargetId;
   return validateProject(project);
@@ -80,6 +81,7 @@ export function serializeScene(sceneRoot, name = 'untitled') {
 
 /** Validate the envelope and all nodes before a caller can replace a world. */
 export function validateProject(project) {
+  const joints = copyJoints(project?.joints);
   copyCollisionLayers(project?.collisionLayers);
   copyGravity(project?.gravity);
   if (project?.kind !== 'gkiln-project') throw new Error('Not a gKILN project.');
@@ -228,6 +230,9 @@ export function validateProject(project) {
   if (typeof project.name !== 'string' || !validNode(project.world)) {
     throw new Error('Invalid gKILN project name or world data.');
   }
+  if (joints?.some(j => [j.a,j.b].some(e => e.nodeId && !nodeIds.has(e.nodeId)))) {
+    throw new TypeError('Joint endpoint node not found.');
+  }
   // Older projects never stored rules. Preserve existing movement without mutating the input.
   // Normalize a detached tree, including captured templates. Never mutate imports.
   /** Normalize captured subtrees inside every action, without editing imports. */
@@ -273,6 +278,7 @@ export function deserializeScene(json, nodeFactory) {
     return node;
   }
   const root = decode(project.world);
+  if (project.joints !== undefined) setJoints(root,project.joints);
   if (project.collisionLayers !== undefined) root.collisionLayers = copyCollisionLayers(project.collisionLayers);
   if (project.gravity !== undefined) root.gravity = copyGravity(project.gravity);
   if (project.sequencePresets !== undefined) root.sequencePresets = listSequencePresets(project);
