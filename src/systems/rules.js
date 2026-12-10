@@ -1,8 +1,9 @@
-import { TARGETED_ACTIONS, resolveActionTargets } from './action-targets.js';
+import { TARGETED_ACTIONS, copyActionTarget, resolveActionTargets } from './action-targets.js';
 import { resetVariableValues, conditionsPass, setVariable, changeVariable, appendVariable } from '../variables.js';
 import { startMove, cancelMove, retireMove } from './movement.js';
 import { forgetOverlaps, matchesOverlap } from './collision.js';
 import { Node, copyTags } from '../node.js';
+import { composeWorldTransform } from '../transform.js';
 
 /** Maximum births per play tree, including children and destroyed births. */
 export const SPAWN_CAP = 500;
@@ -10,11 +11,21 @@ export const SPAWN_CAP = 500;
 export const TOUCH_SPAWN_COOLDOWN = 500;
 const sessions = new WeakMap();
 
-/** Build a detached action from a serialized node snapshot and optional controls. */
-export function spawnAction(template, { x, y, cooldown } = {}) {
+/**
+ * Build the same detached spawn recipe used by the visual action editor.
+ * Offsets remain relative to the owner, not absolute scene coordinates.
+ * Omitted parent preserves legacy root landing. A selector requests world-space
+ * owner origin plus offsets, converted into each matching parent's local space.
+ * @param {object} template Serialized subtree, including attached data.
+ * @param {object} [options] Optional x, y, cooldown and exact name/tag parent.
+ * @returns {object} Detached serializable action with no implicit parent field.
+ */
+export function spawnAction(template, { x, y, cooldown, parent } = {}) {
+  const selector = copyActionTarget(parent);
   return { kind: 'spawn', template: JSON.parse(JSON.stringify(template)),
     ...(x !== undefined && { x }), ...(y !== undefined && { y }),
-    ...(cooldown !== undefined && { cooldown }) };
+    ...(cooldown !== undefined && { cooldown }),
+    ...(selector !== undefined && { parent: selector }) }; 
 }
 
 /** Create a serializable rule action targeting a stable sound catalog ID. */
@@ -100,10 +111,44 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
     for (const child of node.children) locate(child, here.x, here.y);
   }
   locate(world, 0, 0);
+  /** Resolve current composed matrices, including earlier same-pass writes. */
+  function matrixOf(target) {
+    function walk(node, parent) {
+      const matrix = composeWorldTransform(parent, node.transform);
+      if (node === target) return matrix;
+      for (const child of node.children) {
+        const found = walk(child, matrix);
+        if (found) return found;
+      }
+      return null;
+    }
+    return walk(world, [1, 0, 0, 1, 0, 0]);
+  }
   function spawn(rule, anchor) {
+    const parents = rule.then.parent === undefined ? [world]
+      : resolveActionTargets(world, anchor, rule.then.parent, destroyed);
+    // Snapshot recipients before births so tag dispatch stays finite and ordered.
+    let spawned = false;
+    for (const parent of parents) spawned = spawnOne(rule, anchor, parent) || spawned;
+    if (spawned) session.last.set(rule, session.time);
+  }
+  function spawnOne(rule, anchor, parent) {
     const { when, then } = rule;
     const wait = then.cooldown ?? (when.kind === 'touch' ? TOUCH_SPAWN_COOLDOWN : 0);
     if (session.time - (session.last.get(rule) ?? -Infinity) < wait || session.count >= SPAWN_CAP) return;
+    let landing;
+    if (then.parent !== undefined) {
+      const origin = matrixOf(anchor), matrix = matrixOf(parent);
+      if (!origin || !matrix) return;
+      const [a, b, c, d, x, y] = matrix;
+      const det = a*d-b*c;
+      // Like reparenting, a collapsed parent cannot honestly represent a landing.
+      if (!det) return;
+      const dx = origin[4] + (then.x ?? 0) - x;
+      const dy = origin[5] + (then.y ?? 0) - y;
+      landing = { x: (d*dx-c*dy)/det, y: (a*dy-b*dx)/det };
+      if (![landing.x, landing.y].every(Number.isFinite)) return;
+    }
     const entries = [then.template];
     for (let i = 0; i < entries.length; i++) {
       if (session.count + entries.length > SPAWN_CAP) return;
@@ -143,11 +188,12 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
     const born = build(then.template);
     const origin = positions.get(anchor);
     const rootPosition = positions.get(world);
-    born.transform.position.x = origin.x - rootPosition.x + (then.x ?? 0);
-    born.transform.position.y = origin.y - rootPosition.y + (then.y ?? 0);
+    // Preserve the old additive landing byte for byte when no parent is supplied.
+    born.transform.position.x = landing?.x ?? origin.x - rootPosition.x + (then.x ?? 0);
+    born.transform.position.y = landing?.y ?? origin.y - rootPosition.y + (then.y ?? 0);
     session.count += entries.length;
-    session.last.set(rule, session.time);
-    pending.push(born);
+    pending.push({ born, parent });
+    return true;
   }
   function playSound(rule) {
     const { when, then } = rule;
@@ -237,5 +283,8 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
   visit(world);
   if (destroyed.size) sweepDestroyed(world, destroyed);
   // New nodes render immediately and enter movement, collision, and rules next frame.
-  for (const born of pending) world.addChild(born);
+  for (const { born, parent } of pending) {
+    // A later destroy in the same pass also retires births queued for that parent.
+    if (!destroyed.has(parent)) parent.addChild(born);
+  }
 }
