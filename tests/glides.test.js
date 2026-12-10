@@ -664,7 +664,7 @@ for (const easing of Object.keys(samples)) {
   });
 }
 for (const kind of Object.keys(choreoHelpers)) test('queued idle authoring code parity and metadata roundtrip: ' + kind, () => {
-  const state = createEditorState(), owner = state.addShape('box');
+  const state = createEditorState(), owner = state.addNode('rect');
   const options = { seconds: 1, easing: 'smooth', queued: true, label: 'dance', loop: true,
     ...(kind.startsWith('rotate') ? { degrees: 80 } : kind === 'moveBy' ? { dx: 40, dy: 20 } : { x: 2, y: 4 }) };
   const then = { kind, ...options };
@@ -779,7 +779,7 @@ for (const field of ['label', 'loop']) for (const queued of [undefined, false]) 
   assert.throws(() => executeNodeAction(world, node, action), /requires a queued action/);
   assert.throws(() => rotateBy(world, node.id, action), /requires a queued action/);
   assert.equal(JSON.stringify(node.transform), held);
-  const state = createEditorState(), edited = state.addShape('box');
+  const state = createEditorState(), edited = state.addNode('rect');
   const before = serializeScene(state.root);
   assert.equal(state.addRule(edited, { when: { kind: 'worldStart' }, then: action }), false);
   assert.deepEqual(serializeScene(state.root), before);
@@ -811,7 +811,7 @@ for (const ending of ['stop', 'replace', 'destroy']) test('loop ends through lif
 });
 
 test('cancellation has identical code and visual serialization paths', () => {
-  const state = createEditorState(), node = state.addShape('box');
+  const state = createEditorState(), node = state.addNode('rect');
   for (const [i, then] of [turn(80), turn(400, 1, { label: 'cut', loop: true }), grow(2), grow(9, 1, { label: 'cut' })].entries()) {
     assert.equal(state.addRule(node, { id: 'start' + i, when: { kind: 'worldStart' }, then }), true);
   }
