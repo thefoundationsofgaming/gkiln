@@ -47,54 +47,6 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
     state.setJoints((state.root.joints??[]).map(old=>old.name===selected?j:old));
     selected=j.name;
   }
-
-/**
- * Distance, slider and hinge authoring door. Every mutation calls the same state/core API
- * as code and one existing workspace transaction. Selection is session-only.
- * The scene overlay draws composed world attachments, never local guesses.
- * @param {Document} doc Host document. @param {Element} host Details column.
- * @param {object} state Shared editor state. @param {object} options Lifecycle.
- * @returns {{draw:Function}} Overlay and cheap panel synchronization per frame.
- */
-export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
-  host.querySelector('#joints-panel')?.remove();
-  const panel=doc.createElement('section'); panel.id='joints-panel';
-  panel.setAttribute('aria-label','Joints');
-  const title=doc.createElement('h2'); title.textContent='Joints'; panel.append(title);
-  const help=doc.createElement('p');
-  help.textContent='Pick node attachments or one fixed world point. Offsets follow the full composed transform. Walls win constraint conflicts. Hinges alone carry torque; place a door origin at its hinge.';
-  panel.append(help); host.append(panel);
-  let selected='',signature='';
-  const content=doc.createElement('div'); panel.append(content);
-  function nodes() { return state.listNodes().map(row=>row.node); }
-  function button(label,run,parent=content) {
-    const b=doc.createElement('button'); b.type='button'; b.textContent=label;
-    b.addEventListener('click',()=>{if(!active())return; try {run();} catch(e){report(e.message);} });
-    parent.append(b); return b;
-  }
-  function field(label,value,apply,type='number',parent=content) {
-    const l=doc.createElement('label'),input=doc.createElement('input');
-    l.textContent=label; input.type=type; input.value=value; input.setAttribute('aria-label',label);
-    if(type==='number') input.step='any';
-    input.addEventListener('change',()=>{
-      if(!active())return;
-      try {apply(type==='number'?Number(input.value):input.value); commit();}
-      catch(e){report(e.message);render();}
-    }); l.append(input); parent.append(l); return input;
-  }
-  function select(label,values,value,apply,parent=content) {
-    const l=doc.createElement('label'),input=doc.createElement('select');
-    l.textContent=label; input.setAttribute('aria-label',label);
-    for(const [key,name] of values) {const o=doc.createElement('option');o.value=key;o.textContent=name;input.append(o);}
-    input.value=value;
-    input.addEventListener('change',()=>{if(!active())return;try{apply(input.value);}catch(e){report(e.message);render();}});
-    l.append(input); parent.append(l); return input;
-  }
-  function commit() {changed();signature='';render();}
-  function replace(j) {
-    state.setJoints((state.root.joints??[]).map(old=>old.name===selected?j:old));
-    selected=j.name;
-  }
   function render() {
     content.replaceChildren();
     const list=state.root.joints??[], all=nodes();
@@ -250,4 +202,3 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
     ctx.restore();
   }};
 }
-  
