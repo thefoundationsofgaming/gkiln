@@ -867,7 +867,7 @@ function dropScene() {
   return {a,p,floor,w};
 }
 const dropRule = (then={kind:'dropThroughOneWay'}) => ({id:'drop',
-  when:{kind:'key',code:'ArrowDown',label:'ArrowDown',mode:'pressed'},then});
+  when:{kind:'key',code:'ArrowDown',label:'ArrowDown',mode:'tapped'},then});
 function tapDrop(w,first=false) { runRules(w,[],first,{held:new Set(),taps:['ArrowDown']}); }
 const glideAction = (extra={}) => ({kind:'moveBy',dx:0,dy:0,seconds:1,easing:'linear',...extra});
 
@@ -936,7 +936,7 @@ test('drop sensors still fire collision edges during realized passage',()=>{
 });
 test('drop filtered one-way pairs remain invisible and do not hold clearance',()=>{
   const {a,p,w}=dropScene();addCollisionLayer(w,'Ghost');
-  setCollisionFilter(a,{layer:'Ghost',collidesWith:[]});
+  setCollisionFilter(a,{collisionLayer:'Ghost',collidesWithLayers:['Ghost']});
   dropThroughOneWay(w,a.id);const pairs=step(w,0.1);
   assert.equal(pairs.some(pair=>pair.includes(p)),false);assert.equal(pairs.collisionEdges.begins.length,0);
   assert.equal(readOneWayPass(a),0);
@@ -979,7 +979,7 @@ test('drop fresh play reset clears countdown without serializing it',()=>{
   const {a,w}=dropScene();dropThroughOneWay(w,a.id);resetOverlaps(w);assert.equal(readOneWayPass(a),0);
 });
 test('drop codec before during and after has no runtime state and no migration',()=>{
-  const state=createEditorState(),a=state.addNode('rect');state.addRule(a,dropRule());
+  const state=createEditorState(),a=state.addNode('rect');assert.equal(state.addRule(a,dropRule()),true);
   const saved=serializeScene(state.root);dropThroughOneWay(state.root,a.id);
   assert.equal(readOneWayPass(a),30);assert.deepEqual(serializeScene(state.root),saved);
   const restored=deserializeScene(saved,name=>new Node(name));assert.equal(readOneWayPass(restored.children[0]),0);
@@ -1012,11 +1012,17 @@ test('mounted drop picker key targets and queue checkbox equal code API',()=>{
   const field=label=>doc.all().find(e=>e.tag==='label'&&e.children[0]===label)?.children.find(e=>e.tag==='input'||e.tag==='select');
   button('Add rule').onclick();let input=field('Then');assert.ok(input.options.some(o=>o.value==='dropThroughOneWay'));
   input.value='dropThroughOneWay';input.onchange();assert.equal(node.rules[0].then.kind,'dropThroughOneWay');
-  input=field('Target (blank means this node)');input.value='Actor';input.onchange();
+  input=field('Target (blank means this node)');input.value='Actor';input.oninput();
   let wait=doc.all().find(e=>e.tag==='label'&&e.textContent==='Wait for the current move to finish').children[0];
   wait.checked=true;wait.onchange();
   assert.deepEqual(node.rules[0].then,{kind:'dropThroughOneWay',target:{kind:'name',value:'Actor'},queued:true});
   const code=createEditorState(),other=code.addNode('rect');
   assert.equal(code.addRule(other,{...node.rules[0],id:'code'}),true);
   assert.deepEqual(other.rules[0].then,node.rules[0].then);
+});
+
+/** A removed collider is full clearance even though its recipient remains live. */
+test('drop clears a geometryless recipient on the next collision pass',()=>{
+  const {a,w}=dropScene();dropThroughOneWay(w,a.id);delete a.shape;
+  step(w,0.1);assert.equal(readOneWayPass(a),0);
 });
