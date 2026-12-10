@@ -343,3 +343,27 @@ test('mounted motor panel matches degree code API and signed free hinge arrow',(
   assert.equal(Object.hasOwn(state.root.joints[0],'motorStrength'),false);
   input('Hinge motor','off');assert.equal(state.root.joints[0].motorEnabled,false);
 });
+
+
+/** Exercise the production rules controls, not a replacement action editor. */
+import { jointMotorSpeedAction } from '../src/joints.js';
+test('mounted rules panel motor degree fields enabled states and code match shared API',()=>{
+  const errors=[],visual=uiFixture(undefined,errors),node=visual.activate('rect');
+  const all=()=>visual.doc.querySelector('#inspector').all();
+  const click=text=>{const e=all().find(n=>n.tagName==='button'&&n.textContent===text);assert.ok(e,text);e.onclick();};
+  const select=(label,value)=>{const e=all().find(n=>n.tagName==='label'&&n.children[0]===label)?.children.find(n=>n.tagName==='select');
+    assert.ok(e,label);e.value=value;e.onchange();};
+  click('Add rule');select('Then','setJointMotorSpeed');
+  assert.deepEqual(node.rules[0].then,jointMotorSpeedAction(90));
+  const field=visual.field('Motor speed (degrees/s)');assert.ok(field);field.value='-45';field.oninput();
+  assert.deepEqual(node.rules[0].then,jointMotorSpeedAction(-45));
+  field.value='Infinity';field.oninput();assert.deepEqual(node.rules[0].then,jointMotorSpeedAction(-45));
+  select('Motor on','off');assert.deepEqual(node.rules[0].then,jointMotorSpeedAction(-45,{on:false}));
+  select('Motor on','on');assert.deepEqual(node.rules[0].then,jointMotorSpeedAction(-45,{on:true}));
+  select('Motor on','unchanged');assert.deepEqual(node.rules[0].then,jointMotorSpeedAction(-45));
+  assert.equal(all().some(n=>n.tagName==='label'&&n.children[0]==='Target matching'),false);
+  assert.ok(all().some(n=>n.tagName==='pre'&&n.textContent.includes('jointMotorSpeedAction(-45)')));
+  assert.ok(all().some(n=>n.tagName==='p'&&n.textContent.includes('brakes relative spin')));
+  const stored=serializeScene(visual.state.root);assert.deepEqual(serializeScene(deserializeScene(stored,make)),stored);
+  assert.deepEqual(errors,[]);
+});
