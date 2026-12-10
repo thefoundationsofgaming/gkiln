@@ -177,6 +177,8 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
       const node = new Node(data.name);
       node.id = fresh.get(data);
       node.tags = copyTags(data.tags);
+      // Spawn preserves authored admission settings just like project decode.
+      if (data.queueDepthLimit !== undefined) node.queueDepthLimit = data.queueDepthLimit;
       for (const key of ['position', 'rotation', 'scale']) Object.assign(node.transform[key], data[key]);
       if (data.assetId !== undefined) node.assetId = data.assetId;
       if (data.shape) node.shape = { ...data.shape };
