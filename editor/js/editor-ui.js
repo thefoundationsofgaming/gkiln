@@ -961,6 +961,16 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       const filter = value.filter ?? 'name';
       select(panel, 'Overlap filter', [['any', 'Any node'], ['name', 'Exact node name'], ['tag', 'Tag']],
         filter, filter => update({ filter, name: '', tag: '' }));
+      // Collision targets offer existing names and tags as a working picker.
+      // The text field remains available for a target that will be spawned later.
+      if (['collidesWith','separatesFrom'].includes(value.kind) && filter !== 'any') {
+        const key = filter === 'tag' ? 'tag' : 'name';
+        const values = [...new Set(others.flatMap(other => key === 'tag' ? other.tags ?? [] : [other.name]))];
+        const current = value[key] ?? '';
+        if (current && !values.includes(current)) values.push(current);
+        select(panel,'Collision target',[['','Any body'],...values.filter(Boolean).map(text => [text,text])],
+          current,text => update({[key]:text}));
+      }
       if (filter === 'name') field('Other node name (blank means any)', 'text', value.name ?? '', name => update({ name }), panel);
       if (filter === 'tag') field('Other node tag (blank means any)', 'text', value.tag ?? '', tag => update({ tag }), panel);
     }
