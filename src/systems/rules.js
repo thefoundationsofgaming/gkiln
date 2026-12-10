@@ -18,14 +18,27 @@ const sessions = new WeakMap();
  * Omitted parent preserves legacy root landing. A selector requests world-space
  * owner origin plus offsets, converted into each matching parent's local space.
  * @param {object} template Serialized subtree, including attached data.
- * @param {object} [options] Optional x, y, cooldown and exact name/tag parent.
+ * atOwner chooses the actor rather than the legacy touch anchor. Explicit space
+ * opts into composed placement; omitted space keeps old additive root landing.
+ * Local offsets and initialVelocity use the actor full affine linear transform.
+ * Drift is converted to birth-parent space once, then existing physics owns it.
+ * X/Y are world units or actor-local units; Z and copied orientation stay intact.
+ * @param {object} [options] x, y, cooldown, parent, atOwner, space, initialVelocity.
  * @returns {object} Detached serializable action with no implicit parent field.
  */
-export function spawnAction(template, { x, y, cooldown, parent } = {}) {
+export function spawnAction(template, { x, y, cooldown, parent, atOwner, space, initialVelocity } = {}) {
+  if (atOwner !== undefined && typeof atOwner !== 'boolean') throw new TypeError('Invalid spawn owner option');
+  if (space !== undefined && !['local', 'world'].includes(space)) throw new TypeError('Invalid spawn space');
+  if (initialVelocity !== undefined && (!initialVelocity || typeof initialVelocity !== 'object'
+      || Array.isArray(initialVelocity) || ![initialVelocity.x, initialVelocity.y].every(Number.isFinite))) {
+    throw new TypeError('Spawn initial velocity requires finite X and Y');
+  }
   const selector = copyActionTarget(parent);
   return { kind: 'spawn', template: JSON.parse(JSON.stringify(template)),
     ...(x !== undefined && { x }), ...(y !== undefined && { y }),
     ...(cooldown !== undefined && { cooldown }),
+    ...(atOwner !== undefined && { atOwner }), ...(space !== undefined && { space }),
+    ...(initialVelocity !== undefined && { initialVelocity: { x: initialVelocity.x, y: initialVelocity.y } }),
     ...(selector !== undefined && { parent: selector }) }; 
 }
 
@@ -125,30 +138,43 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
     }
     return walk(world, [1, 0, 0, 1, 0, 0]);
   }
-  function spawn(rule, anchor) {
+  function spawn(rule, anchor, owner) {
+    if (rule.then.atOwner) anchor = owner;
     const parents = rule.then.parent === undefined ? [world]
       : resolveActionTargets(world, anchor, rule.then.parent, destroyed);
     // Snapshot recipients before births so tag dispatch stays finite and ordered.
     let spawned = false;
-    for (const parent of parents) spawned = spawnOne(rule, anchor, parent) || spawned;
+    for (const parent of parents) spawned = spawnOne(rule, anchor, parent, owner) || spawned;
     if (spawned) session.last.set(rule.then, session.time);
   }
-  function spawnOne(rule, anchor, parent) {
+  function spawnOne(rule, anchor, parent, owner) {
     const { when, then } = rule;
     const wait = then.cooldown ?? (when.kind === 'touch' ? TOUCH_SPAWN_COOLDOWN : 0);
     if (session.time - (session.last.get(rule.then) ?? -Infinity) < wait || session.count >= SPAWN_CAP) return;
-    let landing;
-    if (then.parent !== undefined) {
-      const origin = matrixOf(anchor), matrix = matrixOf(parent);
-      if (!origin || !matrix) return;
+    let landing, velocity;
+    // Legacy root placement remains additive unless composed placement is requested.
+    const composed = then.parent !== undefined || then.atOwner === true || then.space !== undefined;
+    if (composed || then.initialVelocity !== undefined) {
+      const origin = matrixOf(anchor), matrix = matrixOf(parent), actor = matrixOf(owner);
+      if (!origin || !matrix || !actor) return;
       const [a, b, c, d, x, y] = matrix;
       const det = a*d-b*c;
       // Like reparenting, a collapsed parent cannot honestly represent a landing.
       if (!det) return;
-      const dx = origin[4] + (then.x ?? 0) - x;
-      const dy = origin[5] + (then.y ?? 0) - y;
-      landing = { x: (d*dx-c*dy)/det, y: (a*dy-b*dx)/det };
-      if (![landing.x, landing.y].every(Number.isFinite)) return;
+      // Points receive translation; vectors never do. Full chains retain shear.
+      const vector = (vx, vy) => then.space === 'local'
+        ? [actor[0]*vx + actor[2]*vy, actor[1]*vx + actor[3]*vy] : [vx, vy];
+      if (composed) {
+        const [ox, oy] = vector(then.x ?? 0, then.y ?? 0);
+        const dx = origin[4] + ox - x, dy = origin[5] + oy - y;
+        landing = { x: (d*dx-c*dy)/det, y: (a*dy-b*dx)/det };
+        if (![landing.x, landing.y].every(Number.isFinite)) return;
+      }
+      if (then.initialVelocity !== undefined) {
+        const [vx, vy] = vector(then.initialVelocity.x, then.initialVelocity.y);
+        velocity = { kind: 'drift', vx: (d*vx-c*vy)/det, vy: (a*vy-b*vx)/det };
+        if (![velocity.vx, velocity.vy].every(Number.isFinite)) return;
+      }
     }
     const entries = [then.template];
     for (let i = 0; i < entries.length; i++) {
@@ -194,6 +220,8 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
     // Preserve the old additive landing byte for byte when no parent is supplied.
     born.transform.position.x = landing?.x ?? origin.x - rootPosition.x + (then.x ?? 0);
     born.transform.position.y = landing?.y ?? origin.y - rootPosition.y + (then.y ?? 0);
+    // This is a birth-time assignment, never a per-frame acceleration or reset.
+    if (velocity) born.behaviors.drift = velocity;
     session.count += entries.length;
     pending.push({ born, parent });
     return true;
@@ -275,7 +303,7 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
           }
         }
         else if (then.kind === 'changeVariable') changeVariable(world, then.variable, then.value);
-        else if (then.kind === 'spawn') spawn({ when, then }, then.target === undefined ? touched || node : node);
+        else if (then.kind === 'spawn') spawn({ when, then }, then.target === undefined ? touched || node : node, node);
         else if (then.kind === 'playSound') playSound({ when, then });
         else if (TARGETED_ACTIONS.includes(then.kind)) executeNodeAction(world, actor, then, destroyed);
         else if (then.kind === 'changeColor') {
