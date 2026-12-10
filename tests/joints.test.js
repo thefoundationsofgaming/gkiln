@@ -534,3 +534,148 @@ test('powered hinge retains spawn and queue admission protections',()=>{
   assert.throws(()=>spawnAction(snapshotNode(b),{initialVelocity:{x:Infinity,y:0}}));
   const sensor=body('sensor');sensor.behaviors.physics.sensor=true;w.addChild(sensor);step(w);near(length(w),0);
 });
+
+
+/**
+ * Motor rule contracts run through the real rule, movement and codec passes in
+ * ordinary CI. Fixed identities, explicit deltas and reduced keyboard snapshots
+ * make every result repeatable. No browser clock or alternate solver is used.
+ */
+import { jointMotorSpeedAction, copyJointMotorAction, setAttachedJointMotorSpeed,
+  DEFAULT_MOTOR_STRENGTH } from '../src/joints.js';
+import { createKeyState, reduceKey, consumeTaps } from '../src/key-state.js';
+import { createVariable, getVariable, setVariable } from '../src/variables.js';
+import { putSequencePreset } from '../src/rule-authoring.js';
+const motorKey={kind:'key',code:'KeyO',label:'o',mode:'tapped'};
+const motorPress={held:new Set(),taps:['KeyO']};
+const motorRule=(then,extra={})=>({id:'drive',when:motorKey,then,...extra});
+function ruleDoor(pair=false) {
+  const b=angular(body('b')),a=angular(body('a')),w=world(a,b);w.id='world';
+  a.behaviors.physics.sensor=b.behaviors.physics.sensor=true;
+  hinge(w,pair?{a:{nodeId:'a'}}:{});
+  return {w,a,b};
+}
+function keyDrive(w,b,speed,options={}) {
+  b.rules=[motorRule(jointMotorSpeedAction(speed,options))];
+  runRules(w,[],false,motorPress);
+}
+test('key motor rule creates a plain hinge motor then pair reaches authored relative speed',()=>{
+  const {w,a,b}=ruleDoor(true),j=w.joints[0];
+  keyDrive(w,b,90);assert.equal(w.joints[0],j);
+  assert.equal(j.motorEnabled,true);near(j.motorSpeed,Math.PI/2);
+  near(j.motorStrength,DEFAULT_MOTOR_STRENGTH);
+  near(b.behaviors.physics.spin,0);near(a.behaviors.physics.spin,0);
+  run(w,120);near(b.behaviors.physics.spin-a.behaviors.physics.spin,Math.PI/2);
+  assert.ok(b.transform.rotation.z>0);assert.ok(a.transform.rotation.z<0);
+});
+test('motor rule off stores speed and unchanged retains off until explicit reenable',()=>{
+  const {w,b}=ruleDoor();keyDrive(w,b,90,{on:false});run(w,20);
+  near(b.behaviors.physics.spin,0);assert.equal(w.joints[0].motorEnabled,false);
+  keyDrive(w,b,-60);assert.equal(w.joints[0].motorEnabled,false);run(w,20);near(b.behaviors.physics.spin,0);
+  keyDrive(w,b,-60,{on:true});run(w,60);near(b.behaviors.physics.spin,-Math.PI/3);
+  keyDrive(w,b,120,{on:false});const spin=b.behaviors.physics.spin;run(w,20);
+  near(b.behaviors.physics.spin,spin);near(w.joints[0].motorSpeed,2*Math.PI/3);
+});
+test('zero speed with on is a relative spin brake that holds, not a position servo',()=>{
+  const {w,a,b}=ruleDoor(true);keyDrive(w,b,120);run(w,100);
+  keyDrive(w,b,0,{on:true});run(w,60);
+  near(b.behaviors.physics.spin-a.behaviors.physics.spin,0);
+  const angle=b.transform.rotation.z-a.transform.rotation.z;
+  run(w,120);near(b.transform.rotation.z-a.transform.rotation.z,angle);assert.ok(angle>1);
+});
+test('no attached hinge warns once per firing and otherwise preserves project bytes',()=>{
+  const b=angular(body('b')),w=world(b);w.id='world';b.rules=[motorRule(jointMotorSpeedAction(45))];
+  const before=JSON.stringify(serializeScene(w)),warn=console.warn,messages=[];
+  try {console.warn=message=>messages.push(message);runRules(w,[],false,motorPress);}
+  finally {console.warn=warn;}
+  assert.equal(messages.length,1);assert.match(messages[0],/no attached live hinge/);
+  assert.equal(JSON.stringify(serializeScene(w)),before);assert.equal(w.joints,undefined);
+});
+for(const end of ['a','b'])test('motor action counts either attached endpoint '+end,()=>{
+  const {w,a,b}=ruleDoor(true);keyDrive(w,end==='a'?a:b,-45);near(w.joints[0].motorSpeed,-Math.PI/4);
+});
+test('motor rule changes all attached hinges and leaves unrelated kinds and strength alone',()=>{
+  const {w,b}=ruleDoor();hinge(w,{name:'Other',a:{nodeId:'b'},b:{nodeId:'a'},motorEnabled:false,motorStrength:30});
+  addJoint(w,{name:'Distance',kind:'RIGID',a:{nodeId:'a'},b:{nodeId:'b'}});
+  keyDrive(w,b,30);assert.equal(w.joints.length,3);near(w.joints[0].motorSpeed,Math.PI/6);
+  near(w.joints[1].motorSpeed,Math.PI/6);assert.equal(w.joints[1].motorEnabled,false);
+  near(w.joints[1].motorStrength,30);assert.equal(w.joints[2].motorSpeed,undefined);
+});
+for(const speed of [NaN,Infinity,-Infinity,'90',undefined])test('motor action rejects nonfinite or nonnumeric speed '+String(speed),()=>{
+  const s=createEditorState(),b=s.addNode('rect');
+  assert.throws(()=>jointMotorSpeedAction(speed));assert.throws(()=>copyJointMotorAction({kind:'setJointMotorSpeed',speed}));
+  assert.equal(s.addRule(b,motorRule({kind:'setJointMotorSpeed',speed})),false);
+  const p=serializeScene(s.root);p.world.children[0].rules=[motorRule({kind:'setJointMotorSpeed',speed})];
+  assert.throws(()=>validateProject(p));assert.deepEqual(b.rules,[]);
+});
+for(const on of [1,'yes',null])test('motor rule rejects nonboolean on '+String(on),()=>{
+  assert.throws(()=>jointMotorSpeedAction(30,{on}));
+});
+test('motor rules reject selectors rather than silently driving another node',()=>{
+  const s=createEditorState(),b=s.addNode('rect');
+  assert.equal(s.addRule(b,motorRule({...jointMotorSpeedAction(30),target:{kind:'name',value:b.name}})),false);
+});
+test('key reducer suppresses repeat and failed motor gate consumes that press',()=>{
+  const {w,b}=ruleDoor();createVariable(w,'ready',0);
+  b.rules=[motorRule(jointMotorSpeedAction(90),{conditions:[{kind:'exactly',variable:'ready',value:1}]})];
+  let keys=reduceKey(createKeyState(),{type:'press',code:'KeyO'});
+  keys=reduceKey(keys,{type:'press',code:'KeyO',repeat:true});assert.equal(keys.taps.length,1);
+  runRules(w,[],false,keys);assert.equal(w.joints[0].motorSpeed,undefined);
+  keys=consumeTaps(keys);setVariable(w,'ready',1);runRules(w,[],false,keys);
+  assert.equal(w.joints[0].motorSpeed,undefined);
+  keys=reduceKey(keys,{type:'release',code:'KeyO'});keys=reduceKey(keys,{type:'press',code:'KeyO'});
+  runRules(w,[],false,keys);near(w.joints[0].motorSpeed,Math.PI/2);
+  w.joints[0].motorSpeed=0;runRules(w,[],false,consumeTaps(keys));near(w.joints[0].motorSpeed,0);
+});
+test('queued key presses recheck motor conditions and preserve sibling and child order',()=>{
+  const {w,a,b}=ruleDoor(true);createVariable(w,'count',0);
+  a.rules=[motorRule({kind:'sequence',actions:[jointMotorSpeedAction(30),{kind:'changeVariable',variable:'count',value:1}]},
+    {conditions:[{kind:'exactly',variable:'count',value:0}]})];
+  b.rules=[motorRule(jointMotorSpeedAction(60))];
+  runRules(w,[],false,{held:new Set(),taps:['KeyO','KeyO']});
+  assert.equal(getVariable(w,'count'),1);near(w.joints[0].motorSpeed,Math.PI/3);
+});
+test('motor action roundtrips snapshots templates sequences and shared presets without unit drift',()=>{
+  const s=createEditorState(),b=s.addNode('rect');
+  const then=jointMotorSpeedAction(-45,{on:false});assert.equal(s.addRule(b,motorRule(then)),true);
+  s.putSequencePreset({id:'drive',name:'Drive',actions:[then]});
+  const p=serializeScene(s.root),c=deserializeScene(JSON.stringify(p),n=>new Node(n));
+  assert.deepEqual(serializeScene(c),p);assert.deepEqual(snapshotNode(c),snapshotNode(s.root));
+  const captured=spawnAction(snapshotNode(b));assert.deepEqual(captured.template.rules[0].then,then);
+  assert.equal(s.addRule(b,{id:'sequence',when:{kind:'worldStart'},then:{kind:'sequence',actions:[then]}}),true);
+  assert.equal(s.addRule(b,{id:'preset',when:{kind:'worldStart'},then:{kind:'runPreset',presetId:'drive'}}),true);
+  assert.deepEqual(serializeScene(deserializeScene(serializeScene(s.root),n=>new Node(n))),serializeScene(s.root));
+});
+test('preset node selector cannot redirect its actor-attached motor leaf',()=>{
+  const {w,a,b}=ruleDoor();putSequencePreset(w,{id:'drive',name:'Drive',actions:[jointMotorSpeedAction(25)]});
+  b.rules=[motorRule({kind:'runPreset',presetId:'drive',target:{kind:'name',value:a.name}})];
+  runRules(w,[],false,motorPress);near(w.joints[0].motorSpeed,25*Math.PI/180);
+});
+test('motor side effects preserve collision authority cap queue admission and spawn validation',()=>{
+  const {w,b}=ruleDoor();keyDrive(w,b,90);setQueueDepthLimit(b,0);
+  assert.equal(startMove(b,{kind:'moveBy',dx:1,dy:0,seconds:1,queued:true}),false);
+  assert.throws(()=>spawnAction(snapshotNode(b),{initialVelocity:{x:Infinity,y:0}}));
+  for(let i=1;i<64;i++)hinge(w,{name:'Pin '+i});assert.throws(()=>hinge(w,{name:'Overflow'}),/64/);
+  keyDrive(w,b,30);assert.equal(w.joints.length,64);
+  const wall=body('wall',0,0,null);wall.shape={kind:'rect',w:100,h:2,color:'#ffffff'};w.addChild(wall);
+  b.behaviors.physics.sensor=false;step(w);assert.ok(length(w)>1);near(wall.transform.position.y,0);
+});
+test('motor rule retains retirement identity instead of reviving replaced endpoints',()=>{
+  const {w,b}=ruleDoor();keyDrive(w,b,90);step(w);w.children=w.children.filter(n=>n!==b);
+  const replacement=angular(body('b'));w.addChild(replacement);
+  const warn=console.warn;try {console.warn=()=>{};assert.equal(setAttachedJointMotorSpeed(w,replacement,jointMotorSpeedAction(45)),0);}
+  finally {console.warn=warn;}assert.equal(w.joints.length,0);
+});
+test('motor rules deterministic replay and resumed snapshots agree',()=>{
+  function trial(){const {w,b}=ruleDoor();const out=[];
+    for(let i=0;i<100;i++){if(i===0)keyDrive(w,b,90);if(i===30)keyDrive(w,b,0,{on:true});
+      const dt=[1/60,1/120,1/50][i%3];update(w,dt);collectTouches(w,dt);out.push(JSON.stringify(serializeScene(w)));}return out;}
+  assert.deepEqual(trial(),trial());const {w,b}=ruleDoor();keyDrive(w,b,90);run(w,20);
+  const c=deserializeScene(serializeScene(w),n=>new Node(n));run(w,60);run(c,60);assert.deepEqual(serializeScene(w),serializeScene(c));
+});
+test('unused motor rule support leaves old projects and existing actions bit identical',()=>{
+  function trial(){const {w,b}=ruleDoor();b.rules=[{id:'color',when:{kind:'worldStart'},then:{kind:'changeColor',color:'#123456'}}];
+    runRules(w,[],true);const before=JSON.stringify(serializeScene(w));run(w,30);assert.equal(JSON.stringify(serializeScene(w)),before);
+    for(const k of ['motorEnabled','motorSpeed','motorStrength'])assert.equal(Object.hasOwn(w.joints[0],k),false);return before;}
+  assert.equal(trial(),trial());
+});
