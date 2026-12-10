@@ -47,6 +47,54 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
     state.setJoints((state.root.joints??[]).map(old=>old.name===selected?j:old));
     selected=j.name;
   }
+
+/**
+ * Distance, slider and hinge authoring door. Every mutation calls the same state/core API
+ * as code and one existing workspace transaction. Selection is session-only.
+ * The scene overlay draws composed world attachments, never local guesses.
+ * @param {Document} doc Host document. @param {Element} host Details column.
+ * @param {object} state Shared editor state. @param {object} options Lifecycle.
+ * @returns {{draw:Function}} Overlay and cheap panel synchronization per frame.
+ */
+export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
+  host.querySelector('#joints-panel')?.remove();
+  const panel=doc.createElement('section'); panel.id='joints-panel';
+  panel.setAttribute('aria-label','Joints');
+  const title=doc.createElement('h2'); title.textContent='Joints'; panel.append(title);
+  const help=doc.createElement('p');
+  help.textContent='Pick node attachments or one fixed world point. Offsets follow the full composed transform. Walls win constraint conflicts. Hinges alone carry torque; place a door origin at its hinge.';
+  panel.append(help); host.append(panel);
+  let selected='',signature='';
+  const content=doc.createElement('div'); panel.append(content);
+  function nodes() { return state.listNodes().map(row=>row.node); }
+  function button(label,run,parent=content) {
+    const b=doc.createElement('button'); b.type='button'; b.textContent=label;
+    b.addEventListener('click',()=>{if(!active())return; try {run();} catch(e){report(e.message);} });
+    parent.append(b); return b;
+  }
+  function field(label,value,apply,type='number',parent=content) {
+    const l=doc.createElement('label'),input=doc.createElement('input');
+    l.textContent=label; input.type=type; input.value=value; input.setAttribute('aria-label',label);
+    if(type==='number') input.step='any';
+    input.addEventListener('change',()=>{
+      if(!active())return;
+      try {apply(type==='number'?Number(input.value):input.value); commit();}
+      catch(e){report(e.message);render();}
+    }); l.append(input); parent.append(l); return input;
+  }
+  function select(label,values,value,apply,parent=content) {
+    const l=doc.createElement('label'),input=doc.createElement('select');
+    l.textContent=label; input.setAttribute('aria-label',label);
+    for(const [key,name] of values) {const o=doc.createElement('option');o.value=key;o.textContent=name;input.append(o);}
+    input.value=value;
+    input.addEventListener('change',()=>{if(!active())return;try{apply(input.value);}catch(e){report(e.message);render();}});
+    l.append(input); parent.append(l); return input;
+  }
+  function commit() {changed();signature='';render();}
+  function replace(j) {
+    state.setJoints((state.root.joints??[]).map(old=>old.name===selected?j:old));
+    selected=j.name;
+  }
   function render() {
     content.replaceChildren();
     const list=state.root.joints??[], all=nodes();
@@ -99,8 +147,20 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
     }
     if(j.kind==='HINGE') {
       const note=doc.createElement('p');
-      note.textContent='Rigid point hinge. Blank angles mean free swing; equal bounds lock. Angles are degrees from the authored initial pose, not absolute rotation. Stops clamp outward spin with no bounce or motor. Enable angular response on a door and keep its origin near the hinge. Offset origins may wobble.';
+      note.textContent='Rigid point hinge. Blank angles mean free swing; equal bounds lock. Angles are degrees from the authored initial pose, not absolute rotation. Stops clamp outward spin and outrank the optional speed motor. Spin alone does not roll or translate. Enable angular response on a door and keep its origin near the hinge. Offset origins may wobble.';
       content.append(note);
+      // All edits pass through setJoints in radians, including the toggle.
+      select('Hinge motor',[['off','Off'],['on','On']],j.motorEnabled===true?'on':'off',v=>{
+        replace({...j,motorEnabled:v==='on'});commit();
+      });
+      field('Motor speed degrees per second', (j.motorSpeed??0)*180/Math.PI,
+        v=>replace({...j,motorSpeed:v*Math.PI/180}));
+      field('Motor strength degrees per second squared (blank 360)',
+        j.motorStrength===undefined?'':j.motorStrength*180/Math.PI,v=>{
+          const next={...j};
+          if(v.trim()==='')delete next.motorStrength;else next.motorStrength=Number(v)*Math.PI/180;
+          replace(next);
+        },'text');
       for(const key of ['minAngle','maxAngle']) {
         field(key==='minAngle'?'Minimum angle degrees (blank unbounded)':'Maximum angle degrees (blank unbounded)',
           j[key] === undefined ? '' : j[key]*180/Math.PI,v=>{
@@ -132,7 +192,9 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
     content.append(warning);
     const code=doc.createElement('pre');code.textContent="import { addJoint } from './src/joints.js';\naddJoint(world, "+JSON.stringify(j.kind==='HINGE'?{...j,
       ...(j.minAngle!==undefined&&{minAngle:j.minAngle*180/Math.PI}),
-      ...(j.maxAngle!==undefined&&{maxAngle:j.maxAngle*180/Math.PI})}:j,null,2)+');';
+      ...(j.maxAngle!==undefined&&{maxAngle:j.maxAngle*180/Math.PI}),
+      ...(j.motorSpeed!==undefined&&{motorSpeed:j.motorSpeed*180/Math.PI}),
+      ...(j.motorStrength!==undefined&&{motorStrength:j.motorStrength*180/Math.PI})}:j,null,2)+');';
     code.style.whiteSpace='pre-wrap';code.style.overflowWrap='anywhere';content.append(code);
     button('Remove selected joint',()=>{state.setJoints(list.filter(old=>old.name!==selected));selected='';commit();});
     signature=JSON.stringify([all.map(n=>[n.id,n.name]),state.root.joints]);
@@ -157,6 +219,18 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
         ctx.fillStyle='#ffe0a6';
       }
     }
+    // Signed tangent arrow also works for a free hinge without an allowed wedge.
+    if(j.kind==='HINGE' && j.motorEnabled===true && j.motorSpeed) {
+      const angles=hingeAngles(state.root,j);
+      if(angles) {
+        const ray=angles.base+angles.angle,sign=Math.sign(j.motorSpeed);
+        const x=a.x+48*Math.cos(ray),y=a.y+48*Math.sin(ray);
+        const tx=-Math.sin(ray)*sign,ty=Math.cos(ray)*sign;
+        ctx.beginPath();ctx.moveTo(x-10*tx,y-10*ty);ctx.lineTo(x+10*tx,y+10*ty);
+        ctx.lineTo(x+4*tx+4*ty,y+4*ty-4*tx);ctx.moveTo(x+10*tx,y+10*ty);
+        ctx.lineTo(x+4*tx-4*ty,y+4*ty+4*tx);ctx.strokeStyle='#ffd170';ctx.stroke();
+      }
+    }
     if(j.kind==='SLIDER') {
       const axis=jointAxis(state.root,j);
       if(axis) {
@@ -176,3 +250,4 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
     ctx.restore();
   }};
 }
+  
