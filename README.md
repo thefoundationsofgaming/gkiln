@@ -3925,3 +3925,55 @@ language action to set motor speed, SPRING hinge, limit bounce, rotational sweep
 spawn-recipe joints, per-part mass in joints, center of mass and rolling from
 spin. Code can change the speed today through setJoints. No new dependency or
 schema change is introduced.
+
+
+## Key rules for hinge motor speed
+
+December 10, 2026. A door can now answer a key without handwritten runtime code. Choose **Set joint motor speed** in the selected node's Rules panel. The action is `setJointMotorSpeed`, using the existing when-then rule and key-pressed trigger. The rule belongs to the acting node. Every live HINGE attached to that node at either endpoint receives the speed, including multiple hinges. It does not select joints by name, follow node selectors, or drive distance or slider joints.
+
+### Controls and meaning
+
+- **Motor speed (degrees/s)** is required, finite and signed. Positive means B forward relative to A, in the same turn convention as hinge limits. The panel and `jointMotorSpeedAction` code helper accept degrees per second; serialized action `speed` is radians per second.
+- **Motor on** has three states: Leave unchanged omits `on`, On stores true, Off stores false. This explicit three-state toggle preserves absence. An existing motor keeps its enabled state and strength unless the rule explicitly changes enabled state.
+- First use on a plain hinge creates enabled true, the supplied speed and default strength, 360 degrees per second squared stored in radians. Explicit Off overrides that initial enabled state. Speed remains required even when Off, and is saved for later.
+- **Zero with the motor on is a brake.** It approaches zero relative spin at the motor's acceleration cap and holds zero. It does not snap to an angle or hold a world position. Two moving endpoints can retain common spin while their relative spin is zero. Off is not braking; it removes drive without erasing existing spin.
+- No attached live hinge gives one console warning per firing and otherwise does nothing. Existing impossible movement targets silently return false; this new action's explicit warning does not change their convention. Same-body or immovable hinges keep their existing inert solver behavior.
+
+### A door through the panels
+
+Create a rectangle from Palette, put its origin near the intended pin, attach Physics and enable Angular response in Inspector. Add a hinge in Joints from a fixed world point to the rectangle's local origin. Enable the hinge motor, initially at zero, and leave strength blank for the default cap. Keep gravity zero for a pure spin demonstration. Bounds are optional; outward drive never overrides a stop.
+
+On that rectangle add a rule: When Key pressed, record O, Then Set joint motor speed, speed 90, Motor on On. Add a second key-pressed rule for B with speed 0 and Motor on On. Play and press O to accelerate the door to 90 degrees per second relative to its anchor. Press B to brake, not disable. A negative speed can close or reverse instead. Both keys use the existing physical-press reducer, so browser repeat does not invent taps.
+
+### The same code API
+
+The code shown beside the controls uses the same helper and validated editor state:
+
+```js
+import { jointMotorSpeedAction } from './src/joints.js';
+
+state.addRule(door, {
+  when: { kind: 'key', code: 'KeyO', label: 'o', mode: 'tapped' },
+  then: jointMotorSpeedAction(90, { on: true })
+});
+state.addRule(door, {
+  when: { kind: 'key', code: 'KeyB', label: 'b', mode: 'tapped' },
+  then: jointMotorSpeedAction(0, { on: true })
+});
+// Omit the flag to preserve an existing enabled state.
+const keepEnabledState = jointMotorSpeedAction(-45);
+// Canonical records use radians and are validated without unit conversion.
+// {kind:'setJointMotorSpeed', speed:Math.PI/2, on:true}
+```
+
+`copyJointMotorAction` validates canonical records. Speed must be a finite number, not a numeric string; optional on must be boolean. The editor-state API rejects invalid edits atomically and the codec rejects invalid imports. Node targets are not accepted on this leaf. In a shared preset the motor leaf always uses the firing actor, even when the preset invocation has a node target for its other leaves.
+
+### Timing, preservation and limits
+
+Movement, collision, rules, render remains the frame order. A rule stores motor data during the rules pass; the motor changes spin on the next movement pass before gravity, never in the middle of the current solve. Conditions recheck for each firing. A failed condition consumes that press. Parent-before-child and rule-array order remain, and later actions can see earlier writes. Sequences and presets share these semantics.
+
+The servo retains inverse origin inertia sharing, acceleration strength, signed B-minus-A speed and spin-only response. Hinge stops outrank outward drive; collision retains final authority after joints. This is not a center-of-mass solver or rolling model. Project serialization, snapshots and captured node templates roundtrip the action without changing units. Joints remain project-owned, so a spawned recipe does not acquire cross-instance joints. Retired endpoints cannot be revived by reusing their IDs. Old projects gain no motor defaults just because support exists.
+
+Deterministic ordinary CI tests exercise key firing, plain-hinge creation, disable and reenable, relative zero-speed braking and holding, all attached hinges and either endpoint, explicit warned no-op, finite validation, consumed failed conditions, codec and templates, shared presets, replay, collision priority, queue and spawn protections. Mounted production rules controls exercise the actual degree field and all three enabled states against the shared code helper.
+
+Open ground: joint name selectors, position servos, slider motors, a separate MOTOR kind, SPRING hinge, limit bounce, rotational sweep, spawn-recipe joints, per-part mass in joints, center of mass, rolling from spin and residual-time multi-impact integration. No dependency or schema change is introduced.
