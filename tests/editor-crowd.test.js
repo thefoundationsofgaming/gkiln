@@ -387,3 +387,42 @@ test('mounted traction checkbox preserves physics data and matches code API',()=
   assert.deepEqual(a.behaviors,before);const saved=serializeScene(visual.state.root);
   assert.deepEqual(serializeScene(deserializeScene(saved,make)),saved);assert.deepEqual(errors,[]);
 });
+
+
+/**
+ * The mounted Physics handlers share records with code. Do not refresh between
+ * sibling numeric edits: real fields remain mounted and must read current data.
+ * The overlay contract measures its actual Canvas drawing calls in world space.
+ */
+import { drawServoTarget } from '../editor/js/joints-panel.js';
+test('mounted position servo fields preserve siblings and match code',()=>{
+  const errors=[],visual=uiFixture(undefined,errors),code=createEditorState();
+  const a=visual.activate('rect'),b=code.addNode('rect');
+  const all=()=>visual.doc.querySelector('#inspector').all();
+  all().find(n=>n.tagName==='button'&&n.textContent==='Attach Physics').onclick();
+  const toggle=visual.field('Position servo');assert.ok(toggle);toggle.checked=true;toggle.onchange();
+  const x=visual.field('Servo target X world'),y=visual.field('Servo target Y world');
+  const speed=visual.field('Servo speed'),strength=visual.field('Servo strength');
+  assert.ok(x&&y&&speed&&strength);assert.equal(Number(speed.value),120);assert.equal(Number(strength.value),360);
+  x.value='320';x.oninput();y.value='240';y.oninput();
+  speed.value='90';speed.oninput();strength.value='180';strength.oninput();
+  code.attachBehavior(b,{kind:'physics',gravityScale:1,positionServo:{enabled:true,target:{x:320,y:240},speed:90,strength:180}});
+  assert.deepEqual(a.behaviors,b.behaviors);
+  const before=structuredClone(a.behaviors);
+  for(const [field,value] of [[x,'Infinity'],[y,'NaN'],[speed,'0'],[strength,'-1']]) {
+    field.value=value;field.oninput();assert.deepEqual(a.behaviors,before);
+  }
+  const off=visual.field('Position servo');off.checked=false;off.onchange();
+  code.attachBehavior(b,{...b.behaviors.physics,positionServo:{...b.behaviors.physics.positionServo,enabled:false}});
+  assert.deepEqual(a.behaviors,b.behaviors);
+});
+test('servo selected target overlay follows world camera and enabled state',()=>{
+  const state=createEditorState(),n=state.addNode('rect');
+  state.attachBehavior(n,{kind:'physics',positionServo:{enabled:true,target:{x:30,y:40}}});
+  const calls=[],ctx={save(){},restore(){},beginPath(){},arc(...a){calls.push(['arc',...a]);},
+    fill(){},stroke(){},moveTo(...a){calls.push(['move',...a]);},lineTo(...a){calls.push(['line',...a]);}};
+  drawServoTarget(ctx,n,{x:10,y:-20,zoom:2});
+  assert.deepEqual(calls[0],['arc',70,60,9,0,Math.PI*2]);assert.equal(calls.length,5);
+  calls.length=0;n.behaviors.physics.positionServo.enabled=false;drawServoTarget(ctx,n,{x:0,y:0,zoom:1});
+  drawServoTarget(ctx,null,{x:0,y:0,zoom:1});assert.deepEqual(calls,[]);
+});
