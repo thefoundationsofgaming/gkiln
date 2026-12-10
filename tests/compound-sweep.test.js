@@ -1274,8 +1274,8 @@ test('part mass codec snapshots templates and spawned instances detach and round
   assert.deepEqual(serializeScene(copy),saved);assert.equal(copy.children[0].collisionParts[0].mass,9);
   runRules(copy,[],true);const born=copy.children.at(-1);assert.equal(born.collisionParts[0].mass,9);
   born.collisionParts[0].mass=3;assert.equal(copy.children[2].rules[0].then.template.collisionParts[0].mass,9);
-  const bad=structuredClone(saved);bad.scene.children[0].collisionParts[0].mass=0;
-  assert.equal(validateProject(bad),false);
+  const bad=structuredClone(saved);bad.world.children[0].collisionParts[0].mass=0;
+  assert.throws(()=>validateProject(bad));
 });
 test('gravity accelerates heavy and light parts equally',()=>{
   const trial=mass=>{const a=solid(box());setCollisionParts(a,[{...part(),mass}]);
