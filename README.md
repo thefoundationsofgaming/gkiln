@@ -1355,3 +1355,87 @@ The existing replace, rotation and scale matrices remain active in CI.
 Queueing rotation and scale channels, named sequences, looping a queue,
 cancelling one queued item without clearing the rest, and queue depth limits
 remain open. This is explicit move choreography only, not a general scheduler.
+
+
+## Multiplicative scale glides
+
+Scale by sits beside Scale to in the visual action editor. Scale to still chooses
+an absolute local scale. Scale by captures the recipient's current local scale
+when the action starts, multiplies it by the requested factors, and glides from
+that captured start to the product over Seconds. It uses the same linear,
+ease-in, ease-out and smooth easings and exact endpoint assignment as Scale to.
+Repeated completed actions compound: starting at one, a factor of 1.5 reaches
+1.5, another 1.5 reaches 2.25, and a factor of 0.5 then reaches 1.125.
+
+The transform model has separate X and Y scale axes. Action data therefore uses
+x and y factors, in the same shape as Scale to, and never changes Z. The editor
+defaults to a shared Factor field that writes both axes. Select Separate factors
+to expose Factor X and Factor Y, or turn it off to copy X to Y and return to one
+field. Duration and easing stay visible in either shape.
+
+Both factors must be finite positive numbers. One is a legal no-op glide, even
+with a positive duration. Zero, negative, string and non-finite factors are
+rejected without changing the node or replacing its current glide. The error
+identifies the bad axis and value. There is no silent numeric coercion or clamp:
+zero would collapse a node and a negative factor would introduce mirroring, not
+ordinary multiplicative growth. Existing signed or zero local scales and the
+older absolute Scale to action keep their prior meaning; positive multiplication
+does not introduce a new sign inversion.
+
+Scale by is replacement-only on the scale channel. Starting either Scale by or
+Scale to replaces that channel from its current interpolated value, not from the
+previous start or destination. There is no scale queue flag. Move queues remain
+independent, and neither rotation nor position is cancelled by a scale action.
+Factor one still owns the scale channel for its duration, including pulse
+suppression. Pulse phase and scale writes pause during any scale glide and
+resume on the movement pass after it lands, exactly as before.
+
+The optional target is the same selector used by the other node-scoped actions.
+Leave the visual target blank, or omit target in code, to affect the owner.
+Exact-name and tag selectors affect every matching live node in tree order,
+parent before children. Matching is case-sensitive. Each recipient captures its
+own current scale. An explicit empty selector or a missing match affects nobody.
+Conditions still belong to the rule owner, not to the recipients.
+
+Pause freezes the play clock and therefore the glide; resuming does not count
+paused wall time. A Stop rule cancels pending transform channels at their current
+values. Editor Stop discards the disposable preview world, so neither its scale
+nor its unfinished work can leak into the editing workspace.
+
+### Scale by from code
+
+Both visual rules and code use the same movement core, validation, easing and
+target resolution. The by-ID helper returns whether any recipient accepted the
+action. Invalid factors throw a RangeError with the shared factor diagnostic;
+the lower-level copyMoveAction keeps its existing null-on-invalid contract and
+startMove returns false without mutation. Invalid visual edits restore the last
+accepted data and show the same diagnostic.
+
+```js
+import { scaleBy } from './src/systems/movement.js';
+
+// Uniform growth over one play second.
+scaleBy(playWorld, nodeId, { x: 1.5, y: 1.5, seconds: 1 });
+// Independent factors on every node with the exact tag.
+scaleBy(playWorld, nodeId, { x: 2, y: 0.5, seconds: 1, easing: 'smooth',
+  target: { kind: 'tag', value: 'actors' } });
+// Equivalent rule data for the shared authoring API.
+state.addRule(node, { when: { kind: 'worldStart' }, then: {
+  kind: 'scaleBy', x: 1.5, y: 1.5, seconds: 1, easing: 'linear'
+} });
+```
+
+Only action definitions serialize. Captured endpoints, elapsed time and channel
+ownership remain disposable runtime state. No schema bump or migration is
+needed: like Scale to, Scale by adds a supported kind within the existing rule
+envelope, not a new project field. Existing projects, actions and absent flags
+remain unchanged. Export, import, copy and the code authoring path preserve the
+same factors, duration, easing and optional target.
+
+The headless CI suite exercises all easing samples against the play clock,
+compounding, no-op factors, atomic invalid input, separate axes, replacements,
+target order, pause, Stop, pulse, unchanged old data, serialization, determinism,
+code parity and the actual visual factor controls. This extends existing canon;
+DESIGN.md and ROADMAP.md need no append for an engineering addition within those
+rulings. Open ground remains scale-by queueing if ever wanted, snapping scale
+factors, and minimum or maximum scale clamps. None is silently supplied today.
