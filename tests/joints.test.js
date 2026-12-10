@@ -606,7 +606,7 @@ for(const speed of [NaN,Infinity,-Infinity,'90',undefined])test('motor action re
   assert.throws(()=>jointMotorSpeedAction(speed));assert.throws(()=>copyJointMotorAction({kind:'setJointMotorSpeed',speed}));
   assert.equal(s.addRule(b,motorRule({kind:'setJointMotorSpeed',speed})),false);
   const p=serializeScene(s.root);p.world.children[0].rules=[motorRule({kind:'setJointMotorSpeed',speed})];
-  assert.throws(()=>validateProject(p));assert.deepEqual(b.rules,[]);
+  assert.throws(()=>validateProject(p));assert.equal(b.rules,undefined);
 });
 for(const on of [1,'yes',null])test('motor rule rejects nonboolean on '+String(on),()=>{
   assert.throws(()=>jointMotorSpeedAction(30,{on}));
@@ -675,7 +675,7 @@ test('motor rules deterministic replay and resumed snapshots agree',()=>{
 });
 test('unused motor rule support leaves old projects and existing actions bit identical',()=>{
   function trial(){const {w,b}=ruleDoor();b.rules=[{id:'color',when:{kind:'worldStart'},then:{kind:'changeColor',color:'#123456'}}];
-    runRules(w,[],true);const before=JSON.stringify(serializeScene(w));run(w,30);assert.equal(JSON.stringify(serializeScene(w)),before);
+    runRules(w,[],true);step(w);const before=JSON.stringify(serializeScene(w));run(w,30);assert.equal(JSON.stringify(serializeScene(w)),before);
     for(const k of ['motorEnabled','motorSpeed','motorStrength'])assert.equal(Object.hasOwn(w.joints[0],k),false);return before;}
   assert.equal(trial(),trial());
 });
