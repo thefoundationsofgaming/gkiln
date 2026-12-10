@@ -971,6 +971,18 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       }
       // The optional body flag overrides all parts, using the same validated API.
       if (kind === 'physics') {
+        // Both authoring doors replace the same validated behavior atomically.
+        const angularLabel = doc.createElement('label'), angular = doc.createElement('input');
+        angular.type = 'checkbox'; angular.checked = behavior.angularResponse === true;
+        angularLabel.append('Angular response',angular); section.append(angularLabel);
+        angular.onchange = () => {
+          if (!playing) api.attachBehavior(node,{...node.behaviors[kind],angularResponse:angular.checked});
+        };
+        field('Spin (rad/s)', 'number', behavior.spin ?? 0, value =>
+          api.attachBehavior(node,{...node.behaviors[kind],spin:value}),section);
+        const angularHelp = doc.createElement('p');
+        angularHelp.textContent = 'Origin-based rotation, not center of mass. Opt in for spin and impact torque. Code: state.attachBehavior(node, {kind:"physics", angularResponse:true, spin:1}); Spin is radians per second; gravity and joints apply no torque.';
+        section.append(angularHelp);
         const wrapper = doc.createElement('label'), input = doc.createElement('input');
         input.type = 'checkbox'; input.checked = behavior.sensor === true;
         wrapper.append('Physics sensor',input); section.append(wrapper);
