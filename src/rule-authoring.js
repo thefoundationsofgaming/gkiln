@@ -137,6 +137,10 @@ export function sequencePresetReferences(root, id) {
     for (const child of node.children ?? []) visit(child);
   }
   visit(root.world ?? root);
+  // Preset-owned spawn templates are authored rules too, even before first use.
+  for (const preset of listSequencePresets(root)) for (const action of preset.actions) {
+    if (action.kind === 'spawn' && action.template) visit(action.template);
+  }
   return references;
 }
 
