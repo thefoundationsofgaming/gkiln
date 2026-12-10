@@ -414,6 +414,10 @@ export function sweepTranslation(a,b,travel) {
 function sweptContact(a,b,old) {
   const aa = old.get(a.node), bb = old.get(b.node);
   if (!aa || !bb || aa.length !== a.shapes.length || bb.length !== b.shapes.length) return null;
+  // A compound that began penetrating is a discrete-recovery case as a whole,
+  // not a new swept hit from a different trailing part later in the same frame.
+  const tolerance = 1e-10*Math.max(1,...[...aa,...bb].flatMap(s=>[length(s.u),length(s.v)]));
+  if (aa.some(x=>bb.some(y=>(contactTranslation(x,y)?.depth ?? 0)>tolerance))) return null;
   const da = sub(center(a.shapes[0]),center(aa[0])), db = sub(center(b.shapes[0]),center(bb[0]));
   const travel = sub(da,db);
   let best = null;
