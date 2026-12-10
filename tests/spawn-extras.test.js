@@ -156,13 +156,14 @@ test('spawn own mass controls inverse-mass separation from another solid', () =>
   f.world.addChild(other); collectTouches(f.world,0.1);
   near(born.transform.position.x,-0.25); near(other.transform.position.x,1.75);
 });
-test('spawn extras do not invent continuous collision and can tunnel', () => {
+test('spawn fast projectile meets thin wall at first impact and bounces', () => {
   const f = fixture(); f.source.behaviors.physics = {kind:'physics',mass:1,bounce:1,friction:0};
   const born = arm(f,{initialVelocity:{x:100,y:0}});
   const wall = node('Wall'); wall.shape = {kind:'rect',w:2,h:100,color:'#ffffff'};
   wall.transform.position.x = 5; f.world.addChild(wall);
   update(f.world,1); collectTouches(f.world,1);
-  near(born.transform.position.x,100); near(born.behaviors.drift.vx,100);
+  // Radius one meets the wall left face at four when its center reaches three.
+  near(born.transform.position.x,3); near(born.behaviors.drift.vx,-100);
 });
 test('spawn rejects a collapsed destination before allocating a numbered identity', () => {
   const f = fixture(); f.parent.transform.scale.x = 0;
