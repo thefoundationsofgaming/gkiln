@@ -578,18 +578,71 @@ function translate(entry,x,y) {
  * Scripted glides are never read or rewritten. Drift is stored in parent space,
  * so both projection and damping operate in world space before converting back.
  */
-function respondVelocity(entry,normal,dt) {
+function respondVelocity(entry,normal,dt,traction=false) {
   const settings = solid(entry), drift = entry.node.behaviors?.drift;
   if (!settings || drift?.kind !== 'drift') return;
   const [a,b,c,d] = entry.parent;
   const v = [a*drift.vx+c*drift.vy,b*drift.vx+d*drift.vy];
   const incoming = dot(v,normal), outgoing = incoming > 0 ? -incoming*settings.bounce : incoming;
-  const damping = Math.exp(-settings.friction*dt);
+  const damping = traction ? 1 : Math.exp(-settings.friction*dt);
   const x = normal[0]*outgoing+(v[0]-normal[0]*incoming)*damping;
   const y = normal[1]*outgoing+(v[1]-normal[1]*incoming)*damping;
   [drift.vx,drift.vy] = localVector(entry.parent,x,y);
   // The actual node-owned linear impulse includes normal stopping/bounce and tangent friction.
   return [(x-v[0])*settings.mass,(y-v[1])*settings.mass];
+}
+
+/**
+ * Exchange contact slip through a node-owned Drift response, not impact torque.
+ * One traction-enabled angular endpoint activates the pair. Only angular physics
+ * endpoints accept reactions; angular-off and nonphysics partners are kinematic
+ * surfaces. Their measured frame velocity still contributes to relative slip.
+ * The contact arm is measured from the node origin, never a center of mass.
+ *
+ * Friction remains an inverse-second rate. The larger endpoint coefficient sets
+ * the pair budget: remove at most 1-exp(-friction*dt) of current slip. The exact
+ * effective inverse mass includes cross(arm,tangent)^2/inertia at each movable
+ * endpoint. This bounds the impulse by both that budget and the no-slip impulse.
+ * Unlike correction/impact torque this response has no twenty-radian clamp:
+ * its coupled linear and angular changes must use the same slip-limited impulse.
+ * @param {object} a First response entry. @param {object} b Second entry.
+ * @param {object} hit Already admitted, resolved contact with origin arms.
+ * @param {Map} velocity Incoming measured world translation velocities.
+ * @param {number} dt Positive fixed step in seconds.
+ */
+function respondTraction(a,b,hit,velocity,dt) {
+  const t = [-hit.normal[1],hit.normal[0]];
+  const endpoint = (entry,arm) => {
+    const p = solid(entry), parent = entry.parent;
+    const sign = Math.sign(parent[0]*parent[3]-parent[1]*parent[2]);
+    const inertia = p?.angularResponse === true ? momentOfInertia(entry.node,parent) : 0;
+    const movable = p?.angularResponse === true && inertia > 0 && Number.isFinite(inertia);
+    const spin = p?.angularResponse === true ? (p.spin ?? 0)*sign : 0;
+    return {entry,p,arm:arm ?? [0,0],sign,spin,
+      inverseMass:movable ? 1/p.mass : 0, inverseInertia:movable ? 1/inertia : 0};
+  };
+  const aa = endpoint(a,hit.armA), bb = endpoint(b,hit.armB);
+  const contactSpeed = e => dot(velocity.get(e.entry.node),t)+e.spin*cross(e.arm,t);
+  const slip = contactSpeed(aa)-contactSpeed(bb);
+  const effective = [aa,bb].reduce((sum,e)=>sum+e.inverseMass+cross(e.arm,t)**2*e.inverseInertia,0);
+  if (!effective || !Number.isFinite(effective) || !Number.isFinite(slip) || !slip) return;
+  const rate = Math.max(aa.p?.friction ?? 0,bb.p?.friction ?? 0);
+  const budget = Math.min(1,Math.max(0,-Math.expm1(-rate*dt)));
+  const impulse = -slip/effective*budget;
+  if (!Number.isFinite(impulse) || !impulse) return;
+  for (const [e,j] of [[aa,impulse],[bb,-impulse]]) {
+    if (!e.inverseMass) continue;
+    const delta = t.map(v=>v*j*e.inverseMass);
+    const local = localVector(e.entry.parent,...delta);
+    const old = e.entry.node.behaviors.drift;
+    const vx = (old?.vx ?? 0)+local[0], vy = (old?.vy ?? 0)+local[1];
+    const spin = (e.p.spin ?? 0)+cross(e.arm,t)*j*e.inverseInertia*e.sign;
+    if (![vx,vy,spin].every(Number.isFinite)) continue;
+    // A spin-only wheel acquires its first node-owned linear response here.
+    e.entry.node.behaviors.drift = {kind:'drift',vx,vy};
+    e.p.spin = spin;
+    velocity.set(e.entry.node,velocity.get(e.entry.node).map((v,i)=>v+delta[i]));
+  }
 }
 
 /**
@@ -812,9 +865,12 @@ export function resolvePhysics(world,dt) {
     Object.defineProperty(pair,'impactSpeed',{value:Math.max(0,
       dot(sub(velocity.get(a.node),velocity.get(b.node)),hit.normal))});
     resolved.push(pair);
-    const ja = respondVelocity(a,hit.normal,dt), jb = respondVelocity(b,hit.normal.map(n=>-n),dt);
+    const traction = [a,b].some(e=>solid(e)?.angularResponse === true && solid(e)?.traction === true);
+    // Preserve the exact old arithmetic when neither endpoint opts in.
+    const ja = respondVelocity(a,hit.normal,dt,traction), jb = respondVelocity(b,hit.normal.map(n=>-n),dt,traction);
     const kicks = torque.get(key(i,j)) ?? [0,0];
     applyContactSpin(a,kicks[0]+(hit.armA && ja ? cross(hit.armA,ja) : 0));
     applyContactSpin(b,kicks[1]+(hit.armB && jb ? cross(hit.armB,jb) : 0));
+    if (traction) respondTraction(a,b,hit,velocity,dt);
   }
 }
