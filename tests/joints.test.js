@@ -7,7 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Node } from '../src/node.js';
-import { addJoint, setJoints, copyJoints, jointPoints, jointWarning, MAX_JOINTS, JOINT_CORRECTION, JOINT_ITERATIONS } from '../src/joints.js';
+import { addJoint, setJoints, copyJoints, jointPoints, jointWarning, jointAxis, MAX_JOINTS, JOINT_CORRECTION, JOINT_ITERATIONS } from '../src/joints.js';
 import { copyBehavior, update, startMove, setQueueDepthLimit, readQueueState } from '../src/systems/movement.js';
 import { collectTouches } from '../src/systems/collision.js';
 import { executeNodeAction, runRules, spawnAction, SPAWN_CAP } from '../src/systems/rules.js';
@@ -148,4 +148,121 @@ test('spawn validation and lifetime cap remain active beside joints',()=>{
 test('optional copier preserves absence and detached defaults',()=>{
   assert.equal(copyJoints(undefined),undefined);const w=world(body('a'),body('b',10));const j=joint(w,'SPRING');
   assert.equal(j.stiffness,30);assert.equal(j.damping,6);near(j.distance,10);assert.deepEqual(copyJoints([j]),[j]);
+});
+
+/** Slider contracts exercise the real shared passes, never a substitute solver. */
+const slider=(w,extra={})=>addJoint(w,{name:'Rail',kind:'SLIDER',
+  a:{x:0,y:0},b:{nodeId:'b',x:0,y:0},...extra});
+const travel=(w,j=w.joints[0])=>{const p=jointPoints(w,j),u=jointAxis(w,j);
+  return (p.b.x-p.a.x)*u.x+(p.b.y-p.a.y)*u.y;};
+
+test('slider rigid corrects perpendicular drift by eight partial visits and leaves axial travel free',()=>{
+  const b=body('b',10,10),w=world(b);b.behaviors.drift={kind:'drift',vx:6,vy:9};slider(w);step(w);
+  near(b.transform.position.x,10.1);near(b.transform.position.y,10.15*0.2**8,1e-10);
+  assert.ok(b.transform.position.y>0,'partial projection must not claim zero error');
+  near(b.behaviors.drift.vx,6);near(b.behaviors.drift.vy,0);
+});
+test('slider rigid inverse mass moves the lighter endpoint three times farther',()=>{
+  const a=body('a',0,0,1),b=body('b',20,10,3),w=world(a,b);
+  slider(w,{a:{nodeId:'a',x:0,y:0}});step(w);
+  near(a.transform.position.y,3*(10-b.transform.position.y));
+  near(b.transform.position.y-a.transform.position.y,10*0.2**8,1e-9);
+  near(a.transform.position.x,0);near(b.transform.position.x,20);
+});
+test('slider world diagonal rail carries gravity freely down to an inelastic stop',()=>{
+  const b=body('b'),w=world(b);w.gravity={x:0,y:120};
+  slider(w,{axis:{x:1,y:1},minTravel:0,maxTravel:30});
+  step(w);assert.ok(b.transform.position.x>0&&b.transform.position.y>0);
+  run(w,600);near(travel(w),30);near(b.transform.position.x,30/Math.SQRT2,1e-5);
+  near(b.transform.position.y,30/Math.SQRT2,1e-5);near(b.behaviors.drift.vx,0,1e-5);near(b.behaviors.drift.vy,0,1e-5);
+});
+test('slider spring crosses the rail and converges while axial Drift remains free',()=>{
+  const b=body('b',10,12),w=world(b);b.behaviors.drift={kind:'drift',vx:2,vy:0};
+  slider(w,{mode:'SPRING',stiffness:30,damping:3});let low=Infinity;
+  run(w,1200,()=>{low=Math.min(low,b.transform.position.y);});
+  assert.ok(low<-1);near(b.transform.position.y,0,1e-6);near(b.behaviors.drift.vy,0,1e-6);
+  near(b.transform.position.x,50,1e-8);near(b.behaviors.drift.vx,2);
+});
+for(const mode of ['RIGID','SPRING'])for(const sign of [-1,1])test('slider '+mode+' clamps '+(sign<0?'minimum':'maximum')+' and admits inward Drift',()=>{
+  const b=body('b',sign*20),w=world(b);b.behaviors.drift={kind:'drift',vx:sign*6,vy:0};
+  slider(w,{mode,minTravel:-5,maxTravel:5});step(w);near(b.transform.position.x,sign*5);near(b.behaviors.drift.vx,0);
+  b.behaviors.drift.vx=-sign*6;step(w);near(b.transform.position.x,sign*4.9);near(b.behaviors.drift.vx,-sign*6);
+});
+test('slider equal limits pin axial travel without a motor or bounce',()=>{
+  const b=body('b',20,5),w=world(b);slider(w,{minTravel:3,maxTravel:3});step(w);near(travel(w),3);
+});
+test('slider node rail follows composed anchor rotation reflection scale and local offset',()=>{
+  const parent=body('parent',100,200,null),a=body('a',0,0,null),b=body('b',120,210),w=world(parent,b);
+  delete parent.shape;delete a.shape;parent.addChild(a);parent.transform.scale.x=-2;
+  const j=slider(w,{a:{nodeId:'a',x:2,y:0}});near(jointAxis(w,j).x,-1);step(w);near(b.transform.position.y,200,1e-4);
+  parent.transform.rotation.z=Math.PI/2;step(w);
+  near(jointAxis(w,j).x,0);near(jointAxis(w,j).y,-1);near(jointPoints(w,j).a.y,196);
+  near(b.transform.position.x,100,1e-4);near(a.transform.position.x,0);
+});
+for(const mode of ['RIGID','SPRING'])test('slider '+mode+' rail cannot pull through a wall',()=>{
+  const b=body('b'),wall=body('wall',0,5,null),w=world(b,wall);wall.shape={kind:'rect',w:100,h:2,color:'#ffffff'};
+  slider(w,{mode,a:{x:0,y:20}});run(w,240);
+  assert.ok(b.transform.position.y<=3+1e-8);near(wall.transform.position.y,5);
+  assert.ok(Math.abs(b.transform.position.y-20)>10,'wall retains final authority');
+});
+for(const mode of ['RIGID','SPRING'])test('slider '+mode+' partners still collide',()=>{
+  const a=body('a'),b=body('b',3),w=world(a,b);slider(w,{mode,a:{nodeId:'a',x:0,y:0},maxTravel:0});
+  const pairs=step(w);assert.ok(pairs.some(([x,y])=>x===a&&y===b));near(length(w),2);
+});
+for(const mode of ['RIGID','SPRING'])test('slider '+mode+' same-body is legal warned and inert',()=>{
+  const b=body('b',20,10),w=world(b);const j=slider(w,{mode,a:{nodeId:'b',x:10,y:20},minTravel:100});
+  assert.match(jointWarning(j,w),/no-op/);const before=serializeScene(w);run(w,30);assert.deepEqual(serializeScene(w),before);
+});
+test('slider destroy and detached identity reuse retire instead of rebinding',()=>{
+  const b=body('b',20),w=world(b);slider(w);step(w);executeNodeAction(w,b,{kind:'destroy'});assert.equal(w.joints.length,0);
+  const c=body('b',30);w.addChild(c);slider(w);step(w);w.children=w.children.filter(n=>n!==c);w.addChild(body('b',30));step(w);
+  assert.equal(w.joints.length,0);
+});
+test('sliders and distance joints share the sixty-four-entry atomic cap',()=>{
+  const w=world(body('a'),body('b',10));
+  for(let i=0;i<MAX_JOINTS;i++)i%2?slider(w,{name:'Rail '+i}):joint(w,'RIGID',{name:'Link '+i});
+  const before=JSON.stringify(w.joints);assert.throws(()=>slider(w,{name:'Overflow'}),/64/);assert.equal(JSON.stringify(w.joints),before);
+});
+for(const axis of [{x:0,y:0},{x:Infinity,y:1},{x:NaN,y:0},{x:1,y:-Infinity},{x:'1',y:0}])test('slider rejects invalid authored axis '+JSON.stringify(axis),()=>{
+  const w=world(body('b'));assert.throws(()=>slider(w,{axis}),/axis/);assert.equal(w.joints,undefined);
+});
+for(const key of ['stiffness','damping','minTravel','maxTravel'])for(const value of [NaN,Infinity,-Infinity])test('slider rejects nonfinite '+key+' '+value,()=>{
+  const w=world(body('b'));assert.throws(()=>slider(w,{mode:'SPRING',[key]:value}));assert.equal(w.joints,undefined);
+});
+test('slider rejects inverted limits negative spring constants and invalid modes',()=>{
+  const w=world(body('b'));for(const extra of [{minTravel:2,maxTravel:1},{stiffness:-1},{damping:-1},{mode:'MOTOR'}])assert.throws(()=>slider(w,extra));
+});
+test('slider composed zero axis warns suspends and resumes after transform recovery',()=>{
+  const a=body('a',0,0,null),b=body('b',10,20),w=world(a,b);delete a.shape;
+  const j=slider(w,{a:{nodeId:'a',x:0,y:0}});a.transform.scale.x=0;
+  assert.equal(jointAxis(w,j),null);assert.match(jointWarning(j,w),/suspended/);step(w);near(b.transform.position.y,20);
+  a.transform.scale.x=1;step(w);near(b.transform.position.y,20*0.2**8);assert.equal(jointWarning(j,w),'');
+});
+for(const mode of ['RIGID','SPRING'])test('slider '+mode+' codec preserves axes signed limits offsets and spring parameters',()=>{
+  const w=world(body('b'));slider(w,{mode,axis:{x:2,y:-3},a:{x:5,y:6},b:{nodeId:'b',x:7,y:-8},minTravel:-20,maxTravel:40,stiffness:18,damping:2});
+  const p=serializeScene(w),c=deserializeScene(JSON.stringify(p),n=>new Node(n));assert.deepEqual(serializeScene(c),p);assert.deepEqual(c.joints,w.joints);
+  c.joints[0].axis.x=99;assert.equal(w.joints[0].axis.x,2);assert.equal(p.schemaVersion,12);
+  const invalid=structuredClone(p);invalid.joints[0].axis.x=null;assert.throws(()=>validateProject(invalid));
+});
+test('slider absent limits and default local X remain absent and explicit as intended',()=>{
+  const w=world(body('b'));const j=slider(w);assert.deepEqual(j.axis,{x:1,y:0});assert.equal(j.mode,'RIGID');
+  for(const key of ['distance','minTravel','maxTravel','stiffness','damping'])assert.equal(Object.hasOwn(j,key),false);
+  assert.deepEqual(copyJoints([j]),[j]);
+});
+test('slider editor and code parity include invalid admission and deletion retirement',()=>{
+  const s=createEditorState(),b=s.addNode('circle',{x:20,y:30});
+  const definition={name:'Editor rail',kind:'SLIDER',mode:'SPRING',a:{x:0,y:0},b:{nodeId:b.id,x:2,y:3},axis:{x:1,y:1},minTravel:-5,maxTravel:60,stiffness:20,damping:3};
+  s.addJoint(definition);const c=deserializeScene(serializeScene(s.root),n=>new Node(n));setJoints(c,undefined);addJoint(c,definition);assert.deepEqual(c.joints,s.root.joints);
+  assert.throws(()=>s.setJoints([{...s.root.joints[0],axis:{x:0,y:0}}]));s.deleteNode(b);assert.equal(s.root.joints.length,0);
+});
+test('slider queue caps and destroy retirement preserve waiting-owner semantics',()=>{
+  const a=body('a'),b=body('b',20),w=world(a,b);slider(w,{a:{nodeId:'a',x:0,y:0}});setQueueDepthLimit(b,1);
+  const move={kind:'moveBy',easing:'linear',dx:1,dy:0,seconds:0.1};startMove(b,move);
+  assert.equal(startMove(b,{...move,queued:true},a),true);assert.equal(startMove(b,{...move,queued:true}),false);
+  executeNodeAction(w,a,{kind:'destroy'});run(w,60);assert.equal(w.joints.length,0);assert.equal(readQueueState(b).channels.position.running,null);
+});
+test('slider repeated variable timestep histories are deterministic',()=>{
+  function trial(){const w=world(body('b',10,12));slider(w,{mode:'SPRING',axis:{x:1,y:1},minTravel:-5,maxTravel:30});w.gravity={x:0,y:20};
+    const out=[];for(let i=0;i<180;i++){const dt=[1/60,1/120,1/50][i%3];update(w,dt);collectTouches(w,dt);out.push(JSON.stringify(serializeScene(w)));}return out;}
+  assert.deepEqual(trial(),trial());
 });
