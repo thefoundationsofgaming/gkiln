@@ -7,7 +7,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Node } from '../src/node.js';
-import { addJoint, setJoints, copyJoints, jointPoints, jointWarning, jointAxis, MAX_JOINTS, JOINT_CORRECTION, JOINT_ITERATIONS } from '../src/joints.js';
+import { addJoint, setJoints, copyJoints, jointPoints, jointWarning, jointAxis, hingeAngles, solveDistanceJoints, MAX_JOINTS, JOINT_CORRECTION, JOINT_ITERATIONS } from '../src/joints.js';
 import { copyBehavior, update, startMove, setQueueDepthLimit, readQueueState } from '../src/systems/movement.js';
 import { collectTouches } from '../src/systems/collision.js';
 import { executeNodeAction, runRules, spawnAction, SPAWN_CAP } from '../src/systems/rules.js';
@@ -265,4 +265,125 @@ test('slider repeated variable timestep histories are deterministic',()=>{
   function trial(){const w=world(body('b',10,12));slider(w,{mode:'SPRING',axis:{x:1,y:1},minTravel:-5,maxTravel:30});w.gravity={x:0,y:20};
     const out=[];for(let i=0;i<180;i++){const dt=[1/60,1/120,1/50][i%3];update(w,dt);collectTouches(w,dt);out.push(JSON.stringify(serializeScene(w)));}return out;}
   assert.deepEqual(trial(),trial());
+});
+
+/**
+ * Hinge regressions run in the same headless CI suite as collision and rules.
+ * Fixtures deliberately put the door origin at the pin; offset-origin tests
+ * assert the documented correction torque without promising a COM solver.
+ */
+const hinge=(w,extra={})=>addJoint(w,{name:'Pin',kind:'HINGE',
+  a:{x:0,y:0},b:{nodeId:'b',x:0,y:0},...extra});
+const angular=(n,spin=0)=>{Object.assign(n.behaviors.physics,{angularResponse:true,spin});return n;};
+
+for(const sign of [-1,1])test('hinged door struck off center swings in correct direction '+sign,()=>{
+  const b=angular(body('b')),s=body('striker',-1.5,sign*4),w=world(b,s);
+  b.shape={kind:'rect',w:2,h:12,color:'#ffffff'};
+  s.behaviors.drift={kind:'drift',vx:60,vy:0};hinge(w);
+  step(w);assert.ok(b.behaviors.physics.spin*sign<0);
+  step(w);assert.ok(b.transform.rotation.z*sign<0);
+});
+test('hinge holds anchors under load while origin-centered free spin continues',()=>{
+  const b=angular(body('b'),2),w=world(b);w.gravity={x:120,y:300};hinge(w);
+  run(w,120);assert.ok(length(w)<0.00001);near(b.transform.rotation.z,4,1e-10);
+});
+for(const enabled of [false,true])for(const sign of [-1,1])test('hinge correction torque opt-in '+enabled+' direction '+sign,()=>{
+  const b=body('b',0,sign*3),w=world(b);b.behaviors.physics.angularResponse=enabled;
+  hinge(w,{b:{nodeId:'b',x:2,y:0}});solveDistanceJoints(w,1/60);
+  near(length(w),Math.hypot(2,3)*0.2**8,1e-10);
+  if(enabled){assert.ok(b.behaviors.physics.spin*sign<0);assert.ok(Math.abs(b.behaviors.physics.spin)<=20);}
+  else assert.equal(b.behaviors.physics.spin,undefined);
+});
+for(const kind of ['RIGID','SPRING','SLIDER'])test('offset '+kind+' remains torque-free with angular endpoints',()=>{
+  const b=angular(body('b',0,5)),w=world(b);
+  addJoint(w,{name:'Legacy',kind,a:{x:0,y:0},b:{nodeId:'b',x:2,y:0},distance:0});
+  run(w,20);near(b.behaviors.physics.spin,0);near(b.transform.rotation.z,0);
+});
+test('free hinge preserves unconstrained unwrapped spin over multiple turns',()=>{
+  const b=angular(body('b'),7),w=world(b);const j=hinge(w);run(w,240);
+  near(b.transform.rotation.z,28,1e-10);near(b.behaviors.physics.spin,7);
+  assert.equal(j.minAngle,undefined);assert.equal(j.maxAngle,undefined);
+});
+for(const sign of [-1,1])test('hinge bound clamps outward and admits inward '+sign,()=>{
+  const b=angular(body('b'),sign*3),w=world(b);const j=hinge(w,{minAngle:-30,maxAngle:30});
+  run(w,90);near(hingeAngles(w,j).angle,sign*Math.PI/6);near(b.behaviors.physics.spin,0);
+  b.behaviors.physics.spin=-sign*2;step(w);
+  near(hingeAngles(w,j).angle,sign*(Math.PI/6-2/60));near(b.behaviors.physics.spin,-sign*2);
+});
+test('equal hinge bounds intentionally lock without bounce or motor',()=>{
+  const b=angular(body('b'),5),w=world(b);const j=hinge(w,{minAngle:0,maxAngle:0});
+  run(w,120);near(hingeAngles(w,j).angle,0);near(b.behaviors.physics.spin,0);
+});
+test('hinge limits are relative to authored pose before first movement',()=>{
+  const b=angular(body('b'),4),w=world(b);b.transform.rotation.z=1.2;
+  const j=hinge(w,{minAngle:0,maxAngle:45});near(j.referenceAngle,1.2);
+  run(w,120);near(b.transform.rotation.z,1.2+Math.PI/4);near(hingeAngles(w,j).angle,Math.PI/4);
+});
+test('hinge offsets compose parent rotation scale and local rotation at every solve',()=>{
+  const parent=body('parent',100,200,null),b=body('b',10,0),w=world(parent);delete parent.shape;
+  parent.transform.rotation.z=Math.PI/2;parent.transform.scale.x=2;parent.transform.scale.y=3;
+  parent.addChild(b);b.transform.rotation.z=Math.PI/2;
+  const j=hinge(w,{a:{x:94,y:220},b:{nodeId:'b',x:2,y:0}});
+  near(length(w,j),0);b.transform.position.y=4;solveDistanceJoints(w,1/60);
+  near(length(w,j),12*0.2**8,1e-8);
+});
+test('two angular hinge endpoints share locked turn and spin by inertia',()=>{
+  const a=angular(body('a',0,0,1)),b=angular(body('b',0,0,3)),w=world(a,b);
+  hinge(w,{a:{nodeId:'a',x:0,y:0},minAngle:0,maxAngle:0});
+  b.transform.rotation.z=1;b.behaviors.physics.spin=4;solveDistanceJoints(w,1/60);
+  near(a.transform.rotation.z,0.75);near(b.transform.rotation.z,0.75);
+  near(a.behaviors.physics.spin,3);near(b.behaviors.physics.spin,3);
+});
+test('hinge nonphysics endpoint stays fixed and absorbs limit reaction',()=>{
+  const a=body('a',10,20,null),b=angular(body('b',10,20),3),w=world(a,b);
+  const before=JSON.stringify(a);hinge(w,{a:{nodeId:'a',x:0,y:0},minAngle:0,maxAngle:0});
+  run(w,20);assert.equal(JSON.stringify(a),before);near(b.behaviors.physics.spin,0);
+});
+for(const same of [true,false])test('hinge warned inert endpoint pair '+same,()=>{
+  const a=body('a',10,20,null),b=body('b',30,40,null),w=world(a,b);
+  const j=hinge(w,{a:{nodeId:'a',x:0,y:0},b:{nodeId:same?'a':'b',x:3,y:2}});
+  assert.match(jointWarning(j,w),/no-op/);const before=serializeScene(w);run(w,10);assert.deepEqual(serializeScene(w),before);
+});
+test('hinges distance and sliders share one atomic sixty-four cap',()=>{
+  const w=world(body('a'),body('b',10));
+  for(let i=0;i<64;i++)addJoint(w,{name:'Mixed '+i,kind:['HINGE','RIGID','SLIDER'][i%3],a:{nodeId:'a'},b:{nodeId:'b'}});
+  const before=JSON.stringify(w.joints);assert.throws(()=>hinge(w),/64/);assert.equal(JSON.stringify(w.joints),before);
+});
+test('hinge destroy and replaced identity retire with no resurrection',()=>{
+  const b=body('b'),w=world(b);hinge(w);step(w);executeNodeAction(w,b,{kind:'destroy'});assert.equal(w.joints.length,0);
+  const c=body('b');w.addChild(c);hinge(w);step(w);w.children=[];w.addChild(body('b'));step(w);assert.equal(w.joints.length,0);
+});
+test('hinge codec snapshots and template records roundtrip authored radians',()=>{
+  const b=angular(body('b')),w=world(b);b.transform.rotation.z=0.3;hinge(w,{minAngle:-10,maxAngle:50});
+  const p=serializeScene(w),c=deserializeScene(JSON.stringify(p),n=>new Node(n));
+  assert.deepEqual(serializeScene(c),p);assert.deepEqual(copyJoints(c.joints),w.joints);
+  assert.deepEqual(snapshotNode(c.children[0]),snapshotNode(b));
+  const template=spawnAction(snapshotNode(b));assert.deepEqual(template.template,snapshotNode(b));
+  assert.equal(p.schemaVersion,12);near(c.joints[0].maxAngle,50*Math.PI/180);
+});
+for(const extra of [{minAngle:10,maxAngle:-10},{mode:'SPRING'},{minAngle:Infinity},{maxAngle:NaN},{minAngle:'2'}])test('hinge rejects invalid authoring '+JSON.stringify(extra),()=>{
+  const w=world(body('b'));assert.throws(()=>hinge(w,extra));assert.equal(w.joints,undefined);
+});
+test('hinge collisions retain final positional authority over the pin',()=>{
+  const b=angular(body('b')),wall=body('wall',0,0,null),w=world(b,wall);wall.shape={kind:'rect',w:100,h:2,color:'#ffffff'};
+  hinge(w);step(w);assert.ok(length(w)>1);near(wall.transform.position.y,0);assert.equal(collectTouches(w).length,1);
+});
+test('hinge code and editor state use the same validation and deletion retirement',()=>{
+  const s=createEditorState(),b=s.addNode('circle',{x:20,y:30});
+  const d={name:'Door',kind:'HINGE',a:{x:20,y:30},b:{nodeId:b.id},minAngle:-20,maxAngle:70};
+  s.addJoint(d);const c=deserializeScene(serializeScene(s.root),n=>new Node(n));setJoints(c,undefined);addJoint(c,d);
+  assert.deepEqual(c.joints,s.root.joints);assert.throws(()=>s.setJoints([{...s.root.joints[0],minAngle:2,maxAngle:1}]));
+  s.deleteNode(b);assert.equal(s.root.joints.length,0);
+});
+test('hinge deterministic variable-step replay preserves serialized histories',()=>{
+  function trial(){const b=angular(body('b'),2),w=world(b);hinge(w,{minAngle:-10,maxAngle:30});w.gravity={x:15,y:20};
+    return [1/60,1/30,0,1/120,0.2,1/60,1/60].map(dt=>{update(w,dt);collectTouches(w,dt);return JSON.stringify(serializeScene(w));});}
+  assert.deepEqual(trial(),trial());
+});
+test('hinge world retains queue and spawn protections and sensor gates',()=>{
+  const b=angular(body('b')),w=world(b);hinge(w);setQueueDepthLimit(b,0);
+  assert.equal(startMove(b,{kind:'moveBy',dx:1,dy:0,seconds:1,queued:true}),false);
+  assert.throws(()=>spawnAction(snapshotNode(b),{initialVelocity:{x:Infinity,y:0}}));
+  const sensor=body('sensor');sensor.behaviors.physics.sensor=true;w.addChild(sensor);step(w);near(length(w),0);
+  executeNodeAction(w,b,{kind:'destroy'});assert.equal(w.joints.length,0);
 });
