@@ -785,3 +785,47 @@ limit fields, spring settings, composed-axis warning, code API beside controls
 and a selected rail with stop ticks. Historical distance controls remain.
 Hinges, motors, angular dynamics, per-part mass, per-part layers, rotational
 sweep, limit bounce and spawn-recipe cross-instance joints remain open ground.
+
+
+## Per-part collision layer ruling
+
+December 10, 2026. An optional collisionParts entry layer fully replaces the
+body membership for that part. Omission inherits the body membership exactly;
+an explicit Default selects Default rather than inheritance. Empty compounds
+still use the body's base rectangle or circle and its body membership. A part
+override changes no mass, torque, joint or one-way semantics.
+
+Mutual permission remains pairwise. Each side's body collidesWithLayers list
+must admit the other part's effective membership. Empty or absent lists allow
+all known layers. Broad-phase body admission is only a candidate test: every
+part pair must pass the same gate before start contacts, discrete response,
+sweeps, realized-path sensors, one-way clearance, final touches or edge queues.
+A filtered sibling cannot donate penetration, normal, impact strength or an
+event to an admitted sibling. Events remain deduplicated by whole body pair.
+
+Unknown explicit part names remain saved data, fail closed and produce a
+part-numbered warning visibly in the inspector's Collision layers panel.
+Known overridden parts can still interact when the body's own membership is
+unknown; inherited parts cannot. Invalid body permission names still reject
+all its parts. addCollisionLayer validates unique trimmed nonempty names and
+can restore a previously unknown reference. renameCollisionLayer updates body
+members, permission lists and explicit part references, including captured
+spawn templates, without converting inherited parts into explicit overrides.
+
+The existing removeCollisionLayer behavior for bodies is preserved: it resets
+body members to Default and retargets permission entries to Default with
+duplicates removed. Contrary to an assumption in the build brief, those body
+references did not historically fail closed. Explicit part references now stay
+authored on removal and therefore fail closed and warn, including templates.
+This deliberate distinction avoids silently changing a shield or deck's team.
+Default remains permanent; invalid edits remain atomic.
+
+The part inspector offers Inherit body layer plus project names and retains
+an unknown selection for repair. It calls state.setCollisionParts, the same
+validated setter code uses. Optional layer data roundtrips through the existing
+part copier, node snapshots, spawn templates and project codec. No schema bump
+or dependency is needed because absent overrides preserve today's data and
+numerical path. Parent-before-child and rule-array order, consumed failed
+conditions, queue caps, destroy retirement and movement, collision, rules,
+render order are unchanged. Hinges, motors, angular dynamics, per-part mass,
+rotational sweep, limit bounce and spawn-recipe joints remain open ground.
