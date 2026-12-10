@@ -1189,3 +1189,91 @@ Multi-edit of node names, tag painting across selections, group alignment and
 distribution tools, and copying rules between nodes remain open. No linked
 behavior or rule instance, inferred semantic rule matching, or group runtime
 object is introduced.
+
+## Repaint saved drawings in place
+
+The painter opens from Draw image in the assets panel. Choose a square canvas,
+paint with the brush, eraser or shape tools, and enter an Asset name. Save as asset
+encodes a PNG into the project's ordinary image catalog. A node holds an assetId,
+not a frozen copy of its pixels. Assign the image through the existing appearance
+controls or drag it into the world.
+
+Previously, Open in painter loaded a supported square PNG as a detached canvas,
+cleared the painter undo stack, locked the native size and suggested an edit
+suffix. Save as asset always imported another record. It did not write back to
+the original. That draft loader and its default code API remain unchanged.
+Unsaved new drawings still stay in the open session when closed and reopened
+through Draw image. They are not project assets until explicitly saved.
+
+Opening a saved project PNG with Open in painter now keeps its existing name
+and identity in the mounted painter session. Save drawing writes pixels and any
+edited name back to that same record. Every node referring to it reads the new
+pixels naturally through the existing renderer. No duplicate is created. After
+a first Save as asset, later Save drawing clicks also update that saved record.
+
+Save as copy is available beside Save drawing for a saved session. It imports a
+new identity named from the entered name plus edit, with a numeric suffix if
+needed to distinguish existing names. The original stays byte-identical. The
+new copy becomes the current saved drawing, so a subsequent Save drawing updates
+the copy rather than silently returning to the original. Reopen the original
+from the project to edit it again. A removed source cannot silently become a
+new asset: an in-place save reports the missing identity.
+
+Close drawing and Escape discard unsaved edits to a reopened saved image. All
+painting happens on a detached canvas; no save means no change to project data,
+including name changes. Opening another saved image starts from its saved pixels.
+The prior unsaved new-drawing session behavior is retained.
+
+### History and persistence
+
+The existing workspace history already serializes the asset catalog. Each
+explicit painter save uses its ordinary changed callback once, creating one
+whole-project history step and running the existing autosave. Undo restores the
+prior pixels and name together; redo restores the repaint. Saving identical
+data does not add a history step. Cancel and close create no project history.
+The painter retains its separate bounded Undo drawing bitmap stack for local
+strokes and shapes. Opening a saved image clears that local stack as before.
+There is no new history system, schema, dependency, runtime, collision or rule
+change. Existing projects need no migration. No new canon ruling was needed,
+so DESIGN.md and ROADMAP.md are untouched.
+
+### Shared code API
+
+~~~js
+import { replaceAsset } from './src/assets.js';
+import { savePainterDraft, openPainterDraft } from './editor/js/editor-ui.js';
+
+// Raw embedded data follows the same atomic validation as the painter.
+const saved = replaceAsset(root, assetId, pngDataURL); // preserves name
+replaceAsset(root, assetId, pngDataURL, 'Renamed drawing');
+
+// Canvas callers use the exact operation used by the mounted controls.
+savePainterDraft(root, canvas, 'New drawing'); // imports, as before
+savePainterDraft(root, canvas, 'Renamed drawing', assetId); // updates in place
+const copy = savePainterDraft(root, canvas, 'Renamed drawing', assetId, true);
+// Future edits can target copy.id. The original is untouched.
+~~~
+
+replaceAsset returns a detached record and throws before mutation for an absent
+identity, invalid data or blank name. savePainterDraft uses that operation for
+an explicit identity, otherwise the existing import API. Its copy flag always
+imports under the unique edit-suffixed name. openPainterDraft continues to load
+a detached native-size PNG, reset local history and return size and an edit name;
+the mounted saved-image workflow owns source identity and the original name.
+Headless callers own their transaction boundary: record before and after
+serializeScene snapshots with createHistory, and call saveWorkspace as needed.
+The mounted editor already does both through its changed callback.
+
+Deterministic CI tests cover stable identity and actual renderer source reads,
+copy isolation and names, detached cancel/close semantics, in-place rename,
+unchanged draft defaults, history undo/redo, export and autosave roundtrips,
+legacy projects, API parity and invalid edits. Browser controls and native image
+decoding are a separate live check, not simulated by those headless fixtures.
+
+### Open ground
+
+Non-destructive layer editing, extended brush history inside the painter,
+painting directly onto the scene canvas and versioning assets remain open.
+The current bounded bitmap undo is not layers, asset versions or an unlimited
+brush history. Repainting affects every use of the image; Save as copy is the
+explicit way to preserve the original.
