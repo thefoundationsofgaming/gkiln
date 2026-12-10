@@ -5,7 +5,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Node } from '../src/node.js';
-import { update, moveBy, moveTo, rotateBy, rotateTo, scaleTo, scaleBy, scaleByError, startMove, copyMoveAction } from '../src/systems/movement.js';
+import { update, moveBy, moveTo, rotateBy, rotateTo, scaleTo, scaleBy, scaleByError, startMove, copyMoveAction, cancelQueuedByLabel, cancelMove, retireMove } from '../src/systems/movement.js';
 import { runRules, executeNodeAction } from '../src/systems/rules.js';
 import { createLoop } from '../src/loop.js';
 import { createEditorState } from '../editor/js/editor-state.js';
@@ -462,9 +462,9 @@ test('queue timing is deterministic across frame partitions', () => {
   assert.deepEqual(run([3]), run(Array(12).fill(0.25)));
 });
 
-test('queue flag is boolean, move-only, and absent defaults remain absent', () => {
+test('queue flag is boolean across transform channels and absent defaults remain absent', () => {
   assert.equal(copyMoveAction({ ...queuedBy(1), queued: 'yes' }), null);
-  assert.equal(copyMoveAction({ kind: 'rotateBy', degrees: 90, seconds: 1, easing: 'linear', queued: true }), null);
+  assert.equal(copyMoveAction({ kind: 'rotateBy', degrees: 90, seconds: 1, easing: 'linear', queued: true }).queued, true);
   const action = { ...queuedBy(1) }; delete action.queued;
   assert.deepEqual(copyMoveAction(action), action);
   assert.deepEqual(copyMoveAction({ ...action, queued: false }), { ...action, queued: false });
@@ -539,7 +539,7 @@ test('scale channel replacements capture the interpolated scale without queueing
   scaleBy(world, 'mover', multiply(10)); update(world, 0.5);
   scaleTo(world, 'mover', { x: 7, y: 8, seconds: 0 }); update(world, 100);
   assert.deepEqual(node.transform.scale, { x: 7, y: 8, z: 1 });
-  for (const queued of [true, false]) assert.equal(copyMoveAction({ ...multiply(), queued }), null);
+  for (const queued of [true, false]) assert.equal(copyMoveAction({ ...multiply(), queued }).queued, queued);
 });
 for (const kind of ['name', 'tag']) test('targeted scale by visits every exact match in tree order: ' + kind, () => {
   const { world, node } = scene();
@@ -628,4 +628,220 @@ test('existing project envelope and old action records remain byte-for-byte unch
   assert.equal('queued' in decoded.children[0].children[0].rules[0].then, false);
   runRules(decoded, [], true); update(decoded, 1);
   assert.deepEqual(decoded.children[0].children[0].transform.scale, { x: 2, y: -3, z: 1 });
+});
+
+/**
+ * Choreography proofs exercise public helpers, visual authoring, rule dispatch,
+ * serialization and the same fake play clock used by the actual preview loop.
+ * Nothing depends on wall time, browser layout, dependencies or private state.
+ */
+const choreoHelpers = { moveBy, moveTo, rotateBy, rotateTo, scaleBy, scaleTo };
+const turn = (degrees, seconds = 1, extra = {}) =>
+  ({ kind: 'rotateBy', degrees, seconds, easing: 'linear', queued: true, ...extra });
+const grow = (x, seconds = 1, extra = {}) =>
+  ({ kind: 'scaleBy', x, y: x, seconds, easing: 'linear', queued: true, ...extra });
+const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-10, actual + ' != ' + expected);
+const degreesOf = node => node.transform.rotation.z * 180 / Math.PI;
+
+for (const easing of Object.keys(samples)) {
+  for (const channel of ['rotation', 'scale']) test('choreography FIFO duration and easing on play clock: ' + channel + ' ' + easing, () => {
+    const { world, node } = scene(); let frame;
+    const first = channel === 'rotation' ? turn(80, 2) : grow(5, 2);
+    const second = channel === 'rotation' ? turn(40, 1, { easing }) : grow(2, 1, { easing });
+    startMove(node, first); startMove(node, second);
+    const loop = createLoop({ update: dt => update(world, dt), draw() {},
+      requestFrame: callback => { frame = callback; return 1; }, cancelFrame() {} });
+    loop.start(); frame(0); frame(1000);
+    near(channel === 'rotation' ? degreesOf(node) : node.transform.scale.x, channel === 'rotation' ? 40 : 3);
+    frame(2000);
+    samples[easing].forEach((u, i) => {
+      frame(2250 + i * 250);
+      near(channel === 'rotation' ? degreesOf(node) : node.transform.scale.x,
+        channel === 'rotation' ? 80 + 40*u : 5 + 5*u);
+    });
+    frame(3000); near(channel === 'rotation' ? degreesOf(node) : node.transform.scale.x, channel === 'rotation' ? 120 : 10);
+    loop.stop();
+  });
+}
+for (const kind of Object.keys(choreoHelpers)) test('queued idle authoring code parity and metadata roundtrip: ' + kind, () => {
+  const state = createEditorState(), owner = state.addShape('box');
+  const options = { seconds: 1, easing: 'smooth', queued: true, label: 'dance', loop: true,
+    ...(kind.startsWith('rotate') ? { degrees: 80 } : kind === 'moveBy' ? { dx: 40, dy: 20 } : { x: 2, y: 4 }) };
+  const then = { kind, ...options };
+  assert.equal(state.addRule(owner, { id: 'dance', when: { kind: 'worldStart' }, then }), true);
+  const saved = serializeScene(state.root), bytes = JSON.stringify(saved);
+  const visual = deserializeScene(saved, name => new Node(name));
+  const code = deserializeScene(saved, name => new Node(name));
+  assert.deepEqual(serializeScene(visual), saved);
+  assert.deepEqual(copyRule(owner.rules[0]).then, then);
+  runRules(visual, [], true);
+  assert.equal(choreoHelpers[kind](code, owner.id, options), true);
+  for (const dt of [0.25, 0.75, 0.5, 1, 0.5]) {
+    update(visual, dt); update(code, dt);
+    assert.deepEqual(visual.children[0].transform, code.children[0].transform);
+  }
+  assert.notEqual(JSON.stringify(visual.children[0].transform), JSON.stringify(owner.transform));
+  assert.equal(JSON.stringify(serializeScene(state.root)), bytes);
+  assert.equal(JSON.stringify(serializeScene(deserializeScene(saved, name => new Node(name)))), bytes);
+});
+
+test('rotation and scale queues start idle immediately and capture relative landing bases', () => {
+  const { world, node } = scene();
+  startMove(node, turn(80)); startMove(node, turn(40));
+  startMove(node, grow(2)); startMove(node, grow(3));
+  update(world, 0.5); near(degreesOf(node), 40); assert.equal(node.transform.scale.x, 1.5);
+  update(world, 1); near(degreesOf(node), 100); assert.equal(node.transform.scale.x, 4);
+  update(world, 0.5); near(degreesOf(node), 120); assert.equal(node.transform.scale.x, 6);
+});
+for (const replaced of ['position', 'rotation', 'scale']) test('replacement clears only its own queue: ' + replaced, () => {
+  const { world, node } = scene(); node.transform.position.x = 0;
+  for (const action of [queuedBy(80), queuedBy(40), turn(80), turn(40), grow(2), grow(3)]) startMove(node, action);
+  update(world, 0.5);
+  const replacement = replaced === 'position' ? { kind: 'moveTo', x: -20, y: 0 }
+    : replaced === 'rotation' ? { kind: 'rotateTo', degrees: -40 } : { kind: 'scaleTo', x: 4, y: 8 };
+  startMove(node, { ...replacement, seconds: 0.5, easing: 'linear' });
+  update(world, 1.5);
+  near(node.transform.position.x, replaced === 'position' ? -20 : 120);
+  near(degreesOf(node), replaced === 'rotation' ? -40 : 120);
+  near(node.transform.scale.x, replaced === 'scale' ? 4 : 6);
+});
+
+test('all queued channels hold with pause and resume through the real play clock', () => {
+  const { world, node } = scene(); let frame;
+  for (const action of [turn(80), turn(40), grow(2), grow(3)]) startMove(node, action);
+  const loop = createLoop({ update: dt => update(world, dt), draw() {},
+    requestFrame: callback => { frame = callback; return 1; }, cancelFrame() {} });
+  loop.start(); frame(0); frame(500); const held = JSON.stringify(node.transform);
+  loop.pause(); frame(9000); assert.equal(JSON.stringify(node.transform), held);
+  loop.resume(); frame(10000); assert.equal(JSON.stringify(node.transform), held);
+  frame(11500); near(degreesOf(node), 120); assert.equal(node.transform.scale.x, 6); loop.stop();
+});
+for (const ending of ['stop', 'destroy']) test('choreography lifecycle retires active and queued work: ' + ending, () => {
+  const { world, node } = scene();
+  for (const action of [turn(80), turn(40), grow(2), grow(3)]) startMove(node, action);
+  update(world, 0.5); const held = JSON.stringify(node.transform);
+  if (ending === 'destroy') executeNodeAction(world, node, { kind: 'destroy' });
+  else { node.rules = [{ when: { kind: 'worldStart' }, then: { kind: 'stop' } }]; runRules(world, [], true); }
+  update(world, 10); assert.equal(JSON.stringify(node.transform), held);
+  assert.equal(startMove(node, turn(10)), ending !== 'destroy');
+});
+for (const kind of ['name', 'tag']) test('rotate scale and cancellation resolve every target in tree order: ' + kind, () => {
+  const { world, node } = scene(), child = new Node('Mover'); node.addChild(child);
+  node.tags = child.tags = ['actors'];
+  const target = { kind, value: kind === 'name' ? 'Mover' : 'actors' };
+  const order = [];
+  for (const [index, item] of [node, child].entries()) {
+    let z = 0;
+    Object.defineProperty(item.transform.rotation, 'z', { enumerable: true, get: () => z,
+      set: value => { z = value; order.push(index); } });
+  }
+  assert.equal(executeNodeAction(world, node, { ...turn(80, 0), target }), 2);
+  assert.deepEqual(order, [0, 1]);
+  for (const action of [turn(80), turn(400, 1, { label: 'cut' }), grow(2), grow(9, 1, { label: 'cut' })]) {
+    assert.equal(executeNodeAction(world, node, { ...action, target }), 2);
+  }
+  assert.equal(cancelQueuedByLabel(world, node.id, { label: 'cut', target }), true);
+  update(world, 3);
+  for (const item of [node, child]) { near(degreesOf(item), 160); assert.equal(item.transform.scale.x, 2); }
+});
+
+test('retired owners cannot restart targeted loops or queued scale and rotation', () => {
+  const { world, node } = scene(), owner = new Node('Conductor'); world.addChild(owner);
+  const target = { kind: 'name', value: 'Mover' };
+  for (const action of [turn(80), grow(2)]) startMove(node, action);
+  for (const action of [turn(400, 1, { loop: true }), grow(9, 1, { loop: true })]) executeNodeAction(world, owner, { ...action, target });
+  executeNodeAction(world, owner, { kind: 'destroy' }); update(world, 4);
+  near(degreesOf(node), 80); assert.equal(node.transform.scale.x, 2);
+});
+
+test('cancel label removes only matching waiting entries across all channels', () => {
+  const { world, node } = scene(); node.transform.position.x = 0;
+  for (const action of [queuedBy(80), turn(80), grow(2)]) {
+    startMove(node, { ...action, label: 'cut' });
+    startMove(node, { ...action, label: 'cut' });
+    startMove(node, { ...action, label: 'keep' });
+    startMove(node, action);
+  }
+  update(world, 0.5); const held = JSON.stringify(node.transform);
+  assert.equal(executeNodeAction(world, node, { kind: 'cancelQueuedByLabel', label: 'missing' }), 1);
+  assert.equal(cancelQueuedByLabel(world, node.id, { label: 'cut' }), true);
+  assert.equal(JSON.stringify(node.transform), held);
+  update(world, 0.5); near(degreesOf(node), 80); assert.equal(node.transform.scale.x, 2);
+  update(world, 2); near(degreesOf(node), 240); assert.equal(node.transform.scale.x, 8); assert.equal(node.transform.position.x, 240);
+});
+
+for (const field of ['label', 'loop']) for (const queued of [undefined, false]) test('reject unqueued ' + field + ' without state change: ' + queued, () => {
+  const { world, node } = scene(); startMove(node, turn(80)); startMove(node, turn(40));
+  const action = { ...turn(900), queued, [field]: field === 'label' ? 'bad' : true };
+  if (queued === undefined) delete action.queued;
+  assert.equal(copyMoveAction(action), null);
+  const held = JSON.stringify(node.transform);
+  assert.throws(() => executeNodeAction(world, node, action), /requires a queued action/);
+  assert.throws(() => rotateBy(world, node.id, action), /requires a queued action/);
+  assert.equal(JSON.stringify(node.transform), held);
+  const state = createEditorState(), edited = state.addShape('box');
+  const before = serializeScene(state.root);
+  assert.equal(state.addRule(edited, { when: { kind: 'worldStart' }, then: action }), false);
+  assert.deepEqual(serializeScene(state.root), before);
+  update(world, 2); near(degreesOf(node), 120);
+});
+
+for (const channel of ['position', 'rotation', 'scale']) test('loop joins the back and label cancellation stops its waiting turn: ' + channel, () => {
+  const { world, node } = scene(); node.transform.position.x = 0;
+  const a = channel === 'rotation' ? turn(80) : channel === 'scale' ? grow(2) : queuedBy(80);
+  const read = () => channel === 'rotation' ? degreesOf(node) : channel === 'scale' ? node.transform.scale.x : node.transform.position.x;
+  startMove(node, { ...a, label: 'orbit', loop: true });
+  startMove(node, { ...a, seconds: 2, label: 'bridge' });
+  update(world, 1); near(read(), channel === 'scale' ? 2 : 80);
+  update(world, 2); near(read(), channel === 'scale' ? 4 : 160);
+  // The loop runs again only after the bridge, and recaptures its relative base.
+  update(world, 1); near(read(), channel === 'scale' ? 8 : 240);
+  startMove(node, { ...a, seconds: 2, label: 'survivor' });
+  update(world, 1); near(read(), channel === 'scale' ? 16 : 320);
+  assert.equal(cancelQueuedByLabel(world, node.id, { label: 'orbit' }), true);
+  update(world, 10); near(read(), channel === 'scale' ? 32 : 400);
+});
+for (const ending of ['stop', 'replace', 'destroy']) test('loop ends through lifecycle: ' + ending, () => {
+  const { world, node } = scene(); startMove(node, turn(80, 1, { label: 'orbit', loop: true }));
+  update(world, 2); near(degreesOf(node), 160);
+  if (ending === 'replace') startMove(node, { kind: 'rotateTo', degrees: 30, seconds: 1, easing: 'linear' });
+  else if (ending === 'stop') cancelMove(node);
+  else retireMove(node);
+  update(world, 20); near(degreesOf(node), ending === 'replace' ? 30 : 160);
+});
+
+test('cancellation has identical code and visual serialization paths', () => {
+  const state = createEditorState(), node = state.addShape('box');
+  for (const [i, then] of [turn(80), turn(400, 1, { label: 'cut', loop: true }), grow(2), grow(9, 1, { label: 'cut' })].entries()) {
+    assert.equal(state.addRule(node, { id: 'start' + i, when: { kind: 'worldStart' }, then }), true);
+  }
+  const then = { kind: 'cancelQueuedByLabel', label: 'cut', target: { kind: 'name', value: node.name } };
+  assert.equal(state.addRule(node, { id: 'cancel', when: { kind: 'after', seconds: 0.5 }, then }), true);
+  const saved = serializeScene(state.root), a = deserializeScene(saved, name => new Node(name)), b = deserializeScene(saved, name => new Node(name));
+  assert.deepEqual(serializeScene(a), saved); assert.deepEqual(copyRule(node.rules.at(-1)).then, then);
+  runRules(a, [], true); runRules(b, [], true);
+  update(a, 0.5); update(b, 0.5); runRules(a, [], false, undefined, 0.5);
+  assert.equal(cancelQueuedByLabel(b, node.id, then), true);
+  update(a, 10); update(b, 10); assert.deepEqual(a.children[0].transform, b.children[0].transform);
+  near(degreesOf(a.children[0]), 80); assert.equal(a.children[0].transform.scale.x, 2);
+});
+
+for (const loop of [false, true]) test('cross-channel choreography deterministic across frame partitions: loop ' + loop, () => {
+  function run(steps) {
+    const { world, node } = scene();
+    for (const action of [turn(80, 1, { loop, label: 'dance' }), turn(40, 0.5, { easing: 'ease-in' }),
+      grow(2, 1, { loop, label: 'dance' }), grow(0.5, 0.5, { easing: 'smooth' })]) startMove(node, action);
+    steps.forEach(dt => update(world, dt)); return node.transform;
+  }
+  const a = run([3]), b = run(Array(12).fill(0.25));
+  near(a.rotation.z, b.rotation.z); near(a.scale.x, b.scale.x);
+});
+
+test('instant queued entries and zero-duration loops cannot hang the movement pass', () => {
+  const { world, node } = scene();
+  startMove(node, turn(80)); startMove(node, turn(40, 0)); startMove(node, turn(20));
+  update(world, 1.5); near(degreesOf(node), 130);
+  cancelMove(node); startMove(node, grow(2, 0, { loop: true, label: 'instant' }));
+  update(world, 0.25); assert.ok(Number.isFinite(node.transform.scale.x));
+  cancelMove(node); const held = node.transform.scale.x; update(world, 100); assert.equal(node.transform.scale.x, held);
 });
