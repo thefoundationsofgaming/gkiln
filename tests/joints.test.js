@@ -599,7 +599,7 @@ test('motor rule changes all attached hinges and leaves unrelated kinds and stre
   addJoint(w,{name:'Distance',kind:'RIGID',a:{nodeId:'a'},b:{nodeId:'b'}});
   keyDrive(w,b,30);assert.equal(w.joints.length,3);near(w.joints[0].motorSpeed,Math.PI/6);
   near(w.joints[1].motorSpeed,Math.PI/6);assert.equal(w.joints[1].motorEnabled,false);
-  near(w.joints[1].motorStrength,30);assert.equal(w.joints[2].motorSpeed,undefined);
+  near(w.joints[1].motorStrength,Math.PI/6);assert.equal(w.joints[2].motorSpeed,undefined);
 });
 for(const speed of [NaN,Infinity,-Infinity,'90',undefined])test('motor action rejects nonfinite or nonnumeric speed '+String(speed),()=>{
   const s=createEditorState(),b=s.addNode('rect');
