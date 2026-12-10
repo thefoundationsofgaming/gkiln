@@ -263,3 +263,28 @@ Open ground: position servo, slider motors, separate MOTOR kind, joint name
 selectors, limit bounce, rotational sweep, spawn-recipe joints, per-part mass in
 joints, center of mass, rest and sleep, SPRING hinge and residual-time multi-impact
 integration. Pure no-slip rolling does not decay merely because friction exists.
+
+
+## Spawn joint recipe milestone
+
+December 10, 2026. Captured subtrees now carry their internal joints as optional
+jointRecipes. Both node endpoints must be inside the captured subtree; external
+links and fixed world anchors are excluded. Each birth maps captured keys to its
+new nodes and installs fresh records through the shared validated joint path.
+The shared joint cap includes pending reservations. Overflow skips the whole
+birth without consuming IDs or advancing cooldown, just like subtree admission.
+A missing mapping logs an error and admits nothing half-wired. Same-body and
+immovable no-ops, identity guards, destroy retirement and collision authority
+remain intact. Absent recipes preserve old template bytes and behavior.
+
+The existing Spawn rule section shows the captured joint count. The shared
+makeSpawnAction API and captureJointRecipes with snapshotNode plus spawnAction
+provide the same power to code. Snapshots and project save/load retain recipes
+without a schema change or dependency. Deterministic ordinary CI exercises
+all joint kinds, hierarchy remapping, cap reservations, validation, retirement,
+legacy absence, codec roundtrips, replay and code/editor parity.
+
+Open ground: position servo, slider motors, a separate MOTOR kind, joint name
+selectors, limit bounce, rotational sweep, per-part mass in joints, center of
+mass, rest and sleep, and one-endpoint capture if ever wanted. SPRING hinges
+and residual-time multi-impact integration remain separate future work.
