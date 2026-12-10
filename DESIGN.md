@@ -129,3 +129,45 @@ holds response; Stop discards play data and destroyed nodes no longer resolve.
 Spawned solid children use the same machinery and shared visual/code API.
 Gravity, joints and rotation dynamics are not part of this response build.
 Compound shapes and continuous collision remain later work.
+
+## Recursive rules authoring ruling
+
+December 10, 2026. This continues the build begun on December 9. The earlier
+one-level group boundary is superseded, not the evaluation law. Groups contain
+conditions or groups recursively. ALL requires every entry; ANY requires one.
+Each group result combines through its parent's mode. A singleton is transparent.
+Empty groups are invalid at every depth. The outermost group is level one and
+eight levels are allowed; deeper imports and placements are rejected clearly.
+Eight is an authoring and recursion boundary, not a change to boolean meaning.
+The code gives no reason to choose a different limit today.
+
+A failed nested group consumes a firing exactly like a failed leaf. Conditions
+are rechecked for each firing. Parent-before-child and rule-array order, current
+same-pass writes and movement, collision, rules, render ordering are unchanged.
+
+The existing string condition is case-sensitive isExactly. Its explicit plain
+data counterpart is isNotExactly, the exact inverse of that positive result.
+Missing and empty variables receive no special exception. This follows the
+isNotTouching discipline rather than adding a hidden boolean negation flag.
+Numeric comparison negations remain open ground.
+
+Append on a number is addition of a finite resolved value with a finite result.
+A numeric literal or nonblank finite numeric text is accepted; brace templates
+resolve once at firing, including self references read before the write. A
+nonnumeric resolution rejects only that append, never writes partially, and does
+not crash the rules pass. Strings retain exact concatenation and reject numeric
+inputs. This is addition on append, not a general arithmetic suite.
+
+Reordering is a positional authoring edit. The same move functions serve visual
+dragging and code, preserve record identity and references, and participate in
+whole-workspace undo. Moving entries across group boundaries may remove newly
+empty groups; it never rewrites surviving entry contents. Cycles and overdeep
+placements reject before mutation. Cross-node moves and modifier drag-copy are
+not implied.
+
+The prior then field held one action. To support requested action ordering,
+then may also hold a nonempty flat sequence of leaf actions. One event gate
+precedes the ordered leaves; later leaves see earlier writes. Destroying the
+owner stops its remaining actions. Existing single-action data is unchanged.
+Sequences, groups and comparison kinds fit the existing project envelope, so
+there is no schema bump and no dependency. The visual and code doors stay equal.
