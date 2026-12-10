@@ -7,6 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createEditorState } from '../editor/js/editor-state.js';
 import { createEditorUI } from '../editor/js/editor-ui.js';
+import { mountJointsPanel } from '../editor/js/joints-panel.js';
 import { Node } from '../src/node.js';
 import { composeWorldTransform } from '../src/transform.js';
 import { nodeBounds, createHistory } from '../editor/js/workspace-tools.js';
@@ -286,4 +287,33 @@ test('angular inspector toggle and spin field exactly match code API',()=>{
   const before=structuredClone(a.behaviors);field.value='Infinity';field.oninput();assert.deepEqual(a.behaviors,before);
   visual.api.refresh();const off=visual.field('Angular response');off.checked=false;off.onchange();
   code.attachBehavior(b,{...b.behaviors.physics,angularResponse:false});assert.deepEqual(a.behaviors,b.behaviors);
+});
+
+/** Mounted production hinge controls must serialize exactly like direct code. */
+test('mounted hinge panel matches code for anchors degree stops lock and blank freedom',()=>{
+  class JointElement extends Element {
+    set innerHTML(value) { assert.equal(value,'');this.replaceChildren(); }
+  }
+  const doc=new JointElement(),host=new JointElement();doc.append(host);
+  doc.createElement=tag=>new JointElement(tag);
+  const state=createEditorState(),code=createEditorState(),errors=[];
+  const a=state.addNode('rect',{x:10,y:20}),b=code.addNode('rect',{x:10,y:20});b.id=a.id;
+  let changed=0;
+  const api=mountJointsPanel(doc,host,state,{active:()=>true,changed:()=>changed++,report:e=>errors.push(e),view:{x:0,y:0,zoom:1}});
+  const click=text=>{const e=host.all().find(e=>e.tagName==='button'&&e.textContent===text);assert.ok(e,text);e.emit('click');};
+  const input=(label,value)=>{const e=host.all().find(e=>e.attrs['aria-label']===label);assert.ok(e,label);e.value=value;e.emit('change');};
+  click('Add hinge joint');code.addJoint({name:'Hinge 1',kind:'HINGE',a:{x:10,y:20},b:{nodeId:b.id,x:0,y:0}});
+  assert.deepEqual(state.root.joints,code.root.joints);
+  input('Endpoint B X','2');input('Endpoint B Y','-3');
+  input('Minimum angle degrees (blank unbounded)','-30');input('Maximum angle degrees (blank unbounded)','60');
+  code.setJoints([{...code.root.joints[0],b:{nodeId:b.id,x:2,y:-3},minAngle:-Math.PI/6,maxAngle:Math.PI/3}]);
+  assert.deepEqual(state.root.joints,code.root.joints);
+  const arcs=[];api.draw({save(){},restore(){},beginPath(){},moveTo(){},lineTo(){},arc(...args){arcs.push(args);},closePath(){},fill(){},stroke(){},setLineDash(){}});
+  assert.equal(arcs.length,3);close(arcs[0][3],-Math.PI/6);close(arcs[0][4],Math.PI/3);
+  const codeBlock=host.all().find(e=>e.tagName==='pre').textContent;assert.match(codeBlock,/'HINGE'|"HINGE"/);assert.match(codeBlock,/60/);
+  input('Minimum angle degrees (blank unbounded)','60');close(state.root.joints[0].minAngle,state.root.joints[0].maxAngle);
+  const before=JSON.stringify(state.root.joints);input('Minimum angle degrees (blank unbounded)','90');assert.equal(JSON.stringify(state.root.joints),before);assert.equal(errors.length,1);
+  input('Minimum angle degrees (blank unbounded)','');input('Maximum angle degrees (blank unbounded)','');
+  assert.equal(state.root.joints[0].minAngle,undefined);assert.equal(state.root.joints[0].maxAngle,undefined);
+  assert.ok(changed>=7);click('Remove selected joint');assert.deepEqual(state.root.joints,[]);
 });
