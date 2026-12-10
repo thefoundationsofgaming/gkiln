@@ -3285,3 +3285,120 @@ Open ground: per-part mass, per-part layers, rotational sweep, joints,
 residual-time multi-impact integration, readable impact strength everywhere and
 an explicit drop-through command. Down plus jump is intentionally not wired:
 it needs a rules-language request hook rather than a hidden input exception.
+
+
+## Distance joints: first joints shelf
+
+December 10, 2026. Connect two physics bodies, or a body and a fixed anchor,
+to make a rope-like rigid link or an elastic spring. This is a translation
+constraint, not angular dynamics. A body without Physics is an immovable anchor.
+Use this for pendulums, suspended props and elastic connections without writing
+a custom constraint loop. Hinges, sliders and motors are not implied.
+
+### Visual controls
+
+Create bodies with the real Palette and attach Physics in the Inspector. Set
+project Gravity X/Y for gravity. The **Distance joints** panel in the details
+column has **Add distance joint** and **Selected joint**. An addition initially
+uses the first two nodes, or the sole node and a world point above it. Pick the
+actual endpoints afterward: each endpoint offers a node or **Fixed world point**
+and X/Y coordinates. Coordinates on nodes are local attachment offsets through
+the full composed transform; coordinates without a node are fixed world points.
+At least one endpoint must name a node.
+
+Choose **Joint kind** RIGID or SPRING. Edit **Target distance**, or press
+**Set target to current separation**. Changing an endpoint does not silently
+change the target. Springs expose **Spring stiffness** and **Spring damping**.
+Defaults are 30 and 6. The panel shows the exact code record, a warning for
+same-body endpoints, and **Remove selected joint**. A selected joint draws a
+cyan line and attachment dots in the editing viewport, not in the game.
+Edits share ordinary autosave and whole-workspace Undo/Redo. Play uses only a
+disposable copy; Stop retains the authored joint unchanged.
+
+For a pendulum, pick a node for one endpoint and a fixed point above it for the
+other, choose RIGID, set the target to current separation and give the body
+Physics and project downward gravity. Start it displaced to one side. For an
+elastic pair, choose two Physics nodes, SPRING and a target shorter than their
+initial separation. Damping should produce oscillation that decays.
+
+### Same code door
+
+    import { addJoint, setJoints, jointPoints, jointWarning } from './src/joints.js';
+    addJoint(world, {
+      name: 'Suspension', kind: 'RIGID',
+      a: {nodeId: bob.id, x: 0, y: -8},
+      b: {x: 300, y: 80}
+    });
+    addJoint(world, {
+      name: 'Elastic pair', kind: 'SPRING',
+      a: {nodeId: left.id, x: 4, y: 0},
+      b: {nodeId: right.id, x: -4, y: 0},
+      distance: 100, stiffness: 30, damping: 6
+    });
+    const points = jointPoints(world, world.joints[0]);
+    const warning = jointWarning(world.joints[0]);
+    setJoints(world, world.joints.filter(j => j.name !== 'Suspension'));
+    setJoints(world, undefined); // Remove the optional project list.
+
+The mounted panel calls state.addJoint(definition) and state.setJoints(list),
+which delegate to exactly these core functions. addJoint returns the accepted
+record and captures current separation only when distance is omitted. setJoints
+validates a complete list atomically; saved records require explicit targets.
+copyJoints provides a detached validated copy. Unique nonblank names, live node
+references, finite endpoint coordinates and finite nonnegative targets,
+stiffness and damping are required. The maximum is 64 joints. Beyond that,
+admission throws without changing the accepted list.
+
+### Solver order and honest limits
+
+The old model is parent-local Drift and scripted movement, world gravity
+converted into Drift, then swept/discrete collision with whole-node inverse
+mass, incoming-normal bounce and tangent friction, followed by rules and render.
+The extension samples spring forces from incoming Drift before the gravity
+kick. Both impulses use ordinary movement integration. Rigid constraints then
+run their own pass before collision. Collision has the last word, so jointed
+partners still collide normally with one another and with walls unless the
+creator filters their layers. A spring pressing into a wall cannot bypass it.
+Conflicting contacts can leave joint error. Sweeps observe the net straight
+frame-start to post-joint segment, not a reconstructed curved pendulum arc.
+
+RIGID runs eight deterministic iterations in authored order, correcting 80
+percent of each current distance error per visit. Lighter bodies move more.
+Relative radial Drift is removed; tangent motion survives. This is not exact
+zero error, and interacting constraints or wall separation can cause drift.
+Anchor pendulums lose energy numerically and settle; this is not modeled air
+friction, torque or rotational dynamics. Off-center attachments do not spin
+the body. Same-body endpoints are accepted but warned and do nothing.
+
+SPRING uses F = k*(length-target) + c*(relative radial velocity), with opposite
+forces divided by whole-node mass and integrated into Drift. Damping acts only
+along the connection, not on free tangential motion. Springs may oscillate and
+settle, with gravity extending their equilibrium length. At a chosen fixed step
+h, keep h*sqrt(k*(1/ma+1/mb)) well below 2 and h*c*(1/ma+1/mb) below 2. These
+are guidance, not a guarantee for arbitrary coupled worlds. Tiny masses, very
+stiff springs and large steps can destabilize explicit force integration.
+
+The actual browser loop remains variable delta, not a fixed-step clock. Headless
+regressions use identical fixed inputs, normally 1/60 second. The solver reads
+no wall clock or randomness and never adapts its iteration count. A long browser
+stall is not a supported stiff-spring stability case. Nonfinite resulting
+impulses are rejected rather than poisoning subsequent frames. Singular parent
+transforms cannot accept arbitrary world movement and are treated as fixed.
+
+Destroyed subtree endpoints retire joints immediately with the existing destroy
+sweep. Detached endpoints retire on the next positive simulation step, and a
+new object with a reused identity cannot revive an already bound joint. Editor
+deletion prunes references too. Queue caps, birth caps and spawn validation
+retain their existing protections. Spawn recipes do not yet carry cross-instance
+joints: code may call addJoint after a birth once concrete live identities exist.
+
+The project-level joints list is optional. Absent data creates no joint work or
+new fields, old snapshots remain unchanged, and the schema is not bumped. Zero
+dependencies remain the rule. CI executes real headless joint, mass, pendulum,
+spring, collision, retirement, cap, nonfinite, codec, determinism and editor/code
+parity contracts alongside the complete prior regression suite.
+
+Open ground: hinges, sliders, motors, angular dynamics, per-part mass, per-part
+layers, rotational sweep, a rules-language drop-through command, spawn-recipe
+cross-instance joints, residual-time multi-impact integration and readable
+impact strength everywhere.
