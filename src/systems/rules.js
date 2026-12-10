@@ -1,3 +1,4 @@
+import { copyCollisionFilter } from '../collision-layers.js';
 import { copyCollisionParts } from '../collision-parts.js';
 import { actionEntries, expandSequenceActions } from '../rule-authoring.js';
 import { TARGETED_ACTIONS, copyActionTarget, resolveActionTargets } from './action-targets.js';
@@ -210,6 +211,7 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
       if (data.assetId !== undefined) node.assetId = data.assetId;
       if (data.shape) node.shape = { ...data.shape };
       // Spawn owns detached authored parts, never the template array.
+      Object.assign(node,copyCollisionFilter(data));
       if (data.collisionParts !== undefined) node.collisionParts = copyCollisionParts(data.collisionParts);
       node.behaviors = Object.fromEntries(data.behaviors.map(b => [b.kind, { ...b, ...(ids.has(b.target) && { target: ids.get(b.target) }) }]));
       node.rules = JSON.parse(JSON.stringify(data.rules));
