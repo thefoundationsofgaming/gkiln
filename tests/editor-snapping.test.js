@@ -64,14 +64,14 @@ class Element {
 }
 
 /** Build just the shell required by the production UI, with no network or clock. */
-function uiFixture(view = { x: 0, y: 0, zoom: 1 }) {
+function uiFixture(view = { x: 0, y: 0, zoom: 1 }, errors = []) {
   const doc = new Element(), shell = new Element(); doc.append(shell);
   doc.createElement = tag => new Element(tag);
   for (const id of ['viewport', 'tree', 'inspector', 'palette', 'tool-status', 'help']) { const e = new Element(); e.id = id; shell.append(e); }
   const toolbar = new Element(); toolbar.className = 'toolbar'; shell.append(toolbar);
   for (const tool of ['select', 'move', 'rotate', 'scale']) { const button = new Element('button'); button.dataset.tool = tool; toolbar.append(button); }
   const canvas = doc.querySelector('#viewport'); canvas.width = 806; canvas.height = 606;
-  const state = createEditorState(), api = createEditorUI(doc, state, { view });
+  const state = createEditorState(), api = createEditorUI(doc, state, { view, error: message => errors.push(message) });
   const palette = doc.querySelector('#palette');
   const choose = tool => doc.emit('click', { target: toolbar.all().find(n => n.dataset.tool === tool) });
   const pointer = (target, type, x, y) => target.emit(type, { clientX: x, clientY: y });
@@ -420,4 +420,36 @@ test('group edits round trip without changing schema or untouched older input', 
   assert.deepEqual(serializeScene(deserializeScene(project, make)), project);
   assert.deepEqual(serializeScene(deserializeScene(old, make)), old);
   assert.deepEqual(project.world.children.map(node => node.name), ['First','Second','Third']);
+});
+
+
+/** Exercise the real action selector and factor controls, not a substitute API. */
+test('scale by visual controls share factors by default and expose separate XY', () => {
+  const errors = [], ui = uiFixture(undefined, errors), node = ui.activate('rect');
+  ui.state.addRule(node, { id: 'scale-ui', when: { kind: 'worldStart' }, then: { kind: 'stop' } });
+  ui.api.refresh();
+  const select = label => ui.doc.querySelector('#inspector').all().find(n => n.tagName === 'label'
+    && n.children[0] === label)?.children.find(n => n.tagName === 'select');
+  const then = select('Then');
+  const names = then.children.map(option => option.value);
+  assert.equal(names[names.indexOf('scaleTo') + 1], 'scaleBy');
+  then.value = 'scaleBy'; then.onchange();
+  assert.deepEqual(node.rules[0].then, { kind: 'scaleBy', x: 1, y: 1, seconds: 1, easing: 'linear' });
+  const factor = ui.field('Factor'); factor.value = '1.5'; factor.onchange();
+  assert.deepEqual([node.rules[0].then.x, node.rules[0].then.y], [1.5, 1.5]);
+  for (const value of ['0', '-2']) {
+    const bad = ui.field('Factor'); bad.value = value; bad.onchange();
+    assert.match(errors.at(-1), /Scale by factor X must be a finite positive number greater than zero/);
+    assert.equal(node.rules[0].then.x, 1.5);
+  }
+  const toggle = ui.field('Separate factors'); toggle.checked = true; toggle.emit('change');
+  const x = ui.field('Factor X'); x.value = '2'; x.onchange();
+  const y = ui.field('Factor Y'); y.value = '0.5'; y.onchange();
+  assert.deepEqual([node.rules[0].then.x, node.rules[0].then.y], [2, 0.5]);
+  const seconds = ui.field('Seconds'); seconds.value = '2'; seconds.onchange();
+  const easing = select('Easing'); easing.value = 'ease-in'; easing.onchange();
+  const saved = serializeScene(ui.state.root), play = deserializeScene(saved, make);
+  runRules(play, [], true); update(play, 1);
+  assert.deepEqual(play.children[0].transform.scale, { x: 1.25, y: 0.875, z: 1 });
+  assert.deepEqual(serializeScene(deserializeScene(saved, make)), saved);
 });
