@@ -313,3 +313,36 @@ rotational sweep, per-part mass in joints, center of mass, rest and sleep,
 rolling resistance and local-space servo targets. The existing headless CI suite
 executes the bounded profile, hold, push, gravity, torque, parent, glide,
 collision, capture, validation, parity and deterministic replay contracts.
+
+
+## Slider speed motor milestone
+
+December 10, 2026. SLIDER now accepts optional motorEnabled, motorSpeed and
+motorStrength on its own joint record. Signed B-minus-A speed uses world units
+per second in panel, code and storage, without angular conversion. Strength is
+a positive finite acceleration cap, default 360 world units per second squared.
+Existing inverse whole-node mass sharing gives an immovable partner zero share.
+Stops outrank outward drive, and the motor is translation-only and torque-free.
+Absent or off is the prior numerical path; zero speed brakes relative velocity.
+
+The existing setJointMotorSpeed action gains an optional jointKind, default
+HINGE for legacy units and explicit SLIDER for linear units. All live matching
+attached joints receive in-place writes from the firing actor, with three-state
+on, first-use defaults, preserved stops and bindings, next-movement effect and
+one warning per unmatched firing. The joint panel adds house-style controls
+and a display-only signed rail arrow. The Rules panel and code use the same
+validated kind-aware helper. Captured and spawned internal recipes carry the
+motor fields and fresh endpoint identities as ordinary detached data.
+
+Gravity, Drift and position servos compete through their normal caps with no
+motor-specific exception. Joint projection enforces the rail afterward, glides
+still own their channels and collision remains final. Contact traction can
+respond to driven translation without turning the slider into a torque joint.
+Headless CI covers fixed and varying steps, signed acceleration, stops, exact
+hold, braking, inverse mass, immovable partners, disabled parity, interactions,
+rule lifetimes, recipe remapping, mounted panel parity and deterministic replay.
+
+Remaining ground: a separate MOTOR kind, joint name selectors, limit bounce,
+rotational sweep, per-part mass in joints, center of mass, rest and sleep,
+rolling resistance, setServoTarget rules action and local-space servo targets.
+No dependency or project migration is introduced.
