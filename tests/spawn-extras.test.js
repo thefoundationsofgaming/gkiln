@@ -245,3 +245,194 @@ test('spawn copies option vectors instead of retaining the caller object', () =>
   const action = spawnAction(snapshotNode(f.source),{initialVelocity}); initialVelocity.x = 99;
   assert.deepEqual(action.initialVelocity,{x:2,y:3});
 });
+
+/**
+ * Joint recipe regressions use the production capture, codec, queue and solver.
+ * Template keys are deliberately reused across births to expose raw-ID binding.
+ * Every scenario runs in ordinary headless CI, with fixed inputs and no mocks
+ * of physics. Console interception is scoped only to assertions about warnings.
+ */
+import { addJoint as recipeJoint, copyJoints as recipeCopy, captureJointRecipes,
+  copyJointRecipes, jointWarning as recipeWarning, MAX_JOINTS } from '../src/joints.js';
+import { copyBehavior as recipePhysics } from '../src/systems/movement.js';
+
+/** A selected container is the editor's existing group capture boundary. */
+function recipeFixture(kind = 'HINGE') {
+  const state = createEditorState(), world = state.root;
+  world.children = [];
+  const source = node('Assembly'), a = node('A'), b = node('B'), owner = node('Launcher');
+  source.id = 'assembly'; a.id = 'a'; b.id = 'b'; owner.id = 'owner';
+  for (const n of [a,b]) {
+    n.shape = {kind:'circle',r:1,color:'#ffffff'};
+    n.behaviors.physics = recipePhysics({kind:'physics',mass:1,angularResponse:true});
+  }
+  source.addChild(a); source.addChild(b); world.addChild(source); world.addChild(owner);
+  recipeJoint(world,{name:'Axle',kind,a:{nodeId:a.id,x:0,y:0},b:{nodeId:b.id,x:0,y:0},
+    ...(kind === 'HINGE' ? {minAngle:-35,maxAngle:70,motorEnabled:true,motorSpeed:90,motorStrength:180}
+      : kind === 'SLIDER' ? {mode:'SPRING',axis:{x:2,y:1},minTravel:-4,maxTravel:18,stiffness:12,damping:3}
+      : {distance:20,...(kind === 'SPRING' && {stiffness:12,damping:3})})});
+  return {state,world,source,a,b,owner};
+}
+function recipeArm(f, action = f.state.makeSpawnAction(f.source)) {
+  f.owner.rules = [birth(action)]; runRules(f.world,[],true);
+  return f.world.children.at(-1);
+}
+function recipeKeys(f, action) {
+  f.owner.rules = [{id:'again',when:{kind:'key',code:'KeyS',mode:'tapped'},then:action}];
+}
+const recipeTap = (f,first = false) => runRules(f.world,[],first,{taps:['KeyS']});
+
+test('recipe captures hinge anchors reference limits and motor fields without aliasing', () => {
+  const f = recipeFixture(), before = JSON.stringify(f.world.joints);
+  const action = f.state.makeSpawnAction(f.source);
+  assert.deepEqual(action.template.jointRecipes,f.world.joints);
+  assert.notEqual(action.template.jointRecipes[0],f.world.joints[0]);
+  action.template.jointRecipes[0].motorSpeed = -9;
+  assert.equal(JSON.stringify(f.world.joints),before);
+});
+test('recipe spawn rebinds only newborn endpoints and leaves original records untouched', () => {
+  const f = recipeFixture(), original = f.world.joints[0], before = JSON.stringify(original);
+  const born = recipeArm(f), j = f.world.joints[1];
+  assert.equal(j.a.nodeId,born.children[0].id); assert.equal(j.b.nodeId,born.children[1].id);
+  assert.notEqual(j.a.nodeId,f.a.id); assert.notEqual(j.b.nodeId,f.b.id);
+  assert.equal(f.world.joints[0],original); assert.equal(JSON.stringify(original),before);
+  assert.equal(j.motorSpeed,original.motorSpeed); assert.equal(j.referenceAngle,original.referenceAngle);
+  assert.notEqual(j.name,original.name);
+});
+for (const kind of ['RIGID','SPRING','SLIDER','HINGE']) test('recipe codec snapshot and project roundtrip '+kind, () => {
+  const f = recipeFixture(kind), action = f.state.makeSpawnAction(f.source);
+  f.owner.rules = [birth(action)];
+  const saved = serializeScene(f.world), text = JSON.stringify(saved);
+  const restored = deserializeScene(text,name=>new Node(name));
+  assert.equal(JSON.stringify(serializeScene(restored)),text);
+  assert.deepEqual(snapshotNode(f.owner).rules[0].then,action);
+  assert.deepEqual(restored.children[1].rules[0].then,action);
+  runRules(restored,[],true); assert.equal(restored.joints.length,2);
+  assert.equal(JSON.stringify(saved),text);
+});
+test('recipe multi-link parent child assembly remaps every local endpoint', () => {
+  const f = recipeFixture('RIGID'); f.source.children.pop(); f.a.addChild(f.b);
+  const c = node('C'); c.id = 'c'; f.b.addChild(c);
+  recipeJoint(f.world,{name:'Rail',kind:'SLIDER',a:{nodeId:'b'},b:{nodeId:'c'},axis:{x:1,y:0}});
+  const born = recipeArm(f), a = born.children[0], b = a.children[0], c2 = b.children[0];
+  assert.deepEqual(f.world.joints.slice(2).map(j=>[j.a.nodeId,j.b.nodeId]),[[a.id,b.id],[b.id,c2.id]]);
+  assert.equal(f.world.joints.length,4);
+});
+test('recipe capture omits one-endpoint and world-point links', () => {
+  const f = recipeFixture();
+  recipeJoint(f.world,{name:'Outside',kind:'RIGID',a:{nodeId:'a'},b:{nodeId:'owner'},distance:0});
+  recipeJoint(f.world,{name:'World',kind:'RIGID',a:{nodeId:'b'},b:{x:1,y:2},distance:0});
+  const captured = f.state.makeSpawnAction(f.source).template.jointRecipes;
+  assert.deepEqual(captured.map(j=>j.name),['Axle']);
+  assert.equal(f.state.makeSpawnAction(f.a).template.jointRecipes,undefined);
+});
+test('recipe repeated births are disjoint despite capture keys and live spawn ID collisions', () => {
+  const f = recipeFixture(), blocker = node('Reserved'); blocker.id = 'spawn-1'; f.world.addChild(blocker);
+  recipeKeys(f,f.state.makeSpawnAction(f.source)); recipeTap(f,true); recipeTap(f);
+  const born = f.world.children.slice(-2);
+  assert.notEqual(born[0].id,'spawn-1');
+  for (let i=0;i<2;i++) assert.deepEqual([f.world.joints[i+1].a.nodeId,f.world.joints[i+1].b.nodeId],born[i].children.map(n=>n.id));
+  assert.equal(new Set(f.world.joints.map(j=>j.name)).size,3);
+});
+test('recipe shared cap reserves pending births and drops whole overflow without consuming IDs', () => {
+  const f = recipeFixture();
+  while (f.world.joints.length < MAX_JOINTS-1) recipeJoint(f.world,{...f.world.joints[0],name:'Fill '+f.world.joints.length});
+  const action = f.state.makeSpawnAction(f.source);
+  // A single-link recipe competes for the one remaining slot in this pass.
+  action.template.jointRecipes = [action.template.jointRecipes[0]];
+  f.owner.rules = [birth(action),{...birth(structuredClone(action)),id:'second'}];
+  runRules(f.world,[],true);
+  assert.equal(f.world.joints.length,MAX_JOINTS); assert.equal(f.world.children.length,3);
+  const first = f.world.children.at(-1); assert.equal(first.id,'spawn-1');
+  f.world.joints.pop(); recipeKeys(f,action); recipeTap(f);
+  assert.equal(f.world.children.at(-1).id,'spawn-4'); assert.equal(f.world.joints.length,MAX_JOINTS);
+});
+test('recipe mapping miss logs loudly and admits no nodes joints or identity reservations', () => {
+  const f = recipeFixture(), action = f.state.makeSpawnAction(f.source);
+  action.template.jointRecipes[0].b.nodeId = 'owner';
+  const errors = [], prior = console.error; console.error = message=>errors.push(message);
+  try { recipeArm(f,action); } finally { console.error = prior; }
+  assert.match(errors.join(' '),/Spawn rejected: Joint recipe endpoint mapping missing/);
+  assert.equal(f.world.children.length,2); assert.equal(f.world.joints.length,1);
+  recipeKeys(f,f.state.makeSpawnAction(f.source)); recipeTap(f);
+  assert.equal(f.world.children.at(-1).id,'spawn-1');
+});
+for (const field of ['axis','motorStrength','minAngle']) test('recipe invalid authored '+field+' rejects capture API and codec', () => {
+  const f = recipeFixture(field === 'axis' ? 'SLIDER' : 'HINGE'), action = f.state.makeSpawnAction(f.source);
+  action.template.jointRecipes[0][field] = field === 'axis' ? {x:0,y:0} : field === 'motorStrength' ? -1 : Infinity;
+  assert.throws(()=>spawnAction(action.template),TypeError);
+  const saved = serializeScene(f.world); saved.world.rules = [birth(action)];
+  assert.throws(()=>validateProject(saved));
+});
+test('recipe same-body and immovable warnings are accepted no-ops at birth', () => {
+  const f = recipeFixture(); delete f.a.behaviors.physics; delete f.b.behaviors.physics;
+  recipeJoint(f.world,{name:'Self',kind:'RIGID',a:{nodeId:'a'},b:{nodeId:'a',x:3},distance:10});
+  const warnings = [], prior = console.warn; console.warn = message=>warnings.push(message);
+  let born;
+  try { born = recipeArm(f); } finally { console.warn = prior; }
+  assert.equal(f.world.joints.length,4);
+  assert.match(warnings.join(' '),/immovable/); assert.match(warnings.join(' '),/same body/);
+  for (const j of f.world.joints.slice(2)) assert.match(recipeWarning(j,f.world),/no-op/);
+  const before = JSON.stringify(born); update(f.world,1/60); assert.equal(JSON.stringify(born),before);
+});
+test('recipe destroy retires its live link and reused endpoint identity cannot resurrect it', () => {
+  const f = recipeFixture(), born = recipeArm(f), original = f.world.joints[0];
+  const endpoint = born.children[1];
+  assert.equal(executeNodeAction(f.world,endpoint,{kind:'destroy'}),1);
+  assert.deepEqual(f.world.joints,[original]);
+  const replacement = node('Replacement'); replacement.id = endpoint.id; born.addChild(replacement);
+  update(f.world,1/60); assert.deepEqual(f.world.joints,[original]);
+});
+test('recipe new identity binding survives later recipe installation and rejects raw replacement', () => {
+  const f = recipeFixture(); recipeKeys(f,f.state.makeSpawnAction(f.source));
+  recipeTap(f,true); const born = f.world.children.at(-1), id = born.children[1].id;
+  recipeTap(f); const replacement = node('Replacement'); replacement.id = id;
+  born.children[1] = replacement; update(f.world,1/60);
+  assert.equal(f.world.joints.length,2);
+  assert.ok(f.world.joints.every(j=>j.b.nodeId !== id));
+});
+test('recipe code and panel capture share byte-identical actions and replay results', () => {
+  function replay(code) {
+    const f = recipeFixture(), template = captureJointRecipes(f.world,snapshotNode(f.source));
+    const action = code ? spawnAction(template,{x:100}) : f.state.makeSpawnAction(f.source,{x:100});
+    assert.deepEqual(action,f.state.makeSpawnAction(f.source,{x:100}));
+    recipeArm(f,action); for(let i=0;i<20;i++) update(f.world,1/60);
+    return {joints:JSON.stringify(f.world.joints),born:JSON.stringify(snapshotNode(f.world.children.at(-1)))};
+  }
+  assert.deepEqual(replay(true),replay(false)); assert.deepEqual(replay(true),replay(true));
+});
+test('recipe absent templates and projects retain byte-identical legacy serialization', () => {
+  const f = recipeFixture(); delete f.world.joints;
+  const snapshot = snapshotNode(f.source), before = JSON.stringify(snapshot);
+  const captured = captureJointRecipes(f.world,snapshotNode(f.source));
+  assert.equal(JSON.stringify(captured),before); assert.equal(Object.hasOwn(captured,'jointRecipes'),false);
+  assert.equal(JSON.stringify(f.state.makeSpawnAction(f.source)),JSON.stringify(spawnAction(snapshot)));
+  f.owner.rules = [birth(spawnAction(snapshot))];
+  const saved = JSON.stringify(serializeScene(f.world));
+  const restored = deserializeScene(saved,name=>new Node(name));
+  assert.equal(JSON.stringify(serializeScene(restored)),saved);
+  runRules(restored,[],true); assert.equal(Object.hasOwn(restored,'joints'),false);
+});
+test('recipe birth and movement queue limits remain whole-subtree and persistent', () => {
+  const f = recipeFixture(); f.source.queueDepthLimit = 0; f.b.queueDepthLimit = 1;
+  // More nodes than the lifetime birth budget reject without any partial links.
+  const action = f.state.makeSpawnAction(f.source);
+  for(let i=0;i<SPAWN_CAP;i++) action.template.children.push(snapshotNode(node('Extra '+i)));
+  recipeArm(f,action); assert.equal(f.world.children.length,2); assert.equal(f.world.joints.length,1);
+  const born = recipeArm(f);
+  const move = {kind:'moveBy',dx:1,dy:0,seconds:1,easing:'linear',queued:true};
+  assert.equal(startMove(born,move),true); assert.equal(startMove(born,move),false);
+  assert.equal(startMove(born.children[1],move),true); assert.equal(startMove(born.children[1],move),true);
+  assert.equal(startMove(born.children[1],move),false);
+});
+test('recipe queued birth under a later destroyed parent creates neither nodes nor joints', () => {
+  const f = recipeFixture(), action = f.state.makeSpawnAction(f.source,{parent:{kind:'name',value:'Launcher'}});
+  f.owner.rules = [birth(action),{id:'destroy',when:{kind:'worldStart'},then:{kind:'destroy'}}];
+  runRules(f.world,[],true); assert.equal(f.world.children.length,1); assert.equal(f.world.joints.length,1);
+});
+test('recipe detached validator preserves distance and slider records without mutation', () => {
+  for (const kind of ['RIGID','SPRING','SLIDER']) {
+    const f = recipeFixture(kind), t = f.state.makeSpawnAction(f.source).template, before = JSON.stringify(t);
+    assert.deepEqual(copyJointRecipes(t),recipeCopy(t.jointRecipes)); assert.equal(JSON.stringify(t),before);
+  }
+});
