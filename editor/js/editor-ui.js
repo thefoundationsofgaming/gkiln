@@ -1283,6 +1283,12 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           cooldown => edit({ then: { ...current().then, cooldown: Number.isNaN(cooldown) ? undefined : cooldown } }), panel);
       }
       if (rule.then.kind === 'spawn') {
+        // The saved capture is authoritative; source edits require recapture.
+        const recipeInfo = doc.createElement('p');
+        const recipeCount = rule.then.template.jointRecipes?.length ?? 0;
+        recipeInfo.textContent = 'Captured joints: '+recipeCount
+          +'. Internal links rebind to each newborn assembly. External links are not captured.';
+        panel.append(recipeInfo);
         // One space controls both offset and birth velocity, never two hidden modes.
         select(panel, 'Spawn origin', [['', 'Legacy anchor'], ['owner', 'Acting node world position']],
           rule.then.atOwner ? 'owner' : '', value => {
