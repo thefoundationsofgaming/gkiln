@@ -26,7 +26,8 @@
     import { Node } from '../src/node.js?b=2026-12-07';
     import { createLoop } from '../src/loop.js?b=2026-12-07';
     import { createRenderer2D } from '../src/renderer2d.js?b=2026-12-07';
-    import { update as movePreview } from '../src/systems/movement.js?b=2026-12-07';
+    import { update as movePreview, cancelMove } from '../src/systems/movement.js';
+    import { mountQueueInspector } from './js/editor-ui.js';
     import { collectTouches } from '../src/systems/collision.js';
     import { createAudio } from './js/audio.js';
     import { runRules } from '../src/systems/rules.js';
@@ -109,6 +110,9 @@
           },
           draw() { renderer.drawPlay(world); },
         });
+        // The inspector has its own display clock, including while play is paused.
+        const inspector = mountQueueInspector(document, player, { getRoot: () => world });
+        globalThis.gkilnChoreography = Object.freeze({ inspect: () => ({ paused: loop.isPaused(), selected: inspector.inspect() }) });
         const disarmZoom = bindPlayZoom(canvas, world, () => loop.isPaused());
         const pause = document.createElement('button');
         pause.type = 'button';
@@ -126,6 +130,8 @@
           pause.remove();
           disarmKeys();
           loop.stop();
+          function clear(node) { cancelMove(node); for (const child of node.children) clear(child); }
+          clear(world); inspector.refresh();
           audio.stop();
           window.removeEventListener('pagehide', stopPlay);
           stop.disabled = true;
