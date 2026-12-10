@@ -1,3 +1,4 @@
+import { rememberAssetSnapshot } from './asset-history.js';
 /**
  * Retained drawing records and session-local authoring transactions.
  * Legacy PNGs are read as one bitmap-backed layer without editing the asset.
@@ -140,11 +141,26 @@ export function renderDrawing(ctx, drawing, makeCanvas, bitmaps = new Map()) {
 /** Keep live browser surfaces outside portable project data. */
 export function drawingSurface(asset) { return surfaces.get(asset); }
 
-/** Publish detached records and composite pixels on the same stable identity. */
-export function publishDrawing(asset, drawing, canvas) {
+/** Invalidate browser-only pixels after a catalog replacement or restore.
+ * @param {object} asset Stable catalog record. Portable content is untouched.
+ */
+export function clearDrawingSurface(asset) { surfaces.delete(asset); }
+
+/**
+ * Publish completed retained content through the bounded snapshot seam.
+ * Preview samples update only the browser surface, never portable content or
+ * historical snapshots. Repainting identical committed content adds no entry.
+ * @param {object} asset Stable catalog record. @param {object} drawing Layers.
+ * @param {object} canvas Encoded composite. @param {object} options Preview flag.
+ * @returns {object} Detached current catalog record.
+ */
+export function publishDrawing(asset, drawing, canvas, { preview = false } = {}) {
   validateDrawing(drawing);
   const dataURL = canvas.toDataURL('image/png');
-  asset.drawing = clone(drawing); asset.dataURL = dataURL;
+  if (!preview && (asset.dataURL !== dataURL || JSON.stringify(asset.drawing) !== JSON.stringify(drawing))) {
+    rememberAssetSnapshot(asset);
+    asset.drawing = clone(drawing); asset.dataURL = dataURL;
+  }
   // A later panel draft must not mutate the saved scene surface by aliasing it.
   let surface = canvas;
   if (canvas.ownerDocument) {
