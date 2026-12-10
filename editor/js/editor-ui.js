@@ -665,7 +665,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     const group = targets.length > 1;
     if (group) {
       const note = doc.createElement('p');
-      note.textContent = 'Group inspector: relative moves shift outer selected roots in parent-local coordinates. Typed deltas are exact; Move gestures use project snapping. Shared visual fields edit all selected nodes. Logic is a union: behaviors match by kind and rules by array slot. Logic fields show the first available copy, not necessarily a shared value. Edits change only edited settings on existing copies; missing items are skipped. Attach buttons replace that behavior on all nodes; Add rule appends one independent rule to each. Names stay untouched.';
+      note.textContent = 'Group inspector: relative moves shift outer selected roots in parent-local coordinates. Typed deltas are exact; Move gestures use project snapping. Shared visual fields edit all selected nodes. Logic is a union: behaviors match by kind and rules by array slot. Logic fields show the first available copy, not necessarily a shared value. Edits change only edited settings on existing copies; missing items are skipped. Attach buttons replace that behavior on all nodes; Add rule appends one independent rule to each. Crowd names are numbered in tree order.';
       inspector.append(note);
     }
     const pos = node.transform.position;
@@ -694,34 +694,42 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     followLabel.append(follow, ' Camera follows this in play (one target only)');
     inspector.append(followLabel);
     field('Name', 'text', node.name, value => { state.renameNode(node, value); renderTree(); });
-    // Tags edit only the last selection, like name and rules, through shared state.
-    const tags = doc.createElement('fieldset');
-    const legend = doc.createElement('legend');
-    legend.textContent = 'Tags';
-    tags.append(legend);
-    for (const tag of node.tags ?? []) {
-      const remove = doc.createElement('button');
-      remove.type = 'button';
-      remove.textContent = 'Remove tag: ' + tag;
-      remove.onclick = () => { if (!playing && state.removeTag(node, tag)) refresh(); };
-      tags.append(remove);
     }
+
+    /** One completed crowd field edit is one history entry through shared state. */
+    if (group) {
+      const label = doc.createElement('label'), input = doc.createElement('input');
+      input.type = 'text'; input.placeholder = 'Base name'; input.setAttribute('aria-label', 'Selection base name');
+      input.onchange = () => { if (!playing) { state.renameSelection(input.value, targets); refresh(); } };
+      label.append('Selection base name', input); inspector.append(label);
+    }
+    const tags = doc.createElement('fieldset'), legend = doc.createElement('legend');
+    legend.textContent = 'Tag selection'; tags.append(legend);
     let proposedTag = '';
-    field('New tag', 'text', '', value => { proposedTag = value; }, tags);
-    const addTag = doc.createElement('button');
-    addTag.type = 'button';
-    addTag.textContent = 'Add tag';
-    const tagHelp = doc.createElement('p');
-    tagHelp.textContent = 'Case-sensitive labels. Internal spaces allowed. No outer spaces, braces or line breaks.';
-    tagHelp.setAttribute('aria-live', 'polite');
-    addTag.onclick = () => {
-      if (playing) return;
-      if (state.addTag(node, proposedTag)) refresh();
-      else tagHelp.textContent = 'Tag not added. Use a nonempty, unique label without outer spaces, braces or line breaks.';
-    };
-    tags.append(addTag, tagHelp);
-    inspector.append(tags);
+    field('Tag name', 'text', '', value => { proposedTag = value; }, tags);
+    for (const [text, remove] of [['Add to selection', false], ['Remove from selection', true]]) {
+      const button = doc.createElement('button'); button.type = 'button'; button.textContent = text;
+      button.onclick = () => { if (!playing) { state.paintTag(proposedTag, remove, targets); refresh(); } };
+      tags.append(button);
     }
+    const tagHelp = doc.createElement('p');
+    tagHelp.textContent = 'Case-sensitive tags. No outer spaces, braces or line breaks. Existing adds and absent removals do nothing.';
+    tags.append(tagHelp); inspector.append(tags);
+    const align = doc.createElement('fieldset'), alignTitle = doc.createElement('legend');
+    alignTitle.textContent = 'Align'; align.append(alignTitle);
+    for (const [mode, text] of [['left','Align left'], ['centerX','Align center X'], ['right','Align right'],
+      ['top','Align top'], ['middleY','Align middle Y'], ['bottom','Align bottom'],
+      ['horizontal','Distribute horizontally'], ['vertical','Distribute vertically']]) {
+      const button = doc.createElement('button'); button.type = 'button'; button.textContent = text;
+      button.disabled = targets.length < (['horizontal','vertical'].includes(mode) ? 3 : 2);
+      button.onclick = () => {
+        if (playing) return;
+        const metrics = new Map(entries().filter(row => row.bounds).map(row => [row.node, row.bounds]));
+        state.alignSelection(mode, targets, metrics); refresh();
+      };
+      align.append(button);
+    }
+    inspector.append(align);
     if (group) {
       // Relative fields avoid presenting the last node's coordinates as a group point.
       for (const axis of ['x', 'y']) {
@@ -980,6 +988,13 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     const title = doc.createElement('h3');
     title.textContent = 'Rules';
     section.append(title);
+    // Focus supplies Copy; Paste always appends to all explicit selected nodes.
+    for (const [text, operation] of [['Copy rules', 'copyRules'], ['Paste rules', 'pasteRules']]) {
+      const button = doc.createElement('button'); button.type = 'button'; button.textContent = text;
+      button.disabled = operation === 'pasteRules' && !state.canPasteRules;
+      button.onclick = () => { if (!playing) { state[operation](); refresh(); } };
+      section.append(button);
+    }
     const actions = [['changeColor', 'Change color'], ['destroy', 'Destroy'], ['stop', 'Stop'],
       ['reverse', 'Reverse'], ['push', 'Push'], ['spawn', 'Spawn'], ['moveBy', 'Move by'], ['moveTo', 'Move to'],
       ['rotateBy', 'Rotate by'], ['rotateTo', 'Rotate to'], ['scaleTo', 'Scale to'], ['scaleBy', 'Scale by'], ['cancelQueuedByLabel', 'Cancel queued by label'],
