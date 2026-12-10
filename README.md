@@ -3682,3 +3682,79 @@ The existing queue, retirement and spawn safeguards remain in the CI suite.
 
 Open ground: hinges, motors, angular dynamics, rotational sweep, limit bounce,
 spawn-recipe joints and per-part mass flowing into joints.
+
+
+## Angular dynamics: spin and impact torque
+
+December 10, 2026. Angular response is deliberately opt-in so old projects do
+not suddenly tumble. Select a shape, Attach Physics, enable Angular response,
+and set Spin (rad/s). Zero is still. Positive spin is clockwise on the canvas.
+An off-center solid impact can then turn the body; a centered normal strike
+has no lever arm. Friction at an offset also produces spin, enabling rolling
+responses without pretending this slice is a full rigid-body solver.
+
+The same validated code API is available without the inspector:
+
+   js
+state.attachBehavior(node, {
+  kind:'physics', mass:2, bounce:0.5, friction:0.4,
+  angularResponse:true, spin:1
+});
+// Preserve other settings when editing only one field:
+state.attachBehavior(node, {...node.behaviors.physics, spin:-0.5});
+   
+
+copyBehavior validates the shared record. spin must be finite and the optional
+angularResponse must be boolean. Omitted spin means zero. Missing or false
+angularResponse does no physics rotation, even with a stored dormant spin.
+Optional fields stay absent on old records. Projects, snapshots, captured spawn
+templates and spawned instances carry detached behavior data. No schema bump
+or dependency is needed.
+
+Stored rotation and spin use radians and radians per second. Inspector rotation
+and rotate actions still accept degrees and convert at their boundary. Movement
+captures frame-start geometry, applies joint forces then gravity, and visits
+parents before children. Each node integrates linear behaviors, then
+rotation.z += spin*dt, then transform glides. A running rotation glide therefore
+has final movement authority over its channel. Collision changes spin for the
+next movement pass, never orientation inside collision.
+
+Inertia is about the node origin, NOT a center of mass. There is no balance
+point and no center-of-mass shift. The base contributes even if parts replace
+its collider: a box is m*(w*w+h*h)/12 and a circle is m*r*r/2. Each part adds
+mp*((w*w+h*h)/12+x*x+y*y), with explicit part mass mp or body mass when absent.
+All authored parts contribute, including sensors. In composed world geometry,
+box half-axis vectors u,v contribute m*(dot(u,u)+dot(v,v))/3; a transformed
+circle contributes m*(dot(u,u)+dot(v,v))/4. Add mp*dot(offset,offset) for the
+composed part center offset. momentOfInertia(node,parentMatrix) in collision.js
+exposes this same computation. Zero or nonfinite inertia applies no torque
+and warns once per live body.
+
+Contact uses a deterministic patch midpoint from intersected tangent support
+intervals and normal support planes. Translation sweeps sample it at first
+impact; rotational sweep is not implemented. r is patch minus world node origin.
+Correction impulse is effective contact mass times actual correction divided
+by dt, using the chosen part's mass or body mass. Bounce, normal stopping and
+friction impulse use body mass times actual world Drift velocity change.
+Sum cross(r,J)/inertia across correction and velocity responses for that pair,
+then clamp the per-contact spin change to [-20,20] rad/s. Parent reflection
+reverses local spin sign. Nonfinite updates are discarded. This cap limits
+single-impact kicks, not accumulated or creator-authored spin.
+
+Each angular body takes its own impulse and inertia. No torque flows to an
+angular-off or nonphysics partner. Existing linear semantics are unchanged:
+a nonphysics partner is an immovable wall, but an angular-off physics partner
+still shares linear correction by inverse mass. Drift bounce and friction
+remain node-owned, without momentum sharing. Gravity acts at the origin and
+adds no torque. Joints remain whole-node translation-only forces/projections,
+with composed attachment offsets but no offset torque and no per-part mass.
+Collision retains final authority over position.
+
+Sensors remain pure detection, layers still require mutual admission, one-way
+planes use composed geometry, and impact gates and events keep their existing
+order and semantics. Spin now advances those composed shapes, not a swept
+rotational volume. No new events are added.
+
+Open ground: hinges, motors, limit bounce, rotational sweep, spawn-recipe
+joints, per-part mass flowing into joints, center of mass, joint torque and
+residual-time multi-impact integration. Hinges and motors are not in this build.
