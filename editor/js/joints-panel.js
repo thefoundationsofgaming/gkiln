@@ -1,7 +1,7 @@
-import { jointPoints, jointWarning, jointAxis } from '../../src/joints.js';
+import { jointPoints, jointWarning, jointAxis, hingeAngles } from '../../src/joints.js';
 
 /**
- * Distance and slider joint authoring door. Every mutation calls the same state/core API
+ * Distance, slider and hinge authoring door. Every mutation calls the same state/core API
  * as code and one existing workspace transaction. Selection is session-only.
  * The scene overlay draws composed world attachments, never local guesses.
  * @param {Document} doc Host document. @param {Element} host Details column.
@@ -14,7 +14,7 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
   panel.setAttribute('aria-label','Joints');
   const title=doc.createElement('h2'); title.textContent='Joints'; panel.append(title);
   const help=doc.createElement('p');
-  help.textContent='Pick node attachments or one fixed world point. Offsets follow the full composed transform. Walls win constraint conflicts. No torque.';
+  help.textContent='Pick node attachments or one fixed world point. Offsets follow the full composed transform. Walls win constraint conflicts. Hinges alone carry torque; place a door origin at its hinge.';
   panel.append(help); host.append(panel);
   let selected='',signature='';
   const content=doc.createElement('div'); panel.append(content);
@@ -70,9 +70,18 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
         a:{x:p.x,y:p.y},b:{nodeId:node.id,x:0,y:0},axis:{x:1,y:0}});
       selected=j.name;commit();
     });
+    button('Add hinge joint',()=>{
+      if(!all.length)throw new Error('Add a node from the palette first.');
+      let n=1;while(list.some(j=>j.name==='Hinge '+n))n++;
+      const node=all.find(n=>n.shape)??all[0];
+      const p=jointPoints(state.root,{a:{nodeId:node.id,x:0,y:0},b:{x:0,y:0}}).a;
+      const j=state.addJoint({name:'Hinge '+n,kind:'HINGE',
+        a:{x:p.x,y:p.y},b:{nodeId:node.id,x:0,y:0}});
+      selected=j.name;commit();
+    });
     const j=list.find(j=>j.name===selected); if(!j)return;
     field('Joint name',j.name,v=>replace({...j,name:v}),'text');
-    select('Joint kind',[['RIGID','Distance RIGID'],['SPRING','Distance SPRING'],['SLIDER','SLIDER']],j.kind,v=>{const p=jointPoints(state.root,j); replace({...j,kind:v,distance:j.distance??Math.hypot(p.b.x-p.a.x,p.b.y-p.a.y)});commit();});
+    select('Joint kind',[['RIGID','Distance RIGID'],['SPRING','Distance SPRING'],['SLIDER','SLIDER'],['HINGE','HINGE']],j.kind,v=>{const p=jointPoints(state.root,j); replace({...j,kind:v,distance:j.distance??Math.hypot(p.b.x-p.a.x,p.b.y-p.a.y)});commit();});
     for(const side of ['a','b']) {
       const box=doc.createElement('fieldset'),legend=doc.createElement('legend');
       legend.textContent='Endpoint '+side.toUpperCase();box.append(legend);content.append(box);
@@ -81,12 +90,25 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
       },box);
       for(const axis of ['x','y'])field('Endpoint '+side.toUpperCase()+' '+axis.toUpperCase(),j[side][axis],v=>replace({...j,[side]:{...j[side],[axis]:v}}),'number',box);
     }
-    if(j.kind !== 'SLIDER') {
+    if(j.kind !== 'SLIDER' && j.kind !== 'HINGE') {
     field('Target distance',j.distance,v=>replace({...j,distance:v}));
     button('Set target to current separation',()=>{
       const p=jointPoints(state.root,j);if(!p)throw new Error('Endpoint not found.');
       replace({...j,distance:Math.hypot(p.b.x-p.a.x,p.b.y-p.a.y)});commit();
     });
+    }
+    if(j.kind==='HINGE') {
+      const note=doc.createElement('p');
+      note.textContent='Rigid point hinge. Blank angles mean free swing; equal bounds lock. Angles are degrees from the authored initial pose, not absolute rotation. Stops clamp outward spin with no bounce or motor. Enable angular response on a door and keep its origin near the hinge. Offset origins may wobble.';
+      content.append(note);
+      for(const key of ['minAngle','maxAngle']) {
+        field(key==='minAngle'?'Minimum angle degrees (blank unbounded)':'Maximum angle degrees (blank unbounded)',
+          j[key] === undefined ? '' : j[key]*180/Math.PI,v=>{
+            const next={...j};
+            if(v.trim()==='')delete next[key];else next[key]=Number(v)*Math.PI/180;
+            replace(next);
+          },'text');
+      }
     }
     if(j.kind==='SLIDER') {
       select('Slider mode',[['RIGID','RIGID'],['SPRING','SPRING']],j.mode,v=>{replace({...j,mode:v});commit();});
@@ -108,7 +130,9 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
     }
     const warning=doc.createElement('p');warning.setAttribute('role','status');warning.textContent=jointWarning(j,state.root);
     content.append(warning);
-    const code=doc.createElement('pre');code.textContent="import { addJoint } from './src/joints.js';\naddJoint(world, "+JSON.stringify(j,null,2)+');';
+    const code=doc.createElement('pre');code.textContent="import { addJoint } from './src/joints.js';\naddJoint(world, "+JSON.stringify(j.kind==='HINGE'?{...j,
+      ...(j.minAngle!==undefined&&{minAngle:j.minAngle*180/Math.PI}),
+      ...(j.maxAngle!==undefined&&{maxAngle:j.maxAngle*180/Math.PI})}:j,null,2)+');';
     code.style.whiteSpace='pre-wrap';code.style.overflowWrap='anywhere';content.append(code);
     button('Remove selected joint',()=>{state.setJoints(list.filter(old=>old.name!==selected));selected='';commit();});
     signature=JSON.stringify([all.map(n=>[n.id,n.name]),state.root.joints]);
@@ -123,6 +147,16 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
     const point=p=>({x:view.x+p.x*view.zoom,y:view.y+p.y*view.zoom});
     const a=point(p.a),b=point(p.b);
     ctx.save();ctx.strokeStyle='#83f6ef';ctx.fillStyle='#ffe0a6';ctx.lineWidth=2;
+    if(j.kind==='HINGE' && (j.minAngle!==undefined || j.maxAngle!==undefined)) {
+      const angles=hingeAngles(state.root,j);
+      if(angles) {
+        // The house cyan anchor becomes a translucent allowed-turn wedge.
+        const start=angles.base+(j.minAngle??-Math.PI),end=angles.base+(j.maxAngle??Math.PI);
+        ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.arc(a.x,a.y,38,start,end);ctx.closePath();
+        ctx.fillStyle='rgba(131,246,239,0.16)';ctx.fill();ctx.stroke();
+        ctx.fillStyle='#ffe0a6';
+      }
+    }
     if(j.kind==='SLIDER') {
       const axis=jointAxis(state.root,j);
       if(axis) {
