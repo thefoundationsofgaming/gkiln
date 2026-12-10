@@ -2502,3 +2502,199 @@ the catalog API. A stale live surface therefore cannot mask restored pixels.
 History restore is inaccessible behind the panel's modal draft dialog, and
 its controls are explicitly disabled during scene Paint and Play. Regression
 tests cover these initial-state, preview, completion and render-cache seams.
+
+## Observable choreography, shared presets and cross-node steps
+
+December 10, 2026. Choreography now has a live inspection door, optional waiting
+limits, shared project presets and targets on ordered action steps. These extend
+the existing sequence record and transform channels, not a second scheduler.
+
+### The flow, before and after these controls
+
+Movement advances captured local transform segments, collision settles and
+collects contacts, rules dispatch, and render draws. Rules visit parents before
+children, then use rule-array order. Each firing rechecks its conditions. One
+gate consumes that event before the ordered leaves; earlier writes are visible
+to later rules and leaves. A failed gate consumes the event too.
+
+Each node owns independent position, rotation and scale channels. All six timed
+transform actions support opt-in queued FIFO entries. A replacement still
+replaces, rather than accidentally queuing. Entries carry the action, duration,
+easing, optional label and loop flag. Relative endpoints are captured when a
+segment starts. Pause freezes the play clock; Stop discards the play plan.
+Cancel by label removes matching waiting entries across channels and suppresses
+a matching active loop's next turn, without aborting its current interpolation.
+
+The new controls observe and feed that same machinery. Preset expansion happens
+inside the firing after its one gate. Cross-node sequences dispatch each leaf
+in order onto each resolved recipient's own channels. They do NOT wait for an
+earlier segment to finish before a later leaf enqueues. Enqueue order is not
+completion order. Different channels and different nodes can run concurrently.
+
+### Live queue inspector
+
+The Live queues panel sits beside the inspector without inheriting the editing
+controls' play lock. Select an editor node or use Inspect node in the panel.
+Play and Play in new tab both show the disposable live tree. For each channel,
+the panel shows its running action, elapsed and remaining seconds, progress,
+then the waiting list in FIFO order, including labels, durations, easing and
+loop flags. Unset loop flags display as false. Its independent display refresh
+continues during Pause without advancing simulation.
+
+Enter an exact label in Cancel queue label and press Cancel by label. This is
+the existing cancellation operation, including active-loop suppression. It
+never replaces the running segment. Labels on other work and unlabeled work
+are untouched. There is no live reorder, drag edit or duration editor here.
+Stop in the disposable player empties its retained inspector view; Stop in the
+editor returns inspection to the preserved editing tree.
+
+The source of truth is readQueueState(node) in src/systems/movement.js. It returns
+a detached snapshot with nodeId, limit (null means unlimited), rejections and
+channels.position/rotation/scale. Each channel has running or null and queued.
+Running includes segmentId, a copied action, elapsed, remaining and progress.
+Queued contains copied actions with segmentId in dispatch order. An identity
+survives promotion from waiting to running; a loop's new turn gets a new one.
+Callers cannot edit live queues by mutating snapshots. Runtime identities,
+clocks and latest rejection records are not portable project data.
+
+mountQueueInspector in editor/js/editor-ui.js renders that API in either player.
+Its getRoot/getSelectedId getters and optional requestFrame/cancelFrame seam
+allow another host or deterministic tests. It returns refresh, inspect and
+dispose. cancelInspectorQueue calls cancelQueuedOnNode without changing policy.
+The mounted panel's data-snapshot attribute is the detached API value used for
+rendering, useful when browser automation has an isolated script realm. Do not
+import the editor entry module again merely to inspect an existing editor.
+
+### Waiting-depth limits
+
+Select one node and set Queue depth limit (blank means unlimited), near its rule
+controls. Only nonnegative safe integers are accepted. The optional plain node
+field is queueDepthLimit. The running segment does not count. The same limit is
+applied independently to each channel, never pooled across them. At capacity,
+a new waiting enqueue is rejected before it lands. Other channels remain free.
+A zero cap permits an active segment but no waiting entries. Lowering a cap
+keeps existing accepted entries and blocks further admission until space exists.
+Replacement still clears its channel and starts immediately.
+
+Automatic loop re-entry is also a tail enqueue. If its channel's waiting list
+is full at that boundary, the current turn finishes and the next turn is
+rejected. The inspector shows the latest rejection per channel, including these
+automatic attempts and rule-driven attempts. It is bounded evidence, not an
+unbounded event log. A cap never silently drops an existing waiting segment.
+
+Code uses the same setter and admission core:
+
+```js
+import { setQueueDepthLimit, enqueueMove, readQueueState } from './src/systems/movement.js';
+setQueueDepthLimit(node, 2);
+const receipt = enqueueMove(node, { kind: 'moveBy', dx: 40, dy: 0,
+  seconds: 1, easing: 'smooth', queued: true, label: 'intro', loop: false });
+if (!receipt.accepted) console.log(receipt.reason);
+console.log(readQueueState(node));
+setQueueDepthLimit(node, undefined); // Unlimited again.
+```
+
+Boolean startMove and by-ID transform helpers retain their true/false contracts.
+Use enqueueMove for an explicit accepted/reason receipt, or queueDepthError for
+a preflight explanation. A later dispatch is still authoritative. Rules use the
+same startMove core, so their rejections appear in readQueueState too.
+
+### Project sequence presets
+
+The Sequence presets fieldset lists the shared catalog. Select a node and a
+Source rule on selected node. Its existing visual sequence controls are the
+preset action editor: set up the ordered leaves there, enter Preset name, then
+Create preset from source. Without a source, creation starts with one queued
+no-op move ready to load and edit. Rename preset changes display text only.
+Duplicate preset creates a new identity and detached actions. Delete preset
+is blocked with a reason while any rule references it, including captured spawn
+templates in the scene or in another preset. Unreferenced deletion succeeds.
+
+To edit a definition, choose a source rule and Load preset into source for
+editing. This explicitly makes that source inline, so its visual action fields
+can be changed. Update preset from source replaces the shared definition.
+Other Run preset references keep their identity and use the updated leaves at
+the next firing. The editable source can itself be switched back to Run preset
+after updating. Already enqueued segments keep their captured definitions.
+Loading is an explicit editing copy, not a change to reference semantics.
+
+Choose Then: Run preset in a rule or sequence leaf and pick Sequence preset.
+Saved references are { kind: 'runPreset', presetId: 'identity' }. Definitions are
+root.sequencePresets records with id, name and actions. They are plain portable
+data. Presets accept every current leaf action except Run preset itself; nested
+sequence wrappers are rejected as well. This makes nesting and cycles impossible
+at authoring time. Invalid catalog edits report a reason before committing.
+Missing referenced identities are rejected by project validation; a runtime
+identity removed by external code resolves to no leaves rather than crashing.
+
+The shared core in src/rule-authoring.js exposes listSequencePresets (detached),
+putSequencePreset (create/update), deleteSequencePreset (deleted/reason),
+sequencePresetReferences, and expandSequenceActions. Rename is put with the
+same id; duplicate is put with a new id and a copied definition. The editor state
+exposes listSequencePresets, putSequencePreset and deleteSequencePreset using
+complete project action validation. Code can use that same state API, including
+all current action-specific checks. Low-level core catalog checks do not replace
+complete project validation for externally constructed action data.
+
+### Targets on ordered leaves
+
+Every action editor now offers Target matching (Exact node name or Node tag)
+and Target (blank means this node). Selectors are case-sensitive plain data:
+{ kind: 'name', value: 'Lamp' } or { kind: 'tag', value: 'cast' }. They use the
+same shared resolver as existing addressed actions. Every matching recipient
+is visited in tree order, including duplicate names. Missing matches silently
+skip that step and do not block later leaves. An absent selector means the
+actor and keeps old projects unchanged. A selector on Run preset supplies a
+default only for leaves without their own target.
+
+Transforms remain recipient-local. Addressing a rotated or parented node does
+not change its parent, rotation, scale or coordinate system. Each target's cap
+applies normally. Non-transform effects also resolve targets; project-wide
+variable and sound effects run once per recipient when explicitly addressed.
+An untargeted Spawn keeps its earlier touch-anchor behavior. Targets do not
+introduce completion waits or a new timing language.
+
+### Code examples and portable data
+
+```js
+import { createEditorState } from './editor/js/editor-state.js';
+const state = createEditorState();
+const actor = state.addNode('rect');
+state.putSequencePreset({ id: 'intro', name: 'Introduction', actions: [
+  { kind: 'moveBy', dx: 80, dy: 0, seconds: 1, easing: 'linear', queued: true },
+  { kind: 'rotateBy', degrees: 90, seconds: 1, easing: 'smooth', queued: true,
+    target: { kind: 'tag', value: 'cast' } },
+] });
+state.addRule(actor, { id: 'start', when: { kind: 'worldStart' },
+  then: { kind: 'runPreset', presetId: 'intro' } });
+state.setQueueDepthLimit(actor, 3);
+// A sequence can mix identities and direct leaves without waiting for completion.
+state.setRuleActions(actor, 'start', [
+  { kind: 'runPreset', presetId: 'intro' },
+  { kind: 'moveTo', x: 120, y: 40, seconds: 2, easing: 'linear', queued: true,
+    target: { kind: 'name', value: 'Lamp' } },
+]);
+```
+
+All these changes fit optional fields in the existing project envelope, with no
+schema bump. Absent catalog means no presets, absent cap means unlimited, and
+absent target retains the old actor behavior. serializeScene/deserializeScene
+roundtrip definitions, references, caps and targets but not live work. The same
+editor history/autosave boundary records preset and cap edits. A disposable
+preview never writes its queue changes into the authoring world.
+
+### Proof and open ground
+
+The normal CI headless suite executes exact simulated frames, pause/resume,
+stable segment identities, FIFO metadata and timing, snapshot detachment,
+mounted inspector cancellation, cap boundaries on every transform kind,
+replacement and channel independence, loop rejection, shared references and
+edits, blocked deletion including captured templates, nesting rejection,
+inline equivalence, target resolution, local parented transforms, serialization
+and absent-data compatibility. Live browser observations are reported with the
+build, not promised here as canvas pixel comparisons.
+
+Open ground: editing and reordering live queues; distinct per-channel limits;
+completion-ordered choreography and wait-for-finish steps; preset parameters or
+arguments; preset folders; separate importing or exporting of presets; spanning
+targets computed from rule-time expressions. None is implied by today's fields.
