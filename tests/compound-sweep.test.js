@@ -1026,3 +1026,168 @@ test('drop clears a geometryless recipient on the next collision pass',()=>{
   const {a,w}=dropScene();dropThroughOneWay(w,a.id);delete a.shape;
   step(w,0.1);assert.equal(readOneWayPass(a),0);
 });
+
+/**
+ * Per-part membership contracts. Drive the production collision pass, rules,
+ * codec and mounted inspector, never a parallel implementation. A filtered
+ * leading part must not mask the admitted trailing part's sweep or strength.
+ * Fixed poses and authored order make all replays deterministic in ordinary CI.
+ */
+function partLayerScene() {
+  const a=drift(solid(box(),0),30), b=box(), w=world(a,b);
+  a.name='Actor'; b.name='Compound';
+  for(const name of ['Actor','Hidden','Shield']) addCollisionLayer(w,name);
+  setCollisionFilter(a,{collisionLayer:'Actor',collidesWithLayers:['Shield']});
+  setCollisionFilter(b,{collisionLayer:'Hidden',collidesWithLayers:['Actor']});
+  setCollisionParts(b,[part(5),{...part(15),layer:'Shield'}]);
+  createVariable(w,'hits',0); a.rules=[collideRule('part-hit')];
+  return {a,b,w};
+}
+test('part override replaces body team and filtered leading part does not block',()=>{
+  const {a,b,w}=partLayerScene(); const pairs=collisionStep(w,1,true);
+  near(a.transform.position.x,13); near(a.behaviors.drift.vx,0);
+  near(b.transform.position.x,0); assert.equal(pairs.collisionEdges.begins.length,1);
+  near(pairs.collisionEdges.begins[0].impactSpeed,30); near(getVariable(w,'hits'),1);
+});
+test('absent override inherits body layer and explicit Default is not inheritance',()=>{
+  for(const layer of [undefined,'Default']) {
+    const {a,b,w}=partLayerScene();
+    if(layer===undefined) delete b.collisionParts[1].layer; else b.collisionParts[1].layer=layer;
+    const pairs=collisionStep(w,1,true); near(a.transform.position.x,30);
+    assert.equal(pairs.length,0); assert.equal(pairs.collisionEdges.begins.length,0);
+    near(getVariable(w,'hits'),0);
+  }
+});
+for(const denied of ['actor','compound','both']) test('part mutual permission rejects '+denied,()=>{
+  const {a,b,w}=partLayerScene();
+  if(denied!=='compound') a.collidesWithLayers=['Hidden'];
+  if(denied!=='actor') b.collidesWithLayers=['Hidden'];
+  // The actor-side denial alone admits the inherited leading part. Remove it
+  // here to isolate the override's mutual gate in each direction.
+  b.collisionParts=[b.collisionParts[1]];
+  const pairs=collisionStep(w,1,true); near(a.transform.position.x,30);
+  assert.equal(pairs.length,0); assert.equal(pairs.collisionEdges.begins.length,0);
+  near(getVariable(w,'hits'),0);
+});
+test('mutual part to part admission uses both overrides not either body layer',()=>{
+  const {a,b,w}=partLayerScene(); a.collisionLayer='Hidden';
+  setCollisionParts(a,[{...part(),layer:'Actor'}]);
+  collisionStep(w,1,true); near(a.transform.position.x,13); near(getVariable(w,'hits'),1);
+});
+test('unknown body membership does not poison an explicit known part override',()=>{
+  const {a,b,w}=partLayerScene(); b.collisionLayer='Lost';
+  collisionStep(w,1,true); near(a.transform.position.x,13);
+  assert.ok(collisionLayerWarnings(w).some(s=>s.includes('Lost')));
+});
+for(const threshold of [29,30,31]) test('part event impact gate '+threshold,()=>{
+  const {a,w}=partLayerScene(); a.rules[0].when.minImpactSpeed=threshold;
+  collisionStep(w,1,true); near(getVariable(w,'hits'),threshold<=30?1:0);
+  a.rules[0].when.minImpactSpeed=0; collisionStep(w,1);
+  near(getVariable(w,'hits'),threshold<=30?1:0);
+});
+for(const admitted of [false,true]) test('overridden sensor realized crossing '+admitted,()=>{
+  const {a,b,w}=partLayerScene(); b.collisionParts.forEach(p=>p.sensor=true);
+  if(!admitted) b.collidesWithLayers=['Hidden'];
+  const pairs=collisionStep(w,1,true); near(a.transform.position.x,30);
+  assert.equal(pairs.collisionEdges.begins.length,admitted?1:0);
+  near(getVariable(w,'hits'),admitted?1:0); assert.equal(pairs.length,0);
+});
+test('filtered sibling overlap cannot donate contact or a sensor edge',()=>{
+  const {a,b,w}=partLayerScene(); a.transform.position.x=5; a.behaviors.drift.vx=0;
+  b.collisionParts[0].sensor=true;
+  const pairs=collisionStep(w,1,true);
+  assert.equal(pairs.length,0); assert.equal(pairs.collisionEdges.begins.length,0);
+  assert.equal(isTouching(w,a,{name:b.name}),false); near(getVariable(w,'hits'),0);
+});
+test('filtered initial penetration does not suppress a later admitted sweep',()=>{
+  const {a,b,w}=partLayerScene(); a.transform.position.x=5;
+  collisionStep(w,1,true); near(a.transform.position.x,13); near(getVariable(w,'hits'),1);
+});
+for(const admitted of [false,true]) test('one-way top uses effective part layer '+admitted,()=>{
+  const {a,b,w}=partLayerScene(); a.behaviors.drift={kind:'drift',vx:0,vy:30};
+  setCollisionParts(b,[{...part(0,5,20,2),oneWay:true},
+    {...part(0,15,20,2),oneWay:true,layer:admitted?'Shield':'Hidden'}]);
+  collisionStep(w,1,true); near(a.transform.position.y,admitted?13:30);
+  near(a.behaviors.drift.vy,admitted?0:30); near(getVariable(w,'hits'),admitted?1:0);
+});
+test('admitted one-way underside passes but still detects its part team',()=>{
+  const {a,b,w}=partLayerScene(); a.transform.position.y=30;
+  a.behaviors.drift={kind:'drift',vx:0,vy:-30};
+  setCollisionParts(b,[{...part(0,15,20,2),oneWay:true,layer:'Shield'}]);
+  collisionStep(w,1,true); near(a.transform.position.y,0); near(getVariable(w,'hits'),1);
+});
+test('unknown part layer fails closed with a precise warning and survives codec',()=>{
+  const {a,b,w}=partLayerScene(); b.collisionParts[1].layer='Missing';
+  const saved=serializeScene(w), copy=deserializeScene(saved,name=>new Node(name));
+  assert.deepEqual(serializeScene(copy),saved);
+  assert.ok(collisionLayerWarnings(copy).some(s=>s.includes('part 2')&&s.includes('Missing')));
+  const pairs=collisionStep(copy,1,true); near(copy.children[0].transform.position.x,30);
+  assert.equal(pairs.collisionEdges.begins.length,0); near(getVariable(copy,'hits'),0);
+});
+test('rename rewrites explicit part references including captured spawn templates',()=>{
+  const {a,b,w}=partLayerScene();
+  a.rules.push({id:'spawn-parts',when:{kind:'worldStart'},then:spawnAction(snapshotNode(b))});
+  assert.equal(renameCollisionLayer(w,'Shield','Armor'),true);
+  assert.equal(b.collisionParts[1].layer,'Armor'); assert.equal('layer' in b.collisionParts[0],false);
+  assert.equal(a.rules[1].then.template.collisionParts[1].layer,'Armor');
+  assert.deepEqual(a.collidesWithLayers,['Armor']);
+});
+test('remove preserves explicit part names failed closed while body references retarget',()=>{
+  const {a,b,w}=partLayerScene();
+  a.rules.push({id:'spawn-parts',when:{kind:'worldStart'},then:spawnAction(snapshotNode(b))});
+  assert.equal(removeCollisionLayer(w,'Shield'),true);
+  assert.equal(b.collisionParts[1].layer,'Shield'); assert.deepEqual(a.collidesWithLayers,['Default']);
+  assert.equal(a.rules[1].then.template.collisionParts[1].layer,'Shield');
+  assert.ok(collisionLayerWarnings(w).some(s=>s.includes('part 2')&&s.includes('Shield')));
+  a.rules=[collideRule('hit')]; collisionStep(w,1,true); near(a.transform.position.x,30);
+  assert.equal(addCollisionLayer(w,'Shield'),true);
+  assert.equal(collisionLayerWarnings(w).length,0);
+});
+test('base primitive keeps body membership when there are no parts',()=>{
+  const {a,b,w}=partLayerScene(); delete b.collisionParts;
+  b.transform.position.x=15;
+  collisionStep(w,1,true); near(a.transform.position.x,30);
+  const fresh=partLayerScene(); delete fresh.b.collisionParts;
+  fresh.b.transform.position.x=15; fresh.b.collisionLayer='Shield';
+  collisionStep(fresh.w,1,true); near(fresh.a.transform.position.x,13);
+});
+test('part layers validate atomically detach and preserve omission in snapshots',()=>{
+  const n=box(); const input=[{...part(),layer:'Shield'},part()];
+  assert.equal(setCollisionParts(n,input),true); input[0].layer='Other';
+  assert.equal(n.collisionParts[0].layer,'Shield'); assert.equal('layer' in n.collisionParts[1],false);
+  const before=JSON.stringify(n.collisionParts);
+  for(const layer of ['',null,3,' Shield','Shield ']) {
+    assert.equal(setCollisionParts(n,[{...part(),layer}]),false);
+    assert.equal(JSON.stringify(n.collisionParts),before);
+  }
+});
+test('part layer codec replay is deterministic and absent overrides remain byte identical',()=>{
+  const replay=explicit=>{
+    const {b,w}=partLayerScene();
+    if(explicit) b.collisionParts[0].layer='Hidden';
+    const copy=deserializeScene(serializeScene(w),name=>new Node(name));
+    for(let i=0;i<20;i++) collisionStep(copy,0.1,i===0);
+    return JSON.stringify([copy.children[0].transform,copy.children[0].behaviors,getVariable(copy,'hits')]);
+  };
+  assert.equal(replay(false),replay(false)); assert.equal(replay(false),replay(true));
+});
+test('mounted part layer selector inherits overrides warns and matches code API',()=>{
+  const state=createEditorState(),node=state.addNode('rect'),doc=new Element('document');
+  doc.createElement=tag=>new Element(tag); const host=new Element('main'); doc.append(host);
+  for(const id of ['viewport','tree','inspector','palette','tool-status','help']){const e=new Element('div');e.id=id;host.append(e);}
+  const toolbar=new Element('div');host.append(toolbar);const query=doc.querySelector.bind(doc);
+  doc.querySelector=s=>s==='.toolbar'?toolbar:query(s);state.selectNode(node);createEditorUI(doc,state,{});
+  const button=text=>doc.all().find(e=>e.tag==='button'&&e.textContent===text);
+  const field=()=>doc.all().find(e=>e['aria-label']==='Part 1 layer');
+  let input=doc.all().find(e=>e['aria-label']==='New collision layer');input.value='Shield';button('Add collision layer').onclick();
+  button('Add collision part').onclick(); assert.equal(field().value,'');
+  assert.equal('layer' in node.collisionParts[0],false);
+  field().value='Shield';field().onchange();
+  const code=box();setCollisionParts(code,[{...part(0,0,100,64),layer:'Shield'}]);
+  assert.deepEqual(node.collisionParts,code.collisionParts);
+  button('Remove layer Shield').onclick();
+  assert.ok(doc.all().some(e=>e.role==='status'&&e.textContent.includes('part 1')&&e.textContent.includes('Shield')));
+  assert.equal(field().value,'Shield'); field().value='';field().onchange();
+  assert.equal('layer' in node.collisionParts[0],false);
+  assert.equal(collisionLayerWarnings(state.root).length,0);
+});
