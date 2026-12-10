@@ -1,3 +1,4 @@
+import { composeWorldTransform } from '../transform.js';
 import { capturePhysicsFrame } from './collision.js';
 import { copyActionTarget, resolveActionTargets } from './action-targets.js';
 /**
@@ -15,10 +16,11 @@ export function copyBehavior(data) {
   const { kind, vx, vy, speed, turn, target, distance, amount } = data ?? {};
   // Physics is data only here; collision owns response, never movement.
   if (kind === 'physics') {
-    const { mass = 1, bounce = 0, friction = 0 } = data;
-    return Number.isFinite(mass) && mass > 0
+    const { mass = 1, bounce = 0, friction = 0, gravityScale } = data;
+    return (gravityScale === undefined || Number.isFinite(gravityScale))
+      && Number.isFinite(mass) && mass > 0
       && [bounce, friction].every(n => Number.isFinite(n) && n >= 0 && n <= 1)
-      ? { kind, mass, bounce, friction } : null;
+      ? { kind, mass, bounce, friction, ...(gravityScale !== undefined && { gravityScale }) } : null;
   }
   const nonnegative = n => Number.isFinite(n) && n >= 0;
   if (kind === 'drift' || kind === 'bounce') {
@@ -31,6 +33,57 @@ export function copyBehavior(data) {
   if (kind === 'seek') return { kind, target, speed };
   if (kind === 'follow' && nonnegative(distance)) return { kind, target, speed, distance };
   return null;
+}
+
+
+/**
+ * Validate an optional world-space acceleration vector. Missing data means off.
+ * @param {object|undefined} value Project gravity in world units per second squared.
+ * @returns {object|undefined} Detached finite XY vector, preserving absence.
+ */
+export function copyGravity(value) {
+  if (value === undefined) return undefined;
+  if (!value || !Number.isFinite(value.x) || !Number.isFinite(value.y)) {
+    throw new TypeError('Gravity requires finite X and Y.');
+  }
+  return { x:value.x, y:value.y };
+}
+
+/** Set project gravity atomically; undefined restores absent, off behavior. */
+export function setGravity(world,value) {
+  const copied = copyGravity(value);
+  if (copied === undefined) delete world.gravity;
+  else world.gravity = copied;
+  return true;
+}
+
+/**
+ * Apply world acceleration before movement, in parent-before-child order.
+ * Drift is parent-local, so invert the composed parent linear transform.
+ * Singular parents cannot represent the world vector and receive no impulse.
+ * Zero gravity and zero scale create no Drift and preserve old scenes exactly.
+ * @param {object} world Live root. @param {number} dt Fixed play step seconds.
+ */
+function applyGravity(world,dt) {
+  const gravity = copyGravity(world.gravity);
+  if (!gravity || !(dt > 0) || !Number.isFinite(dt) || (!gravity.x && !gravity.y)) return;
+  function visit(node,parent) {
+    const physics = node.behaviors?.physics;
+    const scale = physics?.gravityScale ?? 1;
+    const [a,b,c,d] = parent, det = a*d-b*c;
+    if (physics?.kind === 'physics' && scale && det) {
+      const x = gravity.x*scale*dt, y = gravity.y*scale*dt;
+      const drift = node.behaviors.drift ?? { kind:'drift',vx:0,vy:0 };
+      const vx = drift.vx+(d*x-c*y)/det, vy = drift.vy+(a*y-b*x)/det;
+      // Reject an unrepresentable impulse instead of poisoning future frames.
+      if (Number.isFinite(vx) && Number.isFinite(vy)) {
+        node.behaviors.drift = { ...drift, vx, vy };
+      }
+    }
+    const matrix = composeWorldTransform(parent,node.transform);
+    for (const child of node.children) visit(child,matrix);
+  }
+  visit(world,[1,0,0,1,0,0]);
 }
 
 /**
@@ -48,6 +101,7 @@ export function update(world, dt) {
 
   // Snapshot composed geometry before any parent or child movement changes it.
   capturePhysicsFrame(world);
+  applyGravity(world,dt);
 
   // Capture target positions before anyone moves so traversal order cannot bias pursuit.
   const targets = new Map();
