@@ -189,15 +189,23 @@ export function conditionMode(mode = 'ALL') {
  * @param {object} selection Input selector. @returns {object} Detached selector.
  */
 export function copyOverlapFilter(selection = {}) {
+  // Thresholds belong only to collision begins, never exits or contact queries.
+  const strength = {};
+  if (selection.kind === 'collidesWith' && selection.minImpactSpeed !== undefined) {
+    if (!Number.isFinite(selection.minImpactSpeed) || selection.minImpactSpeed < 0) {
+      throw new TypeError('Minimum impact speed must be finite and nonnegative.');
+    }
+    strength.minImpactSpeed = selection.minImpactSpeed;
+  }
   const { filter = 'name', name = '', tag = '' } = selection;
   if (!['any', 'name', 'tag'].includes(filter)) throw new TypeError('Invalid overlap filter.');
   if (filter === 'tag') {
     if (tag !== '' && !validTag(tag)) throw new TypeError('Invalid tag filter.');
-    return { filter, tag };
+    return { filter, tag, ...strength };
   }
-  if (filter === 'any') return { filter, name: '' };
+  if (filter === 'any') return { filter, name: '', ...strength };
   if (typeof name !== 'string') throw new TypeError('Invalid name filter.');
-  return { name };
+  return { name, ...strength };
 }
 
 /**
