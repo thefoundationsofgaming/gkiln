@@ -4165,3 +4165,104 @@ joint name selectors, limit bounce, rotational sweep, per-part mass in joints,
 center of mass, rest and sleep, and one-endpoint capture if ever wanted. SPRING
 hinges and residual-time multi-impact integration also remain open. Captured
 recipes do not imply any of these additional physics features.
+
+
+## Position servo: move to a world mark and hold
+
+December 10, 2026. An elevator platform, sliding door or camera anchor can now
+wear physics.positionServo. This is a bounded linear drive, not a spring and
+not a teleport constraint. The creator chooses a world mark, maximum approach
+speed and acceleration strength. No damping or spring constant is required.
+
+In Behaviors, attach Physics, enable Position servo, then enter Servo target X
+world, Servo target Y world, Servo speed and Servo strength. The selected enabled
+node shows a cyan world-target crosshair. It is display-only, matching the hinge
+wedge and motor gizmos; edit its coordinates in the panel or through code.
+
+### Same data through code
+
+The inspector uses this same validated editor API. Read the fields directly;
+replace them atomically through attachBehavior when authoring from code:
+
+
+```js
+import { createEditorState } from './editor/js/editor-state.js';
+const state = createEditorState();
+const platform = state.addNode('rect', {x:100,y:200});
+state.attachBehavior(platform, {
+  kind:'physics',
+  positionServo:{enabled:true,target:{x:400,y:200},speed:120,strength:360}
+});
+const current = platform.behaviors.physics.positionServo;
+state.attachBehavior(platform, {
+  ...platform.behaviors.physics,
+  positionServo:{...current,target:{x:400,y:300}}
+});
+// Disable to release immediately, retaining current Drift.
+state.attachBehavior(platform, {
+  ...platform.behaviors.physics,
+  positionServo:{...platform.behaviors.physics.positionServo,enabled:false}
+});
+```
+
+copyBehavior and exported copyPositionServo in src/systems/movement.js validate
+and detach these plain settings. Invalid behavior attachment returns false;
+project imports use their existing rejection voice. Nonfinite coordinates,
+nonpositive or nonfinite speed/strength, and nonboolean enabled reject. Enabled
+defaults false. Speed defaults 120 world units per second and strength defaults
+360 world units per second squared. A supplied record requires target X and Y,
+even when disabled. Missing records stay absent, preserving old project bytes.
+
+Targets use transform world units, not degrees or parent-local coordinates.
+There is no conversion factor for position. Existing angle authoring still
+converts degrees to stored radians. A moving parent carries its child first;
+the child's servo fights that relocation to approach the fixed world mark.
+Composed rotated and scaled parents convert Drift correctly. A singular parent
+is immovable under the existing joint convention: enabled servo warns once per
+live body and does nothing. No separate static-body flag is introduced.
+
+### Order, holding and honest limits
+
+Frame order remains movement, collision, rules, render. Inside movement: joint
+forces and hinge motors, gravity, then parent-before-child visits. Each servo
+steers incoming Drift immediately before its node's linear behavior loop. The
+braking envelope slows approach and a reachable final step lands exactly.
+Servo world-velocity changes have vector magnitude at most strength times the
+step. Approach speed is capped by speed. Spin follows linear behaviors and
+transform glides follow spin. The servo writes no spin and applies no torque,
+even with angularResponse: it pushes the origin, not a center of mass.
+
+Drift is integrated once, after steering. Existing other linear behaviors keep
+their insertion-order, additive motion and can displace the node too; there is
+no promise to cancel arbitrary other authored motion. A position glide owns
+its channel, suspending both the servo and linear position behaviors through
+its landing pass. Servo steering resumes on the next pass. Joint projection
+then outranks movement, and collision retains final authority over everything.
+A wall between node and mark stops the node at the wall, not at the mark.
+
+At the target the servo removes residual Drift and holds. Gravity within its
+strength budget is canceled with zero equilibrium offset. A push greater than
+that budget causes the node to yield and then brake and return after release.
+External impulses can exceed the approach speed cap and can carry the node past
+the mark before bounded braking can stop it. This is not an infinite-strength
+lock or a universal no-overshoot promise under arbitrary external forces.
+Turning enabled off releases the drive immediately, keeping existing velocity.
+
+Snapshots, project roundtrips, capture and spawn recipes retain servo fields.
+Generic nested-data copying isolates each target from the source, saved data
+and other births. Joint endpoint remapping is unchanged; world targets are not
+remapped or made relative on birth. No servo-specific recipe path is needed.
+
+The normal CI suite measures actual approach speed and vector acceleration,
+landing without overshoot from rest, hold and excessive-push return, affordable
+gravity, torque-free spin, hinge coexistence, collision authority, singular-parent
+warning, invalid settings, absent/disabled parity, immediate release, capture and
+recipes, moving and transformed parents, glide priority and deterministic replay.
+
+### Updated open ground
+
+This leg ships the servo field only, not a rules action. Remaining ground:
+setServoTarget rules action, slider motors, separate MOTOR kind, joint name
+selectors, limit bounce, rotational sweep, per-part mass in joints, center of
+mass, rest and sleep, rolling resistance and local-space servo targets. Existing
+unfinished physics work is not implied by this drive. Zero dependencies added.
