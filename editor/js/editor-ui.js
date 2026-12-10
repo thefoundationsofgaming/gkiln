@@ -1,4 +1,4 @@
-import { scaleByError } from '../../src/systems/movement.js';
+import { scaleByError, queueActionError } from '../../src/systems/movement.js';
 import { TARGETED_ACTIONS } from '../../src/systems/action-targets.js';
 import { interpolateText } from '../../src/variables.js';
 import { listSounds } from '../../src/sounds.js';
@@ -978,7 +978,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     section.append(title);
     const actions = [['changeColor', 'Change color'], ['destroy', 'Destroy'], ['stop', 'Stop'],
       ['reverse', 'Reverse'], ['push', 'Push'], ['spawn', 'Spawn'], ['moveBy', 'Move by'], ['moveTo', 'Move to'],
-      ['rotateBy', 'Rotate by'], ['rotateTo', 'Rotate to'], ['scaleTo', 'Scale to'], ['scaleBy', 'Scale by'],
+      ['rotateBy', 'Rotate by'], ['rotateTo', 'Rotate to'], ['scaleTo', 'Scale to'], ['scaleBy', 'Scale by'], ['cancelQueuedByLabel', 'Cancel queued by label'],
       ['setVariable', 'Set variable'], ['changeVariable', 'Change variable'], ['appendVariable', 'Append to string']];
     // Numeric-only actions never offer string targets. A rejected edit restores the UI.
     const definitions = api.listVariables();
@@ -1016,7 +1016,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         const accepted = !noNumberTarget && !noStringTarget && api.addRule(node, { ...current(), ...patch });
         if (!accepted) {
           const attempted = patch.then ?? current().then;
-          assetHooks.error?.(attempted.kind === 'scaleBy' && scaleByError(attempted)
+          assetHooks.error?.(queueActionError(attempted) || attempted.kind === 'scaleBy' && scaleByError(attempted)
             || 'Invalid rule: use matching literal types. Change variable and numeric comparisons require numbers. Append requires a string variable and text.');
           refresh();
         }
@@ -1067,6 +1067,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         : kind === 'moveTo' ? { kind, x: 0, y: 0, seconds: 1, easing: 'linear' }
         : kind === 'rotateBy' || kind === 'rotateTo' ? { kind, degrees: 0, seconds: 1, easing: 'linear' }
         : kind === 'scaleTo' || kind === 'scaleBy' ? { kind, x: 1, y: 1, seconds: 1, easing: 'linear' }
+        : kind === 'cancelQueuedByLabel' ? { kind, label: 'sequence' }
         : kind === 'push' ? { kind, vx: 0, vy: 0 }
         : kind === 'changeColor' ? { kind, color: node.shape?.color ?? '#000000' } : { kind } }));
       // Blank editor text removes the selector, preserving legacy owner behavior.
@@ -1201,7 +1202,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           ['ease-out', 'Ease out'], ['smooth', 'Smooth (ease in out)']], rule.then.easing,
           easing => edit({ then: { ...current().then, easing } }));
       }
-      if (['moveBy', 'moveTo'].includes(rule.then.kind)) {
+      if (['moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy'].includes(rule.then.kind)) {
         // Use the same validated action edit path as numeric and easing fields.
         const label = doc.createElement('label');
         const wait = doc.createElement('input');
@@ -1210,11 +1211,38 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         wait.onchange = () => {
           const then = { ...current().then };
           if (wait.checked) then.queued = true;
-          else delete then.queued;
+          else { delete then.queued; delete then.label; delete then.loop; }
           edit({ then });
         };
-        label.append(wait, 'Wait for the current move to finish');
+        const channelName = rule.then.kind.startsWith('move') ? 'move'
+          : rule.then.kind.startsWith('rotate') ? 'rotation' : 'scale';
+        label.append(wait, 'Wait for the current ' + channelName + ' to finish');
         panel.append(label);
+        // Metadata is stored only on queued actions, never on a hidden plan.
+        if (rule.then.queued) {
+          field('Queue label (optional)', 'text', rule.then.label ?? '', value => {
+            const then = { ...current().then };
+            if (value === '') delete then.label;
+            else then.label = value;
+            edit({ then });
+          }, panel);
+          const loopLabel = doc.createElement('label');
+          const loop = doc.createElement('input');
+          loop.type = 'checkbox';
+          loop.checked = rule.then.loop === true;
+          loop.onchange = () => {
+            const then = { ...current().then };
+            if (loop.checked) then.loop = true;
+            else delete then.loop;
+            edit({ then });
+          };
+          loopLabel.append(loop, 'Loop at the back of this channel queue');
+          panel.append(loopLabel);
+        }
+      }
+      if (rule.then.kind === 'cancelQueuedByLabel') {
+        field('Queue label to cancel', 'text', rule.then.label,
+          label => edit({ then: { ...current().then, label } }), panel);
       }
       if (rule.then.kind === 'playSound') {
         const choices = sounds.map(sound => [sound.id, sound.name]);
