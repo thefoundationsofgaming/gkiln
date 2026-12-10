@@ -1,9 +1,10 @@
 import { composeWorldTransform } from './transform.js';
+import { momentOfInertia, applyContactSpin } from './systems/collision.js';
 
 /**
- * Distance and slider constraints shared by authoring, serialization and play. Endpoints
+ * Distance, slider and hinge constraints shared by authoring, serialization and play. Endpoints
  * are {nodeId, x, y} local offsets or {x, y} fixed world points. This is a
- * translation-only solver: attachment offsets do not impart angular momentum.
+ * translation-only distance/slider solver. HINGE alone carries anchor torque.
  * Springs kick Drift before movement. Rigid projection follows movement and
  * precedes collision, so walls win any unsatisfiable joint/contact conflict.
  * Missing lists do no work and add no serialized or runtime project fields.
@@ -35,7 +36,7 @@ export function copyJoints(value) {
   const names = new Set();
   return value.map(j => {
     if (!j || typeof j.name !== 'string' || !j.name.trim() || names.has(j.name)
-        || !['RIGID','SPRING','SLIDER'].includes(j.kind) || (j.kind !== 'SLIDER' && !finite(j.distance))) {
+        || !['RIGID','SPRING','SLIDER','HINGE'].includes(j.kind) || (['RIGID','SPRING'].includes(j.kind) && !finite(j.distance))) {
       throw new TypeError('Joint requires a unique name, supported kind and finite nonnegative distance for distance links.');
     }
     names.add(j.name);
@@ -43,6 +44,17 @@ export function copyJoints(value) {
     if (!a.nodeId && !b.nodeId) throw new TypeError('A joint needs at least one node endpoint.');
     const stiffness = j.stiffness ?? 30, damping = j.damping ?? 6;
     if (!finite(stiffness) || !finite(damping)) throw new TypeError('Joint stiffness and damping must be finite and nonnegative.');
+    if (j.kind === 'HINGE') {
+      const {minAngle,maxAngle,referenceAngle} = j;
+      if ((j.mode !== undefined && j.mode !== 'RIGID')
+          || [minAngle,maxAngle,referenceAngle].some(v=>v !== undefined && !Number.isFinite(v))
+          || (minAngle !== undefined && maxAngle !== undefined && minAngle > maxAngle)) {
+        throw new TypeError('Hinge requires RIGID mode and finite minAngle <= maxAngle.');
+      }
+      return {name:j.name,kind:j.kind,a,b,
+        ...(minAngle !== undefined && {minAngle}), ...(maxAngle !== undefined && {maxAngle}),
+        ...(referenceAngle !== undefined && {referenceAngle})};
+    }
     if (j.kind === 'SLIDER') {
       const axis = j.axis ?? {x:1,y:0}, mode = j.mode ?? 'RIGID';
       const size = Math.hypot(axis?.x,axis?.y);
@@ -117,6 +129,12 @@ export function jointWarning(joint,world) {
   if (joint.kind === 'SLIDER' && world && !jointAxis(world,joint)) {
     return 'Composed slider axis is zero or nonfinite. Solving is suspended until the axis is representable.';
   }
+  if (joint.kind === 'HINGE' && world) {
+    const map=entries(world), a=attachment(joint.a,map), b=attachment(joint.b,map);
+    if (a && b && mass(a) === Infinity && mass(b) === Infinity) {
+      return 'Both endpoints are immovable. This joint is a no-op.';
+    }
+  }
   return joint.a.nodeId && joint.a.nodeId === joint.b.nodeId
     ? 'Both endpoints belong to the same body. This joint is a no-op.' : '';
 }
@@ -130,13 +148,19 @@ export function setJoints(world,value) {
   if (copied?.some(j=>[j.a,j.b].some(e=>e.nodeId && !map.has(e.nodeId)))) {
     throw new TypeError('Joint endpoint node not found.');
   }
+  // Persist the authored zero pose, not the pose on the first running frame.
+  for (const j of copied ?? []) if (j.kind === 'HINGE' && j.referenceAngle === undefined) {
+    j.referenceAngle = relativeAngle(attachment(j.a,map),attachment(j.b,map));
+  }
   if (copied === undefined) delete world.joints;
   else world.joints = copied;
   return true;
 }
 
 /**
- * Add one joint with current separation as the distance default. Sliders default
+ * Add one joint with current separation as the distance default.
+ * HINGE minAngle/maxAngle at this code authoring boundary are degrees; validated
+ * setJoints and serialized records use radians. Equal bounds deliberately lock. Sliders default
  * to A-local +X, unbounded travel and RIGID mode, without a distance field. Code may call
  * this after spawning once concrete live ids exist; spawn rule templates do not
  * carry cross-instance joints. Returns the detached accepted definition.
@@ -145,7 +169,9 @@ export function addJoint(world,definition) {
   const a = endpoint(definition.a), b = endpoint(definition.b);
   const points = jointPoints(world,{a,b});
   if (!points) throw new TypeError('Joint endpoint node not found.');
-  const j = {...definition,a,b,distance:definition.distance ?? Math.hypot(points.b.x-points.a.x,points.b.y-points.a.y)};
+  const angles = definition.kind === 'HINGE' ? Object.fromEntries(
+    ['minAngle','maxAngle'].filter(k=>definition[k] !== undefined).map(k=>[k,typeof definition[k] === 'number' ? definition[k]*Math.PI/180 : NaN])) : {};
+  const j = {...definition,...angles,a,b,distance:definition.distance ?? Math.hypot(points.b.x-points.a.x,points.b.y-points.a.y)};
   setJoints(world,[...(world.joints ?? []),j]);
   return world.joints[world.joints.length-1];
 }
@@ -260,8 +286,10 @@ export function applyJointForces(world,dt) {
 export function solveDistanceJoints(world,dt) {
   if (!world.joints?.length || !(dt > 0) || !Number.isFinite(dt)) return;
   const {active} = live(world);
+  const impulses = new Map();
   for (let pass=0;pass<JOINT_ITERATIONS;pass++) for (const j of active) {
     if (jointWarning(j)) continue;
+    if (j.kind === 'HINGE') { projectHinge(world,j,dt,impulses); continue; }
     if (j.kind === 'SLIDER') { projectSlider(world,j); continue; }
     if (j.kind !== 'RIGID') continue;
     const map=entries(world), a=attachment(j.a,map), b=attachment(j.b,map);
@@ -274,6 +302,15 @@ export function solveDistanceJoints(world,dt) {
     const av=velocity(a,map),bv=velocity(b,map),radial=(bv[0]-av[0])*nx+(bv[1]-av[1])*ny;
     if (wa) kick(a,nx*radial*wa,ny*radial*wa);
     if (wb) kick(b,-nx*radial*wb,-ny*radial*wb);
+  }
+  // One clamp per hinge endpoint per step, not one twenty-unit kick per iteration.
+  for (const [joint,kicks] of impulses) {
+    const map=entries(world), a=attachment(joint.a,map), b=attachment(joint.b,map);
+    if (mass(a) !== Infinity) applyContactSpin(a,kicks[0]);
+    if (mass(b) !== Infinity) applyContactSpin(b,kicks[1]);
+  }
+  for (const joint of active) if (joint.kind === 'HINGE' && !jointWarning(joint,world)) {
+    limitHinge(world,joint);
   }
 }
 
@@ -319,4 +356,109 @@ export function retireJoints(world,removed) {
   if (!world.joints?.length) return;
   const ids = new Set([...removed].map(node=>node.id));
   world.joints = world.joints.filter(j=>[j.a,j.b].every(e=>!e.nodeId || !ids.has(e.nodeId)));
+}
+
+/**
+ * Unwrapped world turn coordinate. Ancestor reflections reverse descendants'
+ * signed turns. Keeping turns unwrapped permits authored limits beyond one lap.
+ * This is a rotation coordinate, not polar decomposition of affine shear.
+ * @param {object} row Resolved endpoint. @returns {number} Signed radians.
+ */
+function angleAt(row) {
+  let angle=0, sign=1;
+  for (const n of [...row.ancestors,row.node].filter(Boolean)) {
+    angle += sign*n.transform.rotation.z;
+    sign *= Math.sign(n.transform.scale.x*n.transform.scale.y);
+  }
+  return angle;
+}
+function relativeAngle(a,b) { return angleAt(b)-angleAt(a); }
+function turnSign(row) {
+  const [a,b,c,d]=row.parent;
+  return Math.sign(a*d-b*c);
+}
+
+/**
+ * Read the authored zero and A orientation for the editor wedge without changing
+ * play state. Both serialized limits and this diagnostic use radians.
+ * @param {object} world Scene. @param {object} joint Hinge definition.
+ * @returns {{angle:number,base:number}|null} Relative turn and world zero ray.
+ */
+export function hingeAngles(world,joint) {
+  const map=entries(world),a=attachment(joint.a,map),b=attachment(joint.b,map);
+  return a && b ? {angle:relativeAngle(a,b)-(joint.referenceAngle ?? 0),
+    base:angleAt(a)+(joint.referenceAngle ?? 0)} : null;
+}
+
+/** Angular-off and nonphysics endpoints cannot rotate in response to a limit. */
+function inverseMoment(row) {
+  if (mass(row) === Infinity || row.node.behaviors.physics.angularResponse !== true) return 0;
+  const i=momentOfInertia(row.node,row.parent);
+  return i > 0 && Number.isFinite(i) ? 1/i : 0;
+}
+
+/**
+ * Clamp relative turn from the authored pose, with inverse-inertia sharing.
+ * Equal bounds deliberately lock. Only outward relative spin is cancelled; a
+ * static endpoint absorbs the whole reaction. No motor or restitution exists.
+ * @param {object} world Live root. @param {object} j Validated radians record.
+ */
+function limitHinge(world,j) {
+  if (j.minAngle === undefined && j.maxAngle === undefined) return;
+  const map=entries(world),a=attachment(j.a,map),b=attachment(j.b,map);
+  const ia=inverseMoment(a),ib=inverseMoment(b),scale=Math.max(ia,ib);
+  if (!(scale > 0) || !Number.isFinite(scale)) return;
+  const total=ia/scale+ib/scale,wa=(ia/scale)/total,wb=(ib/scale)/total;
+  const angle=relativeAngle(a,b)-j.referenceAngle;
+  const target=Math.max(j.minAngle ?? -Infinity,Math.min(j.maxAngle ?? Infinity,angle));
+  const error=angle-target;
+  if (!Number.isFinite(error)) return;
+  if (wa) a.node.transform.rotation.z += error*wa*turnSign(a);
+  if (wb) b.node.transform.rotation.z -= error*wb*turnSign(b);
+  const spin=row=>[...row.ancestors,row.node].filter(Boolean).reduce((sum,n)=>{
+    const r=map.get(n.id),p=n.behaviors?.physics;
+    return sum+(p?.angularResponse === true ? (p.spin ?? 0)*turnSign(r) : 0);
+  },0);
+  const outward=spin(b)-spin(a);
+  if ((angle <= (j.minAngle ?? -Infinity) && outward < 0)
+      || (angle >= (j.maxAngle ?? Infinity) && outward > 0)) {
+    if (wa) a.node.behaviors.physics.spin=(a.node.behaviors.physics.spin ?? 0)+outward*wa*turnSign(a);
+    if (wb) b.node.behaviors.physics.spin=(b.node.behaviors.physics.spin ?? 0)-outward*wb*turnSign(b);
+  }
+}
+
+/**
+ * Coincide composed anchors using eight ordinary 80 percent mass projections.
+ * Correction impulse is m*worldDisplacement/dt, applied at anchor minus origin.
+ * Only HINGE accumulates cross(r,J); distance and slider remain torque-free.
+ * Spin changes next movement, never orientation here, except explicit stops.
+ * Offset-origin hinges can wobble because there is no center of mass model.
+ * @param {object} world Root. @param {object} j Hinge. @param {number} dt Seconds.
+ * @param {Map} impulses Per-hinge summed angular impulses for the shared clamp.
+ */
+function projectHinge(world,j,dt,impulses) {
+  if (jointWarning(j,world)) return;
+  limitHinge(world,j);
+  const map=entries(world),a=attachment(j.a,map),b=attachment(j.b,map);
+  const [wa,wb]=weights(a,b),dx=(b.x-a.x)*JOINT_CORRECTION,dy=(b.y-a.y)*JOINT_CORRECTION;
+  if (![dx,dy].every(Number.isFinite)) return;
+  const sums=impulses.get(j) ?? [0,0];
+  for (const [row,w,sign,index] of [[a,wa,1,0],[b,wb,-1,1]]) if (w) {
+    const x=dx*w*sign,y=dy*w*sign;
+    const rx=row.x-row.matrix[4],ry=row.y-row.matrix[5];
+    const impulse=(rx*y-ry*x)*mass(row)/dt;
+    if (Number.isFinite(impulse)) sums[index]+=impulse;
+    shift(row,x,y);
+  }
+  impulses.set(j,sums);
+  // Cancel relative anchor velocity, including spin's tangential velocity.
+  const at=row=>{
+    const v=velocity(row,map),p=row.node?.behaviors?.physics;
+    const spin=p?.angularResponse === true ? (p.spin ?? 0)*turnSign(row) : 0;
+    return [v[0]-spin*(row.y-(row.matrix?.[5] ?? row.y)),
+      v[1]+spin*(row.x-(row.matrix?.[4] ?? row.x))];
+  };
+  const av=at(a),bv=at(b),vx=bv[0]-av[0],vy=bv[1]-av[1];
+  if (wa) kick(a,vx*wa,vy*wa);
+  if (wb) kick(b,-vx*wb,-vy*wb);
 }
