@@ -294,7 +294,7 @@ test('same-pass conditions recheck and parent/tree then rule order is preserved'
 });
 test('destroyed collision partners cannot fire their own later queued rules',()=>{
   const {a,b,w}=collisionScene();
-  a.rules=[{id:'retire',when:{kind:'collidesWith',filter:'any'},then:{kind:'destroy',target:{kind:'name',name:'Floor'}}}];
+  a.rules=[{id:'retire',when:{kind:'collidesWith',filter:'any'},then:{kind:'destroy',target:{kind:'name',value:'Floor'}}}];
   b.rules=[collideRule('late')];collisionStep(w,0.3,true);
   assert.equal(w.children.includes(b),false);near(getVariable(w,'hits'),0);
   assert.equal(startMove(b,{kind:'moveBy',dx:1,dy:0,seconds:1}),false);
@@ -365,4 +365,52 @@ test('gravity collision deterministic replay includes event counts and all body 
     for(let i=0;i<60;i++)collisionStep(w,1/60,i===0);
     return JSON.stringify(serializeScene(w));}
   assert.equal(sample(),sample());
+});
+
+/** Drive the same mounted controls that browser creators use, not a UI fixture API. */
+test('mounted collision and gravity controls produce identical code authored data',()=>{
+  const state=createEditorState(),node=state.addNode('rect'),doc=new Element('document');
+  doc.createElement=tag=>new Element(tag);const host=new Element('main');doc.append(host);
+  for(const id of ['viewport','tree','inspector','palette','tool-status','help']) {
+    const e=new Element('div');e.id=id;host.append(e);
+  }
+  const toolbar=new Element('div');host.append(toolbar);
+  const query=doc.querySelector.bind(doc);doc.querySelector=s=>s==='.toolbar'?toolbar:query(s);
+  state.selectNode(node);createEditorUI(doc,state,{});
+  const button=text=>doc.all().find(e=>e.tag==='button'&&e.textContent===text);
+  const field=label=>doc.all().find(e=>e.tag==='label'&&e.children[0]===label)?.children.find(e=>e.tag==='input'||e.tag==='select');
+  const gravity=field('Gravity Y');gravity.value='120';gravity.onchange();
+  assert.deepEqual(state.root.gravity,{x:0,y:120});
+  button('Attach Physics').onclick();
+  const scale=field('Physics gravityScale');scale.value='0';scale.oninput();
+  near(node.behaviors.physics.gravityScale,0);
+  button('Add rule').onclick();
+  let trigger=field('When');trigger.value='collidesWith';trigger.onchange();
+  let filter=field('Overlap filter');filter.value='tag';filter.onchange();
+  const tag=field('Other node tag (blank means any)');tag.value='wall';tag.oninput();
+  const expected=createEditorState(),other=expected.addNode('rect');
+  expected.setGravity({x:0,y:120});expected.attachBehavior(other,{kind:'physics',mass:1,bounce:0,friction:0,gravityScale:0});
+  expected.addRule(other,{...node.rules[0],when:{kind:'collidesWith',filter:'tag',tag:'wall'}});
+  assert.deepEqual(node.behaviors,other.behaviors);assert.deepEqual(node.rules,other.rules);
+  trigger=field('When');trigger.value='separatesFrom';trigger.onchange();
+  assert.equal(node.rules[0].when.kind,'separatesFrom');
+  assert.deepEqual(serializeScene(deserializeScene(serializeScene(state.root),name=>new Node(name))),serializeScene(state.root));
+});
+
+test('a later collision event is skipped if an earlier firing retires its partner',()=>{
+  const {a,b,w}=collisionScene();const c=box(5,0,2,100);c.tags=['wall'];w.addChild(c);
+  a.rules=[{id:'retire-all',when:{kind:'collidesWith',filter:'tag',tag:'wall'},then:{kind:'sequence',actions:[
+    {kind:'changeVariable',variable:'hits',value:1},
+    {kind:'destroy',target:{kind:'tag',value:'wall'}}]}}];
+  collisionStep(w,0.3,true);near(getVariable(w,'hits'),1);
+  assert.equal(w.children.includes(b),false);assert.equal(w.children.includes(c),false);
+});
+
+test('collision actions obey existing running-excluded queue admission limits',()=>{
+  const {a,w}=collisionScene();setQueueDepthLimit(a,0);
+  a.rules=[{id:'queue',when:{kind:'collidesWith',filter:'any'},then:{kind:'sequence',actions:[
+    {kind:'moveBy',dx:1,dy:0,seconds:1},
+    {kind:'moveBy',dx:100,dy:0,seconds:1,queued:true}]}}];
+  collisionStep(w,0.3,true);a.behaviors.drift.vx=0;update(w,1);near(a.transform.position.x,4);
+  update(w,1);near(a.transform.position.x,4);
 });
