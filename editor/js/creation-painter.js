@@ -153,7 +153,7 @@ export function mountCreationPainter(doc, state, hooks = {}) {
     if(dialog.open)dialog.close();if(wasScene)hooks.refresh?.();
   }
   dialog.addEventListener('cancel',e=>{e.preventDefault();stop();});
-  dialog.addEventListener('close',()=>{if(session)stop();});
+  dialog.addEventListener('close',()=>{if(!dialog.open&&session)stop();});
   function panelPoint(e) {const b=canvas.getBoundingClientRect();return {x:(e.clientX-b.left)*canvas.width/b.width,y:(e.clientY-b.top)*canvas.height/b.height};}
   function scenePoint(e) {
     const b=viewport.getBoundingClientRect(),screen={x:(e.clientX-b.left)*viewport.width/b.width,y:(e.clientY-b.top)*viewport.height/b.height};
@@ -181,7 +181,7 @@ export function mountCreationPainter(doc, state, hooks = {}) {
   bind(canvas,false);bind(viewport,true);viewport.tabIndex=0;
   dialog.addEventListener('keydown',e=>{if((e.ctrlKey||e.metaKey)&&['z','y'].includes(e.key.toLowerCase())&&!e.target.matches('input,select')){e.preventDefault();e.stopPropagation();if(!stroke){(e.key.toLowerCase()==='y'||e.shiftKey?session?.redo:session?.undo)?.();layerControls();}}});
   toolbar.addEventListener('click',e=>{if(node&&e.target.closest('[data-tool]'))stop();},true);
-  doc.addEventListener('keydown',e=>{if(!node)return;e.preventDefault();if(!stroke&&(e.ctrlKey||e.metaKey)){if(e.key.toLowerCase()==='z')e.shiftKey?session.redo():session.undo();if(e.key.toLowerCase()==='y')session.redo();}if(e.key==='Escape')stop();});
+  doc.addEventListener('keydown',e=>{if(!node||e.target.closest?.('input,textarea,select'))return;e.preventDefault();if(!stroke&&(e.ctrlKey||e.metaKey)){if(e.key.toLowerCase()==='z')e.shiftKey?session.redo():session.undo();if(e.key.toLowerCase()==='y')session.redo();}if(e.key==='Escape')stop();});
   return {
     openAsset:asset=>run(()=>load(asset)),
     beginScene:target=>run(()=>load(state.root.assets?.find(a=>a.id===target.assetId),target)),
