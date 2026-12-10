@@ -944,7 +944,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         field(rule.then.kind === 'appendVariable' ? 'Append template' : text ? 'Text literal' : 'Number', text || rule.then.kind === 'appendVariable' ? 'text' : 'number', rule.then.value, value => edit({ then: { ...current().then, value } }), panel);
       }
       if (rule.then.kind === 'changeColor') field('Color', 'color', rule.then.color,
-        color => edit({ then: { kind: 'changeColor', color } }), panel);
+        color => edit({ then: { ...current().then, kind: 'changeColor', color } }), panel);
       if (rule.then.kind === 'push') for (const axis of ['vx', 'vy']) {
         field(axis, 'number', rule.then[axis], value => edit({ then: { ...current().then, [axis]: value } }), panel);
       }
@@ -1596,4 +1596,92 @@ export function drawIsometricGrid(ctx, canvas, view, size) {
   for (let u = Math.ceil(lowU/stride)*stride; u <= highU; u += stride) line({ u,v:lowV },{ u,v:highV });
   for (let v = Math.ceil(lowV/stride)*stride; v <= highV; v += stride) line({ u:lowU,v },{ u:highU,v });
   ctx.stroke(); ctx.restore();
+}
+
+
+/**
+ * The inspector cancellation door is deliberately the existing core operation.
+ * Running matches finish and only their loop re-entry is suppressed. Exported
+ * for deterministic headless parity tests and tools, without a second policy.
+ * @param {object} node Live recipient. @param {string} label Exact label.
+ * @returns {boolean} Whether the live recipient accepted the cancellation.
+ */
+export function cancelInspectorQueue(node, label) {
+  return cancelQueuedOnNode(node, label);
+}
+
+/**
+ * Mount the same read-only queue inspector in either player. Its own rendering
+ * clock never advances simulation, so pause freezes times but not inspection or
+ * cancellation feedback. No private queue records are read here: every displayed
+ * value comes from readQueueState. The only mutation offered is label cancel.
+ * @param {Document} doc DOM factory. @param {Element} host Non-inert panel host.
+ * @param {object} options Root and selection getters plus optional frame seam.
+ * @returns {object} Refresh, detached inspect, and disposal lifecycle methods.
+ */
+export function mountQueueInspector(doc, host, { getRoot, getSelectedId = () => null,
+  requestFrame = callback => requestAnimationFrame(callback),
+  cancelFrame = handle => cancelAnimationFrame(handle) }) {
+  const panel = doc.createElement('section'); panel.id = 'queue-inspector';
+  panel.setAttribute('aria-label', 'Live queue inspector');
+  const title = doc.createElement('h3'); title.textContent = 'Live queues';
+  const nodeLabel = doc.createElement('label'); nodeLabel.textContent = 'Inspect node';
+  const picker = doc.createElement('select'); picker.setAttribute('aria-label', 'Inspect node'); nodeLabel.append(picker);
+  const cancelLabel = doc.createElement('label'); cancelLabel.textContent = 'Cancel queue label';
+  const label = doc.createElement('input'); label.setAttribute('aria-label', 'Cancel queue label'); cancelLabel.append(label);
+  const cancel = doc.createElement('button'); cancel.type = 'button'; cancel.textContent = 'Cancel by label';
+  const status = doc.createElement('p'); status.setAttribute('role', 'status');
+  const content = doc.createElement('div');
+  panel.append(title, nodeLabel, cancelLabel, cancel, status, content); host.append(panel);
+  let selected = null, external = null, signature = '', snapshot = null, frame, disposed = false;
+  const nodes = () => {
+    const rows = [];
+    function visit(node) { if (!node) return; if (node.id) rows.push(node); for (const child of node.children ?? []) visit(child); }
+    visit(getRoot()); return rows;
+  };
+  const describe = action => action ? JSON.stringify(action) : 'Idle';
+  function refresh() {
+    if (disposed) return;
+    const rows = nodes(), nextExternal = getSelectedId();
+    if (nextExternal !== external) { external = nextExternal; selected = external; }
+    if (!rows.some(node => node.id === selected)) selected = rows[0]?.id ?? null;
+    const nextSignature = JSON.stringify(rows.map(node => [node.id, node.name]));
+    if (signature !== nextSignature) {
+      signature = nextSignature; picker.replaceChildren();
+      for (const node of rows) { const option = doc.createElement('option'); option.value = node.id;
+        option.textContent = node.name || node.id; picker.append(option); }
+    }
+    picker.value = selected ?? '';
+    const node = rows.find(entry => entry.id === selected);
+    snapshot = node ? readQueueState(node) : null;
+    cancel.disabled = !node;
+    content.replaceChildren();
+    if (!snapshot) { content.textContent = 'Select a node to inspect its live queues.'; return; }
+    const limit = doc.createElement('p'); limit.textContent = 'Waiting cap per channel: ' + (snapshot.limit ?? 'unlimited'); content.append(limit);
+    for (const [channel, queue] of Object.entries(snapshot.channels)) {
+      const section = doc.createElement('section'); section.dataset.channel = channel;
+      const heading = doc.createElement('h4'); heading.textContent = channel; section.append(heading);
+      const running = doc.createElement('p');
+      running.textContent = queue.running ? 'Running ' + describe(queue.running.action) +
+        ' | elapsed ' + queue.running.elapsed.toFixed(3) + ' s | remaining ' + queue.running.remaining.toFixed(3) + ' s' : 'Idle';
+      const progress = doc.createElement('progress'); progress.max = 1; progress.value = queue.running?.progress ?? 0;
+      progress.setAttribute('aria-label', channel + ' progress');
+      const list = doc.createElement('ol');
+      for (const action of queue.queued) { const item = doc.createElement('li'); item.textContent = describe(action); list.append(item); }
+      section.append(running, progress, list);
+      if (snapshot.rejections[channel]) { const rejection = doc.createElement('p'); rejection.textContent = 'Last rejected: ' + snapshot.rejections[channel].reason; section.append(rejection); }
+      content.append(section);
+    }
+  }
+  picker.addEventListener('change', () => { selected = picker.value; refresh(); });
+  cancel.addEventListener('click', () => {
+    const node = nodes().find(entry => entry.id === selected);
+    status.textContent = cancelInspectorQueue(node, label.value)
+      ? 'Matching waiting entries removed; matching active loop will finish without re-entry.' : 'Choose a node and a nonblank exact label.';
+    refresh();
+  });
+  function tick() { if (disposed) return; refresh(); frame = requestFrame(tick); }
+  tick();
+  return { refresh, inspect: () => snapshot ? JSON.parse(JSON.stringify(snapshot)) : null,
+    dispose() { disposed = true; cancelFrame(frame); panel.remove(); } };
 }
