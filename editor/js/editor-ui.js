@@ -576,8 +576,25 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     renderVariables();
     renderTree();
     inspector.replaceChildren();
+    // Project physics stays available even with no selected node. These controls
+    // use the same atomic state API as code, autosave and workspace history.
+    const physicsPanel = doc.createElement('fieldset');
+    const physicsTitle = doc.createElement('legend');
+    physicsTitle.textContent = 'Project physics'; physicsPanel.append(physicsTitle);
+    for (const axis of ['x','y']) {
+      const label = doc.createElement('label'), input = doc.createElement('input');
+      input.type = 'number'; input.step = 'any';
+      input.value = state.root.gravity?.[axis] ?? 0;
+      label.append('Gravity '+axis.toUpperCase(),input); physicsPanel.append(label);
+      input.onchange = () => {
+        if (playing || !Number.isFinite(input.valueAsNumber)) return;
+        state.setGravity({x:state.root.gravity?.x ?? 0,y:state.root.gravity?.y ?? 0,
+          [axis]:input.valueAsNumber});
+      };
+    }
+    inspector.append(physicsPanel);
     const node = state.selection;
-    if (!node) { inspector.textContent = 'Select a shape to edit it.'; return; }
+    if (!node) { const note = doc.createElement('p'); note.textContent = 'Select a shape to edit it.'; inspector.append(note); return; }
     const targets = state.selectionNodes.map(item => item.id);
     const group = targets.length > 1;
     if (group) {
@@ -765,7 +782,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     };
     const library = [
       // Shared plain-data defaults feed both single and group inspector APIs.
-      ['Physics', { kind: 'physics', mass: 1, bounce: 0, friction: 0 }],
+      ['Physics', { kind: 'physics', mass: 1, bounce: 0, friction: 0, gravityScale: 1 }],
       ['Drift', { kind: 'drift', vx: 80, vy: 45 }], ['Bounce', { kind: 'bounce', vx: 80, vy: 45 }],
       ['Wander', { kind: 'wander', speed: 80, turn: 1 }], ['Seek', { kind: 'seek', speed: 80, target: '' }],
       ['Follow', { kind: 'follow', speed: 80, target: '', distance: 60 }], ['Pulse', { kind: 'pulse', speed: 0.5, amount: 0.2 }],
@@ -820,7 +837,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     }
     const library = [
       // Shared plain-data defaults feed both single and group inspector APIs.
-      ['Physics', { kind: 'physics', mass: 1, bounce: 0, friction: 0 }],
+      ['Physics', { kind: 'physics', mass: 1, bounce: 0, friction: 0, gravityScale: 1 }],
       ['Drift', { kind: 'drift', vx: 80, vy: 45 }],
       ['Bounce', { kind: 'bounce', vx: 80, vy: 45 }],
       ['Wander', { kind: 'wander', speed: 80, turn: 1 }],
@@ -851,7 +868,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       }
       for (const axis of Object.keys(defaults).filter(key => typeof defaults[key] === 'number')) {
         // Read the latest data so editing the second axis keeps the first edit.
-        field(label + ' ' + axis, 'number', behavior[axis], value =>
+        field(label + ' ' + axis, 'number', behavior[axis] ?? defaults[axis], value =>
           api.attachBehavior(node, { ...node.behaviors[kind], [axis]: value }), section);
       }
       button('Remove ' + label, () => api.detachBehavior(node, kind));
@@ -1181,9 +1198,9 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         }
         return accepted;
       };
-      select(panel, 'When', [['overlapBegins', 'Overlap begins'], ['overlapEnds', 'Overlap ends'], ['touch', 'Touches'], ['worldStart', 'When the world starts'], ['key', 'Key press'],
+      select(panel, 'When', [['collidesWith', 'Collides with'], ['separatesFrom', 'Separates from'], ['overlapBegins', 'Overlap begins'], ['overlapEnds', 'Overlap ends'], ['touch', 'Touches'], ['worldStart', 'When the world starts'], ['key', 'Key press'],
         ['every', 'Every N seconds'], ['after', 'Once after N seconds']], rule.when.kind,
-        kind => edit({ when: ['overlapBegins', 'overlapEnds'].includes(kind) ? { kind, name: '' }
+        kind => edit({ when: ['overlapBegins', 'overlapEnds', 'collidesWith', 'separatesFrom'].includes(kind) ? { kind, name: '' }
           : kind === 'touch' ? { kind, target: 'anything' }
           : kind === 'key' ? { kind, mode: 'held', code: '', label: '' }
           : ['every', 'after'].includes(kind) ? { kind, seconds: 2 } : { kind } }));
@@ -1191,7 +1208,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         field('Interval seconds', 'number', rule.when.seconds,
           seconds => edit({ when: { ...current().when, seconds } }), panel);
       }
-      if (['overlapBegins', 'overlapEnds'].includes(rule.when.kind)) {
+      if (['overlapBegins', 'overlapEnds', 'collidesWith', 'separatesFrom'].includes(rule.when.kind)) {
         overlapFilter(panel, rule.when, patch => edit({ when: { ...current().when, ...patch } }));
       }
       if (rule.when.kind === 'touch') {
