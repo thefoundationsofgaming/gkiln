@@ -1,3 +1,4 @@
+import { jointMotorSpeedAction } from '../../src/joints.js';
 import { copyCollisionLayers, collisionLayerWarnings } from '../../src/collision-layers.js';
 import { mountCreationPainter } from './creation-painter.js';
 import { actionEntries, pruneEmptyGroups, listSequencePresets } from '../../src/rule-authoring.js';
@@ -1071,7 +1072,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       button.onclick = () => { if (!playing) { state[operation](); refresh(); } };
       section.append(button);
     }
-    const actions = [['changeColor', 'Change color'], ['destroy', 'Destroy'], ['dropThroughOneWay', 'Drop through one-way platforms'], ['stop', 'Stop'],
+    const actions = [['changeColor', 'Change color'], ['destroy', 'Destroy'], ['dropThroughOneWay', 'Drop through one-way platforms'], ['setJointMotorSpeed', 'Set joint motor speed'], ['stop', 'Stop'],
       ['reverse', 'Reverse'], ['push', 'Push'], ['spawn', 'Spawn'], ['moveBy', 'Move by'], ['moveTo', 'Move to'],
       ['rotateBy', 'Rotate by'], ['rotateTo', 'Rotate to'], ['scaleTo', 'Scale to'], ['scaleBy', 'Scale by'], ['cancelQueuedByLabel', 'Cancel queued by label'], ['runPreset', 'Run preset'],
       ['setVariable', 'Set variable'], ['changeVariable', 'Change variable'], ['appendVariable', 'Append to variable']];
@@ -1119,6 +1120,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     /** Render leaf action fields once for both legacy actions and ordered sequences. */
     function actionEditor(panel, rule, current, edit) {
       select(panel, 'Then', actions, rule.then.kind, kind => edit({ then: kind === 'spawn' ? api.makeSpawnAction(node)
+        : kind === 'setJointMotorSpeed' ? jointMotorSpeedAction(90)
         : kind === 'playSound' ? { kind, soundId: sounds[0]?.id ?? 'missing' }
         : ['setVariable', 'changeVariable', 'appendVariable'].includes(kind) ? { kind, variable: firstVariable(kind), value: literal(firstVariable(kind)) }
         : kind === 'moveBy' ? { kind, dx: 0, dy: 0, seconds: 1, easing: 'linear' }
@@ -1131,7 +1133,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         : kind === 'changeColor' ? { kind, color: node.shape?.color ?? '#000000' } : { kind } }));
       // Blank editor text removes the selector, preserving legacy owner behavior.
       // Keep a not-yet-filled selector kind in the control, not in project data.
-      if (rule.then) {
+      if (rule.then && rule.then.kind !== 'setJointMotorSpeed') {
         let targetKind = rule.then.target?.kind ?? 'name';
         select(panel, 'Target matching', [['name', 'Exact node name'], ['tag', 'Node tag']], targetKind, kind => {
           targetKind = kind;
@@ -1142,6 +1144,23 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           const { target, ...then } = current().then;
           edit({ then: value === '' ? then : { ...then, target: { kind: targetKind, value } } });
         }, panel);
+      }
+      if (rule.then.kind === 'setJointMotorSpeed') {
+        // The shared helper is the sole degree-to-radian authoring boundary.
+        field('Motor speed (degrees/s)', 'number', rule.then.speed*180/Math.PI, speed =>
+          edit({then:jointMotorSpeedAction(speed,{on:current().then.on})}), panel);
+        // Three states preserve absence rather than silently enabling an old motor.
+        select(panel, 'Motor on', [['unchanged','Leave unchanged'],['on','On'],['off','Off']],
+          rule.then.on === undefined ? 'unchanged' : rule.then.on ? 'on' : 'off', value =>
+            edit({then:jointMotorSpeedAction(current().then.speed*180/Math.PI,
+              value === 'unchanged' ? {} : {on:value === 'on'})}));
+        const help = doc.createElement('p');
+        help.textContent = 'Sets every live hinge attached to this node at either endpoint. A plain hinge gets an enabled motor and default strength. No hinge warns and does nothing. Rules affect the next movement pass. Zero with the motor on brakes relative spin to zero and holds. Off stores speed for later; unchanged preserves an existing enabled state.';
+        panel.append(help);
+        const code = doc.createElement('pre');
+        code.textContent = 'import { jointMotorSpeedAction } from "./src/joints.js";\nstate.addRule(node, {when:{kind:"key",code:"KeyO",label:"o",mode:"tapped"}, then:jointMotorSpeedAction('
+          + (rule.then.speed*180/Math.PI) + (rule.then.on === undefined ? '' : ', {on:' + rule.then.on + '}') + ')});';
+        panel.append(code);
       }
       if (rule.then.kind === 'dropThroughOneWay') {
         // Explain the exact shared command where creators choose the action.
