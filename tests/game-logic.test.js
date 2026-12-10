@@ -14,7 +14,7 @@ import { runRules } from '../src/systems/rules.js';
 import { createEditorState } from '../editor/js/editor-state.js';
 import { serializeScene, deserializeScene, validateProject, saveWorkspace, loadWorkspace, copyRule } from '../editor/js/project.js';
 import { listVariables, createVariable, renameVariable, removeVariable, setVariableStart,
-  resetVariableValues, getVariable, setVariable, changeVariable, variableAction,
+  resetVariableValues, getVariable, setVariable, changeVariable, appendVariable, variableAction,
   copyConditions, conditionsPass, interpolateText, validVariableName } from '../src/variables.js';
 
 const make = name => new Node(name);
@@ -514,4 +514,165 @@ test('invalid modes filters and tag project data fail closed at authoring bounda
     const project = serializeScene(root); project.world.tags = tags;
     assert.throws(() => validateProject(project), /Invalid gKILN/);
   }
+});
+
+/**
+ * Mixed-unit logic continuation. All tests use real collision snapshots, rule
+ * dispatch, project codecs and authoring APIs, with no clocks or random inputs.
+ * Failed units consume events; units never schedule a retry on their own.
+ */
+const group = (conditions, mode = 'ALL') => ({ kind: 'group', mode, conditions });
+const scoreIs = value => ({ kind: 'exactly', variable: 'score', value });
+const clearOf = selector => ({ kind: 'isNotTouching', ...selector });
+
+for (const selector of [{}, { name: '' }, { filter: 'any' }, { name: 'Hazard' }, { filter: 'tag', tag: 'hazard' }]) {
+  test('not touching negates current contact for ' + JSON.stringify(selector), () => {
+    const { root, owner, other } = touchingFixture();
+    const data = copyConditions([clearOf(selector)]);
+    other.transform.position.x = 1000; collectTouches(root);
+    assert.equal(conditionsPass(root, data, 'ALL', owner), true);
+    other.transform.position.x = 0; collectTouches(root);
+    assert.equal(conditionsPass(root, data, 'ALL', owner), false);
+    other.transform.position.x = 1000; collectTouches(root);
+    assert.equal(conditionsPass(root, data, 'ANY', owner), true);
+  });
+}
+test('negative touch exact names and tags ignore touching nonmatches', () => {
+  const { root, owner } = touchingFixture(); collectTouches(root);
+  assert.equal(conditionsPass(root, [clearOf({ name: 'hazard' })], 'ALL', owner), true);
+  assert.equal(conditionsPass(root, [clearOf({ filter: 'tag', tag: 'safe' })], 'ALL', owner), true);
+});
+test('negative touch uses true oriented rectangles and inclusive circle contact', () => {
+  const { root, owner, other } = touchingFixture();
+  owner.shape = { kind: 'rect', width: 100, height: 4, color: '#ffffff' };
+  owner.transform.rotation.z = Math.PI / 4;
+  other.shape = { kind: 'circle', radius: 2, color: '#ffffff' };
+  other.transform.position.x = 30; other.transform.position.y = -30;
+  collectTouches(root);
+  assert.equal(conditionsPass(root, [clearOf({})], 'ALL', owner), true);
+  other.transform.position.y = 30; collectTouches(root);
+  assert.equal(conditionsPass(root, [clearOf({})], 'ALL', owner), false);
+  owner.shape = { kind: 'circle', radius: 2, color: '#ffffff' };
+  owner.transform.rotation.z = 0;
+  other.transform.position.x = 4; other.transform.position.y = 0; collectTouches(root);
+  assert.equal(conditionsPass(root, [clearOf({})], 'ALL', owner), false);
+  other.transform.position.x = 4.01; collectTouches(root);
+  assert.equal(conditionsPass(root, [clearOf({})], 'ALL', owner), true);
+});
+test('negative touch is false on begin frame and true on end frame with consumed events', () => {
+  const { state, root, owner, other, frame } = touchingFixture();
+  for (const kind of ['overlapBegins', 'overlapEnds']) assert.equal(state.addRule(owner, {
+    id: kind, when: { kind, name: 'Hazard' }, then: change(kind === 'overlapBegins' ? 100 : 1),
+    conditions: [clearOf({ name: 'Hazard' })] }), true);
+  other.transform.position.x = 1000; frame(true);
+  other.transform.position.x = 0; frame(); assert.equal(getVariable(root, 'score'), 0);
+  frame(); assert.equal(getVariable(root, 'score'), 0);
+  other.transform.position.x = 1000; frame(); assert.equal(getVariable(root, 'score'), 1);
+  frame(); assert.equal(getVariable(root, 'score'), 1);
+});
+for (const mode of ['ALL', 'ANY']) for (const av of [false, true]) for (const bv of [false, true]) for (const cv of [false, true]) {
+  test('group truth table ' + [mode, av, bv, cv].join(' '), () => {
+    const { state, root, node } = fixture();
+    for (const [name, value] of [['a', av], ['b', bv], ['c', cv]]) state.createVariable(name, Number(value));
+    const eq = name => ({ kind: 'exactly', variable: name, value: 1 });
+    const conditions = [group([eq('a'), eq('b')]), eq('c')];
+    assert.equal(state.addRule(node, { id: 'mixed', when: start, then: change(), conditionMode: mode, conditions }), true);
+    runRules(root, [], true);
+    const expected = mode === 'ANY' ? (av && bv) || cv : av && bv && cv;
+    assert.equal(getVariable(root, 'score'), Number(expected));
+    assert.equal(conditionsPass(root, conditions, mode, node), expected);
+  });
+}
+test('single member units are transparent and group modes toggle independently', () => {
+  const { root } = fixture();
+  for (const mode of ['ALL', 'ANY']) for (const value of [0, 1]) {
+    assert.equal(conditionsPass(root, [group([scoreIs(value)], mode)]), conditionsPass(root, [scoreIs(value)]));
+  }
+  assert.equal(conditionsPass(root, [group([scoreIs(0), scoreIs(1)], 'ALL')]), false);
+  assert.equal(conditionsPass(root, [group([scoreIs(0), scoreIs(1)], 'ANY')]), true);
+});
+test('empty and nested groups reject authoring and import without changing old data', () => {
+  const { state, root, node } = fixture(); const before = JSON.stringify(serializeScene(root));
+  for (const conditions of [[group([])], [group([group([scoreIs(0)])])], [group([scoreIs(0)], 'SOME')]]) {
+    assert.throws(() => copyConditions(conditions), TypeError);
+    assert.equal(state.addRule(node, rule('bad-group', start, change(), conditions)), false);
+    const data = serializeScene(root); data.world.rules.push(rule('bad', start, change(), conditions));
+    assert.throws(() => validateProject(data));
+    assert.equal(JSON.stringify(serializeScene(root)), before);
+  }
+});
+test('failed group consumes once event and each queued firing rechecks current writes', () => {
+  const { state, root, node } = fixture();
+  state.addRule(node, rule('blocked', { kind: 'after', seconds: 1 }, change(100), [group([scoreIs(1), scoreIs(1)])]));
+  state.addRule(node, rule('repeat', { kind: 'every', seconds: 1 }, change(), [group([scoreIs(0), scoreIs(0)])]));
+  runRules(root, [], true); runRules(root, [], false, undefined, 3);
+  assert.equal(getVariable(root, 'score'), 1);
+  runRules(root, [], false, undefined, 1); assert.equal(getVariable(root, 'score'), 1);
+});
+test('append literal templates current-pass reads and direct code parity', () => {
+  const { state, root, node } = fixture(); state.createVariable('word', 'word', 'string');
+  const append = value => variableAction('appendVariable', 'word', value, 'string');
+  state.addRule(node, rule('number', start, variableAction('setVariable', 'score', 7)));
+  state.addRule(node, rule('plain', start, append('!')));
+  state.addRule(node, rule('template', start, append('{score}/{word}/{unknown}')));
+  runRules(root, [], true);
+  assert.equal(getVariable(root, 'word'), 'word!7/word!/{unknown}');
+  const direct = createEditorState(); direct.createVariable('score'); direct.createVariable('word', 'word', 'string');
+  direct.setVariable('score', 7); direct.appendVariable('word', '!'); direct.appendVariable('word', '{score}/{word}/{unknown}');
+  assert.equal(direct.getVariable('word'), getVariable(root, 'word'));
+  assert.equal(interpolateText('Display {word}', root), 'Display word!7/word!/{unknown}');
+});
+test('append number rejection is explicit and atomic at every shared boundary', () => {
+  const { state, root, node } = fixture(); state.createVariable('word', 'safe', 'string');
+  const before = JSON.stringify(serializeScene(root));
+  assert.throws(() => appendVariable(root, 'score', '7'), /string variable/);
+  assert.throws(() => state.appendVariable('score', '7'), /string variable/);
+  assert.throws(() => variableAction('appendVariable', 'score', '7', 'number'), /string variable/);
+  assert.throws(() => appendVariable(root, 'word', 7), /requires text/);
+  assert.equal(appendVariable(root, 'missing', '7'), false);
+  const bad = rule('bad-append', start, { kind: 'appendVariable', variable: 'score', value: '7' });
+  assert.equal(state.addRule(node, bad), false);
+  const project = serializeScene(root); project.world.rules.push(bad); assert.throws(() => validateProject(project));
+  assert.equal(getVariable(root, 'score'), 0); assert.equal(getVariable(root, 'word'), 'safe');
+  assert.equal(JSON.stringify(serializeScene(root)), before);
+});
+test('groups negative touch and append roundtrip detach and replay deterministically', () => {
+  const { state, root, owner, other } = touchingFixture(); state.createVariable('word', 'word', 'string');
+  other.transform.position.x = 1000;
+  assert.equal(state.addRule(owner, { id: 'all-three', when: start, then: { kind: 'appendVariable', variable: 'word', value: '{score}' },
+    conditionMode: 'ANY', conditions: [group([clearOf({ name: 'Hazard' }), scoreIs(0)]), scoreIs(99)] }), true);
+  const saved = serializeScene(root), before = JSON.stringify(saved);
+  const outputs = [];
+  for (let i = 0; i < 3; i++) {
+    const loaded = deserializeScene(saved, make);
+    assert.equal(JSON.stringify(serializeScene(loaded)), before);
+    runRules(loaded, collectTouches(loaded), true); outputs.push(getVariable(loaded, 'word'));
+    assert.equal(JSON.stringify(serializeScene(loaded)), before);
+  }
+  assert.deepEqual(outputs, ['word0', 'word0', 'word0']);
+  const copy = copyRule(owner.rules[0]); copy.conditions[0].conditions[0].name = 'changed';
+  assert.equal(owner.rules[0].conditions[0].conditions[0].name, 'Hazard');
+  assert.equal(JSON.stringify(saved), before);
+});
+test('legacy flat rules keep byte-equivalent snapshots and original ALL ANY behavior', () => {
+  for (const mode of [undefined, 'ALL', 'ANY']) {
+    const { state, root, node } = fixture();
+    const flat = { ...rule('legacy', start, change(), [scoreIs(0), scoreIs(9)]), ...(mode && { conditionMode: mode }) };
+    state.addRule(node, flat);
+    const before = JSON.stringify(serializeScene(root));
+    const loaded = deserializeScene(JSON.parse(before), make);
+    assert.equal(JSON.stringify(serializeScene(loaded)), before);
+    assert.deepEqual(loaded.children[0].rules[0], flat);
+    runRules(loaded, [], true); assert.equal(getVariable(loaded, 'score'), mode === 'ANY' ? 1 : 0);
+    assert.equal(JSON.stringify(serializeScene(loaded)), before);
+  }
+});
+test('rename reaches group members append destination and append template references', () => {
+  const { state, root, node } = fixture(); state.createVariable('word', 'word', 'string');
+  state.addRule(node, { id: 'rename-units', when: start, then: { kind: 'appendVariable', variable: 'word', value: '{score}' },
+    conditions: [group([scoreIs(0)])] });
+  state.renameVariable('score', 'points'); state.renameVariable('word', 'message');
+  assert.equal(node.rules[0].conditions[0].conditions[0].variable, 'points');
+  assert.equal(node.rules[0].then.value, '{points}'); assert.equal(node.rules[0].then.variable, 'message');
+  runRules(root, [], true); assert.equal(getVariable(root, 'message'), 'word0');
 });
