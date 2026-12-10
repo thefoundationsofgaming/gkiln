@@ -84,3 +84,19 @@ GitHub Pages is the home for this phase. The studio expects to change where gKIL
 Keep the warm dark identity and polish it with clear panel headers, boundaries, hover and selection states, and a status bar. Use named CSS custom properties so future themes can swap the palette.
 
 Use a Unity-style arrangement: Hierarchy at top left, Palette and future Project at bottom left, Inspector at right, and the world viewport in the center. The top toolbar offers Select, Move, Rotate, and Scale. Floating tool panels wait until tools have settings. The editor remains v0.
+
+## Mixed condition groups
+
+December 9, 2026. The owner extends the flat ALL/ANY rule list with contiguous
+condition groups. Each group has its own ALL/ANY mode, and its result combines
+with sibling entries through the rule's mode. There is one level only: groups
+cannot contain groups. This covers (A and B) or C while keeping the visual editor
+legible. A single member is legal; empty groups are rejected at authoring and
+import. Removing or moving the last member in the visual editor removes the
+empty unit. Deeper nesting and group drag reordering remain open ground.
+
+Groups remain plain serializable data shared by the visual editor and code.
+Evaluation preserves list order, event consumption and same-pass variable
+visibility. Is not touching negates the current collision snapshot, including
+inclusive edge contact. String append resolves the existing brace templates at
+action time and accepts string destinations only, without numeric coercion.
