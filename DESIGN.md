@@ -112,3 +112,20 @@ endpoint and play-clock progress. Cancellation does not replace or abort it.
 Other labels and unlabeled work are untouched. Stop and channel replacement
 retain their existing cancellation powers. This keeps a whole named looping
 run cancellable without introducing a separate sequence or loop registry.
+
+## Solid response ruling
+
+December 9, 2026. Physics is an opt-in plain-data behavior: positive mass
+(default 1), bounce and friction in [0, 1] (both default 0). A solid resolves
+against every collision shape. A shape without physics is an immovable wall;
+two solids separate by inverse mass. No physics means no response.
+
+The collision pass separates overlaps fully before collecting the settled
+contact snapshot for rules. Bounce reflects only incoming normal Drift velocity
+using that node's bounce. Friction continuously damps tangential Drift velocity
+using play-clock time. Each solid uses its own settings, not momentum exchange.
+Glides remain scripted targets and never have their velocity changed. Pause
+holds response; Stop discards play data and destroyed nodes no longer resolve.
+Spawned solid children use the same machinery and shared visual/code API.
+Gravity, joints and rotation dynamics are not part of this response build.
+Compound shapes and continuous collision remain later work.
