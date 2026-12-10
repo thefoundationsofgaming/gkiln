@@ -40,7 +40,7 @@ export function resetOverlaps(world) { overlaps.delete(world); motionFrames.dele
 export function collisionShape(node, m) {
   const s = node.shape, rect = s.kind === 'rect';
   const u = rect ? s.w / 2 : s.r, v = rect ? s.h / 2 : s.r;
-  return { node, kind: s.kind, x: m[4], y: m[5],
+  return { node, ...(node.behaviors?.physics?.sensor === true && {sensor:true}), kind: s.kind, x: m[4], y: m[5],
     u: [m[0]*u, m[1]*u], v: [m[2]*v, m[3]*v] };
 }
 
@@ -55,8 +55,18 @@ export function collisionShapes(node,m) {
   if (!parts?.length) return node.shape?.kind === 'rect' || node.shape?.kind === 'circle'
     ? [collisionShape(node,m)] : [];
   return parts.map(p => ({...collisionShape({shape:{kind:'rect',w:p.w,h:p.h}},m),node,
+    ...((p.sensor === true || node.behaviors?.physics?.sensor === true) && {sensor:true}),
     x:m[4]+m[0]*p.x+m[2]*p.y, y:m[5]+m[1]*p.x+m[3]*p.y}));
 }
+
+/**
+ * Choose response geometry only. A body sensor stamps every ephemeral part;
+ * filtering here prevents separation, bounce, friction and implicit wall response.
+ * Detection retains the unfiltered geometry and stable authored pair order.
+ * @param {object[]} shapes Composed primitives. @returns {object[]} Solid parts.
+ */
+const responseParts = shapes => shapes.filter(shape => !shape.sensor);
+const responseContact = (a,b) => compoundContact(responseParts(a),responseParts(b));
 
 /** Choose one shallowest part contact; equal depths retain authored pair order. */
 export function compoundContact(a,b) {
@@ -212,6 +222,25 @@ export function collectTouches(world, dt = 0) {
   const current = pairs.slice();
   for (const pair of impacts.get(world) ?? []) {
     if (!current.some(([a,b]) => a === pair[0] && b === pair[1])) current.push(pair);
+  }
+  // Sensors observe the realized translation after solid first-impact truncation.
+  // They never join the response queue and never discard residual travel. A
+  // sensor beyond a blocking wall is therefore not crossed. Transient crossings
+  // contribute collision begins only, as existing swept solid impacts do; ends
+  // compare frame-start touching against this frame, not a synthetic history.
+  if (dt > 0 && Number.isFinite(dt)) {
+    for (let i=0;i<entries.length;i++) for (let j=i+1;j<entries.length;j++) {
+      const a = entries[i], b = entries[j], aa = start.get(a.node), bb = start.get(b.node);
+      if (!aa || !bb || aa.length !== a.shapes.length || bb.length !== b.shapes.length) continue;
+      let crossed = false;
+      for (let x=0;x<aa.length && !crossed;x++) for (let y=0;y<bb.length;y++) {
+        if (!aa[x].sensor && !bb[y].sensor) continue;
+        const travel = sub(sub(center(a.shapes[x]),center(aa[x])),
+          sub(center(b.shapes[y]),center(bb[y])));
+        if (sweepTranslation(aa[x],bb[y],travel)) { crossed = true; break; }
+      }
+      if (crossed && !current.some(([x,y]) => x === a.node && y === b.node)) current.push([a.node,b.node]);
+    }
   }
   Object.defineProperty(pairs,'collisionEdges',{value:overlapEdges(before,current)});
   impacts.delete(world);
@@ -429,13 +458,16 @@ export function sweepTranslation(a,b,travel) {
 
 /** Earliest part-pair impact, with stable authored-order ties. */
 function sweptContact(a,b,old) {
-  const aa = old.get(a.node), bb = old.get(b.node);
-  if (!aa || !bb || aa.length !== a.shapes.length || bb.length !== b.shapes.length) return null;
+  const previousA = old.get(a.node), previousB = old.get(b.node);
+  if (!previousA || !previousB || previousA.length !== a.shapes.length || previousB.length !== b.shapes.length) return null;
+  const aa = responseParts(previousA), bb = responseParts(previousB);
+  const currentA = responseParts(a.shapes), currentB = responseParts(b.shapes);
+  if (!aa.length || !bb.length) return null;
   // A compound that began penetrating is a discrete-recovery case as a whole,
   // not a new swept hit from a different trailing part later in the same frame.
   const tolerance = 1e-10*Math.max(1,...[...aa,...bb].flatMap(s=>[length(s.u),length(s.v)]));
   if (aa.some(x=>bb.some(y=>(contactTranslation(x,y)?.depth ?? 0)>tolerance))) return null;
-  const da = sub(center(a.shapes[0]),center(aa[0])), db = sub(center(b.shapes[0]),center(bb[0]));
+  const da = sub(center(currentA[0]),center(aa[0])), db = sub(center(currentB[0]),center(bb[0]));
   const travel = sub(da,db);
   let best = null;
   for (const x of aa) for (const y of bb) {
@@ -494,7 +526,7 @@ export function resolvePhysics(world,dt) {
       if (!solid(a) && !solid(b)) continue;
       const compound = a.node.collisionParts?.length || b.node.collisionParts?.length;
       if (corrected.has(id) && (compound || contacts.get(id)?.time !== undefined)) continue;
-      const hit = compoundContact(a.shapes,b.shapes);
+      const hit = responseContact(a.shapes,b.shapes);
       const tolerance = 1e-10*Math.max(1,...[...a.shapes,...b.shapes].flatMap(s=>[length(s.u),length(s.v)]));
       if (!hit || hit.depth <= tolerance) continue;
       separate(a,b,hit.normal.map(n=>n*hit.depth));
@@ -506,7 +538,7 @@ export function resolvePhysics(world,dt) {
   for (let i=0;i<entries.length;i++) for (let j=i+1;j<entries.length;j++) {
     const a = entries[i], b = entries[j];
     if (!solid(a) && !solid(b)) continue;
-    const hit = contacts.get(key(i,j)) ?? compoundContact(a.shapes,b.shapes);
+    const hit = contacts.get(key(i,j)) ?? responseContact(a.shapes,b.shapes);
     if (!hit) continue;
     resolved.push([a.node,b.node]);
     respondVelocity(a,hit.normal,dt);
