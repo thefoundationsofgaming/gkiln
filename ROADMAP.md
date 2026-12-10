@@ -135,3 +135,18 @@ exercise motion, contacts, rotation, limits, validation, codec and editor parity
 No dependency or schema change is needed. Hinges, motors, angular dynamics,
 per-part mass, per-part layers, rotational sweep, limit bounce and spawn-recipe
 cross-instance joints remain future work.
+
+
+## Per-part collision layers milestone
+
+December 10, 2026. Compound rectangles can carry optional layer overrides.
+Omission inherits body membership; explicit names replace membership for that
+part in every narrow-phase admission path. Body permission lists remain mutual.
+The shared part setter, codec, inspector selector and visible unknown-name
+warnings expose the same power to code and visual authors. Rename propagates
+to captured templates; removal retains explicit part references failed closed
+while preserving historical body-reference retargeting to Default.
+Deterministic ordinary CI covers contacts, events, impact gates, sensors,
+one-way passage, codec, replay and mounted inspector parity. No schema change
+or dependency is needed. Hinges, motors, angular dynamics, per-part mass,
+rotational sweep, limit bounce and spawn-recipe joints remain open ground.
