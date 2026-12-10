@@ -317,3 +317,29 @@ test('mounted hinge panel matches code for anchors degree stops lock and blank f
   assert.equal(state.root.joints[0].minAngle,undefined);assert.equal(state.root.joints[0].maxAngle,undefined);
   assert.ok(changed>=7);click('Remove selected joint');assert.deepEqual(state.root.joints,[]);
 });
+
+
+/** Motor authoring runs the actual panel listeners, not a simulated form. */
+test('mounted motor panel matches degree code API and signed free hinge arrow',()=>{
+  class JointElement extends Element {set innerHTML(value){assert.equal(value,'');this.replaceChildren();}}
+  const doc=new JointElement(),host=new JointElement();doc.append(host);doc.createElement=tag=>new JointElement(tag);
+  const state=createEditorState(),code=createEditorState(),errors=[];
+  const a=state.addNode('rect',{x:10,y:20}),b=code.addNode('rect',{x:10,y:20});b.id=a.id;
+  const api=mountJointsPanel(doc,host,state,{active:()=>true,changed:()=>{},report:e=>errors.push(e),view:{x:0,y:0,zoom:1}});
+  const click=text=>{const e=host.all().find(e=>e.tagName==='button'&&e.textContent===text);assert.ok(e,text);e.emit('click');};
+  const input=(label,value)=>{const e=host.all().find(e=>e.attrs['aria-label']===label);assert.ok(e,label);e.value=value;e.emit('change');};
+  click('Add hinge joint');input('Hinge motor','on');input('Motor speed degrees per second','-90');
+  input('Motor strength degrees per second squared (blank 360)','180');
+  code.addJoint({name:'Hinge 1',kind:'HINGE',a:{x:10,y:20},b:{nodeId:b.id},motorEnabled:true,motorSpeed:-90,motorStrength:180});
+  assert.deepEqual(state.root.joints,code.root.joints);
+  const codeBlock=host.all().find(e=>e.tagName==='pre').textContent;
+  close(Number(codeBlock.match(/"motorSpeed": (-?[0-9.]+)/)[1]),-90);
+  close(Number(codeBlock.match(/"motorStrength": ([0-9.]+)/)[1]),180);
+  const lines=[];api.draw({save(){},restore(){},beginPath(){},moveTo(){},lineTo(x,y){lines.push([x,y]);},arc(){},closePath(){},fill(){},stroke(){},setLineDash(){}});
+  assert.ok(lines.length>=4,'free motor hinge has signed arrow plus anchor line');
+  const before=JSON.stringify(state.root.joints);input('Motor strength degrees per second squared (blank 360)','0');
+  assert.equal(JSON.stringify(state.root.joints),before);assert.equal(errors.length,1);
+  input('Motor strength degrees per second squared (blank 360)','');
+  assert.equal(Object.hasOwn(state.root.joints[0],'motorStrength'),false);
+  input('Hinge motor','off');assert.equal(state.root.joints[0].motorEnabled,false);
+});
