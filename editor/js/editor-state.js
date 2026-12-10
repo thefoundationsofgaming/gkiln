@@ -1,4 +1,4 @@
-import { addJoint, setJoints, copyJointMotorAction } from '../../src/joints.js';
+import { addJoint, setJoints, copyJointMotorAction, captureJointRecipes } from '../../src/joints.js';
 import { addCollisionLayer, renameCollisionLayer, removeCollisionLayer, setCollisionFilter, copyCollisionFilter } from '../../src/collision-layers.js';
 import { setGravity } from '../../src/systems/movement.js';
 import { copyCollisionParts, setCollisionParts } from '../../src/collision-parts.js';
@@ -670,10 +670,16 @@ export function createEditorState() {
       else node.rules[index] = { id, when, then, ...(rule.conditionMode !== undefined && { conditionMode: rule.conditionMode }), ...(conditions !== undefined && { conditions }) };
       return true;
     },
-    /** Capture the selected source subtree now, not when the rule fires. */
+    /**
+     * Capture the selected subtree and its internal joints now, not on firing.
+     * A container selects a whole assembly. External and world links stay out.
+     * Panel and code callers share this detached, validated recipe boundary.
+     * @param {object} source Attached source node. @param {object} [options] Birth options.
+     * @returns {object|null} Spawn action, or null for an unavailable source.
+     */
     makeSpawnAction(source, options) {
       if (!contains(source)) return null;
-      return spawnAction(snapshotNode(source), options);
+      return spawnAction(captureJointRecipes(root, snapshotNode(source)), options);
     },
     /** Reorder attached rules using original-list gaps; IDs move with records. */
     moveRule(node, from, to) { return contains(node) && moveRule(node, from, to); },
