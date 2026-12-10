@@ -2,7 +2,8 @@
  * Optional compound collision data shared by code, inspector and project codec.
  * Parts replace the visible primitive only for collision. Offsets and dimensions
  * are node-local and inherit the complete composed affine transform. Mass and
- * response settings remain on the node. No runtime state enters this record.
+ * response settings remain on the node. Optional boolean sensor marks only this
+ * part as detection-only; a body sensor overrides every part. No runtime state enters this record.
  */
 
 /**
@@ -15,10 +16,12 @@
 export function copyCollisionParts(parts) {
   if (parts === undefined) return undefined;
   if (!Array.isArray(parts) || parts.some(p => !p ||
-      ![p.x,p.y,p.w,p.h].every(Number.isFinite) || p.w <= 0 || p.h <= 0)) {
+      ![p.x,p.y,p.w,p.h].every(Number.isFinite) || p.w <= 0 || p.h <= 0 ||
+      (p.sensor !== undefined && typeof p.sensor !== 'boolean'))) {
     throw new TypeError('Collision parts require finite X and Y and positive width and height.');
   }
-  return parts.map(({x,y,w,h}) => ({x,y,w,h}));
+  return parts.map(({x,y,w,h,sensor}) => ({x,y,w,h,
+    ...(sensor !== undefined && {sensor})}));
 }
 
 /**
