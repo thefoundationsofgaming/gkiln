@@ -4,7 +4,7 @@
  * strings; explicit empty selectors match nothing rather than falling back.
  * This module has no runtime registry and no DOM dependencies.
  */
-export const TARGETED_ACTIONS = Object.freeze(['moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'cancelQueuedByLabel', 'destroy']);
+export const TARGETED_ACTIONS = Object.freeze(['moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'cancelQueuedByLabel', 'dropThroughOneWay', 'destroy']);
 
 /**
  * Detach an optional selector without coercion or trimming meaningful names.
