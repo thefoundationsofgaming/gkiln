@@ -1,7 +1,7 @@
-import { jointPoints, jointWarning } from '../../src/joints.js';
+import { jointPoints, jointWarning, jointAxis } from '../../src/joints.js';
 
 /**
- * Distance joint authoring door. Every mutation calls the same state/core API
+ * Distance and slider joint authoring door. Every mutation calls the same state/core API
  * as code and one existing workspace transaction. Selection is session-only.
  * The scene overlay draws composed world attachments, never local guesses.
  * @param {Document} doc Host document. @param {Element} host Details column.
@@ -11,8 +11,8 @@ import { jointPoints, jointWarning } from '../../src/joints.js';
 export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
   host.querySelector('#joints-panel')?.remove();
   const panel=doc.createElement('section'); panel.id='joints-panel';
-  panel.setAttribute('aria-label','Distance joints');
-  const title=doc.createElement('h2'); title.textContent='Distance joints'; panel.append(title);
+  panel.setAttribute('aria-label','Joints');
+  const title=doc.createElement('h2'); title.textContent='Joints'; panel.append(title);
   const help=doc.createElement('p');
   help.textContent='Pick node attachments or one fixed world point. Offsets follow the full composed transform. Walls win constraint conflicts. No torque.';
   panel.append(help); host.append(panel);
@@ -61,9 +61,18 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
         b:all[1]?{nodeId:all[1].id,x:0,y:0}:{x:all[0].transform.position.x,y:all[0].transform.position.y-100}});
       selected=j.name;commit();
     });
+    button('Add slider joint',()=>{
+      if(!all.length)throw new Error('Add a node from the palette first.');
+      let n=1;while(list.some(j=>j.name==='Rail '+n))n++;
+      const node=all.find(n=>n.shape)??all[0];
+      const p=jointPoints(state.root,{a:{nodeId:node.id,x:0,y:0},b:{x:0,y:0}}).a;
+      const j=state.addJoint({name:'Rail '+n,kind:'SLIDER',mode:'RIGID',
+        a:{x:p.x,y:p.y},b:{nodeId:node.id,x:0,y:0},axis:{x:1,y:0}});
+      selected=j.name;commit();
+    });
     const j=list.find(j=>j.name===selected); if(!j)return;
     field('Joint name',j.name,v=>replace({...j,name:v}),'text');
-    select('Joint kind',[['RIGID','RIGID'],['SPRING','SPRING']],j.kind,v=>{replace({...j,kind:v});commit();});
+    select('Joint kind',[['RIGID','Distance RIGID'],['SPRING','Distance SPRING'],['SLIDER','SLIDER']],j.kind,v=>{const p=jointPoints(state.root,j); replace({...j,kind:v,distance:j.distance??Math.hypot(p.b.x-p.a.x,p.b.y-p.a.y)});commit();});
     for(const side of ['a','b']) {
       const box=doc.createElement('fieldset'),legend=doc.createElement('legend');
       legend.textContent='Endpoint '+side.toUpperCase();box.append(legend);content.append(box);
@@ -72,16 +81,32 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
       },box);
       for(const axis of ['x','y'])field('Endpoint '+side.toUpperCase()+' '+axis.toUpperCase(),j[side][axis],v=>replace({...j,[side]:{...j[side],[axis]:v}}),'number',box);
     }
+    if(j.kind !== 'SLIDER') {
     field('Target distance',j.distance,v=>replace({...j,distance:v}));
     button('Set target to current separation',()=>{
       const p=jointPoints(state.root,j);if(!p)throw new Error('Endpoint not found.');
       replace({...j,distance:Math.hypot(p.b.x-p.a.x,p.b.y-p.a.y)});commit();
     });
-    if(j.kind==='SPRING') {
+    }
+    if(j.kind==='SLIDER') {
+      select('Slider mode',[['RIGID','RIGID'],['SPRING','SPRING']],j.mode,v=>{replace({...j,mode:v});commit();});
+      const note=doc.createElement('p');
+      note.textContent='Axis is endpoint A local space (+X by default). Travel is signed B minus A in world units. Blank limits mean unbounded. Stops clamp, never drive or bounce. Rigid uses eight 80% corrections; residual error can remain. Spring stability depends on step and mass.';
+      content.append(note);
+      for(const axis of ['x','y'])field('Axis '+axis.toUpperCase(),j.axis[axis],v=>replace({...j,axis:{...j.axis,[axis]:v}}));
+      for(const key of ['minTravel','maxTravel']) {
+        // Text preserves blank as absence instead of Number('') becoming zero.
+        field(key==='minTravel'?'Minimum travel (blank unbounded)':'Maximum travel (blank unbounded)',j[key]??'',v=>{
+          const next={...j}; if(v.trim()==='')delete next[key];else next[key]=Number(v);
+          replace(next);
+        },'text');
+      }
+    }
+    if(j.kind==='SPRING' || (j.kind==='SLIDER' && j.mode==='SPRING')) {
       field('Spring stiffness',j.stiffness,v=>replace({...j,stiffness:v}));
       field('Spring damping',j.damping,v=>replace({...j,damping:v}));
     }
-    const warning=doc.createElement('p');warning.setAttribute('role','status');warning.textContent=jointWarning(j);
+    const warning=doc.createElement('p');warning.setAttribute('role','status');warning.textContent=jointWarning(j,state.root);
     content.append(warning);
     const code=doc.createElement('pre');code.textContent="import { addJoint } from './src/joints.js';\naddJoint(world, "+JSON.stringify(j,null,2)+');';
     code.style.whiteSpace='pre-wrap';code.style.overflowWrap='anywhere';content.append(code);
@@ -98,7 +123,21 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
     const point=p=>({x:view.x+p.x*view.zoom,y:view.y+p.y*view.zoom});
     const a=point(p.a),b=point(p.b);
     ctx.save();ctx.strokeStyle='#83f6ef';ctx.fillStyle='#ffe0a6';ctx.lineWidth=2;
-    ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();
+    if(j.kind==='SLIDER') {
+      const axis=jointAxis(state.root,j);
+      if(axis) {
+        const at=t=>point({x:p.a.x+axis.x*t,y:p.a.y+axis.y*t});
+        const lo=at(j.minTravel??-100),hi=at(j.maxTravel??100);
+        ctx.beginPath();ctx.moveTo(lo.x,lo.y);ctx.lineTo(hi.x,hi.y);ctx.stroke();
+        // Stop ticks are world-distance endpoints, not local-scale distances.
+        for(const limit of [j.minTravel,j.maxTravel])if(limit!==undefined) {
+          const q=at(limit);ctx.beginPath();ctx.moveTo(q.x-axis.y*7,q.y+axis.x*7);
+          ctx.lineTo(q.x+axis.y*7,q.y-axis.x*7);ctx.stroke();
+        }
+      }
+    }
+    ctx.setLineDash([4,4]);
+    ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.lineTo(b.x,b.y);ctx.stroke();ctx.setLineDash([]);
     for(const p of [a,b]){ctx.beginPath();ctx.arc(p.x,p.y,4,0,Math.PI*2);ctx.fill();}
     ctx.restore();
   }};
