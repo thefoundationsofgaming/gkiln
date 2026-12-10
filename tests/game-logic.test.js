@@ -591,9 +591,9 @@ test('single member units are transparent and group modes toggle independently',
   assert.equal(conditionsPass(root, [group([scoreIs(0), scoreIs(1)], 'ALL')]), false);
   assert.equal(conditionsPass(root, [group([scoreIs(0), scoreIs(1)], 'ANY')]), true);
 });
-test('empty and nested groups reject authoring and import without changing old data', () => {
+test('empty and malformed groups reject authoring and import without changing old data', () => {
   const { state, root, node } = fixture(); const before = JSON.stringify(serializeScene(root));
-  for (const conditions of [[group([])], [group([group([scoreIs(0)])])], [group([scoreIs(0)], 'SOME')]]) {
+  for (const conditions of [[group([])], [group([null])], [group([scoreIs(0)], 'SOME')]]) {
     assert.throws(() => copyConditions(conditions), TypeError);
     assert.equal(state.addRule(node, rule('bad-group', start, change(), conditions)), false);
     const data = serializeScene(root); data.world.rules.push(rule('bad', start, change(), conditions));
@@ -622,18 +622,20 @@ test('append literal templates current-pass reads and direct code parity', () =>
   assert.equal(direct.getVariable('word'), getVariable(root, 'word'));
   assert.equal(interpolateText('Display {word}', root), 'Display word!7/word!/{unknown}');
 });
-test('append number rejection is explicit and atomic at every shared boundary', () => {
+test('append finite numbers adds while invalid mixed writes remain atomic', () => {
   const { state, root, node } = fixture(); state.createVariable('word', 'safe', 'string');
-  const before = JSON.stringify(serializeScene(root));
-  assert.throws(() => appendVariable(root, 'score', '7'), /string variable/);
-  assert.throws(() => state.appendVariable('score', '7'), /string variable/);
-  assert.throws(() => variableAction('appendVariable', 'score', '7', 'number'), /string variable/);
+  assert.equal(appendVariable(root, 'score', '7'), true);
+  assert.equal(state.appendVariable('score', 2), true);
+  assert.equal(getVariable(root, 'score'), 9);
+  assert.deepEqual(variableAction('appendVariable', 'score', '7', 'number'), { kind: 'appendVariable', variable: 'score', value: '7' });
   assert.throws(() => appendVariable(root, 'word', 7), /requires text/);
+  assert.throws(() => appendVariable(root, 'score', 'no'), /finite/);
   assert.equal(appendVariable(root, 'missing', '7'), false);
-  const bad = rule('bad-append', start, { kind: 'appendVariable', variable: 'score', value: '7' });
+  const before = JSON.stringify(serializeScene(root));
+  const bad = rule('bad-append', start, { kind: 'appendVariable', variable: 'score', value: 'no' });
   assert.equal(state.addRule(node, bad), false);
   const project = serializeScene(root); project.world.rules.push(bad); assert.throws(() => validateProject(project));
-  assert.equal(getVariable(root, 'score'), 0); assert.equal(getVariable(root, 'word'), 'safe');
+  assert.equal(getVariable(root, 'score'), 9); assert.equal(getVariable(root, 'word'), 'safe');
   assert.equal(JSON.stringify(serializeScene(root)), before);
 });
 test('groups negative touch and append roundtrip detach and replay deterministically', () => {
