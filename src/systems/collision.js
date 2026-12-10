@@ -52,12 +52,15 @@ function angularContact(hit,a,b) {
 }
 
 /**
+ * Apply a summed world angular impulse for a collision or hinge correction.
+ * The shared clamp and reflected-parent sign keep both response paths identical.
+ * @param {object} entry Body and composed parent. @param {number} impulse cross(r,J).
  * Apply the summed correction, restitution and friction angular impulse once.
  * No orientation changes inside collision: linear collision keeps final authority.
  * Reflection of a parent reverses the sign of its child's local rotation axis.
  * Zero/nonfinite inertia warns once per live body and never poisons spin.
  */
-function applyContactSpin(entry,impulse) {
+export function applyContactSpin(entry,impulse) {
   const p = solid(entry);
   if (p?.angularResponse !== true) return;
   const inertia = momentOfInertia(entry.node,entry.parent);
