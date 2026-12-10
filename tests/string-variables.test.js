@@ -217,3 +217,28 @@ test('actual rule UI has typed literals, string-only comparison and number-only 
   assert.equal(v.node.rules[0].then.kind, 'setVariable');
   assert.match(v.errors.at(-1), /Change variable.*require numbers/);
 });
+
+/** Exercise the real checkbox through the same minimal document used by mount. */
+for (const kind of ['moveBy', 'moveTo']) test('actual queued ' + kind + ' checkbox preserves API parity and unchecks cleanly', () => {
+  const v = visual();
+  const then = kind === 'moveBy' ? { kind, dx: 40, dy: 20, seconds: 2, easing: 'smooth' }
+    : { kind, x: 40, y: 20, seconds: 2, easing: 'smooth' };
+  v.state.addRule(v.node, { id: 'queue', when: start, then });
+  v.controls.refresh();
+  const checkbox = () => v.doc.all().find(e => e.tag === 'label'
+    && e.textContent === 'Wait for the current move to finish')?.children.find(e => e.tag === 'input');
+  assert.equal(checkbox().type, 'checkbox');
+  assert.equal(checkbox().checked, false);
+  checkbox().checked = true; checkbox().onchange();
+  assert.deepEqual(v.node.rules[0].then, { ...then, queued: true });
+  const saved = serializeScene(v.state.root);
+  assert.deepEqual(serializeScene(deserializeScene(saved, make)), saved);
+  v.controls.refresh();
+  assert.equal(checkbox().checked, true);
+  checkbox().checked = false; checkbox().onchange();
+  assert.deepEqual(v.node.rules[0].then, then);
+  assert.equal('queued' in v.node.rules[0].then, false);
+  v.field('Then').value = 'rotateBy'; v.field('Then').onchange();
+  assert.equal(checkbox(), undefined);
+  assert.deepEqual(v.errors, []);
+});
