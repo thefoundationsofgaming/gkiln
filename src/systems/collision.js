@@ -149,9 +149,11 @@ export function shapesTouch(a,b) {
  * composition function. Only rectangle and circle primitives are eligible.
  * Edges and snapshot ownership retain the existing session-only array API.
  * @param {object} world Root of the play tree.
+ * @param {number} [dt=0] Play seconds. Omit for legacy detection-only calls.
  * @returns {Array<[object, object]>} Live pairs with non-enumerable edge queues.
  */
-export function collectTouches(world) {
+export function collectTouches(world, dt = 0) {
+  resolvePhysics(world,dt);
   const shapes = [];
   function visit(node,parent) {
     const matrix = composeWorldTransform(parent,node.transform);
@@ -188,4 +190,146 @@ export function matchesOverlap(other, filter = {}) {
 export function isTouching(world, owner, filter = {}) {
   return (overlaps.get(world) ?? []).some(([a, b]) =>
     a === owner ? matchesOverlap(b, filter) : b === owner && matchesOverlap(a, filter));
+}
+
+/**
+ * Minimum separating translation for the same affine primitives as detection.
+ * The unit normal points from a toward b; move a opposite it by depth. Boxes
+ * and true circles use exact SAT candidate directions, including circle corners.
+ * Ellipses use their exact support map with deterministic angular refinement,
+ * not polygonized collision bounds. Coincident centers break ties in axis order.
+ * @param {object} a First collisionShape. @param {object} b Second shape.
+ * @returns {{normal:number[],depth:number}|null} Inclusive contact or no overlap.
+ */
+export function contactTranslation(a,b) {
+  if (!shapesTouch(a,b)) return null;
+  const delta = sub(center(b),center(a)), axes = [];
+  const add = v => { const n = length(v); if (n) axes.push([v[0]/n,v[1]/n]); };
+  const ar = radius(a), br = radius(b);
+  for (const s of [a,b]) if (s.kind === 'rect') {
+    add([-s.u[1],s.u[0]]); add([-s.v[1],s.v[0]]);
+  }
+  if (ar !== null && br !== null) add(delta);
+  for (const [c,r,box] of [[a,ar,b],[b,br,a]]) {
+    if (r === null || box.kind !== 'rect') continue;
+    for (const x of [-1,1]) for (const y of [-1,1]) {
+      add([box.x+x*box.u[0]+y*box.v[0]-c.x,
+        box.y+x*box.u[1]+y*box.v[1]-c.y]);
+    }
+  }
+  if (!axes.length) add([1,0]);
+  const depth = n => dot(sub(support(a,n),support(b,[-n[0],-n[1]])),n);
+  let best = { normal: [1,0], depth: Infinity };
+  const consider = n => { const d = depth(n); if (d < best.depth) best = {normal:n,depth:d}; };
+  for (const n of axes) { consider(n); consider([-n[0],-n[1]]); }
+  if ((a.kind === 'circle' && ar === null) || (b.kind === 'circle' && br === null)) {
+    // Refine every sampled local minimum so a narrow secondary basin is not lost.
+    const count = 128, step = 2*Math.PI/count;
+    const at = angle => [Math.cos(angle),Math.sin(angle)];
+    const samples = Array.from({length:count},(_,i)=>depth(at(i*step)));
+    for (let i=0;i<count;i++) {
+      if (samples[i] > samples[(i+count-1)%count] || samples[i] > samples[(i+1)%count]) continue;
+      let lo = (i-1)*step, hi = (i+1)*step;
+      for (let k=0;k<64;k++) {
+        const x = lo+(hi-lo)/3, y = hi-(hi-lo)/3;
+        if (depth(at(x)) <= depth(at(y))) hi = y; else lo = x;
+      }
+      consider(at((lo+hi)/2));
+    }
+  }
+  return {normal:best.normal,depth:Math.max(0,best.depth)};
+}
+
+/** Recompose after corrections, since moving an ancestor also moves its children. */
+function responseShapes(world) {
+  const result = [];
+  function visit(node,parent) {
+    const m = composeWorldTransform(parent,node.transform);
+    if (node.shape?.kind === 'rect' || node.shape?.kind === 'circle') {
+      result.push({shape:collisionShape(node,m),parent,node});
+    }
+    for (const child of node.children) visit(child,m);
+  }
+  visit(world,[1,0,0,1,0,0]);
+  return result;
+}
+
+/**
+ * Translate a world vector into parent-local coordinates, without changing z.
+ * A singular parent cannot represent arbitrary world translations and is fixed.
+ */
+function localVector(parent,x,y) {
+  const [a,b,c,d] = parent, determinant = a*d-b*c;
+  return determinant ? [(d*x-c*y)/determinant,(a*y-b*x)/determinant] : null;
+}
+const solid = entry => entry.node.behaviors?.physics?.kind === 'physics'
+  && localVector(entry.parent,0,0) ? entry.node.behaviors.physics : null;
+
+/** Apply a world correction through the full inverse parent linear transform. */
+function translate(entry,x,y) {
+  const v = localVector(entry.parent,x,y);
+  if (v) { entry.node.transform.position.x += v[0]; entry.node.transform.position.y += v[1]; }
+}
+
+/**
+ * Reflect only incoming Drift normal velocity. Each node owns its restitution;
+ * no momentum transfers to a stationary partner and no Drift record is created.
+ * Exponential tangent damping composes over play time, independent of frame count.
+ * Friction is a rate in inverse seconds: 1 leaves exp(-seconds) of the tangent.
+ * Scripted glides are never read or rewritten. Drift is stored in parent space,
+ * so both projection and damping operate in world space before converting back.
+ */
+function respondVelocity(entry,normal,dt) {
+  const settings = solid(entry), drift = entry.node.behaviors?.drift;
+  if (!settings || drift?.kind !== 'drift') return;
+  const [a,b,c,d] = entry.parent;
+  const v = [a*drift.vx+c*drift.vy,b*drift.vx+d*drift.vy];
+  const incoming = dot(v,normal), outgoing = incoming > 0 ? -incoming*settings.bounce : incoming;
+  const damping = Math.exp(-settings.friction*dt);
+  const x = normal[0]*outgoing+(v[0]-normal[0]*incoming)*damping;
+  const y = normal[1]*outgoing+(v[1]-normal[1]*incoming)*damping;
+  [drift.vx,drift.vy] = localVector(entry.parent,x,y);
+}
+
+/**
+ * Opt-in discrete response, called only with a positive play-clock delta.
+ * Full corrections, not soft percentages, run in stable tree-pair order. Revisit
+ * pairs displaced by later corrections up to a bounded 32 sweeps; impossible
+ * packed scenes can remain constrained, rather than hanging the play loop.
+ * A scale-relative roundoff threshold avoids chasing microscopic penetration.
+ * Ordinary isolated pairs separate in one correction. No solid means no writes.
+ * @param {object} world Disposable live root. @param {number} dt Play seconds.
+ */
+export function resolvePhysics(world,dt) {
+  if (!(dt > 0) || !Number.isFinite(dt)) return;
+  let entries = responseShapes(world);
+  if (!entries.some(solid)) return;
+  for (let sweep=0;sweep<32;sweep++) {
+    let changed = false;
+    for (let i=0;i<entries.length;i++) for (let j=i+1;j<entries.length;j++) {
+      const a = entries[i], b = entries[j], pa = solid(a), pb = solid(b);
+      if (!pa && !pb) continue;
+      const hit = contactTranslation(a.shape,b.shape);
+      const tolerance = 1e-10*Math.max(1,length(a.shape.u),length(a.shape.v),length(b.shape.u),length(b.shape.v));
+      if (!hit || hit.depth <= tolerance) continue;
+      // Normalize inverse masses before summing to avoid overflow for tiny mass.
+      const smallest = Math.min(pa?.mass ?? Infinity,pb?.mass ?? Infinity);
+      const wa = pa ? smallest/pa.mass : 0, wb = pb ? smallest/pb.mass : 0;
+      const [x,y] = hit.normal.map(n=>n*hit.depth);
+      if (pa) translate(a,-x*wa/(wa+wb),-y*wa/(wa+wb));
+      if (pb) translate(b,x*wb/(wa+wb),y*wb/(wa+wb));
+      changed = true;
+      entries = responseShapes(world);
+    }
+    if (!changed) break;
+  }
+  // Damping runs once per final contacting pair, never once per solver sweep.
+  for (let i=0;i<entries.length;i++) for (let j=i+1;j<entries.length;j++) {
+    const a = entries[i], b = entries[j];
+    if (!solid(a) && !solid(b)) continue;
+    const hit = contactTranslation(a.shape,b.shape);
+    if (!hit) continue;
+    respondVelocity(a,hit.normal,dt);
+    respondVelocity(b,hit.normal.map(n=>-n),dt);
+  }
 }
