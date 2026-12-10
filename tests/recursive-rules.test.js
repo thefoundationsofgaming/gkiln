@@ -467,3 +467,79 @@ test('editor APIs validate shared data and run preset rules through the same cod
   assert.equal(readQueueState(play.children[0]).channels.position.running.action.label, 'first');
   assert.equal(readQueueState(node).channels.position.running, null);
 });
+
+
+/** A tiny DOM seam drives the production panel, not a replacement inspector. */
+class QueuePanelElement {
+  constructor(tag) { this.tagName = tag; this.children = []; this.dataset = {}; this.listeners = {}; this.value = ''; this.textContent = ''; }
+  append(...children) { this.children.push(...children); }
+  replaceChildren(...children) { this.children = [...children]; }
+  setAttribute(key, value) { this[key] = value; }
+  addEventListener(type, callback) { this.listeners[type] = callback; }
+  remove() { this.removed = true; }
+}
+
+test('mounted inspector renders the shared snapshot and its actual cancel control preserves active timing', () => {
+  const { root, actor } = queueFixture(); let renderFrame;
+  enqueueMove(actor, segment('loop', { loop: true })); enqueueMove(actor, segment('loop'));
+  const doc = { createElement: tag => new QueuePanelElement(tag) }, host = new QueuePanelElement('aside');
+  const panel = mountQueueInspector(doc, host, { getRoot: () => root, getSelectedId: () => actor.id,
+    requestFrame: callback => { renderFrame = callback; return 1; }, cancelFrame() {} });
+  advanceQueues(root, 0.5); renderFrame();
+  assert.deepEqual(panel.inspect(), readQueueState(actor));
+  const frozen = panel.inspect(); renderFrame(); assert.deepEqual(panel.inspect(), frozen);
+  const controls = host.children[0].children;
+  assert.match(controls[5].children[1].children[1].textContent, /elapsed 0.500 s/);
+  assert.equal(controls[5].children[1].children[2].value, 0.25);
+  controls[2].children[0].value = 'loop'; controls[3].listeners.click();
+  assert.equal(panel.inspect().channels.position.running.action.loop, false);
+  assert.equal(panel.inspect().channels.position.running.elapsed, 0.5);
+  assert.equal(panel.inspect().channels.position.queued.length, 0);
+  assert.match(controls[4].textContent, /without re-entry/);
+  panel.dispose(); assert.equal(host.children[0].removed, true);
+});
+
+for (const action of [segment('moveBy'), { ...segment('moveTo'), kind: 'moveTo', x: 8, y: 0 },
+  { kind: 'rotateBy', degrees: 45, seconds: 2, easing: 'linear', queued: true },
+  { kind: 'rotateTo', degrees: 45, seconds: 2, easing: 'linear', queued: true },
+  { kind: 'scaleTo', x: 2, y: 2, seconds: 2, easing: 'linear', queued: true },
+  { kind: 'scaleBy', x: 2, y: 2, seconds: 2, easing: 'linear', queued: true }]) {
+  test('every transform channel shares admission and inspection: ' + action.kind, () => {
+    const { actor } = queueFixture(); setQueueDepthLimit(actor, 0);
+    assert.equal(enqueueMove(actor, action).accepted, true);
+    assert.equal(enqueueMove(actor, action).accepted, false);
+    const channel = action.kind.startsWith('move') ? 'position' : action.kind.startsWith('rotate') ? 'rotation' : 'scale';
+    assert.equal(readQueueState(actor).channels[channel].running.action.kind, action.kind);
+    assert.equal(readQueueState(actor).channels[channel].queued.length, 0);
+  });
+}
+
+test('preset rename and duplicate retain identities without shared mutable aliases', () => {
+  const { root } = queueFixture();
+  const first = putSequencePreset(root, { id: 'one', name: 'Original', actions: [segment()] });
+  putSequencePreset(root, { ...first, id: 'two', name: 'Copy' });
+  first.actions[0].dx = 999;
+  const read = listSequencePresets(root); read[0].actions[0].label = 'tampered';
+  putSequencePreset(root, { ...listSequencePresets(root)[0], name: 'Renamed' });
+  assert.deepEqual(listSequencePresets(root).map(p => [p.id, p.name, p.actions[0].dx, p.actions[0].label]),
+    [['one', 'Renamed', 8, 'first'], ['two', 'Copy', 8, 'first']]);
+});
+
+test('deleting an identity referenced in a preset spawn template is blocked', () => {
+  const { root } = queueFixture();
+  putSequencePreset(root, { id: 'used', name: 'Used', actions: [segment()] });
+  const template = { name: 'Birth', rules: [{ id: 'captured', when: start, then: { kind: 'runPreset', presetId: 'used' } }], children: [] };
+  putSequencePreset(root, { id: 'spawner', name: 'Spawner', actions: [{ kind: 'spawn', template }] });
+  assert.equal(deleteSequencePreset(root, 'used').deleted, false);
+  assert.equal(deleteSequencePreset(root, 'spawner').deleted, true);
+  assert.equal(deleteSequencePreset(root, 'used').deleted, true);
+});
+
+test('one preset firing gate precedes all leaves even when an early leaf changes its condition', () => {
+  const state = createEditorState(), actor = state.addNode('rect'); state.createVariable('score', 0);
+  state.putSequencePreset({ id: 'gated', name: 'Gated', actions: [set(1), segment('after-write')] });
+  state.addRule(actor, { id: 'gate', when: start, conditions: [eq(0)], then: { kind: 'runPreset', presetId: 'gated' } });
+  runRules(state.root, [], true);
+  assert.equal(getVariable(state.root, 'score'), 1);
+  assert.equal(readQueueState(actor).channels.position.running.action.label, 'after-write');
+});
