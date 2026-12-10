@@ -120,3 +120,18 @@ exercise physics, rules, codec, queues and the mounted editor in ordinary CI.
 No schema change or dependency is introduced. Hinges, sliders, motors, angular
 dynamics, per-part mass, per-part layers, rotational sweep and spawn-recipe
 cross-instance joints remain future work.
+
+
+## Slider joint milestone
+
+December 10, 2026. The second joints shelf adds SLIDER records with RIGID and
+SPRING modes beside the existing distance records. A-local composed axes,
+optional signed world-distance stops and perpendicular response use the shared
+solver, mass, cap and retirement machinery. The common Joints panel exposes
+axis and limits, spring parameters, code parity and the composed rail gizmo.
+Dated canon and README append the precise partial projection, spring stability,
+clamps-not-motors and collision-final-authority rulings. Deterministic CI tests
+exercise motion, contacts, rotation, limits, validation, codec and editor parity.
+No dependency or schema change is needed. Hinges, motors, angular dynamics,
+per-part mass, per-part layers, rotational sweep, limit bounce and spawn-recipe
+cross-instance joints remain future work.
