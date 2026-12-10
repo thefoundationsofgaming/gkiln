@@ -564,3 +564,52 @@ as code. Absent data preserves legacy numerical behavior and snapshots. No
 schema bump or dependency is needed. Per-part mass, per-part layers, impact
 strength as a readable value everywhere, rotational sweep, joints and one-way
 platforms remain open ground.
+
+## One-way platform ruling
+
+December 10, 2026.
+
+One-way is an optional boolean on physics body settings and on individual
+collision rectangles. The body value is the default for its parts. An explicit
+part value overrides that default, including false for a solid sibling. Sensors
+always remain pure detection, regardless of either one-way setting.
+
+One-way means one supporting face, not a wall with a hole underneath. Local up
+is negative local Y through the complete composed transform, including ancestors,
+reflection and scale. Its support plane defines the allowed top. A partner must
+start wholly on or above that plane, approach or rest against it, and contact
+its outward side to receive ordinary solid response. Sides and underside are
+open. A frame starting overlapped from those directions never corrects out.
+Tiny floating-point tolerance stabilizes resting contact, not a saved latch.
+
+Downward translation resolves at first admitted impact; upward translation and
+horizontal side approaches continue unchanged. Bounce, friction, inverse mass
+sharing and the existing discarded residual travel apply only to admitted solid
+contacts. A body can leave the footprint without any special platform latch.
+The ordinary solver still discards the whole residual translation at a first
+impact, including tangent travel. This build does not change that legacy rule.
+A nonphysics one-way part is an immovable platform; attaching physics retains
+ordinary dynamic mass sharing rather than creating a new static-body mode.
+
+Detection is independent of this response gate. Passed-through geometry keeps
+inclusive final isTouching and body-pair collision edges. Swept crossings observe
+the realized endpoint path after solid truncation, just like sensor crossings.
+A transient complete crossing begins but does not latch touching or manufacture
+a later end. A frame-start overlap that ends fires separatesFrom. Layer admission
+still happens first, so filtered pairs remain invisible everywhere. Mixed
+compounds choose admitted solid contacts only; an open one-way overlap cannot
+suppress a solid sibling's swept hit. Authored order still breaks ties.
+
+The inspector's One-way physics body and One-way part checkboxes use the same
+validated attachBehavior and setCollisionParts APIs as code. Optional absence
+means today's behavior. False does not alter old numerical collision results.
+Saved absent fields remain absent, so no schema change is required. There are no
+new dependencies. Movement, collision, rules, render order, parent-before-child,
+rule-array order, per-firing rechecks, consumed failed gates, queue caps, birth
+caps and destroy retirement remain unchanged.
+
+One-way is useful for jump-through platforms without changing ordinary solids
+or making platforms sensors. Per-part mass, per-part layers, rotational sweep,
+joints, readable impact strength everywhere and an explicit drop-through command
+remain open ground. Down plus jump needs a rules-language request hook; it is
+not implemented by this build.
