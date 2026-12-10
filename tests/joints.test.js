@@ -6,6 +6,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { addCollisionLayer, setCollisionFilter } from '../src/collision-layers.js';
 import { Node } from '../src/node.js';
 import { addJoint, setJoints, copyJoints, jointPoints, jointWarning, jointAxis, hingeAngles, solveDistanceJoints, MAX_JOINTS, JOINT_CORRECTION, JOINT_ITERATIONS } from '../src/joints.js';
 import { copyBehavior, update, startMove, setQueueDepthLimit, readQueueState } from '../src/systems/movement.js';
@@ -386,4 +387,21 @@ test('hinge world retains queue and spawn protections and sensor gates',()=>{
   assert.throws(()=>spawnAction(snapshotNode(b),{initialVelocity:{x:Infinity,y:0}}));
   const sensor=body('sensor');sensor.behaviors.physics.sensor=true;w.addChild(sensor);step(w);near(length(w),0);
   executeNodeAction(w,b,{kind:'destroy'});assert.equal(w.joints.length,0);
+});
+
+/** Hinge projection never bypasses contact admission or one-way response gates. */
+for(const admitted of [false,true])test('hinge preserves mutual layer permission '+admitted,()=>{
+  const b=angular(body('b')),wall=body('wall',1,0,null),w=world(b,wall);hinge(w);
+  addCollisionLayer(w,'Door');addCollisionLayer(w,'Wall');
+  setCollisionFilter(b,{collisionLayer:'Door',collidesWithLayers:['Wall']});
+  setCollisionFilter(wall,{collisionLayer:'Wall',collidesWithLayers:admitted?['Door']:['Wall']});
+  const pairs=step(w);assert.equal(pairs.length,admitted?1:0);
+  near(b.transform.position.x,admitted?-1:0);near(wall.transform.position.x,1);
+});
+for(const side of [-1,1])test('hinged body respects one-way platform side '+side,()=>{
+  const b=angular(body('b',0,side*1.5)),floor=body('floor',0,0,null),w=world(b,floor);
+  floor.shape={kind:'rect',w:20,h:2,color:'#ffffff'};
+  floor.collisionParts=[{x:0,y:0,w:20,h:2,oneWay:true}];
+  hinge(w,{a:{x:0,y:side*1.5}});step(w);
+  near(b.transform.position.y,side<0?-2:1.5);near(floor.transform.position.y,0);
 });
