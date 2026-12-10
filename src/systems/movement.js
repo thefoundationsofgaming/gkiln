@@ -109,9 +109,10 @@ export function update(world, dt) {
 
   // Snapshot composed geometry before any parent or child movement changes it.
   capturePhysicsFrame(world);
-  applyGravity(world,dt);
-  // Joint spring forces share Drift integration, never a second movement path.
+  // Springs sample the incoming Drift, before this frame's gravity kick.
+  // Both force contributions then share ordinary semi-implicit movement.
   applyJointForces(world,dt);
+  applyGravity(world,dt);
 
   // Capture target positions before anyone moves so traversal order cannot bias pursuit.
   const targets = new Map();
