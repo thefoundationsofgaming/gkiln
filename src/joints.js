@@ -12,6 +12,8 @@ import { momentOfInertia, applyContactSpin } from './systems/collision.js';
 export const MAX_JOINTS = 64;
 export const JOINT_ITERATIONS = 8;
 export const JOINT_CORRECTION = 0.8;
+// Default relative acceleration: one full turn per second squared, stored radians.
+export const DEFAULT_MOTOR_STRENGTH = 2*Math.PI;
 const bindings = new WeakMap();
 const identity = [1,0,0,1,0,0];
 const finite = n => Number.isFinite(n) && n >= 0;
@@ -45,7 +47,12 @@ export function copyJoints(value) {
     const stiffness = j.stiffness ?? 30, damping = j.damping ?? 6;
     if (!finite(stiffness) || !finite(damping)) throw new TypeError('Joint stiffness and damping must be finite and nonnegative.');
     if (j.kind === 'HINGE') {
-      const {minAngle,maxAngle,referenceAngle} = j;
+      const {minAngle,maxAngle,referenceAngle,motorEnabled,motorSpeed,motorStrength} = j;
+      if ((motorEnabled !== undefined && typeof motorEnabled !== 'boolean')
+          || (motorSpeed !== undefined && !Number.isFinite(motorSpeed))
+          || (motorStrength !== undefined && !(Number.isFinite(motorStrength) && motorStrength > 0))) {
+        throw new TypeError('Hinge motor needs boolean motorEnabled, finite motorSpeed and positive finite motorStrength.');
+      }
       if ((j.mode !== undefined && j.mode !== 'RIGID')
           || [minAngle,maxAngle,referenceAngle].some(v=>v !== undefined && !Number.isFinite(v))
           || (minAngle !== undefined && maxAngle !== undefined && minAngle > maxAngle)) {
@@ -53,7 +60,10 @@ export function copyJoints(value) {
       }
       return {name:j.name,kind:j.kind,a,b,
         ...(minAngle !== undefined && {minAngle}), ...(maxAngle !== undefined && {maxAngle}),
-        ...(referenceAngle !== undefined && {referenceAngle})};
+        ...(referenceAngle !== undefined && {referenceAngle}),
+        ...(motorEnabled !== undefined && {motorEnabled}),
+        ...(motorSpeed !== undefined && {motorSpeed}),
+        ...(motorStrength !== undefined && {motorStrength})};
     }
     if (j.kind === 'SLIDER') {
       const axis = j.axis ?? {x:1,y:0}, mode = j.mode ?? 'RIGID';
@@ -160,6 +170,8 @@ export function setJoints(world,value) {
 /**
  * Add one joint with current separation as the distance default.
  * HINGE minAngle/maxAngle at this code authoring boundary are degrees; validated
+ * Motor speed is degrees/s and strength degrees/s^2 here, radians in records.
+ * motorEnabled opts in; missing speed means zero and strength defaults to 360.
  * setJoints and serialized records use radians. Equal bounds deliberately lock. Sliders default
  * to A-local +X, unbounded travel and RIGID mode, without a distance field. Code may call
  * this after spawning once concrete live ids exist; spawn rule templates do not
@@ -170,7 +182,7 @@ export function addJoint(world,definition) {
   const points = jointPoints(world,{a,b});
   if (!points) throw new TypeError('Joint endpoint node not found.');
   const angles = definition.kind === 'HINGE' ? Object.fromEntries(
-    ['minAngle','maxAngle'].filter(k=>definition[k] !== undefined).map(k=>[k,typeof definition[k] === 'number' ? definition[k]*Math.PI/180 : NaN])) : {};
+    ['minAngle','maxAngle','motorSpeed','motorStrength'].filter(k=>definition[k] !== undefined).map(k=>[k,typeof definition[k] === 'number' ? definition[k]*Math.PI/180 : NaN])) : {};
   const j = {...definition,...angles,a,b,distance:definition.distance ?? Math.hypot(points.b.x-points.a.x,points.b.y-points.a.y)};
   setJoints(world,[...(world.joints ?? []),j]);
   return world.joints[world.joints.length-1];
@@ -259,6 +271,10 @@ export function applyJointForces(world,dt) {
   if (!world.joints?.length || !(dt > 0) || !Number.isFinite(dt)) return;
   const {map,active} = live(world);
   for (const j of active) {
+    if (j.kind === 'HINGE' && j.motorEnabled === true) {
+      driveHinge(world,j,dt);
+      continue;
+    }
     if ((j.kind === 'SLIDER' ? j.mode !== 'SPRING' : j.kind !== 'SPRING') || jointWarning(j)) continue;
     const a=attachment(j.a,map), b=attachment(j.b,map);
     const dx=b.x-a.x, dy=b.y-a.y, length=Math.hypot(dx,dy);
@@ -400,7 +416,7 @@ function inverseMoment(row) {
 /**
  * Clamp relative turn from the authored pose, with inverse-inertia sharing.
  * Equal bounds deliberately lock. Only outward relative spin is cancelled; a
- * static endpoint absorbs the whole reaction. No motor or restitution exists.
+ * static endpoint absorbs the whole reaction. Stops outrank motors; no restitution.
  * @param {object} world Live root. @param {object} j Validated radians record.
  */
 function limitHinge(world,j) {
@@ -425,6 +441,37 @@ function limitHinge(world,j) {
     if (wa) a.node.behaviors.physics.spin=(a.node.behaviors.physics.spin ?? 0)+outward*wa*turnSign(a);
     if (wb) b.node.behaviors.physics.spin=(b.node.behaviors.physics.spin ?? 0)-outward*wb*turnSign(b);
   }
+}
+
+
+/**
+ * Speed servo on B-minus-A world spin, never a position servo or linear force.
+ * The optional acceleration cap is radians per second squared in records;
+ * addJoint and the panel accept degrees. Missing strength uses 360 degrees/s^2.
+ * Shares are normalized inverse origin inertia, just like hinge stops. Static
+ * and angular-off partners absorb reaction without rotating. Gravity stays
+ * torque-free, and spin alone cannot roll a wheel through surface friction.
+ * @param {object} world Live root. @param {object} j Validated hinge record.
+ * @param {number} dt Positive finite seconds, once per movement step.
+ */
+function driveHinge(world,j,dt) {
+  if (jointWarning(j,world)) return;
+  const map=entries(world),a=attachment(j.a,map),b=attachment(j.b,map);
+  const ia=inverseMoment(a),ib=inverseMoment(b),scale=Math.max(ia,ib);
+  if (!(scale > 0) || !Number.isFinite(scale)) return;
+  const total=ia/scale+ib/scale,wa=(ia/scale)/total,wb=(ib/scale)/total;
+  const spin=row=>[...row.ancestors,row.node].filter(Boolean).reduce((sum,n)=>{
+    const r=map.get(n.id),p=n.behaviors?.physics;
+    return sum+(p?.angularResponse === true ? (p.spin ?? 0)*turnSign(r) : 0);
+  },0);
+  const relative=spin(b)-spin(a),cap=(j.motorStrength ?? DEFAULT_MOTOR_STRENGTH)*dt;
+  const change=Math.max(-cap,Math.min(cap,(j.motorSpeed ?? 0)-relative));
+  if (!Number.isFinite(change)) return;
+  if (wa) a.node.behaviors.physics.spin=(a.node.behaviors.physics.spin ?? 0)-change*wa*turnSign(a);
+  if (wb) b.node.behaviors.physics.spin=(b.node.behaviors.physics.spin ?? 0)+change*wb*turnSign(b);
+  // Cancel outward drive before integration too, avoiding repeated bound overshoot.
+  // Post-movement stops still run after anchor torque; collision remains last.
+  limitHinge(world,j);
 }
 
 /**
