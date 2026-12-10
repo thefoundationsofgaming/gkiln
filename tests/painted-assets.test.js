@@ -3,7 +3,7 @@ import test from 'node:test';
 import { drawingGeometry, drawingHistory, commitPainterShape, openPainterDraft, savePainterDraft } from '../editor/js/editor-ui.js';
 import assert from 'node:assert/strict';
 import { Node } from '../src/node.js';
-import { importAsset, listAssets, assignAsset, renameAsset, removeAsset, replaceAsset } from '../src/assets.js';
+import { importAsset, listAssets, assignAsset, renameAsset, removeAsset, replaceAsset, replaceDrawing, listAssetVersions, restoreAssetVersion } from '../src/assets.js';
 import { createRenderer2D } from '../src/renderer2d.js';
 import { exportFile, deserializeScene, saveWorkspace, loadWorkspace } from '../editor/js/project.js';
 
@@ -167,7 +167,8 @@ test('unsupported and corrupt draft images leave the session unchanged', async (
  * Real decoding and pointer controls are checked separately in the live editor.
  */
 import { createHistory } from '../editor/js/workspace-tools.js';
-import { serializeScene } from '../editor/js/project.js';
+import { serializeScene, validateProject } from '../editor/js/project.js';
+import { readDrawing } from '../src/drawing.js';
 const repaint = 'data:image/png;base64,AAAA';
 function painterSession() {
   let bitmap = '';
@@ -236,7 +237,7 @@ test('discarding a reopened canvas leaves saved project bytes untouched', async 
 test('in-place rename changes the same record and detached results cannot mutate it', () => {
   const root = make('World'), original = importAsset(root, 'Drawing', png);
   const saved = savePainterDraft(root, { toDataURL: () => repaint }, 'Renamed', original.id);
-  assert.deepEqual(root.assets, [{ id: original.id, name: 'Renamed', dataURL: repaint }]);
+  assert.deepEqual(root.assets, [{ id: original.id, name: 'Renamed', dataURL: repaint, versions: [{ name: 'Drawing', dataURL: png }] }]);
   saved.name = 'Detached';
   assert.equal(root.assets[0].name, 'Renamed');
 });
@@ -305,3 +306,93 @@ test('code API replacement matches painter save and rejects invalid edits atomic
   assert.throws(() => savePainterDraft(a, { toDataURL: () => repaint }, 'A', 'missing'));
   assert.equal(JSON.stringify(a.assets), before);
 });
+
+/** Full snapshots intentionally trade storage for portable, reversible content. */
+test('imported asset overwrite appends detached previous content before mutation',()=>{
+  const root=make('World'),asset=importAsset(root,'Original',png),record=root.assets[0];
+  assert.deepEqual(listAssetVersions(root,asset.id),[]);
+  const updated=replaceAsset(root,asset.id,repaint,'New');
+  assert.equal(root.assets[0],record);assert.equal(record.id,asset.id);
+  assert.deepEqual(listAssetVersions(root,asset.id),[{name:'Original',dataURL:png}]);
+  updated.versions[0].name='Leaked';const copy=listAssetVersions(root,asset.id);copy[0].name='Changed';
+  assert.equal(record.versions[0].name,'Original');
+});
+
+for(const count of [1,2,9,10,11,25]) test('full snapshot cap drops oldest only '+count,()=>{
+  const root=make('World'),asset=importAsset(root,'State 0',png);
+  for(let i=1;i<=count;i++) replaceAsset(root,asset.id,i%2?repaint:png,'State '+i);
+  const versions=listAssetVersions(root,asset.id);
+  assert.equal(versions.length,Math.min(10,count));
+  assert.deepEqual(versions.map(s=>s.name),Array.from({length:Math.min(10,count)},(_,i)=>'State '+(Math.max(0,count-10)+i)));
+  assert.ok(versions.every(s=>!Object.hasOwn(s,'versions')&&!Object.hasOwn(s,'id')));
+});
+
+test('restore is non-destructive appends pre-restore state and preserves all references',()=>{
+  const root=make('World'),node=make('Sprite');root.addChild(node);
+  const asset=importAsset(root,'First',png);assignAsset(root,node,asset.id);
+  node.rules=[{id:'birth',when:{kind:'worldStart'},then:{kind:'spawn',template:{name:'Copy',position:{x:0,y:0,z:0},rotation:{x:0,y:0,z:0},scale:{x:1,y:1,z:1},children:[],behaviors:[],rules:[],tags:[],assetId:asset.id},cooldown:0}}];
+  replaceAsset(root,asset.id,repaint,'Second');replaceAsset(root,asset.id,png,'Third');
+  const record=root.assets[0],before=JSON.stringify(serializeScene(root)),history=createHistory();
+  assert.equal(restoreAssetVersion(root,asset.id,0),true);
+  assert.equal(root.assets[0],record);assert.equal(record.name,'First');
+  assert.deepEqual(record.versions.map(s=>s.name),['First','Second','Third']);
+  assert.equal(node.assetId,asset.id);assert.equal(node.rules[0].then.template.assetId,asset.id);
+  const after=JSON.stringify(serializeScene(root));history.record(before,after);
+  assert.equal(history.undo(),before);assert.equal(history.canUndo,false);assert.equal(history.redo(),after);
+  assert.deepEqual(serializeScene(deserializeScene(after,make)),JSON.parse(after));
+});
+
+test('restoring the oldest entry at capacity clones it before the cap drops it',()=>{
+  const root=make('World'),asset=importAsset(root,'First',png);
+  for(let i=1;i<=10;i++)replaceAsset(root,asset.id,repaint,'State '+i);
+  assert.equal(restoreAssetVersion(root,asset.id,0),true);
+  assert.equal(root.assets[0].name,'First');
+  assert.equal(root.assets[0].versions.length,10);assert.equal(root.assets[0].versions[0].name,'State 1');
+  assert.equal(root.assets[0].versions.at(-1).name,'State 10');
+});
+
+test('layered drawings retain hidden layers and strokes through overwrite restore and codec',()=>{
+  const root=make('World'),asset=importAsset(root,'Legacy',png),first=readDrawing(null);
+  first.layers[0].name='Ink';first.layers[0].strokes=[{tool:'Brush',color:'#ff0000',width:8,points:[{x:20,y:30},{x:40,y:50}]}];
+  first.layers.push({name:'Hidden',visible:false,strokes:[]});
+  replaceDrawing(root,asset.id,first,repaint,'Layered');
+  const second=structuredClone(first);second.layers[0].name='Changed';replaceDrawing(root,asset.id,second,png,'Repainted');
+  first.layers[0].name='External';assert.equal(listAssetVersions(root,asset.id)[1].drawing.layers[0].name,'Ink');
+  assert.equal(restoreAssetVersion(root,asset.id,1),true);
+  assert.equal(root.assets[0].drawing.layers[0].name,'Ink');assert.equal(root.assets[0].drawing.layers[1].visible,false);
+  assert.equal(root.assets[0].versions.at(-1).drawing.layers[0].name,'Changed');
+  const saved=serializeScene(root);assert.deepEqual(serializeScene(deserializeScene(saved,make)),saved);
+  assert.equal(restoreAssetVersion(root,asset.id,0),true);assert.equal(root.assets[0].drawing,undefined);
+  assert.equal(root.assets[0].dataURL,png);
+});
+
+test('legacy assets gain no invented history on read or roundtrip',()=>{
+  const root=make('World'),asset=importAsset(root,'Old',png),before=JSON.stringify(root.assets);
+  listAssetVersions(root,asset.id);listAssets(root);const decoded=deserializeScene(exportFile('Art',root),make);
+  assert.equal(JSON.stringify(root.assets),before);assert.deepEqual(decoded.assets,root.assets);
+  assert.equal(Object.hasOwn(decoded.assets[0],'versions'),false);
+});
+
+for(const index of [-1,1,.5,NaN])test('invalid restore index is atomic '+index,()=>{
+  const root=make('World'),asset=importAsset(root,'Old',png);replaceAsset(root,asset.id,repaint);
+  const before=exportFile('Art',root);assert.equal(restoreAssetVersion(root,asset.id,index),false);assert.equal(exportFile('Art',root),before);
+});
+
+test('invalid overwrite never appends a historical state',()=>{
+  const root=make('World'),asset=importAsset(root,'Old',png),before=exportFile('Art',root);
+  assert.throws(()=>replaceAsset(root,asset.id,'bad'));assert.throws(()=>replaceDrawing(root,asset.id,{layers:[]},png));
+  assert.equal(exportFile('Art',root),before);
+});
+
+test('history export is deterministic and detached for repeated restores',()=>{
+  function replay(){const root=make('World'),asset=importAsset(root,'First',png);
+    replaceAsset(root,asset.id,repaint,'Second');replaceAsset(root,asset.id,png,'Third');
+    restoreAssetVersion(root,asset.id,0);restoreAssetVersion(root,asset.id,2);return exportFile('Art',root);}
+  assert.equal(replay(),replay());
+});
+
+for(const history of [null,{},Array(11).fill({name:'Old',dataURL:png}),[{name:'Bad',dataURL:'url'}],[{name:'Nested',dataURL:png,versions:[]}],[{name:'Bad drawing',dataURL:png,drawing:{layers:[]}}]])
+  test('malformed imported history is rejected '+JSON.stringify(history).slice(0,50),()=>{
+    const root=make('World');importAsset(root,'Image',png);const project=serializeScene(root);project.assets[0].versions=history;
+    assert.throws(()=>validateProject(project));
+  });
