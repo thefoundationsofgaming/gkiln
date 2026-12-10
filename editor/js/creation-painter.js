@@ -113,7 +113,11 @@ export function mountCreationPainter(doc, state, hooks = {}) {
     if(token!==request||disabled||hooks.active?.()===false)return;
     sourceId=asset?.id??null;name.value=asset?.name??'';size.value=String(drawing.width);size.disabled=!!asset;
     node=sceneNode;
-    if(node) transaction.begin();
+    if(node) {
+      transaction.begin();
+      // Keep unrelated node edits out of this painting transaction.
+      for(const selector of ['#tree','#inspector','#palette']) { const panel=doc.querySelector(selector); if(panel)panel.inert=true; }
+    }
     fresh(drawing);status.textContent=node?'Paint on the selected scene drawing. Brush sizes use asset pixels.':'Edits remain a draft until saved.';
     mode.setAttribute('aria-pressed',String(!!node));mode.textContent=node?'End Paint':'Paint';
     if(node) {dialog.show();dialog.style.position='fixed';dialog.style.inset='auto 10px 10px auto';}
@@ -140,7 +144,7 @@ export function mountCreationPainter(doc, state, hooks = {}) {
   const mode=button(toolbar,'Paint',async()=>{
     if(node){stop();return;}
     const selected=state.selection,asset=state.root.assets?.find(a=>a.id===selected?.assetId);
-    if(!selected||!asset?.drawing)throw new Error('Select a node with a saved drawing appearance.');
+    if(!selected||!(asset?.drawing||asset?.dataURL?.startsWith('data:image/png;base64,')))throw new Error('Select a node with a saved drawing appearance.');
     await load(asset,selected);
   });mode.id='scene-paint';mode.setAttribute('aria-pressed','false');
   size.onchange=()=>{if(!node&&!sourceId)fresh(readDrawing(null,Number(size.value)));};
@@ -149,6 +153,7 @@ export function mountCreationPainter(doc, state, hooks = {}) {
     ++request;stroke=null;
     if(session){paint(session.drawing);session.end();session=null;}
     const wasScene=!!node;node=null;transaction.end();
+    if(wasScene)for(const selector of ['#tree','#inspector','#palette']) { const panel=doc.querySelector(selector); if(panel)panel.inert=false; }
     mode?.setAttribute('aria-pressed','false');if(mode)mode.textContent='Paint';
     if(dialog.open)dialog.close();if(wasScene)hooks.refresh?.();
   }
