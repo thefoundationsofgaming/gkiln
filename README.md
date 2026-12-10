@@ -1651,3 +1651,101 @@ Spawn at the owner's position as a distinct explicit choice; spawn with an
 initial velocity; choosing local versus world landing per action; per-parent
 spawn counts; spawning into a chosen depth of a tree. These remain open, not
 claims about controls or APIs that exist today.
+
+
+## Transform choreography queues, named runs and loops
+
+Move by, move to, rotate by, rotate to, scale by and scale to now share the same
+optional queue controls. The earlier move-queue open ground for rotation queues,
+scale queues, named queued sequences with cancel, and looping is closed here.
+This section supersedes those earlier open-ground entries without rewriting them.
+
+Each disposable play node has three independent channels: position, rotation and
+scale. Queued segments run FIFO within their own channel and start immediately
+when that channel is idle. Rotation never waits for movement or scaling. Each
+segment retains its own duration in play seconds and easing. Relative move and
+rotate offsets and multiplicative scale factors capture the current base when
+that segment starts, not when it is authored or added to a queue. Replacement
+cancels the running segment and clears waiting entries on that channel only.
+It does not touch either of the other channel plans. Pause holds active segments
+and waiting entries with the play clock. Stop empties all channels. Destroy
+retires the node and skips waiting entries owned by it on other targets.
+Targeted actions enqueue independently for every recipient in tree order.
+
+A queued action may have a nonblank string label, such as patrol or entrance.
+Labels are exact, case-sensitive plain serializable data. Unlabeled queued work
+is still legal. A label on an action without queued enabled is rejected, not
+silently ignored. Loop also requires queued enabled and a boolean flag. Invalid
+metadata is rejected before mutation: the copier returns null, editor authoring
+returns false with inspector feedback, and runtime transform helpers throw a
+plain TypeError. Old actions without these optional fields keep their behavior;
+no fields are added to old project records and no schema bump is needed.
+
+Cancel queued by label removes only waiting entries with that label across all
+three channels of each resolved target. It leaves the active segment untouched,
+including its final landing, and preserves unlabeled and differently labeled
+entries. A missing label match is a silent no-op. The action has the same target
+controls as transforms: blank means its owner, otherwise every exact node-name
+or tag match is visited parent before child in tree order.
+
+With loop enabled, a completed segment rejoins the back of its channel queue
+with its same duration, easing and label. It does not jump ahead of other waiting
+entries. A whole named run can loop by labeling and looping each of its segments.
+There is no separate sequence object or loop registry. Re-entry is an ordinary
+waiting entry. Cancel the label while its looping entry waits behind another
+segment to stop that loop. Because cancellation is waiting-only, an active loop
+is not removed and may re-enter on completion; use Stop or channel replacement
+to end an active turn without waiting for another segment. Zero-duration loops
+are bounded to a finite number of instantaneous turns per movement pass, so they
+cannot freeze the editor; use a positive duration for time-based choreography.
+
+### Inspector controls
+
+Each of the six transform actions has a Wait for the current move, rotation or
+scale to finish checkbox. Enabling it reveals Queue label (optional) and Loop at
+the back of this channel queue. Disabling queueing removes label and loop data
+rather than retaining invisible settings. Choose Cancel queued by label from
+Then to expose Queue label to cancel and the usual target controls. These
+controls use the same validation, project codec and dispatch as code.
+
+### Code API
+
+The public helpers in src/systems/movement.js accept queued, label and loop on
+moveBy, moveTo, rotateBy, rotateTo, scaleBy and scaleTo. Durations are seconds,
+rotation arguments are degrees and scaleBy factors are finite positive X and Y
+multipliers. Easing is linear by default and also accepts ease-in, ease-out and
+smooth. The shared rule action shape uses kind with the corresponding helper
+name. All helpers accept an optional target selector.
+
+```js
+import { rotateBy, scaleBy, cancelQueuedByLabel } from './src/systems/movement.js';
+
+rotateBy(world, ownerId, {
+  degrees: 90, seconds: 1, easing: 'smooth', queued: true,
+  label: 'dance', loop: true,
+});
+rotateBy(world, ownerId, {
+  degrees: -90, seconds: 1, queued: true, label: 'dance', loop: true,
+});
+scaleBy(world, ownerId, {
+  x: 2, y: 0.5, seconds: 1, queued: true, label: 'pulse',
+  target: { kind: 'tag', value: 'dancers' },
+});
+cancelQueuedByLabel(world, ownerId, { label: 'dance' });
+// Equivalent rule action, with an optional exact-name or tag target:
+const then = { kind: 'cancelQueuedByLabel', label: 'dance' };
+```
+
+The deterministic headless choreography tests execute in the existing CI test
+job. They cover play-clock FIFO timing and easing, idle dispatch, channel
+independence, replacement, pause, Stop, retirement, multi-target dispatch,
+waiting-only cancellation, loop fairness and shutdown, invalid metadata,
+serialization, visual/code parity, legacy absence and frame partitioning.
+
+### New open ground
+
+- Queue depth limits.
+- Cancelling the running segment only.
+- Sequences that span multiple nodes.
+- A visual queue inspector showing what is waiting.
+- Sequence presets reusable across nodes.
