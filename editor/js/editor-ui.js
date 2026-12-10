@@ -1017,7 +1017,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         if (!accepted) {
           const attempted = patch.then ?? current().then;
           assetHooks.error?.(attempted.kind === 'scaleBy' && scaleByError(attempted)
-            || 'Invalid rule: use matching literal types. Change variable and numeric comparisons require numbers.');
+            || 'Invalid rule: use matching literal types. Change variable and numeric comparisons require numbers. Append requires a string variable and text.');
           refresh();
         }
         return accepted;
