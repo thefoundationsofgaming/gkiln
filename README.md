@@ -1277,3 +1277,8 @@ painting directly onto the scene canvas and versioning assets remain open.
 The current bounded bitmap undo is not layers, asset versions or an unlimited
 brush history. Repainting affects every use of the image; Save as copy is the
 explicit way to preserve the original.
+
+Assignment clarification: the current image catalog is not a draggable palette.
+For a painted image, create or select a scene node, then choose the saved image
+in its Appearance control. The earlier drag wording in this section describes
+the general shape palette, not an image-catalog capability.
