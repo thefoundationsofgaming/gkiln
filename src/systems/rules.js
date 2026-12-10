@@ -1,3 +1,4 @@
+import { retireJoints } from '../joints.js';
 import { copyCollisionFilter } from '../collision-layers.js';
 import { copyCollisionParts } from '../collision-parts.js';
 import { actionEntries, expandSequenceActions } from '../rule-authoring.js';
@@ -83,6 +84,7 @@ export function executeNodeAction(world, owner, action, retired) {
   }
   if (action.kind === 'destroy' && destroyed.size) {
     forgetOverlaps(world, destroyed);
+    retireJoints(world, destroyed);
     if (!retired) sweepDestroyed(world, destroyed);
   }
   return count;
