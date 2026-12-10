@@ -140,7 +140,7 @@ const glides = new WeakMap();
 const retiredMovers = new WeakSet();
 export const MOVE_EASINGS = Object.freeze(['linear', 'ease-in', 'ease-out', 'smooth']);
 const actionAxes = Object.freeze({ moveBy: ['dx', 'dy'], moveTo: ['x', 'y'],
-  rotateBy: ['degrees'], rotateTo: ['degrees'], scaleTo: ['x', 'y'] });
+  rotateBy: ['degrees'], rotateTo: ['degrees'], scaleTo: ['x', 'y'], scaleBy: ['x', 'y'] });
 
 /**
  * Validate and detach any timed transform action for both authoring doors.
@@ -153,6 +153,7 @@ export function copyMoveAction(data) {
   const axes = actionAxes[kind];
   if (!axes || !Number.isFinite(seconds) || seconds < 0
       || !MOVE_EASINGS.includes(easing) || !axes.every(key => Number.isFinite(data[key]))) return null;
+  if (kind === 'scaleBy' && scaleByError(data)) return null;
   const isMove = kind === 'moveBy' || kind === 'moveTo';
   if (data.queued !== undefined && (!isMove || typeof data.queued !== 'boolean')) return null;
   let target;
@@ -190,7 +191,10 @@ export function startMove(node, definition, owner = node) {
   const to = channel === 'rotation'
     ? [action.degrees * (Math.PI / 180) + (action.kind === 'rotateBy' ? vector.z : 0)]
     : channel === 'position' && action.kind === 'moveBy'
-      ? [vector.x + action.dx, vector.y + action.dy] : [action.x, action.y];
+      ? [vector.x + action.dx, vector.y + action.dy]
+      // Capture multiplication at dispatch, never when the rule is authored.
+      : action.kind === 'scaleBy' ? [vector.x * action.x, vector.y * action.y]
+      : [action.x, action.y];
   if (![...from, ...to].every(Number.isFinite)) return false;
   delete channels[channel];
   if (action.seconds === 0) axes.forEach((axis, i) => { vector[axis] = to[i]; });
@@ -290,6 +294,38 @@ export function rotateTo(world, id, { degrees, seconds, easing = 'linear', targe
  */
 export function scaleTo(world, id, { x, y, seconds, easing = 'linear', target }) {
   return moveById(world, id, { kind: 'scaleTo', x, y, seconds, easing, ...(target !== undefined && { target }) });
+}
+
+/**
+ * Explain invalid multiplicative factors without coercing creator input.
+ * The copier keeps its null-on-invalid contract; code and UI share this message.
+ * @param {object} data Per-axis factors in the existing scale X and Y shape.
+ * @returns {string|null} Actionable rejection, or null for finite positive factors.
+ */
+export function scaleByError(data) {
+  for (const axis of ['x', 'y']) {
+    if (!Number.isFinite(data?.[axis]) || data[axis] <= 0) {
+      return 'Scale by factor ' + axis.toUpperCase() + ' must be a finite positive number greater than zero; received ' + String(data?.[axis]) + '.';
+    }
+  }
+  return null;
+}
+
+/**
+ * Multiply current local scale X and Y over play seconds through the rule core.
+ * Factors of one are legal timed no-ops. Z is untouched. No queue is supported:
+ * either scale action replaces the running scale channel from its current value.
+ * Invalid factors throw plainly before target dispatch and cannot mutate a node.
+ * @param {object} world Disposable play tree advanced by update.
+ * @param {string} id Stable rule owner ID, with optional exact-name or tag targets.
+ * @param {{x:number,y:number,seconds:number,easing?:string,target?:object}} options Factors and timing.
+ * @returns {boolean} Whether at least one recipient accepted the action.
+ * @throws {RangeError} If either factor is not a finite positive number.
+ */
+export function scaleBy(world, id, { x, y, seconds, easing = 'linear', target }) {
+  const error = scaleByError({ x, y });
+  if (error) throw new RangeError(error);
+  return moveById(world, id, { kind: 'scaleBy', x, y, seconds, easing, ...(target !== undefined && { target }) });
 }
 
 /** Advance each channel from captured endpoints, assigning exact final values. */
