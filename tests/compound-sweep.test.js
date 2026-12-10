@@ -409,8 +409,8 @@ test('a later collision event is skipped if an earlier firing retires its partne
 test('collision actions obey existing running-excluded queue admission limits',()=>{
   const {a,w}=collisionScene();setQueueDepthLimit(a,0);
   a.rules=[{id:'queue',when:{kind:'collidesWith',filter:'any'},then:{kind:'sequence',actions:[
-    {kind:'moveBy',dx:1,dy:0,seconds:1},
-    {kind:'moveBy',dx:100,dy:0,seconds:1,queued:true}]}}];
+    {kind:'moveBy',dx:1,dy:0,seconds:1,easing:'linear'},
+    {kind:'moveBy',dx:100,dy:0,seconds:1,easing:'linear',queued:true}]}}];
   collisionStep(w,0.3,true);a.behaviors.drift.vx=0;update(w,1);near(a.transform.position.x,4);
   update(w,1);near(a.transform.position.x,4);
 });
