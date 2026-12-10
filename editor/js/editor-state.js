@@ -462,8 +462,14 @@ export function createEditorState() {
       if (!result.changed) for (const item of assigned) delete item.id;
       return result;
     },
-    /** Add a fresh shape at a local position under an existing parent. */
-    addNode(kind, { x = 0, y = 0 } = {}, parent = root) {
+    /**
+     * Add at a parent-local proposed origin, resolving the same grid and world
+     * anchor targets as Move. Options accept suppressed, entries and excludedRoots.
+     * @param {string} kind Shape kind. @param {object} point Proposed local XY.
+     * @param {Node} parent Existing parent. @param {object} options Snap resolver options.
+     * @returns {Node|null} Attached stable node, or null for invalid input.
+     */
+    addNode(kind, { x = 0, y = 0 } = {}, parent = root, options = {}) {
       if (!Object.hasOwn(defaults, kind) || ![x, y].every(Number.isFinite)
           || (parent !== root && !contains(parent))) return null;
       const node = new Node(kind === 'rect' ? 'Rectangle' : kind === 'text' ? 'Text' : 'Circle');
@@ -472,7 +478,7 @@ export function createEditorState() {
       node.shape = { kind, ...defaults[kind] };
       Object.assign(node.transform.position, { x, y });
       parent.addChild(node);
-      const placement = snapNodePlacement(root, node, { x, y });
+      const placement = snapNodePlacement(root, node, { x, y }, options);
       Object.assign(node.transform.position, placement.position);
       snapGuides = placement.guides;
       return node;
@@ -487,7 +493,7 @@ export function createEditorState() {
      * Set parent-local XY, preserving Z. Typed inspector and nudge values stay exact.
      * @param {Node} node Attached node.
      * @param {{x:number,y:number}} point Local position in pixels.
-     * @param {boolean} gesture True only for Move samples, which use project snapping.
+     * @param {boolean|object} gesture True or resolver options for a snapped Move sample.
      * @returns {boolean} Whether the edit was accepted.
      */
     moveNode(node, { x, y }, gesture = false) {
