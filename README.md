@@ -1749,3 +1749,22 @@ serialization, visual/code parity, legacy absence and frame partitioning.
 - Sequences that span multiple nodes.
 - A visual queue inspector showing what is waiting.
 - Sequence presets reusable across nodes.
+
+
+### Owner ruling: cancel a named run after its active turn
+
+This ruling supersedes the waiting-only active-loop limitation described in the
+Transform choreography queues, named runs and loops section above. Cancel
+queued by label still removes only matching waiting entries, but it also turns
+off future re-entry for a currently running matching loop. The active segment
+finishes at its original duration, easing and endpoint. Its current play-clock
+progress is preserved. Only the existing loop flag is disabled; there is no
+separate cancellation registry or hidden plan. Other labels and unlabeled work
+remain unchanged, and Stop and replacement retain their existing powers.
+
+This makes a single looping segment and a whole named looping run stoppable by
+label without cutting their current turn short. The visual Cancel queued by
+label action and the cancelQueuedByLabel code helper follow the same ruling.
+The additional CI proofs cancel during every transform channel and easing,
+check the unchanged intermediate samples and landing, advance far beyond that
+landing to prove no re-entry, and verify named-run visual/code parity.
