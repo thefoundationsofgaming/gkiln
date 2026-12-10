@@ -67,8 +67,10 @@ function references(node, oldName, newName) {
       (whole, name) => name === oldName ? '{' + newName + '}' : whole);
   }
   for (const rule of node.rules ?? []) {
-    for (const field of [rule.then, ...(rule.conditions ?? [])]) {
+    for (const field of [rule.then, ...(rule.conditions ?? []).flatMap(entry => entry.kind === 'group' ? entry.conditions : [entry])]) {
       if (field.variable === oldName) field.variable = newName;
+      if (field.kind === 'appendVariable') field.value = field.value.replace(/\{([^{}]+)\}/g,
+        (whole, name) => name === oldName ? '{' + newName + '}' : whole);
     }
     if (rule.then.kind === 'spawn') references(rule.then.template, oldName, newName);
   }
@@ -121,14 +123,30 @@ export function changeVariable(root, name, amount) {
 }
 
 /**
+ * Append text using current values at this exact firing, never a cached template.
+ * Known number targets and nonstring inputs throw before any session write.
+ * Unknown variables fail closed. Unknown tokens stay literal, as in text nodes.
+ * @param {object} root Play root. @param {string} name String variable name.
+ * @param {string} text Brace template. @returns {boolean} Whether written.
+ */
+export function appendVariable(root, name, text) {
+  const type = variableType(root, name);
+  if (type && type !== 'string') throw new TypeError('Append requires a string variable: ' + name);
+  if (typeof text !== 'string') throw new TypeError('Append requires text.');
+  if (!type) return false;
+  return setVariable(root, name, getVariable(root, name) + interpolateText(text, root));
+}
+
+/**
  * Detached action data for both authoring paths. Supply type for a string set.
  * @param {string} kind Action kind. @param {string} variable Target name.
  * @param {number|string} value Literal. @param {string} [type='number'] Target type.
  * @returns {object|null} Data, or null for an invalid literal or operation.
  */
 export function variableAction(kind, variable, value, type = 'number') {
+  if (kind === 'appendVariable' && type !== 'string') throw new TypeError('Append requires a string variable: ' + variable);
   if (kind === 'changeVariable' && type === 'string') throw new TypeError('Change variable requires a number variable: ' + variable);
-  if (!['setVariable', 'changeVariable'].includes(kind) || !validVariableName(variable) || !validValue(type, value)) return null;
+  if (!['setVariable', 'changeVariable', 'appendVariable'].includes(kind) || !validVariableName(variable) || !validValue(type, value)) return null;
   return { kind, variable, value };
 }
 
@@ -158,13 +176,26 @@ export function copyOverlapFilter(selection = {}) {
   return { name };
 }
 
-/** Copy optional condition data without coupling authoring to a play session. */
-export function copyConditions(conditions) {
+/**
+ * Copy serializable conditions and one level of ALL/ANY group units.
+ * Groups use {kind: 'group', mode, conditions}; empty or nested groups throw.
+ * Legacy flat lists preserve their data shape and order without added fields.
+ * @param {object[]} conditions Optional list. @param {boolean} insideGroup Internal depth guard.
+ * @returns {object[]|undefined} Detached validated data.
+ */
+export function copyConditions(conditions, insideGroup = false) {
   if (conditions === undefined) return undefined;
   if (!Array.isArray(conditions)) throw new TypeError('Expected a condition list.');
   return conditions.map(condition => {
     const { kind, variable, value } = condition;
-    if (kind === 'isTouching') return { kind, ...copyOverlapFilter(condition) };
+    if (kind === 'group') {
+      // One level keeps the visual list legible. Empty units are authoring errors.
+      if (insideGroup || !Array.isArray(condition.conditions) || !condition.conditions.length) {
+        throw new TypeError('Groups require conditions and cannot contain groups.');
+      }
+      return { kind, mode: conditionMode(condition.mode), conditions: copyConditions(condition.conditions, true) };
+    }
+    if (['isTouching', 'isNotTouching'].includes(kind)) return { kind, ...copyOverlapFilter(condition) };
     if (!(kind === 'isExactly' ? typeof value === 'string' : ['exactly', 'atLeast', 'atMost'].includes(kind) && Number.isFinite(value)) || !validVariableName(variable)) {
       throw new TypeError('Invalid variable condition.');
     }
@@ -180,13 +211,18 @@ export function copyConditions(conditions) {
  * @throws {TypeError} A known variable has an incompatible operation or literal.
  */
 export function validateVariableRule(root, then, conditions = []) {
+  if (then.kind === 'appendVariable') {
+    const type = variableType(root, then.variable);
+    if (typeof then.value !== 'string' || (type && type !== 'string')) throw new TypeError('Append requires a string variable and text.');
+  }
   if (['setVariable', 'changeVariable'].includes(then.kind)) {
     const type = variableType(root, then.variable);
     if (type === 'string' && then.kind === 'changeVariable') throw new TypeError('Change variable requires a number variable: ' + then.variable);
     if (type) requireType(root, then.variable, then.value, 'Set variable');
   }
   for (const condition of conditions) {
-    if (condition.kind === 'isTouching') continue;
+    if (condition.kind === 'group') { validateVariableRule(root, { kind: 'none' }, condition.conditions); continue; }
+    if (['isTouching', 'isNotTouching'].includes(condition.kind)) continue;
     const type = variableType(root, condition.variable);
     if (type && (condition.kind === 'isExactly' ? type !== 'string' : type !== 'number')) {
       throw new TypeError('Comparison does not support ' + type + ' variable: ' + condition.variable);
@@ -206,7 +242,13 @@ export function conditionsPass(root, conditions = [], mode = 'ALL', owner) {
   if (!conditions.length) return true;
   const test = condition => {
     const { kind, variable, value } = condition;
+    if (kind === 'group') {
+      // Malformed direct data fails closed, including empty and nested units.
+      if (!condition.conditions?.length || condition.conditions.some(entry => entry.kind === 'group')) return false;
+      return conditionsPass(root, condition.conditions, condition.mode, owner);
+    }
     if (kind === 'isTouching') return isTouching(root, owner, condition);
+    if (kind === 'isNotTouching') return !isTouching(root, owner, condition);
     const actual = getVariable(root, variable);
     if (kind === 'isExactly') return typeof actual === 'string' && actual === value;
     if (!Number.isFinite(actual) || !Number.isFinite(value)) return false;
