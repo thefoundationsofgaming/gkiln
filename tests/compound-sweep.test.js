@@ -414,3 +414,123 @@ test('collision actions obey existing running-excluded queue admission limits',(
   collisionStep(w,0.3,true);a.behaviors.drift.vx=0;update(w,1);near(a.transform.position.x,4);
   update(w,1);near(a.transform.position.x,4);
 });
+
+/**
+ * Sensor contracts use production movement, collision, event queues and inspector
+ * handlers. Expected positions and velocities are independent arithmetic. No
+ * sampling clock or extra response implementation can hide a regression here.
+ */
+const sensorBody = n => { n.behaviors.physics.sensor=true; return n; };
+for (const mode of ['body','part','two sensors','nonphysics part']) test('sensor passes freely: '+mode,()=>{
+  const a=drift(solid(box(),1,1),10,2), b=box(5,0,2,100), w=world(a,b);
+  if(mode==='body'||mode==='two sensors') sensorBody(a);
+  if(mode==='part') setCollisionParts(a,[{...part(),sensor:true}]);
+  if(mode==='two sensors') sensorBody(solid(b));
+  if(mode==='nonphysics part') setCollisionParts(b,[{...part(0,0,2,100),sensor:true}]);
+  const pairs=step(w,1);near(a.transform.position.x,10);near(a.transform.position.y,2);
+  near(a.behaviors.drift.vx,10);near(a.behaviors.drift.vy,2);near(b.transform.position.x,5);
+  assert.equal(pairs.collisionEdges.begins.length,1);
+});
+test('sensor entering touching and leaving dispatch both partners independently',()=>{
+  const {a,b,w}=collisionScene(true);sensorBody(a);sensorBody(solid(b));
+  a.rules.push(collideRule('exit','separatesFrom',{},100));
+  b.rules=[collideRule('other','collidesWith',{},10)];
+  collisionStep(w,0.4,true);near(getVariable(w,'hits'),11);
+  assert.equal(isTouching(w,a),true);assert.equal(isTouching(w,b),true);
+  a.behaviors.drift.vx=0;collisionStep(w,0.1);near(getVariable(w,'hits'),11);
+  a.behaviors.drift.vx=10;collisionStep(w,0.4);near(getVariable(w,'hits'),111);
+  assert.equal(isTouching(w,a),false);
+});
+test('mixed compound resolves only its solid parts and ignores shallower sensor',()=>{
+  const a=drift(solid(box(),0.5,0),4),b=box(1,0,2,100);
+  setCollisionParts(a,[{...part(-0.5),sensor:true},part()]);
+  const pairs=collectTouches(world(a,b),1);
+  near(a.transform.position.x,-1);near(a.behaviors.drift.vx,-2);assert.equal(pairs.length,1);
+});
+test('overlapping sensor part never suppresses a later solid sweep',()=>{
+  const a=drift(solid(box(),0),10),b=box(5,0,2,100);
+  setCollisionParts(a,[{...part(5),sensor:true},part()]);
+  step(world(a,b),1);near(a.transform.position.x,3);near(a.behaviors.drift.vx,0);
+});
+test('mixed compound sensor extension overlaps floor while solid foot lands',()=>{
+  const a=drift(solid(box(),0),0,10),b=box(0,5,100,2);
+  setCollisionParts(a,[{...part(0,4),sensor:true},part()]);
+  const w=world(a,b);step(w,1);near(a.transform.position.y,3);near(a.behaviors.drift.vy,0);
+  assert.equal(isTouching(w,a),true);
+});
+for(const behind of [false,true]) test('sensor sweep respects realized blocking path '+behind,()=>{
+  const a=drift(solid(box(),0),100),wall=box(10,0,2,100),s=box(behind?20:5,0,2,100);
+  setCollisionParts(s,[{...part(0,0,2,100),sensor:true}]);
+  const pairs=step(world(a,wall,s),1);near(a.transform.position.x,8);
+  assert.equal(pairs.collisionEdges.begins.some(p=>p.includes(a)&&p.includes(s)),!behind);
+});
+test('fast sensor crossing fires once without latching touching or a synthetic exit',()=>{
+  const {a,w}=collisionScene(true);sensorBody(a);a.behaviors.drift.vx=100;
+  collisionStep(w,1,true);near(a.transform.position.x,100);near(getVariable(w,'hits'),1);
+  assert.equal(isTouching(w,a),false);
+  const pairs=collisionStep(w,1);assert.equal(pairs.collisionEdges.ends.length,0);
+  near(getVariable(w,'hits'),1);
+});
+test('gravity falls through a sensor floor and collision rule recolors during overlap',()=>{
+  const a=solid(box()),b=sensorBody(solid(box(0,5,100,2))),w=world(a,b);
+  a.rules=[{id:'color',when:{kind:'collidesWith'},then:{kind:'changeColor',color:'#00ff00'}}];
+  setGravity(w,{x:0,y:10});collisionStep(w,0.6,true);
+  near(a.transform.position.y,3.6);near(a.behaviors.drift.vy,6);
+  assert.equal(a.shape.color,'#00ff00');assert.equal(isTouching(w,a),true);
+  collisionStep(w,0.6);near(a.transform.position.y,10.8);near(a.behaviors.drift.vy,12);
+});
+test('false and absent sensor flags retain exact legacy numerical response',()=>{
+  function sample(flag){const a=drift(solid(box(),0.5,0.7),10,2),b=box(5,0,2,100);
+    if(flag!==undefined){a.behaviors.physics.sensor=flag;setCollisionParts(b,[{...part(0,0,2,100),sensor:flag}]);}
+    step(world(a,b),1);return [a.transform.position,a.behaviors.drift,b.transform.position];}
+  assert.deepEqual(sample(false),sample());
+});
+test('sensor validation rejects malformed flags and codec preserves absence and booleans',()=>{
+  const state=createEditorState(),a=state.addNode('rect');
+  for(const sensor of [null,1,'true',{},[]]) {
+    assert.equal(copyBehavior({kind:'physics',sensor}),null);
+    assert.equal(state.setCollisionParts(a,[{...part(),sensor}]),false);
+  }
+  assert.equal(state.attachBehavior(a,{kind:'physics',sensor:true}),true);
+  assert.equal(state.setCollisionParts(a,[{...part(),sensor:false},{...part(2),sensor:true}]),true);
+  const data=serializeScene(state.root),copy=deserializeScene(data,name=>new Node(name));
+  assert.deepEqual(serializeScene(copy),data);copy.children[0].collisionParts[0].sensor=true;
+  assert.equal(a.collisionParts[0].sensor,false);
+});
+test('sensor collision events retain queue cap and retired partner protection',()=>{
+  const {a,b,w}=collisionScene(true);sensorBody(a);const c=box(5,0,2,100);c.tags=['wall'];w.addChild(c);
+  setQueueDepthLimit(a,0);
+  a.rules=[{id:'bounded',when:{kind:'collidesWith',filter:'tag',tag:'wall'},then:{kind:'sequence',actions:[
+    {kind:'changeVariable',variable:'hits',value:1},
+    {kind:'moveBy',dx:1,dy:0,seconds:1,easing:'linear'},
+    {kind:'moveBy',dx:100,dy:0,seconds:1,easing:'linear',queued:true},
+    {kind:'destroy',target:{kind:'tag',value:'wall'}}]}}];
+  collisionStep(w,0.4,true);near(getVariable(w,'hits'),1);
+  assert.equal(w.children.includes(b),false);assert.equal(w.children.includes(c),false);
+  a.behaviors.drift.vx=0;update(w,1);near(a.transform.position.x,5);
+  update(w,1);near(a.transform.position.x,5);
+});
+test('sensor replay is deterministic across mixed contacts gravity and event rules',()=>{
+  function replay(){const {a,b,w}=collisionScene(true);setCollisionParts(b,[{...part(0,0,2,100),sensor:true}]);
+    setGravity(w,{x:0,y:2});for(let i=0;i<60;i++)collisionStep(w,1/60,i===0);
+    return JSON.stringify(serializeScene(w));}
+  assert.equal(replay(),replay());
+});
+test('mounted body and per-part sensor checkboxes equal the shared code API',()=>{
+  const state=createEditorState(),node=state.addNode('rect'),doc=new Element('document');
+  doc.createElement=tag=>new Element(tag);const host=new Element('main');doc.append(host);
+  for(const id of ['viewport','tree','inspector','palette','tool-status','help']) {const e=new Element('div');e.id=id;host.append(e);}
+  const toolbar=new Element('div');host.append(toolbar);const query=doc.querySelector.bind(doc);
+  doc.querySelector=s=>s==='.toolbar'?toolbar:query(s);state.selectNode(node);createEditorUI(doc,state,{});
+  const button=text=>doc.all().find(e=>e.tag==='button'&&e.textContent===text);
+  const field=text=>doc.all().find(e=>e.tag==='label'&&e.children[0]===text)?.children.find(e=>e.tag==='input');
+  button('Attach Physics').onclick();let control=field('Physics sensor');
+  assert.equal(control.type,'checkbox');control.checked=true;control.onchange();
+  button('Add collision part').onclick();control=field('Sensor part');
+  assert.equal(control.type,'checkbox');control.checked=true;control.onchange();
+  const expected=createEditorState(),other=expected.addNode('rect');
+  expected.attachBehavior(other,{kind:'physics',mass:1,bounce:0,friction:0,gravityScale:1,sensor:true});
+  expected.setCollisionParts(other,[{x:0,y:0,w:100,h:64,sensor:true}]);
+  assert.deepEqual(node.behaviors,other.behaviors);assert.deepEqual(node.collisionParts,other.collisionParts);
+  control.checked=false;control.onchange();assert.equal(node.collisionParts[0].sensor,false);
+});
