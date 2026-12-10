@@ -1,6 +1,6 @@
 import { TARGETED_ACTIONS, resolveActionTargets } from './action-targets.js';
 import { resetVariableValues, conditionsPass, setVariable, changeVariable } from '../variables.js';
-import { startMove, cancelMove } from './movement.js';
+import { startMove, cancelMove, retireMove } from './movement.js';
 import { forgetOverlaps, matchesOverlap } from './collision.js';
 import { Node, copyTags } from '../node.js';
 
@@ -44,11 +44,11 @@ export function executeNodeAction(world, owner, action, retired) {
   for (const target of resolveActionTargets(world, owner, action.target, destroyed)) {
     // An earlier parent match can retire a later descendant in this same list.
     if (destroyed.has(target)) continue;
-    if (action.kind !== 'destroy') { count += Number(startMove(target, action)); continue; }
+    if (action.kind !== 'destroy') { count += Number(startMove(target, action, owner)); continue; }
     if (target === world) continue;
     const mark = node => {
       destroyed.add(node);
-      cancelMove(node);
+      retireMove(node);
       node.children.forEach(mark);
     };
     mark(target);
