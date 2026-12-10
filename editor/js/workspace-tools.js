@@ -160,7 +160,7 @@ export function snapMove(delta, size, origin = null) {
  * Read detached project-owned editing preferences. Missing fields gain defaults.
  * Invalid explicit values are rejected before a project or setting can change.
  * @param {object} root Scene root or project envelope.
- * @returns {{snapEnabled:boolean,gridSize:number,rotationStep:number}} Plain data.
+ * @returns {{snapEnabled:boolean,gridSize:number,rotationStep:number,gridType:string,nodeSnapThreshold:number}} Plain data.
  */
 export function readEditorSettings(root = {}) {
   const data = root.editorSettings ?? {};
@@ -177,7 +177,7 @@ export function readEditorSettings(root = {}) {
 /**
  * Update a workspace choice atomically. Existing positions are never moved.
  * @param {object} root Editable scene root.
- * @param {object} patch Any subset of snapEnabled, gridSize and rotationStep.
+ * @param {object} patch Any subset of snapEnabled, gridSize, rotationStep, gridType and nodeSnapThreshold.
  * @returns {boolean} Whether a valid setting changed.
  */
 export function setEditorSettings(root, patch) {
@@ -271,12 +271,14 @@ export function worldEntries(root, boundsFor = node => node.shape?.kind === 'tex
  * @param {object} moving Tentative world AABB. @param {object[]} targets Entries.
  * @param {object} node Dragged node. @param {number} threshold World units.
  * @param {boolean} suppressed Held Control key, independent of grid snapping.
+ * @param {object[]} excludedRoots Other moving roots, never stationary targets.
  * @returns {{dx:number,dy:number,guides:object[]}} Corrections and world guides.
  */
-export function snapBounds(moving, targets, node, threshold, suppressed = false) {
+export function snapBounds(moving, targets, node, threshold, suppressed = false, excludedRoots = []) {
   const excluded = new Set();
   function exclude(current) { excluded.add(current); current.children.forEach(exclude); }
   exclude(node);
+  excludedRoots.forEach(exclude);
   const guides = [], result = { dx: 0, dy: 0, guides };
   if (suppressed || threshold <= 0) return result;
   const ordered = targets.filter(row => !excluded.has(row.node) && row.node.shape)
@@ -303,14 +305,14 @@ export function snapBounds(moving, targets, node, threshold, suppressed = false)
  * @param {object} point Proposed local XY. @param {object} options Suppression and entries.
  * @returns {{position:object,guides:object[]}} Detached local origin and guides.
  */
-export function snapNodePlacement(root, node, point, { suppressed = false, entries = worldEntries(root) } = {}) {
+export function snapNodePlacement(root, node, point, { suppressed = false, entries = worldEntries(root), excludedRoots = [] } = {}) {
   const settings = readEditorSettings(root), row = entries.find(entry => entry.node === node);
   if (!settings.snapEnabled || !row) return { position: { ...point }, guides: [] };
   const p = row.parent;
   const world = { x: p.a * point.x + p.c * point.y + p.e, y: p.b * point.x + p.d * point.y + p.f };
   const original = nodeBounds(row), dx = world.x - row.matrix.e, dy = world.y - row.matrix.f;
   const moving = { left: original.left + dx, right: original.right + dx, top: original.top + dy, bottom: original.bottom + dy };
-  const attraction = snapBounds(moving, entries, node, settings.nodeSnapThreshold, suppressed);
+  const attraction = snapBounds(moving, entries, node, settings.nodeSnapThreshold, suppressed, excludedRoots);
   const localGrid = snapGridPoint(point, settings.gridSize);
   const grid = settings.gridType === 'isometric' ? snapGridPoint(world, settings.gridSize, 'isometric')
     : { x: p.a * localGrid.x + p.c * localGrid.y + p.e, y: p.b * localGrid.x + p.d * localGrid.y + p.f };
