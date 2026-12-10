@@ -337,7 +337,7 @@ test('spin advances composed sensor and one-way geometry',()=>{
   near(s.oneWay[0],Math.SQRT1_2);near(s.oneWay[1],Math.SQRT1_2);assert.equal(s.sensor,true);near(a.transform.rotation.z,Math.PI/2);
 });
 test('angular queue cap destroy retirement and spawn capacity remain protected',()=>{
-  const a=angularBox('a'),w=world(a);setQueueDepthLimit(a,1);
+  const a=angularBox('a',0,0,10,10,{traction:true}),w=world(a);setQueueDepthLimit(a,1);
   const action={kind:'rotateBy',degrees:90,seconds:1,easing:'linear'};
   startMove(a,action);assert.equal(startMove(a,{...action,queued:true}),true);assert.equal(startMove(a,{...action,queued:true}),false);
   assert.equal(executeNodeAction(w,a,{kind:'destroy'}),1);assert.equal(startMove(a,action),false);assert.equal(readQueueState(a).channels.rotation.running,null);
@@ -435,9 +435,9 @@ test('traction chosen part mass composes with origin inertia',()=>{
 });
 for(const sign of [-1,1])test('hinge speed motor drives translating traction wheel '+sign,()=>{
   const {wheel,root}=rollingFixture();
-  const axle=physics(shape('circle'),{gravityScale:0});axle.id='axle';axle.shape.r=0.1;root.addChild(axle);
+  const axle=physics(shape('circle'),{gravityScale:0,sensor:true});axle.id='axle';axle.shape.r=0.1;root.addChild(axle);
   addJoint(root,{name:'Drive',kind:'HINGE',a:{nodeId:axle.id},b:{nodeId:wheel.id},motorEnabled:true,motorSpeed:sign*90});
-  for(let i=0;i<1800;i++)step(root,1/60);
+  for(let i=0;i<3600;i++)step(root,1/60);
   assert.ok(wheel.transform.position.x*sign>20);
   assert.ok(wheel.behaviors.drift.vx*sign>1.5);
   near(wheel.behaviors.drift.vx,wheel.behaviors.physics.spin,1e-4);
@@ -459,4 +459,46 @@ test('traction replay is deterministic across serialization boundary',()=>{
   const replay=()=>{const w=deserializeScene(saved,n=>new Node(n)),states=[];
     for(let i=0;i<240;i++){step(w,[0.01,0.02,0.015][i%3]);states.push(serializeScene(w));}return states;};
   assert.deepEqual(replay(),replay());
+});
+
+/** Pair permissions gate rolling before an impulse or a Drift can be created. */
+test('traction obeys mutual body and part collision layer gates',()=>{
+  for(const part of [false,true]){
+    const {wheel,floor,root}=rollingFixture({spin:3});root.collisionLayers=['Default','Ghost'];
+    if(part)wheel.collisionParts=[{x:0,y:0,w:1,h:2,layer:'Ghost'}];
+    else wheel.collisionLayer='Ghost';
+    floor.collidesWithLayers=['Default'];collectTouches(root,1);
+    assert.equal(wheel.behaviors.drift,undefined);near(wheel.behaviors.physics.spin,3);
+    floor.collidesWithLayers=['Ghost'];collectTouches(root,1);assert.ok(wheel.behaviors.drift.vx>0);
+  }
+});
+test('moving nonphysics platform contributes measured relative surface velocity',()=>{
+  const {wheel,floor,root}=rollingFixture();drift(floor,2,0);
+  for(let i=0;i<1200;i++)step(root,1/60);
+  near(wheel.behaviors.drift.vx-wheel.behaviors.physics.spin,2,1e-6);
+  near(floor.behaviors.drift.vx,2);assert.ok(wheel.transform.position.x>1);
+});
+test('two angular endpoints share equal opposite rolling momentum',()=>{
+  const a=physics(shape(),{angularResponse:true,traction:true,spin:3,friction:1});
+  const b=physics(shape('circle',0,2),{angularResponse:true});
+  collectTouches(world(a,b),1);
+  near(a.behaviors.drift.vx+b.behaviors.drift.vx,0);
+  near(a.behaviors.drift.vx,0.5*(1-Math.exp(-1)));
+  near(a.behaviors.drift.vx-b.behaviors.drift.vx-a.behaviors.physics.spin-b.behaviors.physics.spin,-3*Math.exp(-1));
+});
+test('rolling clamp is no-slip budget not the impact spin clamp',()=>{
+  const {wheel,root}=rollingFixture({spin:1000});collectTouches(root,1);
+  assert.ok(1000-wheel.behaviors.physics.spin>MAX_CONTACT_SPIN_CHANGE);
+  near(wheel.behaviors.physics.spin-wheel.behaviors.drift.vx,1000*Math.exp(-1));
+});
+test('collision remains final over an impossible traction hinge projection',()=>{
+  const {wheel,root}=rollingFixture({spin:3});
+  addJoint(root,{name:'Pin',kind:'HINGE',a:{x:0,y:0.5},b:{nodeId:wheel.id}});
+  for(let i=0;i<30;i++){step(root,1/60);assert.ok(wheel.transform.position.y<=1e-8);}
+});
+test('hinge locked limits outrank outward motor drive with traction enabled',()=>{
+  const {wheel,root}=rollingFixture();
+  addJoint(root,{name:'Locked',kind:'HINGE',a:{x:0,y:0},b:{nodeId:wheel.id},minAngle:0,maxAngle:0,motorEnabled:true,motorSpeed:90});
+  for(let i=0;i<120;i++)step(root,1/60);
+  near(wheel.transform.rotation.z,0);near(wheel.behaviors.physics.spin ?? 0,0);near(wheel.transform.position.x,0);
 });
