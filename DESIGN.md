@@ -270,3 +270,16 @@ six; absent asset history means an empty history.
 Snap falloff, alignment-operation snapping, scene or camera bounds, hexagonal
 and custom grids, per-layer or per-node exclusions, history labels and diffs,
 exporting or archiving older snapshots and larger caps remain open ground.
+
+### Completed content versus transient drawing previews
+
+December 10, 2026. A new layered drawing enters the catalog as one initial
+state through importDrawing, without inventing an earlier PNG-only state.
+Completed scene-paint publications share the same bounded snapshot writer as
+catalog replacement. Pointer previews update only the browser composite, not
+portable content or asset history; cancellation therefore creates no snapshot.
+Publishing identical committed data again is a no-op for content history.
+Explicit catalog overwrites still append their previous state. Restore and
+plain-image replacement invalidate any live browser surface so cached pixels
+can never hide the restored portable content. This clarifies the live painting
+seam without changing the separate brush and workspace undo boundaries.
