@@ -707,3 +707,17 @@ for(const schedule of [[1/20,1/240],[0.0166,0.0167,0.0167,0.0083,0.0333],[1/1000
     near(n.transform.position.x,700);near(vx,0);near(vy,0);
   });
 }
+
+/** A linear rail motor may feed ordinary contact traction, never direct torque. */
+for(const [name,deltas] of Object.entries({fixed:[1/60],varying:[1/120,1/30,1/50]}))test('slider motor coexists with admitted traction contact '+name,()=>{
+  const {wheel,root}=rollingFixture();
+  addJoint(root,{name:'Powered rail',kind:'SLIDER',a:{x:0,y:0},b:{nodeId:wheel.id},
+    motorEnabled:true,motorSpeed:3,motorStrength:10});
+  for(let i=0;i<1200;i++)step(root,deltas[i%deltas.length]);
+  assert.ok(wheel.transform.position.x>10);assert.ok(wheel.behaviors.drift.vx>1);
+  assert.ok(wheel.behaviors.physics.spin>1,'contact, not the motor, supplies wheel spin');
+  near(wheel.transform.position.y,0,1e-5);
+  const saved=serializeScene(root),restored=deserializeScene(saved,name=>new Node(name));
+  for(let i=0;i<90;i++){const dt=deltas[i%deltas.length];step(root,dt);step(restored,dt);}
+  assert.deepEqual(serializeScene(restored),serializeScene(root));
+});
