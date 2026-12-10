@@ -544,15 +544,15 @@ test('negative touch exact names and tags ignore touching nonmatches', () => {
 });
 test('negative touch uses true oriented rectangles and inclusive circle contact', () => {
   const { root, owner, other } = touchingFixture();
-  owner.shape = { kind: 'rect', width: 100, height: 4, color: '#ffffff' };
+  owner.shape = { kind: 'rect', w: 100, h: 4, color: '#ffffff' };
   owner.transform.rotation.z = Math.PI / 4;
-  other.shape = { kind: 'circle', radius: 2, color: '#ffffff' };
+  other.shape = { kind: 'circle', r: 2, color: '#ffffff' };
   other.transform.position.x = 30; other.transform.position.y = -30;
   collectTouches(root);
   assert.equal(conditionsPass(root, [clearOf({})], 'ALL', owner), true);
   other.transform.position.y = 30; collectTouches(root);
   assert.equal(conditionsPass(root, [clearOf({})], 'ALL', owner), false);
-  owner.shape = { kind: 'circle', radius: 2, color: '#ffffff' };
+  owner.shape = { kind: 'circle', r: 2, color: '#ffffff' };
   owner.transform.rotation.z = 0;
   other.transform.position.x = 4; other.transform.position.y = 0; collectTouches(root);
   assert.equal(conditionsPass(root, [clearOf({})], 'ALL', owner), false);
