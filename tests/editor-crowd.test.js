@@ -270,3 +270,20 @@ test('visual controls and code API agree for rule paste, rename, tags and every 
   vs.selectNodes(vn.slice(0,2)); refresh();
   for(const button of visual.doc.querySelector('#inspector').all().filter(n=>n.tagName==='button'&&/^Distribute /.test(n.textContent))) assert.equal(button.disabled,true);
 });
+
+/** Actual production inspector handlers and code share angular validation. */
+test('angular inspector toggle and spin field exactly match code API',()=>{
+  const visual=uiFixture(),code=createEditorState();
+  const a=visual.activate('rect'),b=code.addNode('rect');
+  const click=label=>{const e=visual.doc.querySelector('#inspector').all().find(n=>n.tagName==='button'&&n.textContent===label);assert.ok(e,label);e.onclick();};
+  click('Attach Physics');visual.api.refresh();
+  code.attachBehavior(b,{kind:'physics',mass:1,bounce:0,friction:0,gravityScale:1});
+  const toggle=visual.field('Angular response');assert.ok(toggle);assert.equal(toggle.checked,false);
+  toggle.checked=true;toggle.onchange();visual.api.refresh();
+  code.attachBehavior(b,{...b.behaviors.physics,angularResponse:true});
+  const field=visual.field('Spin (rad/s)');assert.ok(field);field.value='-1.25';field.onchange();
+  code.attachBehavior(b,{...b.behaviors.physics,spin:-1.25});assert.deepEqual(a.behaviors,b.behaviors);
+  const before=structuredClone(a.behaviors);field.value='Infinity';field.onchange();assert.deepEqual(a.behaviors,before);
+  visual.api.refresh();const off=visual.field('Angular response');off.checked=false;off.onchange();
+  code.attachBehavior(b,{...b.behaviors.physics,angularResponse:false});assert.deepEqual(a.behaviors,b.behaviors);
+});
