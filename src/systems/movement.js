@@ -237,6 +237,7 @@ export function startMove(node, definition, owner = node) {
   const channels = glides.get(node) ?? {};
   // Detach definitions now, but capture relative endpoints only at segment start.
   if (action.queued && channels[channel]) {
+    if (queueDepthError(node, action)) return false;
     (channels[channel].queue ??= []).push({ action, owner });
     return true;
   }
@@ -259,6 +260,75 @@ export function startMove(node, definition, owner = node) {
   if (Object.keys(channels).length) glides.set(node, channels);
   else glides.delete(node);
   return true;
+}
+
+
+/**
+ * Read a detached live snapshot without advancing the play clock. Channel order
+ * is stable, waiting entries are FIFO, and elapsed/remaining are seconds. The
+ * inspector uses this API rather than inspecting private runtime records. Copies
+ * prevent UI callers from editing live actions, targets or loop flags by alias.
+ * @param {object} node Live node in either player.
+ * @returns {object} Node identity, optional cap, and all three channel snapshots.
+ */
+export function readQueueState(node) {
+  const channels = glides.get(node) ?? {};
+  const describe = action => action ? JSON.parse(JSON.stringify(action)) : null;
+  return { nodeId: node?.id ?? null, limit: node?.queueDepthLimit ?? null,
+    channels: Object.fromEntries(['position', 'rotation', 'scale'].map(channel => {
+      const running = channels[channel];
+      return [channel, { running: running ? { action: describe(running.action),
+        elapsed: running.elapsed, remaining: Math.max(0, running.seconds - running.elapsed),
+        progress: running.seconds === 0 ? 1 : running.elapsed / running.seconds } : null,
+        queued: (running?.queue ?? []).map(entry => describe(entry.action)) }];
+    })) };
+}
+
+/**
+ * Set one waiting-depth cap shared independently by each channel on a node.
+ * Undefined removes the setting. Lowering a cap never deletes accepted work;
+ * subsequent enqueues reject until there is room. A running segment is free.
+ * @param {object} node Authoring or live node. @param {number|undefined} limit Cap.
+ * @returns {boolean} True after a valid change. Invalid settings throw atomically.
+ */
+export function setQueueDepthLimit(node, limit) {
+  if (!node || (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 0))) {
+    throw new TypeError('Queue depth limit must be a nonnegative safe integer or absent.');
+  }
+  if (limit === undefined) delete node.queueDepthLimit;
+  else node.queueDepthLimit = limit;
+  return true;
+}
+
+/**
+ * Explain admission before mutation. Replacement keeps its existing power and
+ * never consumes a waiting slot. The result is suitable for visible feedback.
+ * @param {object} node Recipient. @param {object} action Transform definition.
+ * @returns {string|null} Rejection reason, or null when the cap allows dispatch.
+ */
+export function queueDepthError(node, action) {
+  if (!action?.queued) return null;
+  const channel = action.kind?.startsWith('move') ? 'position'
+    : action.kind?.startsWith('rotate') ? 'rotation' : 'scale';
+  const running = glides.get(node)?.[channel];
+  return running && node.queueDepthLimit !== undefined
+    && (running.queue?.length ?? 0) >= node.queueDepthLimit
+    ? 'Queue depth limit reached for ' + channel + ' (' + node.queueDepthLimit + ').' : null;
+}
+
+/**
+ * Enqueue through the same core as rules with a plain admission receipt. No
+ * rejected segment ever enters a channel. Existing boolean helpers remain
+ * compatible; callers needing a reason use this API, including the inspector.
+ * @param {object} node Recipient. @param {object} action Segment definition.
+ * @param {object} [owner=node] Rule actor for destruction retirement.
+ * @returns {{accepted:boolean,reason:string}} Admission receipt.
+ */
+export function enqueueMove(node, action, owner = node) {
+  const reason = queueDepthError(node, action);
+  if (reason) return { accepted: false, reason };
+  const accepted = startMove(node, action, owner);
+  return { accepted, reason: accepted ? '' : 'Invalid or retired movement recipient or action.' };
 }
 
 /** Cancel all property channels at their current values, including Stop rules. */
@@ -406,7 +476,8 @@ function advanceMove(node, dt) {
       if (t !== 1) break;
       const queue = glide.queue ?? [];
       // Re-entry is an ordinary tail entry; each turn recaptures relative bases.
-      if (glide.action?.loop && !retiredMovers.has(glide.owner)) {
+      if (glide.action?.loop && !retiredMovers.has(glide.owner)
+          && (node.queueDepthLimit === undefined || queue.length < node.queueDepthLimit)) {
         queue.push({ action: glide.action, owner: glide.owner });
       }
       delete channels[channel];
