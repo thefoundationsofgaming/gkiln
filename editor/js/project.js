@@ -1,3 +1,4 @@
+import { copyCollisionParts } from '../../src/collision-parts.js';
 import { spawnAction } from '../../src/systems/rules.js';
 import { validateDrawing } from '../../src/drawing.js';
 import { actionEntries, listSequencePresets } from '../../src/rule-authoring.js';
@@ -51,6 +52,7 @@ export function snapshotNode(node) {
     const { position, rotation, scale } = node.transform;
     return {
       name: node.name,
+      ...(node.collisionParts !== undefined && { collisionParts: copyCollisionParts(node.collisionParts) }),
       tags: copyTags(node.tags),
       ...(node.queueDepthLimit !== undefined && { queueDepthLimit: node.queueDepthLimit }),
       position: { ...position },
@@ -144,6 +146,7 @@ export function validateProject(project) {
         || (node.scale !== undefined && !vector(node.scale)) || !Array.isArray(node.children)) return false;
     try { if (hasTags && !Array.isArray(node.tags)) return false; copyTags(node.tags); } catch { return false; }
     if (node.queueDepthLimit !== undefined && (!Number.isSafeInteger(node.queueDepthLimit) || node.queueDepthLimit < 0)) return false;
+    try { copyCollisionParts(node.collisionParts); } catch { return false; }
     if (node.assetId !== undefined && !assetIds.has(node.assetId)) return false;
     if (node.shape !== undefined) {
       const shape = node.shape;
@@ -229,6 +232,7 @@ export function validateProject(project) {
   }
   function withTags(node) {
     return { ...node, tags: copyTags(node.tags),
+      ...(node.collisionParts !== undefined && { collisionParts: copyCollisionParts(node.collisionParts) }),
       rules: (node.rules ?? []).map(rule => ({ ...rule, then: withActionTags(rule.then) })),
       children: node.children.map(withTags) };
   }
@@ -254,6 +258,7 @@ export function deserializeScene(json, nodeFactory) {
     if (data.rules.length) node.rules = data.rules.map(copyRule);
     if (data.assetId !== undefined) node.assetId = data.assetId;
     if (data.shape) node.shape = { ...data.shape };
+    if (data.collisionParts !== undefined) node.collisionParts = copyCollisionParts(data.collisionParts);
     if (data.behaviors.length) {
       node.behaviors = Object.fromEntries(data.behaviors.map(behavior => [behavior.kind, { ...behavior }]));
     }
