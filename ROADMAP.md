@@ -226,3 +226,12 @@ speed actions, SPRING hinge, limit bounce, rotational sweep, spawn-recipe joints
 per-part joint mass, center of mass and rolling from spin remain open ground.
 Node templates carry angular state but do not create project joint endpoints.
 No new dependency or schema change is required.
+
+
+## Rules drive hinge motors milestone
+
+December 10, 2026. The Rules panel and shared code API now author setJointMotorSpeed. Required finite speed is entered in degrees per second and stored in radians per second. Optional on preserves enabled state when absent, or explicitly enables or disables. A plain hinge gets an enabled motor, authored speed and default strength on first use; explicit off still wins. Enabled zero speed brakes relative spin to zero and holds rather than selecting an angle.
+
+The rule's acting node addresses every live hinge attached at either endpoint, with no joint-name or node-selector targeting. Missing hinges warn once per firing and do nothing. This warning is explicit for the new motor rule; older impossible movement targets remain silent. Writes affect the next movement pass. Existing key consumption, condition rechecks, ordered rules, origin-inertia sharing, retirement, limits and collision authority remain unchanged. Real simulation, codec, replay and mounted panel handlers execute in ordinary CI. No dependency or schema change is introduced.
+
+Open ground: joint name selectors, position servos, slider motors, a separate MOTOR kind, SPRING hinge, limit bounce, rotational sweep, spawn-recipe joints, per-part mass in joints, center of mass, rolling from spin and residual-time multi-impact integration.
