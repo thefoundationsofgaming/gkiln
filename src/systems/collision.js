@@ -456,7 +456,11 @@ export function collectTouches(world, dt = 0) {
   const collisionEdges = overlapEdges(before,current);
   for (const pair of collisionEdges.begins) {
     const speed = strengths.get(pair[0])?.get(pair[1]);
-    if (speed !== undefined) Object.defineProperty(pair,'impactSpeed',{value:speed,configurable:true});
+    // A swept solver pair may already own immutable strength metadata. Reuse
+    // it instead of redefining it when rotation separates the settled shapes.
+    if (speed !== undefined && !Object.hasOwn(pair,'impactSpeed')) {
+      Object.defineProperty(pair,'impactSpeed',{value:speed,configurable:true});
+    }
   }
   Object.defineProperty(pairs,'collisionEdges',{value:collisionEdges});
   impacts.delete(world);
