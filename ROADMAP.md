@@ -150,3 +150,15 @@ Deterministic ordinary CI covers contacts, events, impact gates, sensors,
 one-way passage, codec, replay and mounted inspector parity. No schema change
 or dependency is needed. Hinges, motors, angular dynamics, per-part mass,
 rotational sweep, limit bounce and spawn-recipe joints remain open ground.
+
+
+## Per-part mass milestone
+
+December 10, 2026. Optional positive finite collision-part mass now weights
+the chosen contact correction while absent values retain whole-node behavior.
+The inspector has a blank-inherit field beside the shared code API. Codec,
+snapshots and spawn templates preserve the optional data without a schema bump
+or dependency. Gravity, node-owned bounce and friction, and whole-node joints
+are unchanged. No center of mass, torque or tipping is implied. Hinges, motors,
+angular dynamics, rotational sweep, limit bounce, spawn-recipe joints and
+per-part mass flowing into joints remain open ground.
