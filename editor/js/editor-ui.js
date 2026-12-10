@@ -535,7 +535,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     const panel = doc.createElement('fieldset'), title = doc.createElement('legend');
     title.textContent = 'Collision sub-shapes'; panel.append(title);
     const help = doc.createElement('p');
-    help.textContent = 'Local rectangles replace collision only. Empty uses the visible shape. Sensor part detects without response. One-way part exposes local top only, sides and below pass. Body one-way is the default until a part overrides it. Code: state.setCollisionParts(node, [{x:0,y:0,w:100,h:64,oneWay:true,layer:"Shield"}]); Omit layer to inherit the body. Unknown part names fail closed and warn above.';
+    help.textContent = 'Local rectangles replace collision only. Empty uses the visible shape. Sensor part detects without response. One-way part exposes local top only, sides and below pass. Body one-way is the default until a part overrides it. Code: state.setCollisionParts(node, [{x:0,y:0,w:100,h:64,oneWay:true,layer:"Shield",mass:10}]); Omit layer or mass to inherit the body. Part mass weights contact correction only, not gravity, joints or torque. Unknown part names fail closed and warn above.';
     panel.append(help);
     const parts = node.collisionParts ?? [];
     parts.forEach((part,index) => {
@@ -554,6 +554,21 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         };
         label.append(name,input); row.append(label);
       }
+      // Blank deletes the override instead of freezing today's inherited value.
+      const massLabel = doc.createElement('label'), mass = doc.createElement('input');
+      mass.type = 'number'; mass.step = 'any'; mass.placeholder = 'Inherit body mass';
+      mass.value = part.mass ?? '';
+      mass.setAttribute('aria-label','Part '+(index+1)+' mass');
+      mass.oninput = () => {
+        if (playing) return;
+        const next = structuredClone(node.collisionParts);
+        if (mass.value === '') delete next[index].mass;
+        else next[index].mass = mass.valueAsNumber;
+        const ok = state.setCollisionParts(node,next);
+        mass.setCustomValidity(ok ? '' : 'Mass must be positive and finite, or blank to inherit.');
+        if (ok) assetHooks.changed?.();
+      };
+      massLabel.append('Part mass (blank inherits body)',mass); row.append(massLabel);
       // Blank is inheritance, not an explicit Default, so old projects stay sparse.
       const layerLabel = doc.createElement('label'), layer = doc.createElement('select');
       layer.setAttribute('aria-label','Part '+(index+1)+' layer');
