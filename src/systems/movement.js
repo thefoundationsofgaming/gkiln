@@ -149,18 +149,61 @@ const actionAxes = Object.freeze({ moveBy: ['dx', 'dy'], moveTo: ['x', 'y'],
  * @returns {object|null} Plain settings, or null without mutation.
  */
 export function copyMoveAction(data) {
+  if (data?.kind === 'cancelQueuedByLabel') {
+    if (typeof data.label !== 'string' || !data.label.trim()) return null;
+    try {
+      const target = copyActionTarget(data.target);
+      return { kind: data.kind, label: data.label, ...(target !== undefined && { target }) };
+    } catch { return null; }
+  }
   const { kind, seconds, easing } = data ?? {};
   const axes = actionAxes[kind];
   if (!axes || !Number.isFinite(seconds) || seconds < 0
       || !MOVE_EASINGS.includes(easing) || !axes.every(key => Number.isFinite(data[key]))) return null;
   if (kind === 'scaleBy' && scaleByError(data)) return null;
-  const isMove = kind === 'moveBy' || kind === 'moveTo';
-  if (data.queued !== undefined && (!isMove || typeof data.queued !== 'boolean')) return null;
+  if (queueActionError(data)) return null;
   let target;
   try { target = copyActionTarget(data.target); } catch { return null; }
   return { ...Object.fromEntries([['kind', kind], ...axes.map(key => [key, data[key]]),
     ['seconds', seconds], ['easing', easing]]), ...(target !== undefined && { target }),
-    ...(data.queued !== undefined && { queued: data.queued }) };
+    ...(data.queued !== undefined && { queued: data.queued }),
+    ...(data.label !== undefined && { label: data.label }),
+    ...(data.loop !== undefined && { loop: data.loop }) };
+}
+
+/**
+ * Explain invalid queue metadata before any target can be mutated.
+ * Labels are exact nonblank strings, meaningful only with queued enabled.
+ * Loop is plain data on a queued segment, never a separate runtime plan.
+ * @param {object} action Serializable transform action.
+ * @returns {string|null} Plain rejection suitable for code and editor feedback.
+ */
+export function queueActionError(action) {
+  if (action.kind === 'cancelQueuedByLabel') return null;
+  if (action.queued !== undefined && typeof action.queued !== 'boolean') return 'Queued must be a boolean.';
+  if (action.label !== undefined && (!action.queued || typeof action.label !== 'string' || !action.label.trim())) {
+    return 'A label requires a queued action and a nonblank string name.';
+  }
+  if (action.loop !== undefined && (!action.queued || typeof action.loop !== 'boolean')) {
+    return 'Loop requires a queued action and a boolean flag.';
+  }
+  return null;
+}
+
+/**
+ * Remove matching waiting entries across all channels, preserving active work.
+ * A running labeled loop is not a waiting entry: cancel it while it waits behind
+ * another segment, or use replacement or Stop to end its active turn.
+ * @param {object} node Disposable target node.
+ * @param {string} label Exact serialized sequence name.
+ * @returns {boolean} Whether a well-formed cancellation was accepted.
+ */
+export function cancelQueuedOnNode(node, label) {
+  if (!node?.transform || typeof label !== 'string' || !label.trim() || retiredMovers.has(node)) return false;
+  for (const glide of Object.values(glides.get(node) ?? {})) {
+    if (glide.queue) glide.queue = glide.queue.filter(entry => entry.action.label !== label);
+  }
+  return true;
 }
 
 /**
@@ -168,21 +211,24 @@ export function copyMoveAction(data) {
  * Rotation input is degrees; stored local rotation.z remains unwrapped radians.
  * Position, rotation and scale never cancel each other. Invalid input does nothing.
  * @param {object} node Disposable play node, not the editing workspace.
- * Queued position actions wait FIFO; replacement discards the entire plan.
+ * Queued actions wait FIFO per channel; replacement discards only that plan.
  * Relative endpoints use the landing position, not the position when enqueued.
  * @param {object} definition Serializable transform action settings.
  * @param {object} [owner=node] Owner used for silent retirement of waiting work.
  * @returns {boolean} Whether the action was accepted.
  */
 export function startMove(node, definition, owner = node) {
+  const error = definition && queueActionError(definition);
+  if (error) throw new TypeError(error);
   const action = copyMoveAction(definition);
   if (!node?.transform || !action || retiredMovers.has(node) || retiredMovers.has(owner)) return false;
+  if (action.kind === 'cancelQueuedByLabel') return cancelQueuedOnNode(node, action.label);
   const channel = action.kind.startsWith('move') ? 'position'
     : action.kind.startsWith('rotate') ? 'rotation' : 'scale';
   const channels = glides.get(node) ?? {};
   // Detach definitions now, but capture relative endpoints only at segment start.
-  if (action.queued && channels.position) {
-    (channels.position.queue ??= []).push({ action, owner });
+  if (action.queued && channels[channel]) {
+    (channels[channel].queue ??= []).push({ action, owner });
     return true;
   }
   const vector = node.transform[channel];
@@ -197,9 +243,9 @@ export function startMove(node, definition, owner = node) {
       : [action.x, action.y];
   if (![...from, ...to].every(Number.isFinite)) return false;
   delete channels[channel];
-  if (action.seconds === 0) axes.forEach((axis, i) => { vector[axis] = to[i]; });
+  if (action.seconds === 0 && !action.loop) axes.forEach((axis, i) => { vector[axis] = to[i]; });
   else channels[channel] = { axes, from, to, seconds: action.seconds,
-    easing: action.easing, elapsed: 0 };
+    easing: action.easing, elapsed: 0, action, owner };
   // Empty records are removed so finished nodes retain no pending runtime work.
   if (Object.keys(channels).length) glides.set(node, channels);
   else glides.delete(node);
@@ -245,55 +291,55 @@ function moveById(world, id, action) {
  * Glide by a local offset through the rule core.
  * @param {object} world Play tree advanced by update.
  * @param {string} id Stable owner ID.
- * @param {{dx:number,dy:number,seconds:number,easing?:string,queued?:boolean}} options Settings.
+ * @param {{dx:number,dy:number,seconds:number,easing?:string,queued?:boolean,label?:string,loop?:boolean}} options Settings.
  * @returns {boolean} Whether accepted.
  */
-export function moveBy(world, id, { dx, dy, seconds, easing = 'linear', target, queued }) {
-  return moveById(world, id, { kind: 'moveBy', dx, dy, seconds, easing, ...(target !== undefined && { target }), ...(queued !== undefined && { queued }) });
+export function moveBy(world, id, { dx, dy, seconds, easing = 'linear', target, queued, label, loop }) {
+  return moveById(world, id, { kind: 'moveBy', dx, dy, seconds, easing, ...(target !== undefined && { target }), ...(queued !== undefined && { queued }), ...(label !== undefined && { label }), ...(loop !== undefined && { loop }) });
 }
 
 /**
  * Glide to a local position through the rule core.
  * @param {object} world Play tree.
  * @param {string} id Stable owner ID.
- * @param {{x:number,y:number,seconds:number,easing?:string,queued?:boolean}} options Settings.
+ * @param {{x:number,y:number,seconds:number,easing?:string,queued?:boolean,label?:string,loop?:boolean}} options Settings.
  * @returns {boolean} Whether accepted.
  */
-export function moveTo(world, id, { x, y, seconds, easing = 'linear', target, queued }) {
-  return moveById(world, id, { kind: 'moveTo', x, y, seconds, easing, ...(target !== undefined && { target }), ...(queued !== undefined && { queued }) });
+export function moveTo(world, id, { x, y, seconds, easing = 'linear', target, queued, label, loop }) {
+  return moveById(world, id, { kind: 'moveTo', x, y, seconds, easing, ...(target !== undefined && { target }), ...(queued !== undefined && { queued }), ...(label !== undefined && { label }), ...(loop !== undefined && { loop }) });
 }
 
 /**
  * Turn by signed degrees without wrapping, allowing multi-turn spins.
  * @param {object} world Play tree.
  * @param {string} id Stable owner ID.
- * @param {{degrees:number,seconds:number,easing?:string}} options Settings.
+ * @param {{degrees:number,seconds:number,easing?:string,queued?:boolean,label?:string,loop?:boolean}} options Settings.
  * @returns {boolean} Whether accepted by the shared rule core.
  */
-export function rotateBy(world, id, { degrees, seconds, easing = 'linear', target }) {
-  return moveById(world, id, { kind: 'rotateBy', degrees, seconds, easing, ...(target !== undefined && { target }) });
+export function rotateBy(world, id, { degrees, seconds, easing = 'linear', target, queued, label, loop }) {
+  return moveById(world, id, { kind: 'rotateBy', degrees, seconds, easing, ...(target !== undefined && { target }), ...(queued !== undefined && { queued }), ...(label !== undefined && { label }), ...(loop !== undefined && { loop }) });
 }
 
 /**
  * Turn to absolute local degrees, not a shortest-arc or normalized angle.
  * @param {object} world Play tree.
  * @param {string} id Stable owner ID.
- * @param {{degrees:number,seconds:number,easing?:string}} options Settings.
+ * @param {{degrees:number,seconds:number,easing?:string,queued?:boolean,label?:string,loop?:boolean}} options Settings.
  * @returns {boolean} Whether accepted by the shared rule core.
  */
-export function rotateTo(world, id, { degrees, seconds, easing = 'linear', target }) {
-  return moveById(world, id, { kind: 'rotateTo', degrees, seconds, easing, ...(target !== undefined && { target }) });
+export function rotateTo(world, id, { degrees, seconds, easing = 'linear', target, queued, label, loop }) {
+  return moveById(world, id, { kind: 'rotateTo', degrees, seconds, easing, ...(target !== undefined && { target }), ...(queued !== undefined && { queued }), ...(label !== undefined && { label }), ...(loop !== undefined && { loop }) });
 }
 
 /**
  * Glide both absolute local scale axes; zero and negative values remain legal.
  * @param {object} world Play tree.
  * @param {string} id Stable owner ID.
- * @param {{x:number,y:number,seconds:number,easing?:string}} options Settings.
+ * @param {{x:number,y:number,seconds:number,easing?:string,queued?:boolean,label?:string,loop?:boolean}} options Settings.
  * @returns {boolean} Whether accepted by the shared rule core.
  */
-export function scaleTo(world, id, { x, y, seconds, easing = 'linear', target }) {
-  return moveById(world, id, { kind: 'scaleTo', x, y, seconds, easing, ...(target !== undefined && { target }) });
+export function scaleTo(world, id, { x, y, seconds, easing = 'linear', target, queued, label, loop }) {
+  return moveById(world, id, { kind: 'scaleTo', x, y, seconds, easing, ...(target !== undefined && { target }), ...(queued !== undefined && { queued }), ...(label !== undefined && { label }), ...(loop !== undefined && { loop }) });
 }
 
 /**
@@ -313,19 +359,19 @@ export function scaleByError(data) {
 
 /**
  * Multiply current local scale X and Y over play seconds through the rule core.
- * Factors of one are legal timed no-ops. Z is untouched. No queue is supported:
- * either scale action replaces the running scale channel from its current value.
+ * Factors of one are legal timed no-ops. Z is untouched. Optional queued, label
+ * and loop settings use the same per-channel scheduler as position and rotation.
  * Invalid factors throw plainly before target dispatch and cannot mutate a node.
  * @param {object} world Disposable play tree advanced by update.
  * @param {string} id Stable rule owner ID, with optional exact-name or tag targets.
- * @param {{x:number,y:number,seconds:number,easing?:string,target?:object}} options Factors and timing.
+ * @param {{x:number,y:number,seconds:number,easing?:string,target?:object,queued?:boolean,label?:string,loop?:boolean}} options Factors and timing.
  * @returns {boolean} Whether at least one recipient accepted the action.
  * @throws {RangeError} If either factor is not a finite positive number.
  */
-export function scaleBy(world, id, { x, y, seconds, easing = 'linear', target }) {
+export function scaleBy(world, id, { x, y, seconds, easing = 'linear', target, queued, label, loop }) {
   const error = scaleByError({ x, y });
   if (error) throw new RangeError(error);
-  return moveById(world, id, { kind: 'scaleBy', x, y, seconds, easing, ...(target !== undefined && { target }) });
+  return moveById(world, id, { kind: 'scaleBy', x, y, seconds, easing, ...(target !== undefined && { target }), ...(queued !== undefined && { queued }), ...(label !== undefined && { label }), ...(loop !== undefined && { loop }) });
 }
 
 /** Advance each channel from captured endpoints, assigning exact final values. */
@@ -334,11 +380,13 @@ function advanceMove(node, dt) {
   if (!channels) return;
   for (const [channel, first] of Object.entries(channels)) {
     let glide = first, remaining = dt;
+    // Bound zero-time loop turns per pass without retaining a second plan.
+    let instantTurns = (first.queue?.length ?? 0) + 1;
     while (glide) {
       const used = Math.min(remaining, glide.seconds - glide.elapsed);
       remaining -= used;
       glide.elapsed = Math.min(glide.seconds, glide.elapsed + used);
-      const t = glide.elapsed / glide.seconds;
+      const t = glide.seconds === 0 ? 1 : glide.elapsed / glide.seconds;
       const u = glide.easing === 'ease-in' ? t * t
         : glide.easing === 'ease-out' ? t * (2 - t)
         : glide.easing === 'smooth' ? t * t * (3 - 2 * t) : t;
@@ -348,6 +396,10 @@ function advanceMove(node, dt) {
       });
       if (t !== 1) break;
       const queue = glide.queue ?? [];
+      // Re-entry is an ordinary tail entry; each turn recaptures relative bases.
+      if (glide.action?.loop && !retiredMovers.has(glide.owner)) {
+        queue.push({ action: glide.action, owner: glide.owner });
+      }
       delete channels[channel];
       // Drain invalid owners and instantaneous segments, carrying frame overshoot.
       // This avoids a frame-sized gap and makes choreography independent of FPS.
@@ -357,6 +409,9 @@ function advanceMove(node, dt) {
         if (!retiredMovers.has(candidate.owner)) { entry = candidate; break; }
       }
       if (!entry) break;
+      // Restore this record before dispatch so other channels survive even when
+      // the last completed channel temporarily left the WeakMap empty.
+      glides.set(node, channels);
       startMove(node, entry.action, entry.owner);
       glide = glides.get(node)?.[channel];
       if (glide) {
@@ -367,8 +422,23 @@ function advanceMove(node, dt) {
         // A zero-duration segment lands synchronously; continue with a zero-time
         // placeholder so the next queued entry still starts at this same boundary.
         glide = { axes: [], from: [], to: [], seconds: 1, elapsed: 1, easing: 'linear', queue };
+        channels[channel] = glide;
+        glides.set(node, channels);
       }
+      if (glide && glide.seconds === 0 && --instantTurns <= 0) break;
     }
   }
   if (!Object.keys(channels).length) glides.delete(node);
+}
+
+/**
+ * Cancel waiting entries on the owner or every exact-name or tag recipient.
+ * Running segments, other labels and unlabeled work remain untouched.
+ * @param {object} world Play tree.
+ * @param {string} id Stable owner ID.
+ * @param {{label:string,target?:object}} options Exact label and optional selector.
+ * @returns {boolean} Whether any live target accepted cancellation, even no match.
+ */
+export function cancelQueuedByLabel(world, id, { label, target }) {
+  return moveById(world, id, { kind: 'cancelQueuedByLabel', label, ...(target !== undefined && { target }) });
 }
