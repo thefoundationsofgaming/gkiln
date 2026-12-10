@@ -1109,3 +1109,46 @@ bodies retain offset-origin wobble. Slopes work only through the contact normals
 and patch arms the current geometry produces. Friction exchanges slip; once
 no-slip is reached it does not drain pure rolling motion. Without friction a
 wheel does not stop or acquire traction by itself. Rotational sweep remains open.
+
+
+## Spawn joint recipe ruling
+
+December 10, 2026. Captured node templates can carry optional jointRecipes in
+canonical joint storage units. Capture includes a joint only when both node
+endpoints are inside the selected source subtree. A container selects a group
+through the existing source picker. One-endpoint links and fixed world anchors
+are not captured, preventing dangling wires. Capture freezes authored kind,
+anchors, distance or slider settings, hinge reference pose, stops and motors.
+It does not retain live project joint identities.
+
+Each birth resolves captured endpoint keys exclusively through its own complete
+node allocation map. New uniquely named joint records go through setJoints, the
+same validated creation boundary used by addJoint, without repeating the degree
+conversion of that convenience authoring API. Existing joint record identities
+and retirement bindings survive. New records bind immediately to newborn object
+identities. Same-body and both-immovable warnings and no-op semantics, endpoint
+retirement, collision authority and every existing validation remain in force.
+
+The shared joint pool and pending reservations enforce the existing joint cap.
+Admission is whole-subtree and whole-recipe, in rule order. Overflow skips that
+birth, consumes no numbered IDs or birth budget, and does not advance its spawn
+cooldown. It is not retained as a retry job; a later eligible firing may retry,
+just like the existing subtree birth cap. A later same-pass parent destruction
+cancels its queued birth and joints together. Lifetime birth and movement queue
+caps are unchanged. A missing endpoint mapping logs console.error with
+"Spawn rejected: Joint recipe endpoint mapping missing." and spawns nothing.
+Other validation failures likewise log Spawn rejected with their error text.
+Final validated installation rolls back the attached subtree on failure.
+
+Absent recipes add no field and preserve the old template bytes and spawn path.
+Recipes travel inside existing action snapshots and project save/load data.
+No schema change, dependency, center of mass or solver-order change is needed.
+Panel capture calls makeSpawnAction; code can use that API or captureJointRecipes
+with snapshotNode followed by spawnAction. Both use the same rules dispatcher.
+The existing spawn section displays the captured joint count. Source edits do
+not silently update a captured recipe; selecting its source again recaptures.
+
+Open ground: position servo, slider motors, a separate MOTOR kind, joint name
+selectors, limit bounce, rotational sweep, per-part mass in joints, center of
+mass, rest and sleep, and one-endpoint capture if ever wanted. SPRING hinges and
+residual-time multi-impact integration remain separate unfinished work.
