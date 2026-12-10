@@ -567,7 +567,7 @@ for(const mode of ['one way','reverse one way','unknown member','unknown permiss
     if(mode==='unknown permission')a.collidesWithLayers=['Lost'];
     if(mode==='compound')setCollisionParts(a,[part(),part(2)]);
     if(mode==='sensor A')sensorBody(a);
-    if(mode==='sensor B')sensorBody(b);
+    if(mode==='sensor B')sensorBody(solid(b));
     const pairs=collisionStep(w,1,true);
     near(a.transform.position.x,10);near(a.behaviors.drift.vx,10);
     assert.equal(pairs.length,0);assert.equal(pairs.edges.begins.length,0);
@@ -641,10 +641,10 @@ test('separation carries no strength and a rejected weak begin is consumed',()=>
   assert.equal(pairs.collisionEdges.ends.length,1);assert.equal(pairs.collisionEdges.ends[0].impactSpeed,undefined);
 });
 test('sensor crossing reports realized normal approach speed but stationary overlap has none',()=>{
-  const {a,b,w}=collisionScene(true);sensorBody(b);a.rules[0].when.minImpactSpeed=5;
+  const {a,b,w}=collisionScene(true);sensorBody(solid(b));a.rules[0].when.minImpactSpeed=5;
   let pairs=collisionStep(w,1,true);near(pairs.collisionEdges.begins[0].impactSpeed,10);near(getVariable(w,'hits'),1);
   assert.equal(isTouching(w,a),false);near(a.transform.position.x,10);
-  const s=collisionScene();sensorBody(s.b);s.a.behaviors.drift.vx=0;
+  const s=collisionScene();sensorBody(solid(s.b));s.a.behaviors.drift.vx=0;
   collectTouches(s.w);s.a.transform.position.x=5;
   pairs=collectTouches(s.w);assert.equal(pairs.collisionEdges.begins.length,0);
 });
