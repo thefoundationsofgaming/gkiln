@@ -46,7 +46,7 @@ function finishOneWayPasses(world, entries, admits) {
     if (remaining === undefined) continue;
     const touching = entries.some(other => other.node !== entry.node
       && admits(entry.node,other.node) && entry.shapes.some(shape =>
-        other.shapes.some(part => part.oneWay && shapesTouch(shape,part))));
+        other.shapes.some(part => admits(shape,part) && part.oneWay && shapesTouch(shape,part))));
     if (!touching || remaining <= 1) oneWayPasses.delete(entry.node);
     else oneWayPasses.set(entry.node,remaining - 1);
   }
@@ -98,6 +98,8 @@ export function collisionShape(node, m) {
 
 /**
  * Expand optional local rectangles through the node's full composed transform.
+ * Each authored layer travels with its geometry so every narrow-phase path
+ * shares mutual admission before measuring contact or impact strength.
  * The fallback deliberately calls the original primitive builder unchanged.
  * @param {object} node Scene node. @param {number[]} m World affine matrix.
  * @returns {object[]} Geometry in stable authored part order.
@@ -107,6 +109,7 @@ export function collisionShapes(node,m) {
   if (!parts?.length) return node.shape?.kind === 'rect' || node.shape?.kind === 'circle'
     ? [collisionShape(node,m)] : [];
   return parts.map(p => ({...collisionShape({shape:{kind:'rect',w:p.w,h:p.h}},m),node,
+    ...(p.layer !== undefined && {layer:p.layer}),
     ...((p.sensor === true || node.behaviors?.physics?.sensor === true) && {sensor:true}),
     ...((p.oneWay ?? node.behaviors?.physics?.oneWay) === true && {oneWay:localUp(m)}),
     x:m[4]+m[0]*p.x+m[2]*p.y, y:m[5]+m[1]*p.x+m[3]*p.y}));
@@ -155,10 +158,10 @@ function allowsResponse(a,b,hit,travel) {
 }
 
 /** Shallowest admitted part pair, preserving legacy arithmetic and tie order. */
-function responseContact(a,b,aa=a,bb=b,travel=[0,0]) {
+function responseContact(a,b,aa=a,bb=b,travel=[0,0],admits=()=>true) {
   let best = null;
   for (let x=0;x<a.length;x++) for (let y=0;y<b.length;y++) {
-    if (a[x].sensor || b[y].sensor) continue;
+    if (!admits(a[x],b[y]) || a[x].sensor || b[y].sensor) continue;
     const hit = contactTranslation(a[x],b[y]);
     if (hit && allowsResponse(aa[x],bb[y],hit,travel)
         && (!best || hit.depth < best.depth)) best = hit;
@@ -167,9 +170,10 @@ function responseContact(a,b,aa=a,bb=b,travel=[0,0]) {
 }
 
 /** Choose one shallowest part contact; equal depths retain authored pair order. */
-export function compoundContact(a,b) {
+export function compoundContact(a,b,admits=()=>true) {
   let best = null;
   for (const x of a) for (const y of b) {
+    if (!admits(x,y)) continue;
     const hit = contactTranslation(x,y);
     if (hit && (!best || hit.depth < best.depth)) best = hit;
   }
@@ -306,14 +310,14 @@ export function collectTouches(world, dt = 0) {
   const initial = [...start];
   for (let i=0;i<initial.length;i++) for (let j=i+1;j<initial.length;j++) {
     if (!admits(initial[i][0],initial[j][0])) continue;
-    if (compoundContact(initial[i][1],initial[j][1])) before.push([initial[i][0],initial[j][0]]);
+    if (compoundContact(initial[i][1],initial[j][1],admits)) before.push([initial[i][0],initial[j][0]]);
   }
   impacts.delete(world);
   resolvePhysics(world,dt);
   const entries = responseShapes(world), pairs = [];
   for (let i=0;i<entries.length;i++) for (let j=i+1;j<entries.length;j++) {
     if (!admits(entries[i].node,entries[j].node)) continue;
-    if (compoundContact(entries[i].shapes,entries[j].shapes)) pairs.push([entries[i].node,entries[j].node]);
+    if (compoundContact(entries[i].shapes,entries[j].shapes,admits)) pairs.push([entries[i].node,entries[j].node]);
   }
   const edges = overlapEdges((overlaps.get(world) ?? []).filter(([a,b])=>admits(a,b)),pairs);
   overlaps.set(world,pairs.slice());
@@ -342,6 +346,7 @@ export function collectTouches(world, dt = 0) {
       if (!aa || !bb || aa.length !== a.shapes.length || bb.length !== b.shapes.length) continue;
       let crossed = false, speed;
       for (let x=0;x<aa.length && !crossed;x++) for (let y=0;y<bb.length;y++) {
+        if (!admits(aa[x],bb[y])) continue;
         if (!aa[x].sensor && !bb[y].sensor && !aa[x].oneWay && !bb[y].oneWay) continue;
         const travel = sub(sub(center(a.shapes[x]),center(aa[x])),
           sub(center(b.shapes[y]),center(bb[y])));
@@ -575,7 +580,7 @@ export function sweepTranslation(a,b,travel) {
 }
 
 /** Earliest part-pair impact, with stable authored-order ties. */
-function sweptContact(a,b,old) {
+function sweptContact(a,b,old,admits) {
   const previousA = old.get(a.node), previousB = old.get(b.node);
   if (!previousA || !previousB || previousA.length !== a.shapes.length || previousB.length !== b.shapes.length) return null;
   const aa = responseParts(previousA), bb = responseParts(previousB);
@@ -588,11 +593,13 @@ function sweptContact(a,b,old) {
   const travel = sub(da,db);
   // An open one-way overlap must not suppress a solid trailing part's sweep.
   if (aa.some(x=>bb.some(y=>{
+    if (!admits(x,y)) return false;
     const hit = contactTranslation(x,y);
     return hit && hit.depth > tolerance && allowsResponse(x,y,hit,travel);
   }))) return null;
   let best = null;
   for (const x of aa) for (const y of bb) {
+    if (!admits(x,y)) continue;
     const hit = sweepTranslation(x,y,travel);
     if (hit && allowsResponse(x,y,hit,travel) && (!best || hit.time < best.time)) best = {...hit,travel};
   }
@@ -625,7 +632,7 @@ export function resolvePhysics(world,dt) {
   // Keep gates tied to the original frame, not to geometry after a correction.
   const gatedContact = (a,b) => responseContact(a.shapes,b.shapes,
     old?.get(a.node),old?.get(b.node),
-    sub(velocity.get(a.node),velocity.get(b.node)).map(v=>v*dt));
+    sub(velocity.get(a.node),velocity.get(b.node)).map(v=>v*dt),admits);
   const contacts = new Map(), corrected = new Set();
   const resolved = [];
   impacts.set(world,resolved);
@@ -643,14 +650,14 @@ export function resolvePhysics(world,dt) {
     for (let i=0;i<entries.length;i++) for (let j=i+1;j<entries.length;j++) {
       if (!admits(entries[i].node,entries[j].node)) continue;
       if (!solid(entries[i]) && !solid(entries[j])) continue;
-      const hit = sweptContact(entries[i],entries[j],old);
+      const hit = sweptContact(entries[i],entries[j],old,admits);
       if (hit) events.push({i,j,...hit});
     }
     events.sort((a,b)=>a.time-b.time || a.i-b.i || a.j-b.j);
     for (const event of events) {
       const {i,j} = event, a = entries[i], b = entries[j];
       // Re-read the remaining segment after any earlier pair correction.
-      const hit = sweptContact(a,b,old); if (!hit) continue;
+      const hit = sweptContact(a,b,old,admits); if (!hit) continue;
       separate(a,b,hit.travel.map(v=>v*(1-hit.time)));
       contacts.set(key(i,j),hit); corrected.add(key(i,j));
       entries = responseShapes(world);
