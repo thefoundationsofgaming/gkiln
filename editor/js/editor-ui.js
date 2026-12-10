@@ -1131,14 +1131,15 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           : [['x', 'X'], ['y', 'Y']];
         if (rule.then.kind === 'scaleBy') {
           const separate = separateScaleFactors.has(rule.id) || rule.then.x !== rule.then.y;
-          const label = document.createElement('label');
-          const toggle = document.createElement('input');
+          const label = doc.createElement('label');
+          const toggle = doc.createElement('input');
           toggle.type = 'checkbox'; toggle.checked = separate;
           toggle.addEventListener('change', () => {
             if (toggle.checked) { separateScaleFactors.add(rule.id); refresh(); }
             else { separateScaleFactors.delete(rule.id); edit({ then: { ...current().then, y: current().then.x } }); }
           });
-          label.append(toggle, document.createTextNode('Separate factors')); panel.append(label);
+          const caption = doc.createElement('span'); caption.textContent = 'Separate factors';
+          label.append(toggle, caption); panel.append(label);
           if (!separate) {
             field('Factor', 'number', rule.then.x, value =>
               edit({ then: { ...current().then, x: value, y: value } }), panel);
