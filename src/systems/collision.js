@@ -1,3 +1,4 @@
+import { collisionAdmission } from '../collision-layers.js';
 import { copyCollisionParts } from '../collision-parts.js';
 import { composeWorldTransform } from '../transform.js';
 
@@ -202,25 +203,34 @@ export function shapesTouch(a,b) {
  * @returns {Array<[object, object]>} Live pairs with non-enumerable edge queues.
  */
 export function collectTouches(world, dt = 0) {
+  const admits = collisionAdmission(world);
   const start = motionFrames.get(world) ?? new Map(responseShapes(world).map(e => [e.node,e.shapes]));
   const before = [];
   const initial = [...start];
   for (let i=0;i<initial.length;i++) for (let j=i+1;j<initial.length;j++) {
+    if (!admits(initial[i][0],initial[j][0])) continue;
     if (compoundContact(initial[i][1],initial[j][1])) before.push([initial[i][0],initial[j][0]]);
   }
   impacts.delete(world);
   resolvePhysics(world,dt);
   const entries = responseShapes(world), pairs = [];
   for (let i=0;i<entries.length;i++) for (let j=i+1;j<entries.length;j++) {
+    if (!admits(entries[i].node,entries[j].node)) continue;
     if (compoundContact(entries[i].shapes,entries[j].shapes)) pairs.push([entries[i].node,entries[j].node]);
   }
-  const edges = overlapEdges(overlaps.get(world) ?? [],pairs);
+  const edges = overlapEdges((overlaps.get(world) ?? []).filter(([a,b])=>admits(a,b)),pairs);
   overlaps.set(world,pairs.slice());
   Object.defineProperty(pairs,'edges',{value:edges});
   // Keep isTouching and legacy overlap history unchanged. Collision events use
   // frame-start geometry and solver contacts, deduplicated by whole body pair.
   const current = pairs.slice();
+  const strengths = new Map();
+  const remember = (a,b,speed) => {
+    if (!strengths.has(a)) strengths.set(a,new Map());
+    strengths.get(a).set(b,speed);
+  };
   for (const pair of impacts.get(world) ?? []) {
+    remember(pair[0],pair[1],pair.impactSpeed);
     if (!current.some(([a,b]) => a === pair[0] && b === pair[1])) current.push(pair);
   }
   // Sensors observe the realized translation after solid first-impact truncation.
@@ -231,18 +241,28 @@ export function collectTouches(world, dt = 0) {
   if (dt > 0 && Number.isFinite(dt)) {
     for (let i=0;i<entries.length;i++) for (let j=i+1;j<entries.length;j++) {
       const a = entries[i], b = entries[j], aa = start.get(a.node), bb = start.get(b.node);
+      if (!admits(a.node,b.node)) continue;
       if (!aa || !bb || aa.length !== a.shapes.length || bb.length !== b.shapes.length) continue;
-      let crossed = false;
+      let crossed = false, speed;
       for (let x=0;x<aa.length && !crossed;x++) for (let y=0;y<bb.length;y++) {
         if (!aa[x].sensor && !bb[y].sensor) continue;
         const travel = sub(sub(center(a.shapes[x]),center(aa[x])),
           sub(center(b.shapes[y]),center(bb[y])));
-        if (sweepTranslation(aa[x],bb[y],travel)) { crossed = true; break; }
+        const hit = sweepTranslation(aa[x],bb[y],travel);
+        if (hit) { crossed = true; speed = Math.max(0,dot(travel,hit.normal)/dt); break; }
       }
+      if (crossed && !strengths.get(a.node)?.has(b.node)) remember(a.node,b.node,speed);
       if (crossed && !current.some(([x,y]) => x === a.node && y === b.node)) current.push([a.node,b.node]);
     }
   }
-  Object.defineProperty(pairs,'collisionEdges',{value:overlapEdges(before,current)});
+  // Metadata is non-enumerable: pair consumers still see precisely two nodes.
+  // Stationary sensor overlaps have no speed; a measured crossing has one.
+  const collisionEdges = overlapEdges(before,current);
+  for (const pair of collisionEdges.begins) {
+    const speed = strengths.get(pair[0])?.get(pair[1]);
+    if (speed !== undefined) Object.defineProperty(pair,'impactSpeed',{value:speed,configurable:true});
+  }
+  Object.defineProperty(pairs,'collisionEdges',{value:collisionEdges});
   impacts.delete(world);
   return pairs;
 }
@@ -488,8 +508,18 @@ function sweptContact(a,b,old) {
 export function resolvePhysics(world,dt) {
   if (!(dt > 0) || !Number.isFinite(dt)) return;
   const old = motionFrames.get(world); motionFrames.delete(world);
+  const admits = collisionAdmission(world);
   let entries = responseShapes(world);
   if (!entries.some(solid)) return;
+  // Capture incoming world velocity before any separation or bounce. Measured
+  // translation includes ancestor motion, gravity and scripted movement too.
+  const velocity = new Map(entries.map(entry => {
+    const previous = old?.get(entry.node)?.[0], now = entry.shapes[0];
+    const drift = entry.node.behaviors?.drift;
+    const [a,b,c,d] = entry.parent;
+    return [entry.node, previous ? sub(center(now),center(previous)).map(v=>v/dt)
+      : [a*(drift?.vx ?? 0)+c*(drift?.vy ?? 0),b*(drift?.vx ?? 0)+d*(drift?.vy ?? 0)]];
+  }));
   const contacts = new Map(), corrected = new Set();
   const resolved = [];
   impacts.set(world,resolved);
@@ -505,6 +535,7 @@ export function resolvePhysics(world,dt) {
   if (old) {
     const events = [];
     for (let i=0;i<entries.length;i++) for (let j=i+1;j<entries.length;j++) {
+      if (!admits(entries[i].node,entries[j].node)) continue;
       if (!solid(entries[i]) && !solid(entries[j])) continue;
       const hit = sweptContact(entries[i],entries[j],old);
       if (hit) events.push({i,j,...hit});
@@ -523,6 +554,7 @@ export function resolvePhysics(world,dt) {
     let changed = false;
     for (let i=0;i<entries.length;i++) for (let j=i+1;j<entries.length;j++) {
       const a = entries[i], b = entries[j], id = key(i,j);
+      if (!admits(a.node,b.node)) continue;
       if (!solid(a) && !solid(b)) continue;
       const compound = a.node.collisionParts?.length || b.node.collisionParts?.length;
       if (corrected.has(id) && (compound || contacts.get(id)?.time !== undefined)) continue;
@@ -537,10 +569,14 @@ export function resolvePhysics(world,dt) {
   }
   for (let i=0;i<entries.length;i++) for (let j=i+1;j<entries.length;j++) {
     const a = entries[i], b = entries[j];
+    if (!admits(a.node,b.node)) continue;
     if (!solid(a) && !solid(b)) continue;
     const hit = contacts.get(key(i,j)) ?? responseContact(a.shapes,b.shapes);
     if (!hit) continue;
-    resolved.push([a.node,b.node]);
+    const pair = [a.node,b.node];
+    Object.defineProperty(pair,'impactSpeed',{value:Math.max(0,
+      dot(sub(velocity.get(a.node),velocity.get(b.node)),hit.normal))});
+    resolved.push(pair);
     respondVelocity(a,hit.normal,dt);
     respondVelocity(b,hit.normal.map(n=>-n),dt);
   }
