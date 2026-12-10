@@ -3115,3 +3115,104 @@ handlers, including each checkbox's shared-API parity.
 Open ground: per-part mass, layer filtering, impact-strength conditions,
 rotational sweep, joints and one-way platforms. This section extends rather
 than rewrites the earlier feature history.
+
+
+## Collision layers and impact gates
+
+December 10, 2026. Layers let makers build intentional relationships: an actor
+can pass a decorative wall but bounce off a gameplay wall, while a sensor sees
+only eligible partners. Impact gates let a landing react to a hard fall without
+reacting to every soft touch. Both doors edit the same optional project data.
+
+### Visual controls
+
+The inspector's Collision layers panel is available even without a selected
+shape. Add a named layer, rename it in place, or remove it. Default is permanent.
+Renaming updates body and permission references, including captured spawn
+recipes. Removal reassigns members to Default and retargets permission entries
+to Default, removing duplicates. Unknown imported names warn instead of being
+silently rewritten.
+
+Select a rectangle or circle, including a nonphysics wall, and use Body collision
+filter. Choose one Collision layer and use Collides with layers as a multiselect.
+Control-click or Command-click toggles entries in the browser's native list;
+clearing the selection means all layers. A physics body or sensor uses these
+same controls. Parts inherit the whole body's layer and permissions.
+
+In a rule, choose Collides with and edit Minimum impact speed. Blank means any
+begin. A number is a finite nonnegative minimum in world units per play second.
+The filter by name, tag or any body still applies independently. Exits have no
+strength field. A weak begin is spent, just like a failed condition; lowering a
+threshold later does not refire an already touching pair.
+
+### Code door
+
+The public layer helpers are in src/collision-layers.js. The editor state wraps
+the same helpers, with autosave and history at the visual mutation boundary:
+
+
+    state.addCollisionLayer('Actor');
+    state.addCollisionLayer('Wall');
+    state.setCollisionFilter(actor, {
+      collisionLayer: 'Actor', collidesWithLayers: ['Wall']
+    });
+    state.setCollisionFilter(wall, {
+      collisionLayer: 'Wall', collidesWithLayers: ['Actor']
+    });
+    state.renameCollisionLayer('Wall', 'Terrain');
+    state.removeCollisionLayer('Terrain');
+
+
+Standalone scripts may import addCollisionLayer(root,name),
+renameCollisionLayer(root,from,to), removeCollisionLayer(root,name) and
+setCollisionFilter(node,filter) directly. All return acceptance booleans and
+validate before mutation. copyCollisionLayers, copyCollisionFilter and
+collisionLayerWarnings provide detached reads and diagnostics.
+
+A rule uses the existing shared authoring API:
+
+
+    state.addRule(actor, {
+      id: 'hard-landing',
+      when: { kind: 'collidesWith', filter: 'tag', tag: 'floor', minImpactSpeed: 80 },
+      then: { kind: 'changeColor', color: '#00ff00' }
+    });
+
+
+The optional project field is collisionLayers. The optional node fields are
+collisionLayer and collidesWithLayers. Unspecified membership means Default;
+absent or empty permissions allow all known layers. Permission is mutual, not
+one-way: A allowing B is insufficient if B denies A. Unknown membership or any
+unknown permission name makes that body interact with nothing until repaired.
+Unknown names survive import and export. Filtered pairs have no response,
+sweeps, sensor detection, contact queries, legacy overlap edges or collision
+edges. A changed filter does not invent a separation event.
+
+### Strength and event semantics
+
+collectTouches(root,seconds).collisionEdges.begins contains body-pair arrays
+with optional non-enumerable impactSpeed metadata. Each pair remains two nodes;
+both partners read the same scalar. Solid strength is relative incoming world
+velocity projected on the chosen response normal, clamped to zero, captured
+before separation and bounce. Velocity is measured frame translation divided by
+play seconds, including ancestor motion, scripted translation and gravity-fed
+Drift. This is the existing translation model, not new sub-frame acceleration.
+
+Sensors never bounce or truncate travel. A crossing's strength uses realized
+relative translation divided by play seconds on its first crossing normal.
+A sensor beyond a blocking wall still cannot fire. Static or unmeasured overlap
+begins have no strength and cannot pass an explicit threshold, even zero;
+omitting the threshold preserves every old begin. A mixed compound prefers its
+solid impact strength; sensor-only compounds choose the first authored crossing
+part pair. Separates from is an exit and carries no strength.
+
+This build provides the trigger gate and event metadata, not a new general
+condition operand. A readable impact value everywhere remains open ground.
+Parent-before-child, rule-array order, per-firing condition rechecks, consumed
+failed events and movement, collision, rules, render ordering are unchanged.
+Existing queue admission, birth caps and destroy retirement remain in force.
+Optional fields preserve legacy snapshots and numerical behavior, so the schema
+is unchanged and no dependencies are introduced.
+
+Open ground: per-part mass, per-part layers, impact strength as a readable value
+everywhere, rotational sweep, joints and one-way platforms.
