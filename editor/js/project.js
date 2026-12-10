@@ -1,4 +1,4 @@
-import { copyJoints, setJoints } from '../../src/joints.js';
+import { copyJoints, setJoints, copyJointMotorAction } from '../../src/joints.js';
 import { copyCollisionLayers, copyCollisionFilter } from '../../src/collision-layers.js';
 import { copyGravity } from '../../src/systems/movement.js';
 import { copyCollisionParts } from '../../src/collision-parts.js';
@@ -34,6 +34,7 @@ function copyRuleContents({ id, when, then, conditions, conditionMode: mode }) {
     : when.kind === 'touch' ? { kind: when.kind, target: when.target }
     : ['every', 'after'].includes(when.kind) ? { kind: when.kind, seconds: when.seconds } : { kind: when.kind },
     then: then.kind === 'sequence' ? { kind: 'sequence', actions: actionEntries(then).map(action => copyRule({ id, when, then: action }).then) }
+      : then.kind === 'setJointMotorSpeed' ? copyJointMotorAction(then)
       : ['moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'cancelQueuedByLabel', 'dropThroughOneWay'].includes(then.kind) ? copyMoveAction(then)
       : ['setVariable', 'changeVariable', 'appendVariable'].includes(then.kind) ? variableAction(then.kind, then.variable, then.value, typeof then.value)
       : then.kind === 'runPreset' ? { kind: 'runPreset', presetId: then.presetId }
@@ -203,7 +204,7 @@ export function validateProject(project) {
           : when.kind === 'key' ? !validKey : when.kind !== 'worldStart'
             && (when.kind !== 'touch' || typeof when.target !== 'string' || !when.target)) return false;
         if (then.kind === 'runPreset' && !presetIds.has(then.presetId)) return false;
-        if (!['runPreset', 'changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn', 'playSound', 'moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'cancelQueuedByLabel', 'dropThroughOneWay', 'setVariable', 'changeVariable', 'appendVariable'].includes(then.kind)) return false;
+        if (!['setJointMotorSpeed', 'runPreset', 'changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn', 'playSound', 'moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'cancelQueuedByLabel', 'dropThroughOneWay', 'setVariable', 'changeVariable', 'appendVariable'].includes(then.kind)) return false;
         if (then.kind === 'changeColor' && (typeof then.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(then.color))) return false;
         if (then.kind === 'spawn' && (!hasAssets || !validNode(then.template, new Set())
             || ![then.x, then.y, then.cooldown].every(n => n === undefined || Number.isFinite(n))
@@ -211,6 +212,7 @@ export function validateProject(project) {
         if (then.kind === 'playSound' && (!hasSounds || typeof then.soundId !== 'string'
             || !then.soundId.trim() || (then.cooldown !== undefined
             && (!Number.isFinite(then.cooldown) || then.cooldown < 0)))) return false;
+        if (then.kind === 'setJointMotorSpeed') copyJointMotorAction(then);
         if (then.kind === 'scaleBy' && scaleByError(then)) throw new Error(scaleByError(then));
         if ((['moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'cancelQueuedByLabel', 'dropThroughOneWay'].includes(then.kind)) && !copyMoveAction(then)) return false;
         if (then.kind === 'push' && ![then.vx, then.vy].every(Number.isFinite)) return false;
