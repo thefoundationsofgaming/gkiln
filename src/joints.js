@@ -88,6 +88,71 @@ export function copyJoints(value) {
 }
 
 /** Compose the same parent matrices as rendering, in stable tree order. */
+
+/**
+ * Validate optional template-local joint records in storage units. Endpoint keys
+ * refer only to IDs inside this captured subtree, never to the live project.
+ * An absent recipe stays absent, including on old snapshots and project loads.
+ * @param {object} template Serialized subtree. @returns {object[]|undefined}
+ * @throws {TypeError} Invalid fields, duplicate keys or an unmapped endpoint.
+ */
+export function copyJointRecipes(template) {
+  const recipes = copyJoints(template.jointRecipes);
+  if (recipes === undefined) return undefined;
+  const ids = new Set();
+  function visit(data) {
+    if (data.id !== undefined) {
+      if (ids.has(data.id)) throw new TypeError('Joint recipe has duplicate node keys.');
+      ids.add(data.id);
+    }
+    for (const child of data.children) visit(child);
+  }
+  visit(template);
+  for (const j of recipes) for (const e of [j.a,j.b]) {
+    if (!e.nodeId || !ids.has(e.nodeId)) throw new TypeError('Joint recipe endpoint mapping missing.');
+  }
+  return recipes;
+}
+
+/**
+ * Capture only joints with both node endpoints inside the snapshot selection.
+ * The editor currently selects one source subtree; a container captures a group.
+ * World anchors and one-endpoint links are intentionally excluded, not dangled.
+ * @param {object} world Authoring root. @param {object} template Detached snapshot.
+ * @returns {object} The same snapshot, with optional detached jointRecipes.
+ */
+export function captureJointRecipes(world,template) {
+  const ids = new Set();
+  function visit(data) { if (data.id !== undefined) ids.add(data.id); data.children.forEach(visit); }
+  visit(template);
+  const selected = (world.joints ?? []).filter(j => j.a.nodeId && j.b.nodeId
+    && ids.has(j.a.nodeId) && ids.has(j.b.nodeId));
+  if (selected.length) template.jointRecipes = copyJoints(selected);
+  return template;
+}
+
+/**
+ * Install a complete admitted birth through setJoints, preserving old record
+ * identities and their retirement guards. The caller attaches the whole subtree
+ * first and rolls it back if this validation throws. No partial joint mutation.
+ * Recipe values already use radians; addJoint's degree conversion must not run.
+ * @param {object} world Live root containing the newborn endpoints.
+ * @param {object[]} recipes Remapped, uniquely named records in authored order.
+ */
+export function installJointRecipes(world,recipes) {
+  if (!recipes.length) return;
+  const prior = world.joints ?? [];
+  const shadow = { ...world };
+  setJoints(shadow,[...prior,...recipes]);
+  const added = shadow.joints.slice(prior.length), map = entries(world);
+  for (const j of added) bindings.set(j,[attachment(j.a,map).node,attachment(j.b,map).node]);
+  world.joints = [...prior,...added];
+  for (const j of added) {
+    const warning = jointWarning(j,world);
+    if (warning) console.warn('Spawn joint: '+warning);
+  }
+}
+
 function entries(world) {
   const map = new Map();
   function visit(node,parent,ancestors) {
@@ -174,8 +239,8 @@ export function setJoints(world,value) {
  * motorEnabled opts in; missing speed means zero and strength defaults to 360.
  * setJoints and serialized records use radians. Equal bounds deliberately lock. Sliders default
  * to A-local +X, unbounded travel and RIGID mode, without a distance field. Code may call
- * this after spawning once concrete live ids exist; spawn rule templates do not
- * carry cross-instance joints. Returns the detached accepted definition.
+ * this after spawning once concrete live ids exist. Captured jointRecipes use
+ * setJoints storage units at birth. Returns the detached accepted definition.
  */
 export function addJoint(world,definition) {
   const a = endpoint(definition.a), b = endpoint(definition.b);
