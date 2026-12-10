@@ -435,21 +435,32 @@ test('scale by visual controls share factors by default and expose separate XY',
   assert.equal(names[names.indexOf('scaleTo') + 1], 'scaleBy');
   then.value = 'scaleBy'; then.onchange();
   assert.deepEqual(node.rules[0].then, { kind: 'scaleBy', x: 1, y: 1, seconds: 1, easing: 'linear' });
-  const factor = ui.field('Factor'); factor.value = '1.5'; factor.onchange();
+  const factor = ui.field('Factor'); factor.value = '1.5'; factor.oninput();
   assert.deepEqual([node.rules[0].then.x, node.rules[0].then.y], [1.5, 1.5]);
   for (const value of ['0', '-2']) {
-    const bad = ui.field('Factor'); bad.value = value; bad.onchange();
+    const bad = ui.field('Factor'); bad.value = value; bad.oninput();
     assert.match(errors.at(-1), /Scale by factor X must be a finite positive number greater than zero/);
     assert.equal(node.rules[0].then.x, 1.5);
   }
   const toggle = ui.field('Separate factors'); toggle.checked = true; toggle.emit('change');
-  const x = ui.field('Factor X'); x.value = '2'; x.onchange();
-  const y = ui.field('Factor Y'); y.value = '0.5'; y.onchange();
+  const x = ui.field('Factor X'); x.value = '2'; x.oninput();
+  const y = ui.field('Factor Y'); y.value = '0.5'; y.oninput();
   assert.deepEqual([node.rules[0].then.x, node.rules[0].then.y], [2, 0.5]);
-  const seconds = ui.field('Seconds'); seconds.value = '2'; seconds.onchange();
+  const seconds = ui.field('Seconds'); seconds.value = '2'; seconds.oninput();
   const easing = select('Easing'); easing.value = 'ease-in'; easing.onchange();
   const saved = serializeScene(ui.state.root), play = deserializeScene(saved, make);
   runRules(play, [], true); update(play, 1);
   assert.deepEqual(play.children[0].transform.scale, { x: 1.25, y: 0.875, z: 1 });
   assert.deepEqual(serializeScene(deserializeScene(saved, make)), saved);
+});
+
+
+test('separate scale factors can return immediately to the uniform field', () => {
+  const ui = uiFixture(), node = ui.activate('rect');
+  ui.state.addRule(node, { when: { kind: 'worldStart' }, then: { kind: 'scaleBy', x: 2, y: 3, seconds: 1, easing: 'linear' } });
+  ui.api.refresh(); const toggle = ui.field('Separate factors');
+  toggle.checked = false; toggle.emit('change');
+  assert.equal(ui.field('Factor').value, 2);
+  assert.equal(ui.field('Factor X'), undefined);
+  assert.deepEqual([node.rules[0].then.x, node.rules[0].then.y], [2, 2]);
 });
