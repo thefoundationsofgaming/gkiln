@@ -1,3 +1,4 @@
+import { copyCollisionLayers, copyCollisionFilter } from '../../src/collision-layers.js';
 import { copyGravity } from '../../src/systems/movement.js';
 import { copyCollisionParts } from '../../src/collision-parts.js';
 import { spawnAction } from '../../src/systems/rules.js';
@@ -53,6 +54,7 @@ export function snapshotNode(node) {
     const { position, rotation, scale } = node.transform;
     return {
       name: node.name,
+      ...copyCollisionFilter(node),
       ...(node.collisionParts !== undefined && { collisionParts: copyCollisionParts(node.collisionParts) }),
       tags: copyTags(node.tags),
       ...(node.queueDepthLimit !== undefined && { queueDepthLimit: node.queueDepthLimit }),
@@ -70,7 +72,7 @@ export function snapshotNode(node) {
 
 /** Serialize and validate the complete workspace. */
 export function serializeScene(sceneRoot, name = 'untitled') {
-  const project = { ...(sceneRoot.gravity !== undefined && { gravity:copyGravity(sceneRoot.gravity) }), kind: 'gkiln-project', schemaVersion: 12, variables: listVariables(sceneRoot), editorSettings: readEditorSettings(sceneRoot), playSettings: readPlaySettings(sceneRoot), sounds: listSounds(sceneRoot), assets: listAssets(sceneRoot), name, ...(sceneRoot.sequencePresets !== undefined && { sequencePresets: listSequencePresets(sceneRoot) }), world: snapshotNode(sceneRoot) };
+  const project = { ...(sceneRoot.collisionLayers !== undefined && {collisionLayers:copyCollisionLayers(sceneRoot.collisionLayers)}), ...(sceneRoot.gravity !== undefined && { gravity:copyGravity(sceneRoot.gravity) }), kind: 'gkiln-project', schemaVersion: 12, variables: listVariables(sceneRoot), editorSettings: readEditorSettings(sceneRoot), playSettings: readPlaySettings(sceneRoot), sounds: listSounds(sceneRoot), assets: listAssets(sceneRoot), name, ...(sceneRoot.sequencePresets !== undefined && { sequencePresets: listSequencePresets(sceneRoot) }), world: snapshotNode(sceneRoot) };
   // A removed target is equivalent to no target in the saved workspace.
   if (findCameraTarget(sceneRoot, sceneRoot.cameraTargetId)) project.cameraTargetId = sceneRoot.cameraTargetId;
   return validateProject(project);
@@ -78,6 +80,7 @@ export function serializeScene(sceneRoot, name = 'untitled') {
 
 /** Validate the envelope and all nodes before a caller can replace a world. */
 export function validateProject(project) {
+  copyCollisionLayers(project?.collisionLayers);
   copyGravity(project?.gravity);
   if (project?.kind !== 'gkiln-project') throw new Error('Not a gKILN project.');
   const legacy = project.schemaVersion === 1;
@@ -148,7 +151,7 @@ export function validateProject(project) {
         || (node.scale !== undefined && !vector(node.scale)) || !Array.isArray(node.children)) return false;
     try { if (hasTags && !Array.isArray(node.tags)) return false; copyTags(node.tags); } catch { return false; }
     if (node.queueDepthLimit !== undefined && (!Number.isSafeInteger(node.queueDepthLimit) || node.queueDepthLimit < 0)) return false;
-    try { copyCollisionParts(node.collisionParts); } catch { return false; }
+    try { copyCollisionFilter(node); copyCollisionParts(node.collisionParts); } catch { return false; }
     if (node.assetId !== undefined && !assetIds.has(node.assetId)) return false;
     if (node.shape !== undefined) {
       const shape = node.shape;
@@ -233,7 +236,7 @@ export function validateProject(project) {
     return then.kind === 'spawn' ? { ...then, template: withTags(then.template) } : then;
   }
   function withTags(node) {
-    return { ...node, tags: copyTags(node.tags),
+    return { ...node, ...copyCollisionFilter(node), tags: copyTags(node.tags),
       ...(node.collisionParts !== undefined && { collisionParts: copyCollisionParts(node.collisionParts) }),
       rules: (node.rules ?? []).map(rule => ({ ...rule, then: withActionTags(rule.then) })),
       children: node.children.map(withTags) };
@@ -251,6 +254,7 @@ export function deserializeScene(json, nodeFactory) {
   const project = validateProject(typeof json === 'string' ? JSON.parse(json) : json);
   function decode(data) {
     const node = nodeFactory(data.name);
+    Object.assign(node,copyCollisionFilter(data));
     node.tags = copyTags(data.tags);
     if (data.queueDepthLimit !== undefined) node.queueDepthLimit = data.queueDepthLimit;
     for (const key of ['position', 'rotation', 'scale']) {
@@ -269,6 +273,7 @@ export function deserializeScene(json, nodeFactory) {
     return node;
   }
   const root = decode(project.world);
+  if (project.collisionLayers !== undefined) root.collisionLayers = copyCollisionLayers(project.collisionLayers);
   if (project.gravity !== undefined) root.gravity = copyGravity(project.gravity);
   if (project.sequencePresets !== undefined) root.sequencePresets = listSequencePresets(project);
   // Defaults need no live-tree property; exports still carry all editing choices.
