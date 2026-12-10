@@ -3,7 +3,7 @@ import { interpolateText } from '../../src/variables.js';
 import { listSounds } from '../../src/sounds.js';
 import { TOUCH_SPAWN_COOLDOWN } from '../../src/systems/rules.js';
 import { groupCenter, hitTest, marqueeNodes, parentDelta, transformGroup, screenToWorld, worldToScreen, zoomAt } from './workspace-tools.js';
-import { assignAsset, importAsset, listAssets, removeAsset, renameAsset } from '../../src/assets.js';
+import { assignAsset, importAsset, listAssets, removeAsset, renameAsset, replaceAsset } from '../../src/assets.js';
 
 /**
  * Convert two canvas points into a shape definition. Filled shapes use the
@@ -104,14 +104,27 @@ export async function openPainterDraft(ctx, history, asset, decode, active = () 
 }
 
 /**
- * Encode the draft and add it through the shared asset API, never replacing an id.
+ * Encode detached painter pixels and explicitly update an identity or import.
+ * Opening and closing a canvas never calls this function.
  * @param {object} root Project root.
  * @param {HTMLCanvasElement} canvas Draft canvas or a test double.
  * @param {string} name Creator's chosen asset name.
- * @returns {object} Newly imported asset.
+ * @param {string|null} [id] Existing identity for an in-place save.
+ * @param {boolean} [copy] Import under a unique edit-suffixed name instead.
+ * @returns {object} Detached saved asset record.
  */
-export function savePainterDraft(root, canvas, name) {
-  return importAsset(root, name, canvas.toDataURL('image/png'));
+export function savePainterDraft(root, canvas, name, id = null, copy = false) {
+  const dataURL = canvas.toDataURL('image/png');
+  if (id !== null && !copy) return replaceAsset(root, id, dataURL, name);
+  if (copy) {
+    if (typeof name !== 'string' || !name.trim()) throw new Error('Expected an asset name.');
+    const base = name.trim() + ' edit';
+    name = base;
+    let suffix = 2;
+    // Preserve the established edit suffix while avoiding ambiguous copy names.
+    while (root.assets?.some(asset => asset.name === name)) name = base + ' ' + suffix++;
+  }
+  return importAsset(root, name, dataURL);
 }
 
 /** Commit the final preview as one edit, keeping its pre-drag bitmap for undo. */
@@ -358,6 +371,9 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       ++draftRequest;
       if (fromAsset) {
         fromAsset = false;
+        sourceId = null;
+        save.textContent = 'Save as asset';
+        copy.hidden = true;
         size.disabled = false;
         name.value = '';
         status.textContent = '';
@@ -443,6 +459,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     status.setAttribute('role', 'status');
     let draftRequest = 0;
     let fromAsset = false;
+    let sourceId = null;
     reopenDrawing = async asset => {
       if (playing || dialog.open) return;
       const request = ++draftRequest;
@@ -456,28 +473,42 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         }, active);
         if (!draft || !active()) return;
         fromAsset = true;
+        sourceId = asset.id;
+        save.textContent = 'Save drawing';
+        copy.hidden = false;
         stroke = null;
         size.value = String(draft.size);
         size.disabled = true;
         undo.disabled = true;
-        name.value = draft.name;
+        name.value = asset.name;
         status.textContent = '';
         dialog.showModal();
       } catch (error) {
         if (active()) assetHooks.error?.('Could not open draft: ' + error.message);
       }
     };
-    button(dialog, 'Save as asset', () => {
+    /** Save one detached bitmap in one workspace transaction. */
+    function saveDrawing(asCopy = false) {
       if (playing || stroke) return;
       try {
-        const asset = savePainterDraft(state.root, canvas, name.value);
+        const asset = savePainterDraft(state.root, canvas, name.value, asCopy ? null : sourceId, asCopy);
+        // A copy becomes the current saved drawing; later saves update that copy.
+        sourceId = asset.id;
+        fromAsset = true;
+        size.disabled = true;
+        name.value = asset.name;
+        save.textContent = 'Save drawing';
+        copy.hidden = false;
         assetHooks.changed?.();
         refresh();
-        status.textContent = 'Saved ' + asset.name + ' as a new asset.';
+        status.textContent = 'Saved ' + asset.name + (asCopy ? ' as a new asset.' : '.');
       } catch (error) {
         status.textContent = error.message;
       }
-    });
+    }
+    const save = button(dialog, 'Save as asset', () => saveDrawing());
+    const copy = button(dialog, 'Save as copy', () => saveDrawing(true));
+    copy.hidden = true;
     button(dialog, 'Close drawing', () => dialog.close());
     dialog.addEventListener('keydown', event => event.stopPropagation());
     dialog.addEventListener('close', cancelDrawing);
