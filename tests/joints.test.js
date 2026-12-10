@@ -778,9 +778,12 @@ test('slider motor validation world units default strength and locked stop',()=>
   assert.throws(()=>copyJoints([{...j,motorEnabled:1}]));
 });
 for(const side of ['a','b'])test('slider motor rule reaches every attached slider at endpoint '+side,()=>{
-  const {w,b,j}=railMotor();delete j.motorEnabled;delete j.motorSpeed;delete j.motorStrength;
-  const extra=addJoint(w,{name:'Second',kind:'SLIDER',a:{nodeId:'b'},b:{x:200,y:0},motorStrength:75,minTravel:-400,maxTravel:400});
+  const {w,b}=railMotor();
+  for(const k of ['motorEnabled','motorSpeed','motorStrength'])delete w.joints[0][k];
+  addJoint(w,{name:'Second',kind:'SLIDER',a:{nodeId:'b'},b:{x:200,y:0},motorStrength:75,minTravel:-400,maxTravel:400});
   const hinge=addJoint(w,{name:'Hinge',kind:'HINGE',a:{x:10,y:0},b:{nodeId:'b'}});
+  // addJoint revalidates the list, so observe the final installed records.
+  const [j,extra]=w.joints;
   if(side==='a'){const swap=j.a;j.a=j.b;j.b=swap;}
   const order=[...w.joints],stops=JSON.stringify([j.minTravel,extra.minTravel,extra.maxTravel]);
   const action=jointMotorSpeedAction(-35,{jointKind:'SLIDER'});assert.equal(action.speed,-35);
