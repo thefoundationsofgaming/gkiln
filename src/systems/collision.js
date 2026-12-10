@@ -1,3 +1,4 @@
+import { copyCollisionParts } from '../collision-parts.js';
 import { composeWorldTransform } from '../transform.js';
 
 /** Play-only pair history. Weak ownership never adds fields to project nodes. */
@@ -40,6 +41,42 @@ export function collisionShape(node, m) {
   return { node, kind: s.kind, x: m[4], y: m[5],
     u: [m[0]*u, m[1]*u], v: [m[2]*v, m[3]*v] };
 }
+
+/**
+ * Expand optional local rectangles through the node's full composed transform.
+ * The fallback deliberately calls the original primitive builder unchanged.
+ * @param {object} node Scene node. @param {number[]} m World affine matrix.
+ * @returns {object[]} Geometry in stable authored part order.
+ */
+export function collisionShapes(node,m) {
+  const parts = copyCollisionParts(node.collisionParts);
+  if (!parts?.length) return node.shape?.kind === 'rect' || node.shape?.kind === 'circle'
+    ? [collisionShape(node,m)] : [];
+  return parts.map(p => ({...collisionShape({shape:{kind:'rect',w:p.w,h:p.h}},m),node,
+    x:m[4]+m[0]*p.x+m[2]*p.y, y:m[5]+m[1]*p.x+m[3]*p.y}));
+}
+
+/** Choose one shallowest part contact; equal depths retain authored pair order. */
+export function compoundContact(a,b) {
+  let best = null;
+  for (const x of a) for (const y of b) {
+    const hit = contactTranslation(x,y);
+    if (hit && (!best || hit.depth < best.depth)) best = hit;
+  }
+  return best;
+}
+
+/** Frame-start geometry is play-only and consumed by the next collision pass. */
+const motionFrames = new WeakMap();
+/**
+ * Snapshot every composed collider before movement, including ancestor motion.
+ * Queue, Drift and any other translation therefore share one measured segment.
+ * @param {object} world Disposable root, never serialized.
+ */
+export function capturePhysicsFrame(world) {
+  motionFrames.set(world,new Map(responseShapes(world).map(e=>[e.node,e.shapes])));
+}
+
 const dot = (a,b) => a[0]*b[0]+a[1]*b[1];
 const sub = (a,b) => [a[0]-b[0], a[1]-b[1]];
 const cross = (a,b) => a[0]*b[1]-a[1]*b[0];
@@ -154,16 +191,9 @@ export function shapesTouch(a,b) {
  */
 export function collectTouches(world, dt = 0) {
   resolvePhysics(world,dt);
-  const shapes = [];
-  function visit(node,parent) {
-    const matrix = composeWorldTransform(parent,node.transform);
-    if (node.shape?.kind === 'rect' || node.shape?.kind === 'circle') shapes.push(collisionShape(node,matrix));
-    for (const child of node.children) visit(child,matrix);
-  }
-  visit(world,[1,0,0,1,0,0]);
-  const pairs = [];
-  for (let i=0;i<shapes.length;i++) for (let j=i+1;j<shapes.length;j++) {
-    if (shapesTouch(shapes[i],shapes[j])) pairs.push([shapes[i].node,shapes[j].node]);
+  const entries = responseShapes(world), pairs = [];
+  for (let i=0;i<entries.length;i++) for (let j=i+1;j<entries.length;j++) {
+    if (compoundContact(entries[i].shapes,entries[j].shapes)) pairs.push([entries[i].node,entries[j].node]);
   }
   const edges = overlapEdges(overlaps.get(world) ?? [],pairs);
   overlaps.set(world,pairs.slice());
@@ -245,9 +275,8 @@ function responseShapes(world) {
   const result = [];
   function visit(node,parent) {
     const m = composeWorldTransform(parent,node.transform);
-    if (node.shape?.kind === 'rect' || node.shape?.kind === 'circle') {
-      result.push({shape:collisionShape(node,m),parent,node});
-    }
+    const shapes = collisionShapes(node,m);
+    if (shapes.length) result.push({shapes,parent,node});
     for (const child of node.children) visit(child,m);
   }
   visit(world,[1,0,0,1,0,0]);
@@ -292,42 +321,162 @@ function respondVelocity(entry,normal,dt) {
 }
 
 /**
- * Opt-in discrete response, called only with a positive play-clock delta.
- * Full corrections, not soft percentages, run in stable tree-pair order. Revisit
- * pairs displaced by later corrections up to a bounded 32 sweeps; impossible
- * packed scenes can remain constrained, rather than hanging the play loop.
- * A scale-relative roundoff threshold avoids chasing microscopic penetration.
- * Ordinary isolated pairs separate in one correction. No solid means no writes.
+ * Closest Minkowski point for smooth affine primitives, without polygonization.
+ * GJK reduces the simplex in a stable order. The separation vector supplies the
+ * supporting plane used for conservative translation advancement below.
+ */
+function separation(a,b) {
+  const point = d => sub(support(a,d),support(b,[-d[0],-d[1]]));
+  let points = [point([1,0])], q = points[0];
+  const epsilon = 1e-12*Math.max(1,length(a.u),length(a.v),length(b.u),length(b.v));
+  for (let i=0;i<128;i++) {
+    const n = length(q);
+    if (n <= epsilon) return {distance:0,normal:[1,0]};
+    const p = point([-q[0],-q[1]]);
+    if (n*n-dot(q,p) <= epsilon*n) return {distance:n,normal:q.map(v=>-v/n)};
+    points.push(p);
+    if (points.length === 2) ({points,q} = segment(...points));
+    else {
+      const [x,y,z] = points;
+      const signs = [[x,y],[y,z],[z,x]].map(([s,t])=>cross(sub(t,s),[-s[0],-s[1]]));
+      if (Math.abs(cross(sub(y,x),sub(z,x))) > 0 &&
+          (signs.every(v=>v>=0) || signs.every(v=>v<=0))) return {distance:0,normal:q.map(v=>-v/n)};
+      ({points,q} = [segment(x,y),segment(y,z),segment(z,x)]
+        .sort((s,t)=>dot(s.q,s.q)-dot(t.q,t.q))[0]);
+    }
+  }
+  const n = length(q);
+  return {distance:n,normal:n?q.map(v=>-v/n):[1,0]};
+}
+
+/**
+ * First translation impact over a normalized frame using relative displacement.
+ * Rectangles use exact swept SAT, true circles use a quadratic, and other affine
+ * primitives use support-distance conservative advancement. No time sampling or
+ * bounding-box substitution is used. Orientation and scale stay at frame start.
+ * @param {object} a Start geometry. @param {object} b Start geometry.
+ * @param {number[]} travel Displacement of a minus displacement of b.
+ * @returns {{time:number,normal:number[]}|null} First incoming contact, or no hit.
+ */
+export function sweepTranslation(a,b,travel) {
+  if (shapesTouch(a,b)) return null;
+  if (a.kind === 'rect' && b.kind === 'rect') {
+    let enter = 0, exit = 1, normal = null;
+    const axes = [a.u,a.v,b.u,b.v].map(([x,y])=>[-y,x]);
+    if (!cross(a.u,a.v) || !cross(b.u,b.v)) axes.push([1,0],[0,1]);
+    for (const axis of axes) {
+      const n = length(axis); if (!n) continue;
+      const unit = axis.map(v=>v/n), d = dot(sub(center(b),center(a)),unit);
+      const r = [a.u,a.v,b.u,b.v].reduce((sum,v)=>sum+Math.abs(dot(v,unit)),0);
+      const velocity = dot(travel,unit);
+      if (!velocity) { if (Math.abs(d)>r) return null; continue; }
+      const t0 = (d-r)/velocity, t1 = (d+r)/velocity;
+      const first = Math.min(t0,t1), last = Math.max(t0,t1);
+      if (first >= enter) { enter = first; normal = unit.map(v=>v*Math.sign(velocity)); }
+      exit = Math.min(exit,last);
+      if (enter > exit) return null;
+    }
+    return normal && enter >= 0 && enter <= 1 ? {time:enter,normal} : null;
+  }
+  const ar = radius(a), br = radius(b);
+  if (ar !== null && br !== null) {
+    const d = sub(center(a),center(b)), aa = dot(travel,travel);
+    const bb = dot(d,travel), cc = dot(d,d)-(ar+br)**2, disc = bb*bb-aa*cc;
+    if (!aa || bb >= 0 || disc < 0) return null;
+    const time = cc/(-bb+Math.sqrt(disc));
+    if (time < 0 || time > 1) return null;
+    const n = sub(center(b),[a.x+travel[0]*time,a.y+travel[1]*time]), size = length(n);
+    return {time,normal:n.map(v=>v/size)};
+  }
+  let time = 0, normal = [1,0];
+  const epsilon = 1e-10*Math.max(1,length(a.u),length(a.v),length(b.u),length(b.v));
+  for (let i=0;i<128;i++) {
+    const moved = {...a,x:a.x+travel[0]*time,y:a.y+travel[1]*time};
+    const gap = separation(moved,b);
+    if (gap.distance <= epsilon) return {time,normal};
+    normal = gap.normal;
+    const closing = dot(travel,normal);
+    if (closing <= 0) return null;
+    time += gap.distance/closing;
+    if (time > 1) return null;
+  }
+  return null;
+}
+
+/** Earliest part-pair impact, with stable authored-order ties. */
+function sweptContact(a,b,old) {
+  const aa = old.get(a.node), bb = old.get(b.node);
+  if (!aa || !bb || aa.length !== a.shapes.length || bb.length !== b.shapes.length || compoundContact(aa,bb)) return null;
+  const da = sub(center(a.shapes[0]),center(aa[0])), db = sub(center(b.shapes[0]),center(bb[0]));
+  const travel = sub(da,db);
+  let best = null;
+  for (const x of aa) for (const y of bb) {
+    const hit = sweepTranslation(x,y,travel);
+    if (hit && (!best || hit.time < best.time)) best = {...hit,travel};
+  }
+  return best;
+}
+
+/**
+ * Resolve translation impacts first, then legacy overlap constraints. Each
+ * compound node pair receives at most one shallowest-part separation per frame.
+ * Legacy isolated primitives retain bounded constraint revisits. Response uses
+ * the chosen normal once per pair, never once per part or solver iteration.
+ * Residual frame travel is discarded at impact, not integrated as a ricochet.
  * @param {object} world Disposable live root. @param {number} dt Play seconds.
  */
 export function resolvePhysics(world,dt) {
   if (!(dt > 0) || !Number.isFinite(dt)) return;
+  const old = motionFrames.get(world); motionFrames.delete(world);
   let entries = responseShapes(world);
   if (!entries.some(solid)) return;
-  for (let sweep=0;sweep<32;sweep++) {
+  const contacts = new Map(), corrected = new Set();
+  const key = (i,j) => i+':'+j;
+  function separate(a,b,vector) {
+    const pa = solid(a), pb = solid(b);
+    const smallest = Math.min(pa?.mass ?? Infinity,pb?.mass ?? Infinity);
+    const wa = pa ? smallest/pa.mass : 0, wb = pb ? smallest/pb.mass : 0;
+    if (!wa && !wb) return;
+    if (pa) translate(a,-vector[0]*wa/(wa+wb),-vector[1]*wa/(wa+wb));
+    if (pb) translate(b,vector[0]*wb/(wa+wb),vector[1]*wb/(wa+wb));
+  }
+  if (old) {
+    const events = [];
+    for (let i=0;i<entries.length;i++) for (let j=i+1;j<entries.length;j++) {
+      if (!solid(entries[i]) && !solid(entries[j])) continue;
+      const hit = sweptContact(entries[i],entries[j],old);
+      if (hit) events.push({i,j,...hit});
+    }
+    events.sort((a,b)=>a.time-b.time || a.i-b.i || a.j-b.j);
+    for (const event of events) {
+      const {i,j} = event, a = entries[i], b = entries[j];
+      // Re-read the remaining segment after any earlier pair correction.
+      const hit = sweptContact(a,b,old); if (!hit) continue;
+      separate(a,b,hit.travel.map(v=>v*(1-hit.time)));
+      contacts.set(key(i,j),hit); corrected.add(key(i,j));
+      entries = responseShapes(world);
+    }
+  }
+  for (let pass=0;pass<32;pass++) {
     let changed = false;
     for (let i=0;i<entries.length;i++) for (let j=i+1;j<entries.length;j++) {
-      const a = entries[i], b = entries[j], pa = solid(a), pb = solid(b);
-      if (!pa && !pb) continue;
-      const hit = contactTranslation(a.shape,b.shape);
-      const tolerance = 1e-10*Math.max(1,length(a.shape.u),length(a.shape.v),length(b.shape.u),length(b.shape.v));
+      const a = entries[i], b = entries[j], id = key(i,j);
+      if (!solid(a) && !solid(b)) continue;
+      const compound = a.node.collisionParts?.length || b.node.collisionParts?.length;
+      if (corrected.has(id) && (compound || contacts.get(id)?.time !== undefined)) continue;
+      const hit = compoundContact(a.shapes,b.shapes);
+      const tolerance = 1e-10*Math.max(1,...[...a.shapes,...b.shapes].flatMap(s=>[length(s.u),length(s.v)]));
       if (!hit || hit.depth <= tolerance) continue;
-      // Normalize inverse masses before summing to avoid overflow for tiny mass.
-      const smallest = Math.min(pa?.mass ?? Infinity,pb?.mass ?? Infinity);
-      const wa = pa ? smallest/pa.mass : 0, wb = pb ? smallest/pb.mass : 0;
-      const [x,y] = hit.normal.map(n=>n*hit.depth);
-      if (pa) translate(a,-x*wa/(wa+wb),-y*wa/(wa+wb));
-      if (pb) translate(b,x*wb/(wa+wb),y*wb/(wa+wb));
-      changed = true;
+      separate(a,b,hit.normal.map(n=>n*hit.depth));
+      contacts.set(id,hit); corrected.add(id); changed = true;
       entries = responseShapes(world);
     }
     if (!changed) break;
   }
-  // Damping runs once per final contacting pair, never once per solver sweep.
   for (let i=0;i<entries.length;i++) for (let j=i+1;j<entries.length;j++) {
     const a = entries[i], b = entries[j];
     if (!solid(a) && !solid(b)) continue;
-    const hit = contactTranslation(a.shape,b.shape);
+    const hit = contacts.get(key(i,j)) ?? compoundContact(a.shapes,b.shapes);
     if (!hit) continue;
     respondVelocity(a,hit.normal,dt);
     respondVelocity(b,hit.normal.map(n=>-n),dt);
