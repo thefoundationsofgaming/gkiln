@@ -526,12 +526,14 @@ export function createEditorUI(doc, state, assetHooks = {}) {
    * A small explicit door into compound data, backed by the public state API.
    * Numeric edits validate the entire replacement before writing. No half-valid
    * part list reaches physics or autosave. Parts affect contact, not artwork.
+   * Each optional sensor checkbox edits only its own part through the same
+   * atomic setter as code; body sensor overrides it without erasing the choice.
    */
   function renderCollisionParts(node) {
     const panel = doc.createElement('fieldset'), title = doc.createElement('legend');
     title.textContent = 'Collision sub-shapes'; panel.append(title);
     const help = doc.createElement('p');
-    help.textContent = 'Local rectangles replace collision only. Empty uses the visible shape. Code: state.setCollisionParts(node, [{x:0,y:0,w:100,h:64}]);';
+    help.textContent = 'Local rectangles replace collision only. Empty uses the visible shape. Sensor part detects without response. Code: state.setCollisionParts(node, [{x:0,y:0,w:100,h:64,sensor:true}]);';
     panel.append(help);
     const parts = node.collisionParts ?? [];
     parts.forEach((part,index) => {
