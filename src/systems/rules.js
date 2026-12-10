@@ -1,4 +1,4 @@
-import { retireJoints } from '../joints.js';
+import { retireJoints, setAttachedJointMotorSpeed } from '../joints.js';
 import { copyCollisionFilter } from '../collision-layers.js';
 import { copyCollisionParts } from '../collision-parts.js';
 import { actionEntries, expandSequenceActions } from '../rule-authoring.js';
@@ -312,12 +312,13 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
         if (destroyed.has(actor)) break;
         // Transform actions already resolve targets and retain actor ownership.
         // Other leaves use the same exact-name and tag discipline here.
-        const recipients = TARGETED_ACTIONS.includes(step.kind) ? [actor]
+        const recipients = step.kind === 'setJointMotorSpeed' || TARGETED_ACTIONS.includes(step.kind) ? [actor]
           : resolveActionTargets(world, actor, step.target, destroyed);
         for (const node of recipients) {
         const then = step;
         if (destroyed.has(node)) continue;
-        if (then.kind === 'setVariable') setVariable(world, then.variable, then.value);
+        if (then.kind === 'setJointMotorSpeed') setAttachedJointMotorSpeed(world,actor,then);
+        else if (then.kind === 'setVariable') setVariable(world, then.variable, then.value);
         else if (then.kind === 'appendVariable') {
           // A deferred template can become nonnumeric during play. Reject only this write.
           try { appendVariable(world, then.variable, then.value); } catch (error) {
