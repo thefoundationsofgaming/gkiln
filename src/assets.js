@@ -1,3 +1,5 @@
+import { validateDrawing } from './drawing.js';
+
 /**
  * Manage embedded image records on a scene root. Records are plain data and
  * nodes refer to stable IDs so renaming never changes an appearance.
@@ -9,7 +11,8 @@ export function isImageDataURL(value) {
 
 /** Return detached copies in project order. */
 export function listAssets(root) {
-  return (root.assets ?? []).map(({ id, name, dataURL }) => ({ id, name, dataURL }));
+  return (root.assets ?? []).map(({ id, name, dataURL, drawing }) => ({ id, name, dataURL,
+    ...(drawing !== undefined && { drawing: JSON.parse(JSON.stringify(drawing)) }) }));
 }
 
 /** Import a base64 image data URL; no external URL is retained. */
@@ -81,4 +84,20 @@ export function replaceAsset(root, id, dataURL, name) {
   asset.name = nextName.trim();
   asset.dataURL = dataURL;
   return { ...asset };
+}
+
+/**
+ * Replace a retained drawing on its stable asset identity, including its PNG
+ * fallback. Validation precedes every mutation. References are never visited
+ * or rewritten, and detached return values cannot alter saved layer records.
+ * @param {object} root Workspace root. @param {string} id Existing identity.
+ * @param {object} drawing Retained dimensions and ordered layers.
+ * @param {string} dataURL Encoded composite. @param {string} [name] New name.
+ */
+export function replaceDrawing(root, id, drawing, dataURL, name) {
+  validateDrawing(drawing);
+  const detached = JSON.parse(JSON.stringify(drawing));
+  replaceAsset(root, id, dataURL, name);
+  root.assets.find(asset => asset.id === id).drawing = detached;
+  return listAssets(root).find(asset => asset.id === id);
 }
