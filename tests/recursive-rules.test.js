@@ -253,3 +253,217 @@ test('sequence first attachment accepts valid IDs and rejects malformed IDs atom
   attach(state, node, 'first-sequence', { kind: 'sequence', actions: [set(1), add(2)] });
   assert.equal(node.rules.length, 1);
 });
+
+
+/**
+ * Choreography extras exercise production APIs with exact fake-clock frames.
+ * No wall sleeps, browser rendering, network fixtures or replacement queue core.
+ */
+import { readQueueState, enqueueMove, startMove, update as advanceQueues,
+  setQueueDepthLimit, cancelMove } from '../src/systems/movement.js';
+import { listSequencePresets, putSequencePreset, deleteSequencePreset,
+  expandSequenceActions } from '../src/rule-authoring.js';
+import { cancelInspectorQueue, mountQueueInspector } from '../editor/js/editor-ui.js';
+import { createLoop } from '../src/loop.js';
+
+const segment = (label = 'first', extra = {}) => ({ kind: 'moveBy', dx: 8, dy: 0,
+  seconds: 2, easing: 'linear', queued: true, label, ...extra });
+function queueFixture() {
+  const root = new Node('Scene'), actor = new Node('Actor'), other = new Node('Other');
+  actor.id = 'actor'; other.id = 'other'; actor.tags = ['cast']; other.tags = ['cast'];
+  root.addChild(actor); root.addChild(other); return { root, actor, other };
+}
+function queueActions(node) {
+  const snapshot = readQueueState(node);
+  return Object.fromEntries(Object.entries(snapshot.channels).map(([channel, queue]) => [channel,
+    [queue.running?.action ?? null, ...queue.queued.map(({ segmentId, ...action }) => action)]]));
+}
+
+test('queue inspector snapshot identifies running work and detached FIFO timing', () => {
+  const { root, actor } = queueFixture();
+  for (const action of [segment('first', { loop: true }), segment('second', { easing: 'smooth' }), segment('third')]) {
+    assert.deepEqual(enqueueMove(actor, action), { accepted: true, reason: '' });
+  }
+  const before = readQueueState(actor).channels.position;
+  advanceQueues(root, 0.5);
+  const middle = readQueueState(actor).channels.position;
+  assert.equal(middle.running.segmentId, before.running.segmentId);
+  assert.equal(middle.running.action.kind, 'moveBy'); assert.equal(middle.running.action.label, 'first');
+  assert.equal(middle.running.action.loop, true);
+  assert.equal(middle.running.elapsed, 0.5); assert.equal(middle.running.remaining, 1.5);
+  assert.equal(middle.running.progress, 0.25);
+  assert.deepEqual(middle.queued.map(action => action.label), ['second', 'third']);
+  assert.equal(middle.queued[0].seconds, 2); assert.equal(middle.queued[0].easing, 'smooth');
+  const nextId = middle.queued[0].segmentId;
+  middle.running.action.label = 'tampered'; middle.queued.pop();
+  assert.equal(readQueueState(actor).channels.position.running.action.label, 'first');
+  advanceQueues(root, 1.5);
+  assert.equal(readQueueState(actor).channels.position.running.segmentId, nextId);
+  assert.deepEqual(readQueueState(actor).channels.position.queued.map(action => action.label), ['third', 'first']);
+});
+
+test('inspector times freeze across paused fake frames and cancel remains available', () => {
+  const { root, actor } = queueFixture(); let frame;
+  enqueueMove(actor, segment('loop', { loop: true })); enqueueMove(actor, segment('loop'));
+  const loop = createLoop({ update: dt => advanceQueues(root, dt), draw() {},
+    requestFrame: callback => { frame = callback; return 1; }, cancelFrame() {} });
+  loop.start(); frame(0); frame(500); const frozen = readQueueState(actor);
+  loop.pause(); frame(9000); assert.deepEqual(readQueueState(actor), frozen);
+  assert.equal(cancelInspectorQueue(actor, 'loop'), true);
+  const cancelled = readQueueState(actor).channels.position;
+  assert.equal(cancelled.running.action.loop, false); assert.equal(cancelled.running.elapsed, 0.5);
+  assert.equal(cancelled.queued.length, 0);
+  loop.resume(); frame(10000); frame(11500);
+  assert.equal(readQueueState(actor).channels.position.running, null); loop.stop();
+});
+
+for (const limit of [0, 1, 2]) test('waiting cap excludes active segment and rejects explicitly at ' + limit, () => {
+  const { actor } = queueFixture(); setQueueDepthLimit(actor, limit);
+  assert.equal(enqueueMove(actor, segment()).accepted, true);
+  for (let index = 0; index < limit; index++) assert.equal(enqueueMove(actor, segment('wait' + index)).accepted, true);
+  const denied = enqueueMove(actor, segment('denied'));
+  assert.equal(denied.accepted, false); assert.match(denied.reason, /Queue depth limit reached for position/);
+  assert.equal(readQueueState(actor).channels.position.queued.length, limit);
+  assert.equal(readQueueState(actor).rejections.position.action.label, 'denied');
+  assert.equal(enqueueMove(actor, { kind: 'rotateBy', degrees: 90, seconds: 2, easing: 'linear', queued: true }).accepted, true);
+  assert.equal(enqueueMove(actor, segment('replacement', { queued: false, label: undefined })).accepted, true);
+  assert.equal(readQueueState(actor).channels.position.queued.length, 0);
+});
+
+test('absent cap is unlimited, lowering preserves accepted work and absent removes cap', () => {
+  const { actor } = queueFixture();
+  for (let i = 0; i < 60; i++) assert.equal(enqueueMove(actor, segment()).accepted, true);
+  assert.equal(readQueueState(actor).channels.position.queued.length, 59);
+  setQueueDepthLimit(actor, 1); assert.equal(readQueueState(actor).channels.position.queued.length, 59);
+  assert.equal(enqueueMove(actor, segment()).accepted, false);
+  setQueueDepthLimit(actor, undefined); assert.equal(enqueueMove(actor, segment()).accepted, true);
+  assert.equal(Object.hasOwn(actor, 'queueDepthLimit'), false);
+});
+
+for (const invalid of [-1, 0.5, Infinity, NaN, '2', null]) test('invalid queue cap rejects atomically: ' + String(invalid), () => {
+  const { actor } = queueFixture(); setQueueDepthLimit(actor, 2);
+  assert.throws(() => setQueueDepthLimit(actor, invalid), TypeError); assert.equal(actor.queueDepthLimit, 2);
+});
+
+test('loop re-entry at a full cap is rejected visibly rather than overflowing', () => {
+  const { root, actor } = queueFixture(); setQueueDepthLimit(actor, 1);
+  enqueueMove(actor, segment('repeat', { loop: true })); enqueueMove(actor, segment('waiting'));
+  advanceQueues(root, 2);
+  const state = readQueueState(actor);
+  assert.equal(state.channels.position.running.action.label, 'waiting');
+  assert.equal(state.channels.position.queued.length, 0);
+  assert.match(state.rejections.position.reason, /loop re-entry rejected/);
+});
+
+test('caps and shared presets roundtrip while runtime queue state never serializes', () => {
+  const { root, actor } = queueFixture(); setQueueDepthLimit(actor, 2);
+  putSequencePreset(root, { id: 'p', name: 'Shared', actions: [segment()] });
+  actor.rules = [{ id: 'r', when: start, then: { kind: 'runPreset', presetId: 'p' } }];
+  enqueueMove(actor, segment()); advanceQueues(root, 0.5);
+  const saved = serializeScene(root), decoded = deserializeScene(JSON.stringify(saved), make);
+  assert.deepEqual(serializeScene(decoded), saved);
+  assert.equal(decoded.children[0].queueDepthLimit, 2);
+  assert.equal(readQueueState(decoded.children[0]).channels.position.running, null);
+  assert.deepEqual(listSequencePresets(decoded), listSequencePresets(root));
+  const old = queueFixture(); const legacy = deserializeScene(serializeScene(old.root), make);
+  assert.equal(Object.hasOwn(legacy, 'sequencePresets'), false);
+  assert.equal(Object.hasOwn(legacy.children[0], 'queueDepthLimit'), false);
+  assert.deepEqual(listSequencePresets(legacy), []);
+});
+
+test('shared identities update every reference and referenced deletion is blocked', () => {
+  const { root, actor, other } = queueFixture();
+  putSequencePreset(root, { id: 'shared', name: 'First', actions: [segment('old')] });
+  for (const node of [actor, other]) node.rules = [{ id: node.id, when: start, then: { kind: 'runPreset', presetId: 'shared' } }];
+  assert.equal(deleteSequencePreset(root, 'shared').deleted, false);
+  putSequencePreset(root, { id: 'shared', name: 'Renamed', actions: [segment('new'), segment('tail')] });
+  runRules(root, [], true);
+  for (const node of [actor, other]) assert.deepEqual(queueActions(node).position.map(action => action?.label), ['new', 'tail']);
+  actor.rules = []; other.rules = [];
+  assert.deepEqual(deleteSequencePreset(root, 'shared'), { deleted: true, reason: '' });
+});
+
+for (const nested of [{ kind: 'runPreset', presetId: 'self' }, { kind: 'sequence', actions: [segment()] }]) {
+  test('preset nesting and cycles reject at authoring: ' + nested.kind, () => {
+    const { root } = queueFixture();
+    assert.throws(() => putSequencePreset(root, { id: 'self', name: 'Cycle', actions: [nested] }), /nesting and cycles/);
+    assert.equal(Object.hasOwn(root, 'sequencePresets'), false);
+  });
+}
+
+test('preset enqueue order equals handwritten sequence and references are not copied', () => {
+  const a = queueFixture(), b = queueFixture(); const actions = [segment('one'), segment('two'),
+    { kind: 'rotateBy', degrees: 90, seconds: 2, easing: 'smooth', queued: true, label: 'turn' }];
+  putSequencePreset(a.root, { id: 'p', name: 'Plan', actions });
+  a.actor.rules = [{ id: 'r', when: start, then: { kind: 'runPreset', presetId: 'p' } }];
+  b.actor.rules = [{ id: 'r', when: start, then: { kind: 'sequence', actions } }];
+  runRules(a.root, [], true); runRules(b.root, [], true);
+  assert.deepEqual(queueActions(a.actor), queueActions(b.actor));
+  for (const dt of [0.25, 0.75, 1, 2]) { advanceQueues(a.root, dt); advanceQueues(b.root, dt);
+    assert.deepEqual(a.actor.transform, b.actor.transform); }
+  assert.deepEqual(a.actor.rules[0].then, { kind: 'runPreset', presetId: 'p' });
+});
+
+for (const selector of [undefined, { kind: 'name', value: 'Other' }, { kind: 'tag', value: 'cast' }, { kind: 'name', value: 'missing' }]) {
+  test('spanning step resolves deterministically: ' + JSON.stringify(selector), () => {
+    const { root, actor, other } = queueFixture();
+    actor.transform.rotation.z = Math.PI / 2; other.transform.rotation.z = 0.75;
+    actor.transform.scale.x = 3; const transforms = [actor, other].map(node => structuredClone(node.transform));
+    actor.rules = [{ id: 'span', when: start, then: { kind: 'sequence', actions: [
+      segment('a', selector === undefined ? {} : { target: selector }),
+      segment('b', selector === undefined ? {} : { target: selector })] } }];
+    runRules(root, [], true);
+    const recipients = selector === undefined ? [actor] : selector.value === 'cast' ? [actor, other] : selector.value === 'Other' ? [other] : [];
+    for (const node of [actor, other]) {
+      const queue = queueActions(node).position;
+      assert.deepEqual(queue.map(action => action?.label), recipients.includes(node) ? ['a', 'b'] : [undefined]);
+    }
+    advanceQueues(root, 1);
+    for (const [index, node] of [actor, other].entries()) {
+      assert.equal(node.transform.position.x, recipients.includes(node) ? 4 : 0);
+      assert.deepEqual(node.transform.rotation, transforms[index].rotation);
+      assert.deepEqual(node.transform.scale, transforms[index].scale);
+    }
+  });
+}
+
+test('cross-node order enqueues immediately, respects recipient cap, and keeps parent transforms local', () => {
+  const { root, actor, other } = queueFixture(); root.children.splice(1, 1); actor.addChild(other);
+  actor.transform.rotation.z = 1; actor.transform.position.x = 100; setQueueDepthLimit(other, 0);
+  actor.rules = [{ id: 'span', when: start, then: { kind: 'sequence', actions: [
+    segment('parent', { target: { kind: 'name', value: 'Actor' } }),
+    segment('child', { target: { kind: 'name', value: 'Other' } }),
+    segment('denied', { target: { kind: 'name', value: 'Other' } })] } }];
+  runRules(root, [], true);
+  const first = readQueueState(actor).channels.position.running;
+  const second = readQueueState(other).channels.position.running;
+  assert.ok(first.segmentId < second.segmentId); assert.equal(first.elapsed, 0); assert.equal(second.elapsed, 0);
+  assert.equal(readQueueState(other).channels.position.queued.length, 0);
+  assert.match(readQueueState(other).rejections.position.reason, /limit/);
+  advanceQueues(root, 1); assert.equal(actor.transform.position.x, 104); assert.equal(other.transform.position.x, 4);
+  assert.equal(actor.transform.rotation.z, 1);
+});
+
+test('general leaf targets survive codec and color/stop use exact recipients', () => {
+  const { root, actor, other } = queueFixture(); other.shape = { kind: 'rect', w: 10, h: 10, color: '#000000' };
+  actor.rules = [{ id: 'r', when: start, then: { kind: 'sequence', actions: [
+    segment('move', { target: { kind: 'name', value: 'Other' } }),
+    { kind: 'changeColor', color: '#ff0000', target: { kind: 'tag', value: 'cast' } },
+    { kind: 'stop', target: { kind: 'name', value: 'Other' } }] } }];
+  const copy = deserializeScene(serializeScene(root), make); runRules(copy, [], true);
+  assert.equal(copy.children[1].shape.color, '#ff0000');
+  assert.equal(readQueueState(copy.children[1]).channels.position.running, null);
+  assert.deepEqual(copy.children[0].rules[0].then, actor.rules[0].then);
+});
+
+test('editor APIs validate shared data and run preset rules through the same codec', () => {
+  const state = createEditorState(), node = state.addNode('rect');
+  state.setQueueDepthLimit(node, 1);
+  assert.equal(state.putSequencePreset({ id: 'p', name: 'P', actions: [segment()] }), true);
+  assert.equal(state.addRule(node, { id: 'r', when: start, then: { kind: 'runPreset', presetId: 'p' } }), true);
+  assert.equal(state.deleteSequencePreset('p').deleted, false);
+  assert.throws(() => state.putSequencePreset({ id: 'bad', name: 'Bad', actions: [segment('bad', { seconds: -1 })] }));
+  const play = deserializeScene(serializeScene(state.root), make); runRules(play, [], true);
+  assert.equal(readQueueState(play.children[0]).channels.position.running.action.label, 'first');
+  assert.equal(readQueueState(node).channels.position.running, null);
+});
