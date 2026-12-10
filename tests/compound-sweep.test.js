@@ -218,3 +218,12 @@ test('actual inspector add edit offset remove equals the code API',()=>{
   button('Remove part 1').onclick();assert.deepEqual(node.collisionParts,[part(70,0,100,64)]);
   button('Remove part 1').onclick();assert.equal('collisionParts' in node,false);
 });
+
+/** Penetrating-start recovery applies to the entire body, not individual parts. */
+test('a trailing part does not sweep a compound that already began penetrating',()=>{
+  const a=drift(solid(box()),20),wall=box(1,0,2,100);
+  setCollisionParts(a,[part(),part(-10)]);
+  step(world(a,wall));
+  // Legacy recovery sees the separated end pose, not a later trailing-part hit.
+  near(a.transform.position.x,20);near(a.behaviors.drift.vx,20);
+});
