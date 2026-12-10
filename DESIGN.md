@@ -613,3 +613,72 @@ or making platforms sensors. Per-part mass, per-part layers, rotational sweep,
 joints, readable impact strength everywhere and an explicit drop-through command
 remain open ground. Down plus jump needs a rules-language request hook; it is
 not implemented by this build.
+
+
+## Distance joint ruling
+
+December 10, 2026. Distance joints are project-level plain data, capped at 64
+unique named records. Endpoints are a stable node identity with a local XY
+attachment offset, or a fixed world XY point. At least one endpoint names a
+node. Attachments use the complete composed transform, not additive origins.
+An omitted authoring target captures current separation once. Saved targets
+are explicit. RIGID and SPRING use the same endpoint and mass machinery.
+
+The existing model is translation response, not a full rigid-body simulator.
+Gravity kicks parent-local Drift through the composed parent inverse. Drift
+then advances position unless a position glide owns that channel. Collision
+uses captured frame-start geometry, relative translation sweeps and normalized
+inverse-mass correction, followed by incoming-normal bounce and tangent
+friction. Whole-node mass belongs to physics, not individual collision parts.
+
+Joint spring forces sample incoming Drift before the gravity kick. Both feed
+ordinary movement. A separate rigid constraint pass follows movement and
+precedes collision, then rules and rendering retain their prior order. This
+keeps collision final: jointed bodies still collide with one another and with
+walls unless their layers filter the pair. A conflicting wall can leave joint
+error. Collision sees the frame-start to post-joint translation segment, not a
+reconstructed curved path. No joint correction bypasses collision admission,
+sensors, one-way gates, existing compound limits or sweep limitations.
+
+Rigid projection visits authored joint order for eight iterations. Each visit
+corrects 80 percent of current distance error, split by normalized inverse
+mass. Relative radial Drift is removed with the same shares; tangent motion
+survives. This is not an exact zero-error guarantee. Crowded constraints,
+ancestor coupling and contacts can leave drift. Numerical projection loses
+energy, so an anchor pendulum eventually settles without claiming physical
+air drag, angular momentum, torque or rotational integration. Local attachment
+offsets follow transforms but never apply a rotational impulse.
+
+Springs apply force k times distance error plus c times relative radial
+velocity, with equal opposite forces integrated through Drift and mass. Default
+stiffness is 30 and damping is 6. Damping is axial, not global drag. Stiffness,
+damping and target must be finite and nonnegative. Tiny masses, stiff springs
+and large steps can be unstable. At a chosen fixed test step h, keep
+h*sqrt(k*(1/ma+1/mb)) well below 2 and h*c*(1/ma+1/mb) below 2; these are
+guidelines, not a universal stability guarantee. The production loop is still
+variable delta. This build does not secretly change old projects to a fixed
+clock or promise stiff stability after a long browser stall. Solver iterations
+are fixed and identical timestep sequences are deterministic, with no
+wall-clock reads, randomness or adaptive iteration count in the solver.
+
+A node without physics is an immovable endpoint, consistent with collision
+walls. A singular parent transform is immovable too. Two endpoints on one node
+are legal, warned and inert. Destroying a subtree immediately retires its
+joints with movement and collision history. A detached endpoint retires at the
+next positive simulation step; existing endpoint bindings cannot rebind to a
+replacement object with the same identity. Editing deletion also prunes joints
+so exports remain valid. Invalid additions and the sixty-fifth joint reject
+before mutation. Queue caps, spawn caps and destroy-retire semantics remain.
+
+The Distance joints panel calls the shared addJoint and setJoints core through
+the editor state. It exposes endpoint picks and offsets, kind, target and
+set-to-current, spring settings, same-body feedback, code and a selected world
+attachment line. History and autosave use the existing whole-workspace boundary.
+Absent joints perform no work and remain absent on export. The schema is
+unchanged and no dependency is introduced.
+
+Spawn recipes do not yet express cross-instance joints. Code can addJoint after
+a birth once the live identities exist. Hinges, sliders, motors, angular
+dynamics, per-part mass, per-part layers, rotational sweep, residual-time
+multi-impact integration, readable impact strength everywhere and an explicit
+rules-language drop-through command remain open ground.
