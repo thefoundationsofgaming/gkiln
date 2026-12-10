@@ -1,3 +1,4 @@
+import { mountCreationPainter } from './creation-painter.js';
 import { actionEntries, pruneEmptyGroups } from '../../src/rule-authoring.js';
 import { scaleByError, queueActionError } from '../../src/systems/movement.js';
 import { TARGETED_ACTIONS } from '../../src/systems/action-targets.js';
@@ -347,243 +348,9 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     };
   }
 
-  /** Open a browser-only bitmap draft. Only explicit saves enter the project. */
-  if (assetImport) {
-    const add = (parent, tag, text) => {
-      const element = doc.createElement(tag);
-      if (text) element.textContent = text;
-      parent.append(element);
-      return element;
-    };
-    const button = (parent, text, action) => {
-      const control = add(parent, 'button', text);
-      control.type = 'button';
-      control.onclick = action;
-      return control;
-    };
-    // Remounting a workspace replaces controls bound to the old scene.
-    doc.querySelector('#asset-drawing')?.remove();
-    doc.querySelector('#asset-drawing-open')?.remove();
-    const dialog = add(assetImport.ownerDocument.body, 'dialog');
-    dialog.id = 'asset-drawing';
-    dialog.setAttribute('aria-label', 'Draw image');
-    dialog.style.cssText = 'background:#282018;color:#fff4e4;max-width:92vw;max-height:90vh;overflow:auto';
-    const open = button(assetImport.parentElement, 'Draw image', () => {
-      if (playing || dialog.open) return;
-      ++draftRequest;
-      if (fromAsset) {
-        fromAsset = false;
-        sourceId = null;
-        save.textContent = 'Save as asset';
-        copy.hidden = true;
-        size.disabled = false;
-        name.value = '';
-        status.textContent = '';
-        resize();
-      }
-      dialog.showModal();
-    });
-    open.id = 'asset-drawing-open';
-    assetImport.after(open);
-    add(dialog, 'h2', 'Draw image');
-    const field = (text, tag, type) => {
-      const label = add(add(dialog, 'div'), 'label', text + ' ');
-      const control = add(label, tag);
-      if (type) control.type = type;
-      return control;
-    };
-    const size = field('Canvas size', 'select');
-    for (const value of ['64', '128', '256', '512']) add(size, 'option', value);
-    const tools = add(dialog, 'div');
-    tools.setAttribute('role', 'group');
-    tools.setAttribute('aria-label', 'Drawing tools');
-    let tool = 'Brush';
-    const choices = new Map();
-    for (const label of ['Brush', 'Eraser', 'Rectangle', 'Ellipse', 'Line']) {
-      choices.set(label, button(tools, label, () => {
-        tool = label;
-        refreshDrawingTools();
-      }));
-    }
-    function refreshDrawingTools() {
-      for (const [label, control] of choices) {
-        control.setAttribute('aria-pressed', String(label === tool));
-        control.style.background = label === tool ? '#ffd080' : '';
-        control.style.color = label === tool ? '#282018' : '';
-      }
-    }
-    refreshDrawingTools();
-    size.value = '128';
-    const color = field('Color', 'input', 'color');
-    color.value = '#ffd080';
-    const width = field('Brush size', 'input', 'range');
-    width.min = '1'; width.max = '64'; width.value = '8';
-    const canvas = add(dialog, 'canvas');
-    canvas.style.cssText = 'display:block;width:min(70vw,320px);max-width:100%;height:auto;touch-action:none;background:#999;border:1px solid #fff;image-rendering:pixelated';
-    canvas.setAttribute('aria-label', 'Image drawing canvas');
-    const ctx = canvas.getContext('2d');
-    const history = drawingHistory(ctx);
-    let stroke = null;
-    const undo = button(dialog, 'Undo drawing', () => {
-      if (!stroke && history.length) history.undo();
-      undo.disabled = !history.length;
-    });
-    /** Capture one bitmap per edit, not per pointer event. */
-    function remember() {
-      history.remember();
-      undo.disabled = false;
-    }
-    function resize() {
-      stroke = null;
-      canvas.width = canvas.height = Number(size.value);
-      history.clear();
-      undo.disabled = true;
-    }
-    size.onchange = resize;
-    resize();
-    button(dialog, 'Fill background', () => {
-      if (stroke) return;
-      remember();
-      ctx.save();
-      // Paint behind existing marks, including partially transparent edges.
-      ctx.globalCompositeOperation = 'destination-over';
-      ctx.fillStyle = color.value;
-      ctx.fillRect(0, 0, canvas.width, canvas.height);
-      ctx.restore();
-    });
-    button(dialog, 'Clear drawing', () => {
-      if (stroke) return;
-      remember();
-      ctx.clearRect(0, 0, canvas.width, canvas.height);
-    });
-    const name = field('Asset name', 'input', 'text');
-    const status = add(dialog, 'p');
-    status.setAttribute('role', 'status');
-    let draftRequest = 0;
-    let fromAsset = false;
-    let sourceId = null;
-    reopenDrawing = async asset => {
-      if (playing || dialog.open) return;
-      const request = ++draftRequest;
-      const active = () => request === draftRequest && !playing && !dialog.open && assetHooks.active?.() !== false;
-      try {
-        const draft = await openPainterDraft(ctx, history, asset, async dataURL => {
-          const image = doc.createElement('img');
-          image.src = dataURL;
-          await image.decode();
-          return image;
-        }, active);
-        if (!draft || !active()) return;
-        fromAsset = true;
-        sourceId = asset.id;
-        save.textContent = 'Save drawing';
-        copy.hidden = false;
-        stroke = null;
-        size.value = String(draft.size);
-        size.disabled = true;
-        undo.disabled = true;
-        name.value = asset.name;
-        status.textContent = '';
-        dialog.showModal();
-      } catch (error) {
-        if (active()) assetHooks.error?.('Could not open draft: ' + error.message);
-      }
-    };
-    /** Save one detached bitmap in one workspace transaction. */
-    function saveDrawing(asCopy = false) {
-      if (playing || stroke) return;
-      try {
-        const asset = savePainterDraft(state.root, canvas, name.value, asCopy ? null : sourceId, asCopy);
-        // A copy becomes the current saved drawing; later saves update that copy.
-        sourceId = asset.id;
-        fromAsset = true;
-        size.disabled = true;
-        name.value = asset.name;
-        save.textContent = 'Save drawing';
-        copy.hidden = false;
-        assetHooks.changed?.();
-        refresh();
-        status.textContent = 'Saved ' + asset.name + (asCopy ? ' as a new asset.' : '.');
-      } catch (error) {
-        status.textContent = error.message;
-      }
-    }
-    const save = button(dialog, 'Save as asset', () => saveDrawing());
-    const copy = button(dialog, 'Save as copy', () => saveDrawing(true));
-    copy.hidden = true;
-    button(dialog, 'Close drawing', () => dialog.close());
-    dialog.addEventListener('keydown', event => event.stopPropagation());
-    dialog.addEventListener('close', cancelDrawing);
-    /** Remove an uncommitted preview without creating an undo entry. */
-    function cancelDrawing() {
-      if (stroke?.before) history.restore(stroke.before);
-      stroke = null;
-    }
-    /** Convert CSS coordinates to backing pixels for every drawing tool. */
-    function drawingPoint(event) {
-      const rect = canvas.getBoundingClientRect();
-      const x = (event.clientX - rect.left - canvas.clientLeft) * canvas.width / canvas.clientWidth;
-      const y = (event.clientY - rect.top - canvas.clientTop) * canvas.height / canvas.clientHeight;
-      return { x, y };
-    }
-    /** Join freehand samples with a round tip. */
-    function mark(event) {
-      const { x, y } = drawingPoint(event);
-      ctx.save();
-      ctx.globalCompositeOperation = stroke.erase ? 'destination-out' : 'source-over';
-      ctx.fillStyle = ctx.strokeStyle = stroke.color;
-      ctx.lineWidth = stroke.width;
-      ctx.lineCap = 'round';
-      ctx.beginPath();
-      if (stroke.x === undefined) {
-        ctx.arc(x, y, stroke.width / 2, 0, Math.PI * 2);
-        ctx.fill();
-      } else {
-        ctx.moveTo(stroke.x, stroke.y);
-        ctx.lineTo(x, y);
-        ctx.stroke();
-      }
-      ctx.restore();
-      Object.assign(stroke, { x, y });
-    }
-    canvas.onpointerdown = event => {
-      if (stroke || event.button !== 0) return;
-      canvas.setPointerCapture(event.pointerId);
-      stroke = { id: event.pointerId, tool, erase: tool === 'Eraser', color: color.value, width: Number(width.value) };
-      if (tool !== 'Brush' && tool !== 'Eraser') {
-        stroke.start = drawingPoint(event);
-        stroke.before = history.capture();
-      } else {
-        remember();
-        mark(event);
-      }
-    };
-    canvas.onpointermove = event => {
-      if (stroke?.id !== event.pointerId) return;
-      if (stroke.before) {
-        // Restore the base so translucent edges and old preview positions do not accumulate.
-        history.restore(stroke.before);
-        drawPainterShape(ctx, stroke, drawingPoint(event));
-      } else mark(event);
-    };
-    canvas.onpointerup = event => {
-      if (stroke?.id !== event.pointerId) return;
-      if (stroke.before) {
-        commitPainterShape(ctx, history, stroke, drawingPoint(event));
-        undo.disabled = false;
-      } else mark(event);
-      stroke = null;
-    };
-    canvas.onpointercancel = canvas.onlostpointercapture = event => {
-      if (stroke?.id === event.pointerId) cancelDrawing();
-    };
-  }
-
-  /**
-   * Project-wide number definitions, available even with nothing selected.
-   * Form edits call the same guarded state methods used by code. No play values
-   * enter these fields. Rebuild only on committed name or start changes.
-   */
+  /** Both visual doors share retained records and the existing history hooks. */
+  const painter = mountCreationPainter(doc, state, { ...assetHooks, refresh });
+  reopenDrawing = painter.openAsset;
   /**
    * Author fixed-type definitions using literal text or numeric inputs.
    * No parsing of text as numbers is permitted. Existing types are read-only.
@@ -1559,7 +1326,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
   });
   /** Route toolbar and shortcuts through the same state operations. */
   function command(key) {
-    if (playing || drag) return false;
+    if (playing || drag || painter.active) return false;
     const offset = parent => {
       const rows = entries();
       const matrix = rows.find(row => row.node === parent)?.matrix ?? rows[0]?.parent;
@@ -1592,7 +1359,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     button.onclick = () => command(key);
   }
   doc.addEventListener('keydown', e => {
-    if (playing || drag || e.defaultPrevented || e.altKey || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
+    if (playing || drag || painter.active || e.defaultPrevented || e.altKey || e.target.closest?.('input, textarea, select, [contenteditable]')) return;
     const key = e.key.toLowerCase();
     if (e.ctrlKey || e.metaKey) {
       if (!e.shiftKey && ['a', 'x', 'c', 'v', 'd'].includes(key) && command(key)) e.preventDefault();
@@ -1614,7 +1381,9 @@ export function createEditorUI(doc, state, assetHooks = {}) {
   return {
     /** Lock controls and drop any unfinished drag while the live world plays. */
     refresh,
+    painter,
     setPlaying(value) {
+      painter.setPlaying(value);
       playing = value;
       drag = null;
       // The canvas stays visible, but its pointer and keyboard handlers ignore play.
