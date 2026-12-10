@@ -952,7 +952,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           if (!playing) api.attachBehavior(node,{...node.behaviors[kind],oneWay:oneWay.checked});
         };
         const oneWayHelp = doc.createElement('p');
-        oneWayHelp.textContent = 'Only composed local top supports a landing. Sides and below pass with detection. Sensors remain pure detection. Code: state.attachBehavior(node, {kind:"physics", oneWay:true}); Part override: state.setCollisionParts(node, [{x:0,y:0,w:100,h:64,oneWay:false}]); Drop-through command is not available yet.';
+        oneWayHelp.textContent = 'Only composed local top supports a landing. Sides and below pass with detection. Sensors remain pure detection. Code: state.attachBehavior(node, {kind:"physics", oneWay:true}); Part override: state.setCollisionParts(node, [{x:0,y:0,w:100,h:64,oneWay:false}]); Use a Drop through one-way platforms rule to deliberately pass.';
         section.append(oneWayHelp);
       }
       for (const axis of Object.keys(defaults).filter(key => typeof defaults[key] === 'number')) {
@@ -1095,6 +1095,12 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           const { target, ...then } = current().then;
           edit({ then: value === '' ? then : { ...then, target: { kind: targetKind, value } } });
         }, panel);
+      }
+      if (rule.then.kind === 'dropThroughOneWay') {
+        // Explain the exact shared command where creators choose the action.
+        const help = doc.createElement('p');
+        help.textContent = 'Refresh one runtime pass for at most thirty collision frames, ending earlier when fully clear. No impulse; gravity or Drift must carry the fall. Solids still block. Code: dropThroughOneWay(world, ownerId, {target:{kind:"tag",value:"players"}}); Omit options for self. Optional queued:true waits in the capped position FIFO; no looping.';
+        panel.append(help);
       }
       if (rule.then.kind === 'runPreset') {
         const presets = listSequencePresets(state.root).map(preset => [preset.id, preset.name]);
