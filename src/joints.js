@@ -14,6 +14,8 @@ export const JOINT_ITERATIONS = 8;
 export const JOINT_CORRECTION = 0.8;
 // Default relative acceleration: one full turn per second squared, stored radians.
 export const DEFAULT_MOTOR_STRENGTH = 2*Math.PI;
+/** Slider acceleration uses world units per second squared, without angle conversion. */
+export const DEFAULT_SLIDER_MOTOR_STRENGTH = 360;
 const bindings = new WeakMap();
 const identity = [1,0,0,1,0,0];
 const finite = n => Number.isFinite(n) && n >= 0;
@@ -72,7 +74,12 @@ export function copyJoints(value) {
           || !Number.isFinite(axis?.y) || !Number.isFinite(size) || !(size > 0)) {
         throw new TypeError('Slider requires RIGID or SPRING mode and a finite nonzero axis.');
       }
-      const {minTravel,maxTravel} = j;
+      const {minTravel,maxTravel,motorEnabled,motorSpeed,motorStrength} = j;
+      if ((motorEnabled !== undefined && typeof motorEnabled !== 'boolean')
+          || (motorSpeed !== undefined && !Number.isFinite(motorSpeed))
+          || (motorStrength !== undefined && !(Number.isFinite(motorStrength) && motorStrength > 0))) {
+        throw new TypeError('Slider motor needs boolean motorEnabled, finite motorSpeed and positive finite motorStrength.');
+      }
       if ((minTravel !== undefined && !Number.isFinite(minTravel))
           || (maxTravel !== undefined && !Number.isFinite(maxTravel))
           || (minTravel !== undefined && maxTravel !== undefined && minTravel > maxTravel)) {
@@ -80,6 +87,9 @@ export function copyJoints(value) {
       }
       return {name:j.name,kind:j.kind,mode,a,b,axis:{x:axis.x,y:axis.y},
         ...(minTravel !== undefined && {minTravel}), ...(maxTravel !== undefined && {maxTravel}),
+        ...(motorEnabled !== undefined && {motorEnabled}),
+        ...(motorSpeed !== undefined && {motorSpeed}),
+        ...(motorStrength !== undefined && {motorStrength}),
         ...(mode === 'SPRING' && {stiffness,damping})};
     }
     return {name:j.name,kind:j.kind,a,b,distance:j.distance,
@@ -340,6 +350,7 @@ export function applyJointForces(world,dt) {
       driveHinge(world,j,dt);
       continue;
     }
+    if (j.kind === 'SLIDER' && j.motorEnabled === true) driveSlider(world,j,dt);
     if ((j.kind === 'SLIDER' ? j.mode !== 'SPRING' : j.kind !== 'SPRING') || jointWarning(j)) continue;
     const a=attachment(j.a,map), b=attachment(j.b,map);
     const dx=b.x-a.x, dy=b.y-a.y, length=Math.hypot(dx,dy);
@@ -393,6 +404,37 @@ export function solveDistanceJoints(world,dt) {
   for (const joint of active) if (joint.kind === 'HINGE' && !jointWarning(joint,world)) {
     limitHinge(world,joint);
   }
+}
+
+/**
+ * Drive signed B-minus-A axial Drift once before gravity and linear behaviors.
+ * Both authored and stored speeds use world units/s; strength is units/s^2.
+ * The existing normalized inverse masses split the relative velocity change:
+ * A receives -change*wa and B +change*wb. An immovable partner has zero share.
+ * Stops override the acceleration cap for outward motion, including before
+ * integration, so a pressed motor cannot repeatedly overshoot and creep.
+ * No transverse velocity, position or spin is written here. Rigid projection
+ * still enforces the rail after movement; spring mode keeps its soft transverse
+ * response. Position servos compete through ordinary Drift without exceptions.
+ * @param {object} world Live root. @param {object} j Validated slider record.
+ * @param {number} dt Positive finite play seconds, not wall-clock seconds.
+ */
+function driveSlider(world,j,dt) {
+  const map=entries(world),a=attachment(j.a,map),b=attachment(j.b,map);
+  const axis=axisAt(j,a); if (!axis) return;
+  const [wa,wb]=weights(a,b);
+  const av=velocity(a,map),bv=velocity(b,map);
+  const relative=(bv[0]-av[0])*axis.x+(bv[1]-av[1])*axis.y;
+  const cap=(j.motorStrength ?? DEFAULT_SLIDER_MOTOR_STRENGTH)*dt;
+  let change=Math.max(-cap,Math.min(cap,(j.motorSpeed ?? 0)-relative));
+  const travel=(b.x-a.x)*axis.x+(b.y-a.y)*axis.y;
+  const next=relative+change;
+  // A hard stop is a constraint, not a second acceleration-limited controller.
+  if ((travel <= (j.minTravel ?? -Infinity) && next < 0)
+      || (travel >= (j.maxTravel ?? Infinity) && next > 0)) change=-relative;
+  if (!Number.isFinite(change)) return;
+  if (wa) kick(a,-change*wa*axis.x,-change*wa*axis.y);
+  if (wb) kick(b,change*wb*axis.x,change*wb*axis.y);
 }
 
 /**
@@ -576,7 +618,8 @@ function projectHinge(world,j,dt,impulses) {
 }
 
 /**
- * Validate a detached rule leaf in storage units, radians per second. The actor
+ * Validate a detached motor leaf. jointKind defaults to HINGE for old projects.
+ * HINGE stores radians/s; explicit SLIDER stores world units/s. The actor
  * owns attachment targeting; node and joint name selectors are not supported.
  * Speed is required even when disabling so one rule shape has one contract.
  * @param {object} action Stored leaf. @returns {object} Detached validated leaf.
@@ -584,28 +627,33 @@ function projectHinge(world,j,dt,impulses) {
 export function copyJointMotorAction(action) {
   if (action?.kind !== 'setJointMotorSpeed' || !Number.isFinite(action.speed)
       || (action.on !== undefined && typeof action.on !== 'boolean')
+      || (action.jointKind !== undefined && !['HINGE','SLIDER'].includes(action.jointKind))
       || action.target !== undefined) {
     throw new TypeError('Motor action requires finite speed, optional boolean on and no target selector.');
   }
   return {kind:'setJointMotorSpeed',speed:action.speed,
+    ...(action.jointKind !== undefined && {jointKind:action.jointKind}),
     ...(action.on !== undefined && {on:action.on})};
 }
 
 /**
- * Author a motor rule using signed B-minus-A degrees per second, like addJoint.
- * Omit on to retain an existing enabled state. First use on a plain hinge opts
- * in unless explicitly off. Zero with motor on brakes relative spin and holds.
- * @param {number} speed Finite degrees per second. @param {object} [options]
- * @returns {object} Validated serializable leaf with speed stored in radians.
+ * Author signed B-minus-A motor speed, degrees/s by default or world units/s
+ * with {jointKind:'SLIDER'}. Separate units never mix across joint kinds.
+ * Omit on to retain an existing enabled state. First use on a plain joint opts
+ * in unless explicitly off. Zero with motor on brakes the selected relative velocity and holds.
+ * @param {number} speed Finite signed speed in the selected kind's authoring units.
+ * @param {object} [options] Optional on flag and HINGE or SLIDER jointKind.
+ * @returns {object} Validated leaf in radians/s for HINGE or world units/s for SLIDER.
  */
-export function jointMotorSpeedAction(speed,{on} = {}) {
+export function jointMotorSpeedAction(speed,{on,jointKind} = {}) {
   if (!Number.isFinite(speed)) throw new TypeError('Motor speed must be finite.');
-  return copyJointMotorAction({kind:'setJointMotorSpeed',speed:speed*Math.PI/180,
+  return copyJointMotorAction({kind:'setJointMotorSpeed',speed:jointKind === 'SLIDER' ? speed : speed*Math.PI/180,
+    ...(jointKind !== undefined && {jointKind}),
     ...(on !== undefined && {on})});
 }
 
 /**
- * Apply one rule side effect to every live hinge attached to this exact actor.
+ * Apply a rule to every live joint of the selected kind attached to this actor.
  * Mutate only motor fields on existing records, preserving endpoint bindings,
  * reference poses, joint order and retirement identity. Rules run after motion;
  * the servo reads these writes on the next movement pass, never mid-solve.
@@ -613,22 +661,23 @@ export function jointMotorSpeedAction(speed,{on} = {}) {
  * actions often fail silently; this explicit console warning is the motor rule
  * convention, complementing author-time jointWarning feedback.
  * @param {object} world Scene root. @param {object} actor Firing node.
- * @param {object} action Validated storage-unit leaf. @returns {number} Hinges set.
+ * @param {object} action Validated storage-unit leaf. @returns {number} Matching joints set.
  */
 export function setAttachedJointMotorSpeed(world,actor,action) {
   const accepted = copyJointMotorAction(action);
   const rows = world.joints?.length ? live(world) : {map:new Map(),active:[]};
-  const hinges = rows.active.filter(j => j.kind === 'HINGE'
+  const kind = accepted.jointKind ?? 'HINGE';
+  const hinges = rows.active.filter(j => j.kind === kind
     && [j.a,j.b].some(e => e.nodeId && rows.map.get(e.nodeId)?.node === actor));
   if (!hinges.length) {
-    console.warn('setJointMotorSpeed: acting node has no attached live hinge.');
+    console.warn('setJointMotorSpeed: acting node has no attached live '+kind.toLowerCase()+'.');
     return 0;
   }
   for (const j of hinges) {
     const plain = ['motorEnabled','motorSpeed','motorStrength'].every(k => j[k] === undefined);
     if (plain) {
       j.motorEnabled = true;
-      j.motorStrength = DEFAULT_MOTOR_STRENGTH;
+      j.motorStrength = kind === 'SLIDER' ? DEFAULT_SLIDER_MOTOR_STRENGTH : DEFAULT_MOTOR_STRENGTH;
     }
     j.motorSpeed = accepted.speed;
     if (accepted.on !== undefined) j.motorEnabled = accepted.on;
