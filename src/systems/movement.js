@@ -25,8 +25,9 @@ export function copyBehavior(data) {
   const { kind, vx, vy, speed, turn, target, distance, amount } = data ?? {};
   // Collision owns impulses; movement alone integrates opted-in spin.
   if (kind === 'physics') {
-    const { mass = 1, bounce = 0, friction = 0, gravityScale, sensor, oneWay, angularResponse, traction, spin } = data;
-    return (traction === undefined || typeof traction === 'boolean')
+    const { mass = 1, bounce = 0, friction = 0, gravityScale, sensor, oneWay, angularResponse, traction, spin, positionServo } = data;
+    const servo = copyPositionServo(positionServo);
+    return servo !== null && (traction === undefined || typeof traction === 'boolean')
       && (angularResponse === undefined || typeof angularResponse === 'boolean')
       && (spin === undefined || Number.isFinite(spin))
       && (oneWay === undefined || typeof oneWay === 'boolean')
@@ -38,6 +39,7 @@ export function copyBehavior(data) {
         ...(sensor !== undefined && { sensor }),
         ...(angularResponse !== undefined && { angularResponse }),
         ...(traction !== undefined && { traction }),
+        ...(positionServo !== undefined && { positionServo: servo }),
         ...(spin !== undefined && { spin }),
         ...(oneWay !== undefined && { oneWay }) } : null;
   }
@@ -54,6 +56,70 @@ export function copyBehavior(data) {
   return null;
 }
 
+
+
+/**
+ * Validate and detach an optional position servo. Targets are world coordinates,
+ * measured in the same world units as transforms, not parent-local coordinates.
+ * Speed is world units per second; strength is world units per second squared.
+ * Absence stays absent. Both authoring doors reject invalid data atomically.
+ * @param {object|undefined} value Plain authored settings.
+ * @returns {object|undefined|null} Detached settings, absent, or invalid.
+ */
+export function copyPositionServo(value) {
+  if (value === undefined) return undefined;
+  if (!value || typeof value !== 'object') return null;
+  const { enabled = false, target, speed = 120, strength = 360 } = value;
+  if (typeof enabled !== 'boolean' || !target
+      || ![target.x,target.y].every(Number.isFinite)
+      || !Number.isFinite(speed) || speed <= 0
+      || !Number.isFinite(strength) || strength <= 0) return null;
+  return { enabled, target: { x:target.x,y:target.y }, speed, strength };
+}
+
+const servoWarnings = new WeakSet();
+/**
+ * Steer the node origin, without torque, after gravity and before linear motion.
+ * Incoming Drift includes external impulses. Limit the world velocity change,
+ * not external forces: an excessive push necessarily yields before returning.
+ * The braking envelope reserves one step of stopping distance. A reachable
+ * final step lands exactly when its speed can also be stopped next frame.
+ * A moving parent relocates the origin first; only relative Drift is controlled.
+ * @param {object} node Live body. @param {number[]} parent Composed parent matrix.
+ * @param {number} dt Positive finite step, in seconds.
+ */
+function steerPosition(node,parent,dt) {
+  const physics = node.behaviors?.physics, servo = physics?.positionServo;
+  if (!servo?.enabled) return;
+  const [a,b,c,d,px,py] = parent, det = a*d-b*c;
+  if (!det) {
+    // Follow impossible joint actions: explain the no-op, once per live body.
+    if (!servoWarnings.has(node)) {
+      console.warn('Position servo: immovable node is a no-op.');
+      servoWarnings.add(node);
+    }
+    return;
+  }
+  if (glides.get(node)?.position) return;
+  const p = node.transform.position;
+  const dx = servo.target.x-(a*p.x+c*p.y+px);
+  const dy = servo.target.y-(b*p.x+d*p.y+py);
+  const distance = Math.hypot(dx,dy), kick = servo.strength*dt;
+  const drift = node.behaviors.drift ?? {kind:'drift',vx:0,vy:0};
+  const vx = a*drift.vx+c*drift.vy, vy = b*drift.vx+d*drift.vy;
+  let approach = Math.min(servo.speed,
+    Math.sqrt(2*servo.strength*distance+kick*kick/4)-kick/2);
+  // Reach the exact target only when landing and next-step braking fit the cap.
+  if (distance/dt <= Math.min(servo.speed,kick)
+      && Math.hypot(dx/dt-vx,dy/dt-vy) <= kick) approach = distance/dt;
+  const tx = distance ? dx/distance*approach : 0;
+  const ty = distance ? dy/distance*approach : 0;
+  const change = Math.hypot(tx-vx,ty-vy);
+  const fraction = change ? Math.min(1,kick/change) : 0;
+  const x = vx+(tx-vx)*fraction, y = vy+(ty-vy)*fraction;
+  const lx = (d*x-c*y)/det, ly = (a*y-b*x)/det;
+  if ([lx,ly].every(Number.isFinite)) node.behaviors.drift = {...drift,vx:lx,vy:ly};
+}
 
 /**
  * Validate an optional world-space acceleration vector. Missing data means off.
@@ -135,7 +201,8 @@ export function update(world, dt) {
   }
   index(world, 0, 0);
 
-  function visit(node, parentX, parentY) {
+  function visit(node, parentX, parentY, parent) {
+    steerPosition(node,parent,dt);
     const p = node.transform.position;
     for (const behavior of Object.values(node.behaviors ?? {})) {
       // Each channel owns only its property until the next pass after landing.
@@ -164,9 +231,10 @@ export function update(world, dt) {
     }
     advanceMove(node, dt);
     // Carry the updated parent origin so child walls are in world coordinates.
-    for (const child of node.children) visit(child, parentX + p.x, parentY + p.y);
+    const matrix = composeWorldTransform(parent,node.transform);
+    for (const child of node.children) visit(child, parentX + p.x, parentY + p.y, matrix);
   }
-  visit(world, 0, 0);
+  visit(world, 0, 0, [1,0,0,1,0,0]);
   // Rigid constraints project before collision so walls retain final authority.
   solveDistanceJoints(world,dt);
 }
