@@ -503,7 +503,7 @@ test('powered hinge shares the cap and retires destroyed identities',()=>{
   const b=angular(body('b')),w=world(b);for(let i=0;i<64;i++)motor(w,{name:'Motor '+i});
   assert.throws(()=>motor(w),/64/);executeNodeAction(w,b,{kind:'destroy'});assert.equal(w.joints.length,0);
 });
-for(const kind of ['RIGID','SPRING','SLIDER'])test('motor fields cannot power '+kind,()=>{
+for(const kind of ['RIGID','SPRING'])test('motor fields cannot power '+kind,()=>{
   const b=angular(body('b')),w=world(b);
   addJoint(w,{name:'Passive',kind,a:{x:0,y:0},b:{nodeId:'b'},distance:0,motorEnabled:true,motorSpeed:90});
   run(w,60);near(b.behaviors.physics.spin,0);assert.equal(w.joints[0].motorEnabled,undefined);
@@ -678,4 +678,144 @@ test('unused motor rule support leaves old projects and existing actions bit ide
     runRules(w,[],true);step(w);const before=JSON.stringify(serializeScene(w));run(w,30);assert.equal(JSON.stringify(serializeScene(w)),before);
     for(const k of ['motorEnabled','motorSpeed','motorStrength'])assert.equal(Object.hasOwn(w.joints[0],k),false);return before;}
   assert.equal(trial(),trial());
+});
+
+/**
+ * Slider motor contracts use production passes with explicit play deltas.
+ * The varying schedule deliberately alternates short and long steps to expose
+ * integration assumptions. Isolated fixtures use sensors, not fake solvers.
+ * Each trace fixes identities and compares actual transforms and Drift.
+ */
+import { applyJointForces, DEFAULT_SLIDER_MOTOR_STRENGTH } from '../src/joints.js';
+const sliderSchedules={fixed:[1/60],varying:[1/120,1/30,1/50,1/90]};
+function railMotor(extra={}) {
+  const b=body('b',10),w=world(b);b.behaviors.physics.sensor=true;
+  const j=addJoint(w,{name:'Drive rail',kind:'SLIDER',a:{x:0,y:0},b:{nodeId:'b'},
+    motorEnabled:true,motorSpeed:40,motorStrength:80,...extra});
+  return {w,b,j};
+}
+const slideStep=(w,dt)=>{update(w,dt);return collectTouches(w,dt);};
+for(const [schedule,deltas] of Object.entries(sliderSchedules)) {
+  for(const sign of [-1,1])test('slider motor signed speed acceleration and torque-free '+schedule+' '+sign,()=>{
+    const {w,b}=railMotor({motorSpeed:sign*40});
+    b.behaviors.physics.angularResponse=true;b.behaviors.physics.spin=0.7;
+    let speed=0,travel=10;
+    for(let i=0;i<180;i++) {
+      const dt=deltas[i%deltas.length];slideStep(w,dt);
+      speed=sign*Math.min(Math.abs(speed)+80*dt,40);travel+=speed*dt;
+      near(b.behaviors.drift.vx,speed,1e-10);near(b.transform.position.x,travel,1e-9);
+      near(b.behaviors.drift.vy,0);near(b.transform.position.y,0);
+      near(b.behaviors.physics.spin,0.7);
+    }
+    near(speed,sign*40);
+  });
+  for(const sign of [-1,1])test('slider motor stop holds exactly and reverses inward '+schedule+' '+sign,()=>{
+    const {w,b,j}=railMotor({motorSpeed:sign*40,minTravel:-20,maxTravel:20});
+    for(let i=0;i<180;i++)slideStep(w,deltas[i%deltas.length]);
+    const bound=sign*20;near(b.transform.position.x,bound);near(b.behaviors.drift.vx,0);
+    for(let i=0;i<240;i++) {slideStep(w,deltas[i%deltas.length]);assert.equal(b.transform.position.x,bound);near(b.behaviors.drift.vx,0);}
+    j.motorSpeed=-sign*40;slideStep(w,deltas[0]);assert.ok((b.transform.position.x-bound)*sign<0);
+  });
+  test('slider zero-speed brake and deterministic snapshot replay '+schedule,()=>{
+    const {w,b,j}=railMotor();for(let i=0;i<80;i++)slideStep(w,deltas[i%deltas.length]);
+    j.motorSpeed=0;
+    for(let i=0;i<180;i++)slideStep(w,deltas[i%deltas.length]);
+    near(b.behaviors.drift.vx,0);const at=b.transform.position.x;
+    const c=deserializeScene(serializeScene(w),n=>new Node(n));
+    for(let i=0;i<120;i++) {const dt=deltas[i%deltas.length];slideStep(w,dt);slideStep(c,dt);
+      assert.equal(b.transform.position.x,at);assert.deepEqual(serializeScene(w),serializeScene(c));}
+  });
+  test('slider motor off and absent keep identical old motion '+schedule,()=>{
+    const a=railMotor({motorEnabled:false}),b=railMotor();
+    for(const k of ['motorEnabled','motorSpeed','motorStrength'])delete b.j[k];
+    for(const f of [a,b]){f.w.gravity={x:3,y:8};f.b.behaviors.drift={kind:'drift',vx:12,vy:-4};}
+    for(let i=0;i<180;i++){const dt=deltas[i%deltas.length];slideStep(a.w,dt);slideStep(b.w,dt);
+      assert.deepEqual(a.b.transform,b.b.transform);assert.deepEqual(a.b.behaviors,b.b.behaviors);}
+    for(const k of ['motorEnabled','motorSpeed','motorStrength'])assert.equal(Object.hasOwn(b.j,k),false);
+  });
+  test('slider motor gravity Drift and servo compete through their caps '+schedule,()=>{
+    const {w,b,j}=railMotor({motorSpeed:1000,motorStrength:90});w.gravity={x:12,y:30};
+    b.behaviors.drift={kind:'drift',vx:0,vy:0};
+    // Gravity follows the motor; rigid projection removes transverse Drift.
+    const dt=deltas[0];slideStep(w,dt);near(b.behaviors.drift.vx,102*dt);near(b.behaviors.drift.vy,0);
+    b.behaviors.drift={kind:'drift',vx:0,vy:0};b.transform.position.x=10;delete w.gravity;
+    b.behaviors.physics.positionServo={enabled:true,target:{x:-10000,y:0},speed:1000,strength:30};
+    for(let i=0;i<30;i++){const h=deltas[i%deltas.length],before=b.behaviors.drift.vx;slideStep(w,h);
+      near(b.behaviors.drift.vx-before,60*h,1e-8);near(b.transform.position.y,0);}
+    j.motorEnabled=false;
+    const before=b.behaviors.drift.vx;slideStep(w,dt);near(b.behaviors.drift.vx-before,-30*dt,1e-8);
+  });
+  test('slider motor repeated variable inputs replay deterministically '+schedule,()=>{
+    function trial(){const {w,j}=railMotor({minTravel:-30,maxTravel:30});const out=[];
+      for(let i=0;i<120;i++){if(i===40)j.motorSpeed=-20;if(i===80)j.motorSpeed=0;
+        slideStep(w,deltas[i%deltas.length]);out.push(JSON.stringify(serializeScene(w)));}return out;}
+    assert.deepEqual(trial(),trial());
+  });
+}
+test('slider motor uses normalized inverse mass and movable endpoint takes full change',()=>{
+  for(const ma of [1,null]) {
+    const a=body('a',0,0,ma),b=body('b',10,0,3),w=world(a,b);
+    for(const n of [a,b])if(n.behaviors?.physics)n.behaviors.physics.sensor=true;
+    addJoint(w,{name:'Rail',kind:'SLIDER',a:{nodeId:'a'},b:{nodeId:'b'},motorEnabled:true,motorSpeed:100,motorStrength:80});
+    applyJointForces(w,0.1);
+    near(b.behaviors.drift.vx,ma===null?8:2);near(a.behaviors?.drift?.vx??0,ma===null?0:-6);
+    near(a.transform.position.x,0);near(b.transform.position.x,10);
+  }
+});
+test('slider motor writes only the composed axis and never spin or transverse velocity',()=>{
+  const {w,b}=railMotor({axis:{x:0,y:2}});
+  b.behaviors.drift={kind:'drift',vx:17,vy:0};b.behaviors.physics.angularResponse=true;b.behaviors.physics.spin=2;
+  applyJointForces(w,0.1);near(b.behaviors.drift.vx,17);near(b.behaviors.drift.vy,8);
+  near(b.behaviors.physics.spin,2);near(b.transform.position.x,10);
+});
+test('slider motor validation world units default strength and locked stop',()=>{
+  assert.equal(DEFAULT_SLIDER_MOTOR_STRENGTH,360);
+  const {w,b,j}=railMotor({motorStrength:undefined,minTravel:10,maxTravel:10});
+  assert.equal(j.motorSpeed,40);assert.equal(Object.hasOwn(j,'motorStrength'),false);
+  for(let i=0;i<100;i++){slideStep(w,1/60);assert.equal(b.transform.position.x,10);near(b.behaviors.drift.vx,0);}
+  for(const value of [0,-1,Infinity,NaN,'360'])assert.throws(()=>copyJoints([{...j,motorStrength:value}]));
+  for(const value of [Infinity,NaN,'40'])assert.throws(()=>copyJoints([{...j,motorSpeed:value}]));
+  assert.throws(()=>copyJoints([{...j,motorEnabled:1}]));
+});
+for(const side of ['a','b'])test('slider motor rule reaches every attached slider at endpoint '+side,()=>{
+  const {w,b,j}=railMotor();delete j.motorEnabled;delete j.motorSpeed;delete j.motorStrength;
+  const extra=addJoint(w,{name:'Second',kind:'SLIDER',a:{nodeId:'b'},b:{x:200,y:0},motorStrength:75,minTravel:-400,maxTravel:400});
+  const hinge=addJoint(w,{name:'Hinge',kind:'HINGE',a:{x:10,y:0},b:{nodeId:'b'}});
+  if(side==='a'){const swap=j.a;j.a=j.b;j.b=swap;}
+  const order=[...w.joints],stops=JSON.stringify([j.minTravel,extra.minTravel,extra.maxTravel]);
+  const action=jointMotorSpeedAction(-35,{jointKind:'SLIDER'});assert.equal(action.speed,-35);
+  b.rules=[{id:'motor',when:{kind:'worldStart'},then:action}];
+  runRules(w,[],true);
+  assert.equal(j.motorEnabled,true);assert.equal(j.motorSpeed,-35);assert.equal(j.motorStrength,360);
+  assert.equal(extra.motorSpeed,-35);assert.equal(extra.motorStrength,75);assert.equal(hinge.motorSpeed,undefined);
+  assert.equal(b.behaviors.drift,undefined);
+  for(let i=0;i<order.length;i++)assert.equal(w.joints[i],order[i]);
+  assert.equal(JSON.stringify([j.minTravel,extra.minTravel,extra.maxTravel]),stops);
+  setAttachedJointMotorSpeed(w,b,jointMotorSpeedAction(0,{jointKind:'SLIDER',on:false}));
+  assert.equal(j.motorEnabled,false);assert.equal(j.motorSpeed,0);
+  setAttachedJointMotorSpeed(w,b,jointMotorSpeedAction(12,{jointKind:'SLIDER'}));assert.equal(j.motorEnabled,false);
+  setAttachedJointMotorSpeed(w,b,jointMotorSpeedAction(12,{jointKind:'SLIDER',on:true}));assert.equal(j.motorEnabled,true);
+});
+test('slider rule takes effect next motion and warns once per unmatched firing',()=>{
+  const {w,b,j}=railMotor({motorEnabled:false});
+  b.rules=[{id:'start',when:{kind:'worldStart'},then:jointMotorSpeedAction(30,{jointKind:'SLIDER',on:true})}];
+  slideStep(w,1/60);const at=b.transform.position.x;runRules(w,[],true);assert.equal(b.transform.position.x,at);
+  slideStep(w,1/60);assert.ok(b.transform.position.x>at);
+  const replacement=body('b',10);w.children=[replacement];const messages=[],warn=console.warn;
+  try{console.warn=m=>messages.push(m);assert.equal(setAttachedJointMotorSpeed(w,replacement,jointMotorSpeedAction(2,{jointKind:'SLIDER'})),0);}
+  finally{console.warn=warn;}
+  assert.equal(messages.length,1);assert.equal(w.joints.length,0);assert.equal(j.motorSpeed,30);
+});
+test('slider rule and project codec preserve selected units and reject invalid kind',()=>{
+  const s=createEditorState(),b=s.addNode('rect');const action=jointMotorSpeedAction(42,{jointKind:'SLIDER',on:false});
+  assert.equal(s.addRule(b,{id:'rail-rule',when:{kind:'worldStart'},then:action}),true);
+  const saved=serializeScene(s.root);assert.deepEqual(serializeScene(deserializeScene(saved,n=>new Node(n))),saved);
+  assert.throws(()=>jointMotorSpeedAction(1,{jointKind:'DISTANCE'}));
+  assert.throws(()=>copyJointMotorAction({...action,jointKind:'ALL'}));
+});
+test('powered slider leaves final authority to solid collision',()=>{
+  const {w,b}=railMotor();b.behaviors.physics.sensor=false;
+  const wall=body('wall',14,0,null);wall.shape={kind:'rect',w:2,h:100,color:'#ffffff'};w.addChild(wall);
+  for(let i=0;i<120;i++)slideStep(w,1/60);
+  assert.ok(b.transform.position.x<=12+1e-8);near(wall.transform.position.x,14);
 });
