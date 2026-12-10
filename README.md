@@ -2698,3 +2698,138 @@ Open ground: editing and reordering live queues; distinct per-channel limits;
 completion-ordered choreography and wait-for-finish steps; preset parameters or
 arguments; preset folders; separate importing or exporting of presets; spanning
 targets computed from rule-time expressions. None is implied by today's fields.
+
+
+## Spawn at the actor, choose a space, and launch with Drift
+
+December 10, 2026. Spawn actions now optionally choose the acting node's world
+origin, one space for both their offset and initial velocity, and a one-time
+Drift vector. This extends the existing captured-subtree action rather than
+introducing a second spawning or physics system.
+
+### Visual controls
+
+Select a node, add or edit a rule, and choose Spawn in Then. Spawn source still
+captures a detached subtree now, not when the rule later fires. Its names, tags,
+shapes, assets, transforms, behaviors, rules and queue limits travel with it.
+
+- Spawn origin: Legacy anchor keeps existing event behavior. Acting node world
+  position sets atOwner and uses that node's composed origin through every
+  ancestor, including rotated or scaled grandparents. On touch, this deliberately
+  chooses the actor instead of the touched-node anchor.
+- Spawn space: Legacy placement omits the field. World or Owner local explicitly
+  chooses composed placement. There is one space per action, shared by Spawn X
+  offset, Spawn Y offset and Initial velocity X/Y. Local vectors use the actor's
+  complete linear transform, with X/Y scale, rotation, reflection and shear.
+  World vectors do not rotate or scale with the actor. Translation applies to
+  the origin, never to a velocity vector.
+- Initial velocity: Template Drift unchanged omits the new vector. Set Drift at
+  birth exposes finite X/Y components in units per play second. Supplying it
+  replaces only the spawned root's captured Drift once. Descendant Drift stays
+  captured. Choosing zero explicitly is different from omitting the vector.
+- Parent (blank means scene root) and its name/tag selector remain independent
+  of the vector space. A selected parent receives the world landing through its
+  inverse composed transform. The spawned node follows that parent thereafter.
+  A collapsed destination that cannot represent the result skips the birth
+  before consuming numbered identities. Source and cooldown controls are unchanged.
+
+The world origin includes the full scene transform, not just the owner's own
+position or rotation. Local offset (3, 4) under a ninety-degree owner rotation
+and X/Y scale (2, 3) contributes (-12, 6) in world space before any further
+ancestor transforms. World offset (3, 4) contributes exactly (3, 4). The same
+linear conversion applies to the initial velocity. Copied Z, rotation and scale
+are untouched; this uses the existing two-dimensional Drift behavior, not new
+Z motion, inherited rotation or an automatic facing direction.
+
+### Compatibility is explicit rather than a silent reinterpretation
+
+Today's old root landing sums ancestor translations, subtracts the scene root
+translation, and adds X/Y offsets. That is not full world placement under
+rotation and scale. With new placement fields absent, that exact path remains.
+Legacy touch spawns remain anchored on the touched node. Existing selected-parent
+spawns already used composed anchor origins plus world offsets, and retain that
+behavior. The current child mechanism is a parent selector, not a boolean flag.
+
+atOwner true opts into the composed actor origin. With atOwner and no space,
+offsets and velocity default to world vectors. Explicit world or local space
+also opts into composed placement. Initial velocity alone does not silently
+change old position semantics. Omitting initial velocity creates no new Drift
+and preserves a Drift already present in the template. None of these defaults
+rewrites an old project or adds absent fields on an unchanged round trip.
+
+### The same code door
+
+~~~js
+import { spawnAction } from './src/systems/rules.js';
+import { snapshotNode } from './editor/js/project.js';
+
+const options = {
+  atOwner: true,
+  space: 'local',
+  x: 3,
+  y: 4,
+  initialVelocity: { x: 5, y: 6 },
+};
+const action = spawnAction(snapshotNode(source), options);
+// Optional attachment uses the existing selector, without changing vector space.
+const attached = spawnAction(snapshotNode(source), {
+  ...options, parent: { kind: 'name', value: 'Carrier' },
+});
+
+// The editor captures and validates the same action through the shared API.
+const visualAction = state.makeSpawnAction(source, options);
+state.addRule(owner, {
+  id: 'launch',
+  when: { kind: 'worldStart' },
+  then: visualAction,
+});
+~~~
+
+spawnAction detaches the template and velocity vector and rejects malformed
+atOwner, space or initialVelocity. The existing project validator checks the
+same new options on import, including nested spawn templates and sequence
+leaves. state.makeSpawnAction requires a source in the authored scene, exactly
+as the source picker does. state.addRule uses the same action builder and
+complete project validation before mutation. runRules dispatches both doors
+through one implementation. Shared optional action fields fit the existing
+project envelope, so no schema change or extra dependency is needed.
+
+### Birth-time velocity belongs to existing physics afterward
+
+World velocity is converted to the chosen birth parent's coordinates because
+Drift is stored and integrated in parent space. Local velocity first passes
+through the actor's full composed linear transform, then the birth-parent
+inverse. This conversion is done once at the firing, never recomputed every
+frame and never added repeatedly like an acceleration. Moving or rotating a
+parent later affects its child in the existing parent-space way.
+
+Births render after the rule pass and join movement, collision and rules on the
+next frame. A template with Physics uses its own mass, bounce and friction:
+inverse-mass separation, normal-only incoming Drift reflection, and exponential
+play-time damping of the tangential Drift. A non-physics shape is an immovable
+wall. Without Physics, Drift still moves but does not gain solid response.
+This does not change the frame order: movement, collision, rules, render.
+
+All previous protections remain: whole-subtree lifetime birth accounting,
+collision-free numbered identities with copied display names, detached subtree
+data, queue-depth limits on each root and descendant with the active segment
+excluded, and destroy retirement of all pending movement. A later same-pass
+destroy of the destination still suppresses its queued births.
+
+### Proof and honest limits
+
+The normal headless CI suite executes tests/spawn-extras.test.js. It checks
+hand-derived chain positions and velocities to 1e-9, including a rotated
+grandparent, nonuniform scale, reflection, shear and a transformed scene root.
+It also exercises local/world divergence, inverse destination conversion,
+touch and absent-field compatibility, one-time Drift assignment, wall bounce,
+friction, mass ratios, tunneling, subtree caps, queue admission, destroy,
+serialization, input rejection and editor/code action parity. Live observations
+are reported with the build rather than implied by these headless proofs.
+
+Physics remains discrete: fast objects can tunnel. There is no added gravity,
+joint solver, continuous collision or rotation dynamics. Open ground remains:
+per-axis velocity spaces, velocity inherited from the owner's own Drift,
+spawn-time rotation inheritance, relative spawn to non-owner nodes, and spawn
+facing direction. The existing action-target and parent selectors are not a
+new arbitrary relative-origin expression.
