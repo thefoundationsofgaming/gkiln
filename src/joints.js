@@ -120,7 +120,8 @@ function local(row,x,y) {
 /** Physics mass belongs to the whole node. Singular parents are immovable. */
 function mass(row) {
   const p = row.node?.behaviors?.physics;
-  return p?.kind === 'physics' && Number.isFinite(p.mass) && p.mass > 0 && local(row,0,0) ? p.mass : Infinity;
+  const value = p?.mass ?? 1;
+  return p?.kind === 'physics' && Number.isFinite(value) && value > 0 && local(row,0,0) ? value : Infinity;
 }
 
 /**
@@ -227,4 +228,16 @@ export function solveDistanceJoints(world,dt) {
     if (wa) kick(a,nx*radial*wa,ny*radial*wa);
     if (wb) kick(b,-nx*radial*wb,-ny*radial*wb);
   }
+}
+
+/**
+ * Retire destroyed endpoints during the rules destruction sweep, before another
+ * firing or export can see a dangling joint. Subtree membership comes from the
+ * same removed-node set as movement and collision retirement.
+ * @param {object} world Play root. @param {Set<object>} removed Dead subtree.
+ */
+export function retireJoints(world,removed) {
+  if (!world.joints?.length) return;
+  const ids = new Set([...removed].map(node=>node.id));
+  world.joints = world.joints.filter(j=>[j.a,j.b].every(e=>!e.nodeId || !ids.has(e.nodeId)));
 }
