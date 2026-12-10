@@ -1152,3 +1152,56 @@ Open ground: position servo, slider motors, a separate MOTOR kind, joint name
 selectors, limit bounce, rotational sweep, per-part mass in joints, center of
 mass, rest and sleep, and one-endpoint capture if ever wanted. SPRING hinges and
 residual-time multi-impact integration remain separate unfinished work.
+
+
+## Position servo ruling
+
+December 10, 2026. Optional physics.positionServo is plain node behavior data.
+Absence or enabled false preserves the existing movement path. Enabled defaults
+to false; finite target X and Y are required. Speed is positive finite maximum
+approach speed, default 120 world units per second. Strength is positive finite
+world acceleration cap, default 360 world units per second squared. There is
+no spring constant or damping control. Position uses transform world units,
+with no degree conversion. Existing authored angles still convert to radians.
+
+Targets are world coordinates, never parent-local coordinates. A moving parent
+carries its child before that child's drive. The servo steers the child back
+toward the fixed world target within its caps. Rotated and scaled parents use
+the composed matrix to convert parent-local Drift to world velocity and back.
+Singular parents cannot represent that motion. Following impossible joint and
+motor feedback, an enabled servo there warns once per live node and does
+nothing. No local-space target mode is included.
+
+Frame order remains movement, collision, rules, render. Movement applies joint
+forces and motors, then gravity, then visits parents before children. The servo
+steers Drift immediately before each node's existing linear behavior loop, so
+gravity participates in the incoming velocity and Drift integrates only once.
+Other linear behaviors keep their existing insertion-order additive motion;
+the servo does not erase their displacement. Spin follows linear motion and
+transform glides follow spin. A running position glide owns that channel and
+suspends servo steering and linear position behaviors until the next pass after
+landing. Joint projection follows movement. Collision always has final authority
+over joints, servo drive, behaviors and glides.
+
+The drive uses a braking envelope and bounded vector acceleration to approach
+without overshoot from rest, then removes residual Drift and holds. It pushes
+the node origin only: no spin write, torque or center of mass, even with angular
+response. Gravity within the strength budget can be canceled at the target
+without an equilibrium offset. An impulse or continuing acceleration beyond
+that budget necessarily wins temporarily: the body yields, brakes and returns
+when released. External impulses may exceed the approach speed cap; the servo
+never clips them with an unbounded correction or teleports through constraints.
+An excessive incoming velocity can carry the body past the target before it
+can brake. Turning enabled off releases immediately and retains existing Drift.
+
+The Physics controls and code share copyBehavior and state.attachBehavior,
+including finite-value rejection in the existing validation voice. The selected
+world target has a cyan display-only crosshair, like the existing hinge gizmos.
+Generic nested-data copies keep snapshots, projects and separate spawned births
+independent. Captured internal joint recipes need no servo-specific mapping:
+world target coordinates remain world coordinates for every birth.
+
+This leg ships the field, not a setServoTarget rules action. That action, slider
+motors, a separate MOTOR kind, joint name selectors, limit bounce, rotational
+sweep, per-part mass in joints, center of mass, rest and sleep, rolling resistance
+and local-space servo targets remain open ground. Zero dependencies are added.
