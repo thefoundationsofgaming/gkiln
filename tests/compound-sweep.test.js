@@ -12,7 +12,7 @@ import { composeWorldTransform } from '../src/transform.js';
 import { copyCollisionParts, setCollisionParts } from '../src/collision-parts.js';
 import { collisionShapes, compoundContact, sweepTranslation, collectTouches } from '../src/systems/collision.js';
 import { update, startMove, setQueueDepthLimit, enqueueMove } from '../src/systems/movement.js';
-import { spawnAction, runRules, executeNodeAction } from '../src/systems/rules.js';
+import { SPAWN_CAP, spawnAction, runRules, executeNodeAction } from '../src/systems/rules.js';
 import { createEditorState } from '../editor/js/editor-state.js';
 import { createEditorUI } from '../editor/js/editor-ui.js';
 import { snapshotNode, serializeScene, deserializeScene, validateProject } from '../editor/js/project.js';
@@ -1321,4 +1321,63 @@ test('mounted optional mass input inherits rejects and matches the code API',()=
   assert.deepEqual(node.collisionParts,code.collisionParts);
   for(const bad of ['0','-1','Infinity','NaN']){input.value=bad;input.oninput();assert.equal(node.collisionParts[0].mass,9);assert.ok(input.validationMessage);}
   input.value='';input.oninput();assert.equal(Object.hasOwn(node.collisionParts[0],'mass'),false);assert.equal(input.validationMessage,'');
+});
+
+/** Angular motion must retain collision admission and event contracts. */
+test('live off-center strike regression survives rotated swept event metadata',()=>{
+  const a=solid(box(400,300,100,100),0),b=drift(box(200,270,20,20),200),w=world(a,b);
+  a.behaviors.physics.angularResponse=true;a.behaviors.physics.spin=0;
+  let firstSpin,firstAngle;
+  for(let i=0;i<240;i++){
+    const pairs=step(w,1/60);
+    if(firstSpin===undefined && a.behaviors.physics.spin>0)firstSpin=a.behaviors.physics.spin;
+    if(firstAngle===undefined && a.transform.rotation.z>0)firstAngle=a.transform.rotation.z;
+    for(const p of pairs.collisionEdges.begins)assert.ok(p.impactSpeed===undefined||Number.isFinite(p.impactSpeed));
+    assert.ok(Number.isFinite(a.transform.rotation.z));
+  }
+  assert.ok(firstSpin>0);assert.ok(firstAngle>0);
+});
+for(const mode of ['body filter','part override','unknown layer'])test('angular contact fails closed without torque '+mode,()=>{
+  const {a,b,w}=collisionScene(true);a.behaviors.physics.angularResponse=true;
+  addCollisionLayer(w,'Actor');addCollisionLayer(w,'Wall');
+  setCollisionFilter(a,{collisionLayer:'Actor',collidesWithLayers:['Wall']});
+  setCollisionFilter(b,{collisionLayer:'Wall',collidesWithLayers:['Wall']});
+  if(mode==='part override'){b.collidesWithLayers=[];setCollisionParts(a,[{...part(),layer:'Wall'}]);a.collidesWithLayers=['Actor'];}
+  if(mode==='unknown layer'){b.collidesWithLayers=[];a.collisionLayer='Lost';}
+  const pairs=collisionStep(w,1,true);near(a.transform.position.x,10);near(a.behaviors.physics.spin??0,0);
+  assert.equal(pairs.length,0);assert.equal(pairs.collisionEdges.begins.length,0);near(getVariable(w,'hits'),0);
+});
+for(const threshold of [4,10,21])test('angular strength and consumed gate '+threshold,()=>{
+  const {a,w}=collisionScene(true);a.behaviors.physics.angularResponse=true;a.behaviors.drift.vx=20;
+  a.rules=[collideRule('hit','collidesWith',{minImpactSpeed:threshold})];
+  const pairs=collisionStep(w,1,true);near(pairs.collisionEdges.begins[0].impactSpeed,20);
+  near(getVariable(w,'hits'),threshold<=20?1:0);near(a.behaviors.physics.spin??0,0);
+  a.rules[0].when.minImpactSpeed=0;collisionStep(w,0.1);near(getVariable(w,'hits'),threshold<=20?1:0);
+});
+for(const direction of [-1,1])test('spun one-way plane gates composed landing '+direction,()=>{
+  const parent=new Node('Parent');parent.transform.rotation.z=0.3;
+  const p=solid(oneWayFloor(),0,0,1e20);p.behaviors.physics.angularResponse=true;p.behaviors.physics.spin=Math.PI/2;
+  parent.addChild(p);const w=world(parent);step(w,1);p.behaviors.physics.spin=0;
+  const angle=0.3+Math.PI/2,up=[Math.sin(angle),-Math.cos(angle)];
+  const a=fallingBox(up[0]*5*direction,up[1]*5*direction,-up[0]*10*direction,-up[1]*10*direction);
+  a.behaviors.physics.angularResponse=true;a.transform.rotation.z=angle;w.addChild(a);step(w,1);
+  near(a.transform.position.x,up[0]*(direction===1?2:5));near(a.transform.position.y,up[1]*(direction===1?2:5));
+  near(a.behaviors.drift.vx,direction===1?0:up[0]*10);near(a.behaviors.drift.vy,direction===1?0:up[1]*10);
+  near(p.transform.rotation.z,Math.PI/2);near(a.behaviors.physics.spin??0,0);
+});
+test('spinning sensor parts detect only their realized composed location',()=>{
+  const p=solid(box(),0);p.behaviors.physics={...p.behaviors.physics,angularResponse:true,spin:Math.PI/2,sensor:true};
+  setCollisionParts(p,[{x:5,y:0,w:2,h:2}]);const w=world(p);step(w,1);p.behaviors.physics.spin=0;
+  const atNew=solid(box(0,5),0),atOld=solid(box(5,0),0);w.addChild(atNew);w.addChild(atOld);
+  const pairs=step(w,0.1);assert.ok(pairs.some(pair=>pair.includes(p)&&pair.includes(atNew)));
+  assert.ok(!pairs.some(pair=>pair.includes(p)&&pair.includes(atOld)));
+  near(atNew.transform.position.y,5);near(atNew.behaviors.physics.spin??0,0);near(p.behaviors.physics.spin,0);
+});
+test('angular templates obey the global birth cap with detached spin records',()=>{
+  const template=solid(box(),0);template.behaviors.physics={...template.behaviors.physics,angularResponse:true,spin:2};
+  const anchor=new Node('Anchor'),w=world(anchor);
+  anchor.rules=Array.from({length:SPAWN_CAP+1},(_,i)=>({id:'birth'+i,when:{kind:'worldStart'},then:spawnAction(snapshotNode(template))}));
+  runRules(w,[],true,undefined,0.1);assert.equal(w.children.length,SPAWN_CAP+1);
+  for(const n of w.children.slice(1)){assert.equal(n.behaviors.physics.spin,2);assert.equal(n.behaviors.physics.angularResponse,true);}
+  w.children[1].behaviors.physics.spin=3;assert.equal(w.children[2].behaviors.physics.spin,2);
 });
