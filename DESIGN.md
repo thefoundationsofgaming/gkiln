@@ -519,3 +519,48 @@ collision, rules, render frame order are unchanged. Detection-only is useful
 for triggers, pickups and regions that react without becoming obstacles.
 Per-part mass, layer filtering, impact-strength conditions, rotational sweep,
 joints and one-way platforms remain open ground. No dependency is introduced.
+
+
+## Collision layers and impact strength ruling
+
+December 10, 2026. Collision layers are project-owned names with a permanent
+Default layer. Unspecified bodies belong to Default. An absent or empty body
+permission list allows every known layer. Admission requires mutual permission:
+both lists must allow the other's layer. Parts inherit their body's membership.
+Filtering happens before pair geometry in start contacts, response, final
+contacts and realized-path sensor sweeps. Filtered partners are invisible to
+contacts, response, sweeps, begin and end edges, legacy overlap edges and
+isTouching. Changing a filter does not manufacture a separation event.
+
+Unknown member or permission names are retained on save and load, warn in the
+inspector, and make that body interact with nothing. Renaming a project layer
+updates members and permission references, including captured spawn templates.
+Removing one reassigns members to Default and retargets its permission entries
+to Default with duplicates removed. Default cannot be removed or renamed.
+
+Collision begin pairs may carry non-enumerable impactSpeed in world units per
+play second. Solid response captures relative incoming world translation speed
+along the chosen contact normal before bounce or separation. This includes
+ancestor motion, scripted translation and gravity-fed Drift. The frame's
+measured translation divided by play seconds is the velocity model; no new
+sub-frame acceleration integration is implied. Partners read the same scalar.
+A stationary or already overlapping sensor has no new impact strength. A sensor
+crossing uses realized relative displacement divided by play seconds, projected
+on its first crossing normal. It therefore measures the actual truncated path,
+not travel beyond an obstacle. Mixed compounds prefer their solid impact value;
+sensor-only pairs use the first authored crossing part pair. Exits have no speed.
+
+A collidesWith trigger may set finite nonnegative minImpactSpeed. Omission
+accepts every collision begin, including begins without measured strength. An
+explicit threshold requires measured strength at least that value. A weaker or
+unmeasured begin is consumed, never postponed to an already touching frame.
+This build exposes the scalar on begin events and the trigger gate, not as a
+new general condition operand. Parent-before-child, rule-array order, per-firing
+condition rechecks and movement, collision, rules, render order remain intact.
+
+Project collisionLayers and node collisionLayer/collidesWithLayers are optional
+plain data. The inspector uses the same shared layer mutators and rule validator
+as code. Absent data preserves legacy numerical behavior and snapshots. No
+schema bump or dependency is needed. Per-part mass, per-part layers, impact
+strength as a readable value everywhere, rotational sweep, joints and one-way
+platforms remain open ground.
