@@ -4,6 +4,8 @@ import { composeWorldTransform } from '../transform.js';
 
 /** Play-only pair history. Weak ownership never adds fields to project nodes. */
 const overlaps = new WeakMap();
+/** Prior touching part indices prevent filter edits from inventing legacy exits. */
+const overlapMembers = new WeakMap();
 /** Resolved impacts belong to this pass only, including swept first contacts. */
 const impacts = new WeakMap();
 
@@ -72,11 +74,12 @@ export function overlapEdges(previous, current) {
 export function forgetOverlaps(world, removed) {
   for (const node of removed) oneWayPasses.delete(node);
   overlaps.set(world, (overlaps.get(world) ?? []).filter(pair => !pair.some(node => removed.has(node))));
+  overlapMembers.set(world,(overlapMembers.get(world) ?? []).filter(record => !removed.has(record.a) && !removed.has(record.b)));
 }
 
 /** Discard history when a caller reuses a root for a fresh play session. */
 export function resetOverlaps(world) {
-  overlaps.delete(world); motionFrames.delete(world);
+  overlaps.delete(world); overlapMembers.delete(world); motionFrames.delete(world);
   const visit = node => { oneWayPasses.delete(node); node.children.forEach(visit); };
   visit(world);
 }
@@ -319,7 +322,24 @@ export function collectTouches(world, dt = 0) {
     if (!admits(entries[i].node,entries[j].node)) continue;
     if (compoundContact(entries[i].shapes,entries[j].shapes,admits)) pairs.push([entries[i].node,entries[j].node]);
   }
-  const edges = overlapEdges((overlaps.get(world) ?? []).filter(([a,b])=>admits(a,b)),pairs);
+  // A distant admitted sibling cannot keep a now-filtered old contact eligible
+  // for an exit. Remember only indices, then apply today's gate to those parts.
+  const byNode = new Map(entries.map(entry => [entry.node,entry.shapes]));
+  const history = overlapMembers.get(world) ?? [];
+  const previous = (overlaps.get(world) ?? []).filter(([a,b]) => {
+    const record = history.find(item => item.a === a && item.b === b);
+    if (!record) return admits(a,b);
+    const aa = byNode.get(a), bb = byNode.get(b);
+    return record.members.some(([x,y]) => aa?.[x] && bb?.[y] && admits(aa[x],bb[y]));
+  });
+  const edges = overlapEdges(previous,pairs);
+  overlapMembers.set(world,pairs.map(([a,b]) => {
+    const aa = byNode.get(a), bb = byNode.get(b), members = [];
+    for (let x=0;x<aa.length;x++) for (let y=0;y<bb.length;y++) {
+      if (admits(aa[x],bb[y]) && shapesTouch(aa[x],bb[y])) members.push([x,y]);
+    }
+    return {a,b,members};
+  }));
   overlaps.set(world,pairs.slice());
   Object.defineProperty(pairs,'edges',{value:edges});
   // Keep isTouching and legacy overlap history unchanged. Collision events use
