@@ -10,6 +10,9 @@ const runtime = new WeakMap();
 
 /**
  * Copy and validate one supported behavior record for code and inspector edits.
+ * Optional physics.angularResponse opts into origin-based rotation; finite spin
+ * is radians per second. Missing fields stay absent for legacy byte parity.
+ * Spin advances after all linear behaviors and before transform glides.
  * Optional boolean physics.sensor disables every collision response, not motion
  * or gravity. Optional boolean physics.oneWay gates solid response to local top.
  * Preserve absence so legacy serialized records remain unchanged.
@@ -18,16 +21,20 @@ const runtime = new WeakMap();
  */
 export function copyBehavior(data) {
   const { kind, vx, vy, speed, turn, target, distance, amount } = data ?? {};
-  // Physics is data only here; collision owns response, never movement.
+  // Collision owns impulses; movement alone integrates opted-in spin.
   if (kind === 'physics') {
-    const { mass = 1, bounce = 0, friction = 0, gravityScale, sensor, oneWay } = data;
-    return (oneWay === undefined || typeof oneWay === 'boolean')
+    const { mass = 1, bounce = 0, friction = 0, gravityScale, sensor, oneWay, angularResponse, spin } = data;
+    return (angularResponse === undefined || typeof angularResponse === 'boolean')
+      && (spin === undefined || Number.isFinite(spin))
+      && (oneWay === undefined || typeof oneWay === 'boolean')
       && (sensor === undefined || typeof sensor === 'boolean')
       && (gravityScale === undefined || Number.isFinite(gravityScale))
       && Number.isFinite(mass) && mass > 0
       && [bounce, friction].every(n => Number.isFinite(n) && n >= 0 && n <= 1)
       ? { kind, mass, bounce, friction, ...(gravityScale !== undefined && { gravityScale }),
         ...(sensor !== undefined && { sensor }),
+        ...(angularResponse !== undefined && { angularResponse }),
+        ...(spin !== undefined && { spin }),
         ...(oneWay !== undefined && { oneWay }) } : null;
   }
   const nonnegative = n => Number.isFinite(n) && n >= 0;
@@ -143,6 +150,13 @@ export function update(world, dt) {
         bounceAxis(p, 'x', behavior, 'vx', parentX, rx, 960);
         bounceAxis(p, 'y', behavior, 'vy', parentY, ry, 600);
       }
+    }
+    // Fixed order: linear behaviors, spin, authored transform glides.
+    // Rotation glides retain final movement authority over their channel.
+    const physics = node.behaviors?.physics;
+    if (physics?.angularResponse === true && Number.isFinite(physics.spin) && physics.spin) {
+      const angle = node.transform.rotation.z + physics.spin * dt;
+      if (Number.isFinite(angle)) node.transform.rotation.z = angle;
     }
     advanceMove(node, dt);
     // Carry the updated parent origin so child walls are in world coordinates.
