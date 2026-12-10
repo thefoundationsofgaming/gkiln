@@ -979,12 +979,12 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     const actions = [['changeColor', 'Change color'], ['destroy', 'Destroy'], ['stop', 'Stop'],
       ['reverse', 'Reverse'], ['push', 'Push'], ['spawn', 'Spawn'], ['moveBy', 'Move by'], ['moveTo', 'Move to'],
       ['rotateBy', 'Rotate by'], ['rotateTo', 'Rotate to'], ['scaleTo', 'Scale to'], ['scaleBy', 'Scale by'],
-      ['setVariable', 'Set variable'], ['changeVariable', 'Change variable']];
+      ['setVariable', 'Set variable'], ['changeVariable', 'Change variable'], ['appendVariable', 'Append to string']];
     // Numeric-only actions never offer string targets. A rejected edit restores the UI.
     const definitions = api.listVariables();
     const typeOf = name => definitions.find(v => v.name === name)?.type ?? 'number';
     const literal = name => typeOf(name) === 'string' ? '' : 0;
-    const firstVariable = kind => definitions.find(v => kind !== 'changeVariable' || (v.type ?? 'number') === 'number')?.name ?? 'missing';
+    const firstVariable = kind => definitions.find(v => kind === 'appendVariable' ? v.type === 'string' : kind !== 'changeVariable' || (v.type ?? 'number') === 'number')?.name ?? 'missing';
     const defaultCondition = variable => ({ kind: typeOf(variable) === 'string' ? 'isExactly' : 'exactly', variable, value: literal(variable) });
     const sounds = listSounds(api.root);
     if (sounds.length || node.rules?.some(rule => rule.then.kind === 'playSound')) actions.push(['playSound', 'Play sound']);
@@ -1012,7 +1012,8 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       const current = () => node.rules.find(entry => entry.id === rule.id);
       const edit = patch => {
         const noNumberTarget = patch.then?.kind === 'changeVariable' && !definitions.some(v => (v.type ?? 'number') === 'number');
-        const accepted = !noNumberTarget && api.addRule(node, { ...current(), ...patch });
+        const noStringTarget = patch.then?.kind === 'appendVariable' && !definitions.some(v => v.type === 'string');
+        const accepted = !noNumberTarget && !noStringTarget && api.addRule(node, { ...current(), ...patch });
         if (!accepted) {
           const attempted = patch.then ?? current().then;
           assetHooks.error?.(attempted.kind === 'scaleBy' && scaleByError(attempted)
@@ -1061,7 +1062,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       }
       select(panel, 'Then', actions, rule.then.kind, kind => edit({ then: kind === 'spawn' ? api.makeSpawnAction(node)
         : kind === 'playSound' ? { kind, soundId: sounds[0]?.id ?? 'missing' }
-        : ['setVariable', 'changeVariable'].includes(kind) ? { kind, variable: firstVariable(kind), value: literal(firstVariable(kind)) }
+        : ['setVariable', 'changeVariable', 'appendVariable'].includes(kind) ? { kind, variable: firstVariable(kind), value: kind === 'appendVariable' ? '' : literal(firstVariable(kind)) }
         : kind === 'moveBy' ? { kind, dx: 0, dy: 0, seconds: 1, easing: 'linear' }
         : kind === 'moveTo' ? { kind, x: 0, y: 0, seconds: 1, easing: 'linear' }
         : kind === 'rotateBy' || kind === 'rotateTo' ? { kind, degrees: 0, seconds: 1, easing: 'linear' }
@@ -1082,42 +1083,85 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           edit({ then: value === '' ? then : { ...then, target: { kind: targetKind, value } } });
         }, panel);
       }
-      function variableChoices(name, numbersOnly = false) {
-        const variables = definitions.filter(v => !numbersOnly || (v.type ?? 'number') === 'number').map(v => [v.name, v.name]);
+      function variableChoices(name, numbersOnly = false, stringsOnly = false) {
+        const variables = definitions.filter(v => (!numbersOnly || (v.type ?? 'number') === 'number') && (!stringsOnly || v.type === 'string')).map(v => [v.name, v.name]);
         return variables.some(([key]) => key === name) ? variables : [...variables, [name, '(missing or incompatible) ' + name]];
       }
-      if (['setVariable', 'changeVariable'].includes(rule.then.kind)) {
-        select(panel, 'Variable', variableChoices(rule.then.variable, rule.then.kind === 'changeVariable'), rule.then.variable,
+      if (['setVariable', 'changeVariable', 'appendVariable'].includes(rule.then.kind)) {
+        select(panel, 'Variable', variableChoices(rule.then.variable, rule.then.kind === 'changeVariable', rule.then.kind === 'appendVariable'), rule.then.variable,
           variable => edit({ then: { ...current().then, variable, value: literal(variable) } }));
         const text = typeOf(rule.then.variable) === 'string';
-        field(text ? 'Text literal' : 'Number', text ? 'text' : 'number', rule.then.value, value => edit({ then: { ...current().then, value } }), panel);
+        field(rule.then.kind === 'appendVariable' ? 'Append template' : text ? 'Text literal' : 'Number', text ? 'text' : 'number', rule.then.value, value => edit({ then: { ...current().then, value } }), panel);
       }
-      // One mode applies to the whole list. Empty lists always allow a firing.
+      // The outer mode combines group results and lone entries in list order.
       select(panel, 'Condition mode', [['ALL', 'ALL conditions'], ['ANY', 'ANY condition']],
         rule.conditionMode ?? 'ALL', conditionMode => edit({ conditionMode }));
-      for (const [index, condition] of (rule.conditions ?? []).entries()) {
-        const row = doc.createElement('fieldset');
-        const update = patch => {
-          const conditions = current().conditions.map((entry, i) => i === index ? { ...entry, ...patch } : entry);
-          return edit({ conditions });
+      /**
+       * Render one shallow condition unit through the shared validated rule API.
+       * A group starts with a real condition. Removing or moving its final member
+       * removes that unit, so the editor never creates a hidden empty group.
+       * @param {HTMLElement} host List container. @param {object[]} entries Units.
+       * @param {number|null} groupIndex Outer group position, or null at the top.
+       */
+      function conditionRows(host, entries, groupIndex = null) {
+        const save = change => {
+          const conditions = JSON.parse(JSON.stringify(current().conditions ?? []));
+          change(conditions, groupIndex === null ? conditions : conditions[groupIndex].conditions);
+          return edit({ conditions: conditions.filter(entry => entry.kind !== 'group' || entry.conditions.length) });
         };
-        if (condition.kind === 'isTouching') {
-          overlapFilter(row, condition, update);
-        } else {
-        select(row, 'If variable', variableChoices(condition.variable), condition.variable,
-          variable => update(defaultCondition(variable)));
-        const text = typeOf(condition.variable) === 'string';
-        select(row, 'Comparison', text ? [['isExactly', 'is exactly']] : [['exactly', 'is exactly'], ['atLeast', 'is at least'], ['atMost', 'is at most']],
-          condition.kind, kind => update({ kind }));
-        field(text ? 'Compare text' : 'Compare number', text ? 'text' : 'number', condition.value, value => update({ value }), row);
+        for (const [index, condition] of entries.entries()) {
+          const row = doc.createElement('div');
+          row.className = 'rule-condition';
+          if (condition.kind === 'group') {
+            const heading = doc.createElement('strong');
+            heading.textContent = 'Condition group ' + (index + 1);
+            row.append(heading);
+            select(row, 'Group mode', [['ALL', 'ALL in group'], ['ANY', 'ANY in group']],
+              condition.mode ?? 'ALL', mode => save((all, list) => { list[index].mode = mode; }));
+            conditionRows(row, condition.conditions, index);
+            button(row, 'Add variable condition to group', () => save((all, list) => {
+              list[index].conditions.push(defaultCondition(firstVariable('setVariable')));
+            }));
+            for (const kind of ['isTouching', 'isNotTouching']) button(row,
+              kind === 'isTouching' ? 'Add is touching to group' : 'Add is not touching to group',
+              () => save((all, list) => { list[index].conditions.push({ kind, filter: 'any' }); }));
+            button(row, 'Remove group', () => save((all, list) => { list.splice(index, 1); }));
+          } else {
+            const update = patch => save((all, list) => { list[index] = { ...list[index], ...patch }; });
+            if (['isTouching', 'isNotTouching'].includes(condition.kind)) {
+              select(row, 'Touch test', [['isTouching', 'is touching'], ['isNotTouching', 'is not touching']],
+                condition.kind, kind => update({ kind }));
+              overlapFilter(row, condition, update);
+            } else {
+              select(row, 'If variable', variableChoices(condition.variable), condition.variable,
+                variable => update(defaultCondition(variable)));
+              const text = typeOf(condition.variable) === 'string';
+              select(row, 'Comparison', text ? [['isExactly', 'is exactly']] : [['exactly', 'is exactly'], ['atLeast', 'is at least'], ['atMost', 'is at most']],
+                condition.kind, kind => update({ kind }));
+              field(text ? 'Compare text' : 'Compare number', text ? 'text' : 'number', condition.value, value => update({ value }), row);
+            }
+            button(row, 'Remove condition', () => save((all, list) => { list.splice(index, 1); }));
+            if (groupIndex !== null) button(row, 'Move out of group', () => save((all, list) => {
+              all.splice(groupIndex + 1, 0, list.splice(index, 1)[0]);
+            }));
+            else entries.forEach((entry, destination) => {
+              if (entry.kind === 'group') button(row, 'Move into group ' + (destination + 1), () => save((all, list) => {
+                const group = list[destination];
+                group.conditions.push(list.splice(index, 1)[0]);
+              }));
+            });
+          }
+          host.append(row);
         }
-        button(row, 'Remove condition', () => edit({ conditions: current().conditions.filter((entry, i) => i !== index) }));
-        panel.append(row);
       }
+      conditionRows(panel, rule.conditions ?? []);
       button(panel, 'Add variable condition', () => edit({ conditions: [...(current().conditions ?? []),
         defaultCondition(firstVariable('setVariable'))] }));
-      button(panel, 'Add is touching condition', () => edit({ conditions: [...(current().conditions ?? []),
-        { kind: 'isTouching', filter: 'any' }] }));
+      for (const kind of ['isTouching', 'isNotTouching']) button(panel,
+        kind === 'isTouching' ? 'Add is touching condition' : 'Add is not touching condition',
+        () => edit({ conditions: [...(current().conditions ?? []), { kind, filter: 'any' }] }));
+      button(panel, 'Add condition group', () => edit({ conditions: [...(current().conditions ?? []),
+        { kind: 'group', mode: 'ALL', conditions: [{ kind: 'isTouching', filter: 'any' }] }] }));
       if (rule.then.kind === 'changeColor') field('Color', 'color', rule.then.color,
         color => edit({ then: { kind: 'changeColor', color } }), panel);
       if (rule.then.kind === 'push') for (const axis of ['vx', 'vy']) {
