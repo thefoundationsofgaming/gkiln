@@ -666,7 +666,23 @@ walls. A singular parent transform is immovable too. Two endpoints on one node
 are legal, warned and inert. Destroying a subtree immediately retires its
 joints with movement and collision history. A detached endpoint retires at the
 next positive simulation step; existing endpoint bindings cannot rebind to a
-replacement object with the same identity. Editing deletion also prunes joi
+replacement object with the same identity. Editing deletion also prunes joints
+so exports remain valid. Invalid additions and the sixty-fifth joint reject
+before mutation. Queue caps, spawn caps and destroy-retire semantics remain.
+
+The Distance joints panel calls the shared addJoint and setJoints core through
+the editor state. It exposes endpoint picks and offsets, kind, target and
+set-to-current, spring settings, same-body feedback, code and a selected world
+attachment line. History and autosave use the existing whole-workspace boundary.
+Absent joints perform no work and remain absent on export. The schema is
+unchanged and no dependency is introduced.
+
+Spawn recipes do not yet express cross-instance joints. Code can addJoint after
+a birth once the live identities exist. Hinges, sliders, motors, angular
+dynamics, per-part mass, per-part layers, rotational sweep, residual-time
+multi-impact integration, readable impact strength everywhere and an explicit
+rules-language drop-through command remain open ground.
+
 
 ## Drop-through command ruling
 
