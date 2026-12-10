@@ -44,6 +44,7 @@ export function mountCreationPainter(doc, state, hooks = {}) {
   for(const n of [64,128,256,512]) { const o=add(size,'option',String(n)); o.value=String(n); } size.value='128';
   const tool=field('Drawing tool','select');
   for(const value of ['Brush','Eraser','Rectangle','Ellipse','Line'])add(tool,'option',value);
+  tool.value='Brush';
   const color=field('Color','input','color'); color.value='#ffd080';
   const width=field('Brush size','input','range'); width.min='1';width.max='64';width.value='8';
   const layers=add(dialog,'div'); layers.setAttribute('aria-label','Drawing layers');
