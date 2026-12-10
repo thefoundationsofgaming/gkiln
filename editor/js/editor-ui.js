@@ -1,3 +1,4 @@
+import { copyCollisionLayers, collisionLayerWarnings } from '../../src/collision-layers.js';
 import { mountCreationPainter } from './creation-painter.js';
 import { actionEntries, pruneEmptyGroups, listSequencePresets } from '../../src/rule-authoring.js';
 import { scaleByError, queueActionError, readQueueState, cancelQueuedOnNode } from '../../src/systems/movement.js';
@@ -604,9 +605,51 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           [axis]:input.valueAsNumber});
       };
     }
-    inspector.append(physicsPanel);
+    // Keep layer management visible with no selection. Default is permanent.
+    const layers = copyCollisionLayers(state.root.collisionLayers);
+    const layerPanel = doc.createElement('fieldset'), layerTitle = doc.createElement('legend');
+    layerTitle.textContent = 'Collision layers'; layerPanel.append(layerTitle);
+    const addName = doc.createElement('input'), addLayer = doc.createElement('button');
+    addName.setAttribute('aria-label','New collision layer'); addLayer.textContent = 'Add collision layer';
+    addLayer.onclick = () => { if (!playing && state.addCollisionLayer(addName.value)) refresh(); };
+    layerPanel.append(addName,addLayer);
+    for (const name of layers) {
+      const row = doc.createElement('div'), input = doc.createElement('input');
+      input.value = name; input.setAttribute('aria-label','Rename layer '+name);
+      input.disabled = name === 'Default' || playing;
+      input.onchange = () => { if (!playing) { state.renameCollisionLayer(name,input.value); refresh(); } };
+      row.append(input);
+      if (name !== 'Default') {
+        const remove = doc.createElement('button'); remove.textContent = 'Remove layer '+name;
+        remove.onclick = () => { if (!playing && state.removeCollisionLayer(name)) refresh(); };
+        row.append(remove);
+      }
+      layerPanel.append(row);
+    }
+    for (const warning of collisionLayerWarnings(state.root)) {
+      const text = doc.createElement('p'); text.textContent = warning; text.setAttribute('role','status'); layerPanel.append(text);
+    }
+    const layerHelp = doc.createElement('p');
+    layerHelp.textContent = 'Mutual permission is required. Empty means all. Unknown names interact with nothing. Code: state.addCollisionLayer(name); state.renameCollisionLayer(from,to); state.removeCollisionLayer(name); state.setCollisionFilter(node, {collisionLayer:"Default",collidesWithLayers:[]});';
+    layerPanel.append(layerHelp); inspector.append(physicsPanel,layerPanel);
     const node = state.selection;
     if (!node) { const note = doc.createElement('p'); note.textContent = 'Select a shape to edit it.'; inspector.append(note); return; }
+    // Walls and sensors have the same body-level filter door as physics bodies.
+    if (node.shape && ['rect','circle'].includes(node.shape.kind)) {
+      const panel = doc.createElement('fieldset'), title = doc.createElement('legend');
+      title.textContent = 'Body collision filter'; panel.append(title);
+      select(panel,'Collision layer', [...new Set([...layers,node.collisionLayer ?? 'Default'])].map(name=>[name,name]),
+        node.collisionLayer ?? 'Default', collisionLayer => state.setCollisionFilter(node,{...node,collisionLayer}));
+      const label = doc.createElement('label'), choices = doc.createElement('select');
+      choices.multiple = true; choices.setAttribute('aria-label','Collides with layers');
+      for (const name of [...new Set([...layers,...(node.collidesWithLayers ?? [])])]) {
+        const option = doc.createElement('option'); option.value = name; option.textContent = name;
+        option.selected = (node.collidesWithLayers ?? []).includes(name); choices.append(option);
+      }
+      choices.onchange = () => { if (!playing) state.setCollisionFilter(node,{...node,
+        collidesWithLayers:Array.from(choices.options).filter(option=>option.selected).map(option=>option.value)}); };
+      label.append('Collides with layers (empty means all)',choices); panel.append(label); inspector.append(panel);
+    }
     const targets = state.selectionNodes.map(item => item.id);
     const group = targets.length > 1;
     if (group) {
@@ -1244,6 +1287,18 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       }
       if (['overlapBegins', 'overlapEnds', 'collidesWith', 'separatesFrom'].includes(rule.when.kind)) {
         overlapFilter(panel, rule.when, patch => edit({ when: { ...current().when, ...patch } }));
+      }
+      if (rule.when.kind === 'collidesWith') {
+        const label = doc.createElement('label'), input = doc.createElement('input');
+        input.type = 'number'; input.min = '0'; input.step = 'any';
+        input.value = rule.when.minImpactSpeed ?? '';
+        input.setAttribute('aria-label','Minimum impact speed');
+        label.append('Minimum impact speed (blank means any)',input); panel.append(label);
+        input.onchange = () => {
+          const {minImpactSpeed: removed,...when} = current().when;
+          if (input.value !== '') when.minImpactSpeed = input.valueAsNumber;
+          edit({when});
+        };
       }
       if (rule.when.kind === 'touch') {
         const target = rule.when.target;
