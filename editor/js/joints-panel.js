@@ -125,9 +125,20 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
     if(j.kind==='SLIDER') {
       select('Slider mode',[['RIGID','RIGID'],['SPRING','SPRING']],j.mode,v=>{replace({...j,mode:v});commit();});
       const note=doc.createElement('p');
-      note.textContent='Axis is endpoint A local space (+X by default). Travel is signed B minus A in world units. Blank limits mean unbounded. Stops clamp, never drive or bounce. Rigid uses eight 80% corrections; residual error can remain. Spring stability depends on step and mass.';
+      note.textContent='Axis is endpoint A local space (+X by default). Travel is signed B minus A in world units. Blank limits mean unbounded. Stops outrank the optional translation-only motor, with no bounce. Motor speed is B minus A world units/s and strength is units/s squared. Rigid uses eight 80% corrections; residual error can remain. Spring stability depends on step and mass.';
       content.append(note);
       for(const axis of ['x','y'])field('Axis '+axis.toUpperCase(),j.axis[axis],v=>replace({...j,axis:{...j.axis,[axis]:v}}));
+      select('Slider motor',[['off','Off'],['on','On']],j.motorEnabled===true?'on':'off',v=>{
+        replace({...j,motorEnabled:v==='on'});commit();
+      });
+      field('Motor speed units per second', (j.motorSpeed??0),
+        v=>replace({...j,motorSpeed:v}));
+      field('Motor strength units per second squared (blank 360)',
+        j.motorStrength===undefined?'':j.motorStrength,v=>{
+          const next={...j};
+          if(v.trim()==='')delete next.motorStrength;else next.motorStrength=Number(v);
+          replace(next);
+        },'text');
       for(const key of ['minTravel','maxTravel']) {
         // Text preserves blank as absence instead of Number('') becoming zero.
         field(key==='minTravel'?'Minimum travel (blank unbounded)':'Maximum travel (blank unbounded)',j[key]??'',v=>{
@@ -190,6 +201,14 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
         const at=t=>point({x:p.a.x+axis.x*t,y:p.a.y+axis.y*t});
         const lo=at(j.minTravel??-100),hi=at(j.maxTravel??100);
         ctx.beginPath();ctx.moveTo(lo.x,lo.y);ctx.lineTo(hi.x,hi.y);ctx.stroke();
+        // Display-only signed drive arrow, like the hinge tangent arrow.
+        if(j.motorEnabled===true && j.motorSpeed) {
+          const sign=Math.sign(j.motorSpeed),tx=axis.x*sign,ty=axis.y*sign;
+          const x=b.x-axis.y*15,y=b.y+axis.x*15;
+          ctx.beginPath();ctx.moveTo(x-10*tx,y-10*ty);ctx.lineTo(x+10*tx,y+10*ty);
+          ctx.lineTo(x+4*tx+4*ty,y+4*ty-4*tx);ctx.moveTo(x+10*tx,y+10*ty);
+          ctx.lineTo(x+4*tx-4*ty,y+4*ty+4*tx);ctx.strokeStyle='#ffd170';ctx.stroke();
+        }
         // Stop ticks are world-distance endpoints, not local-scale distances.
         for(const limit of [j.minTravel,j.maxTravel])if(limit!==undefined) {
           const q=at(limit);ctx.beginPath();ctx.moveTo(q.x-axis.y*7,q.y+axis.x*7);
