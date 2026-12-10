@@ -1,5 +1,5 @@
 import { validateDrawing } from '../../src/drawing.js';
-import { actionEntries } from '../../src/rule-authoring.js';
+import { actionEntries, listSequencePresets } from '../../src/rule-authoring.js';
 import { readEditorSettings } from './workspace-tools.js';
 import { copyActionTarget, TARGETED_ACTIONS } from '../../src/systems/action-targets.js';
 import { copyTags } from '../../src/node.js';
@@ -23,7 +23,7 @@ import { copyBehavior } from '../../src/systems/movement.js';
 export const WORKSPACE_KEY = 'gkiln.workspace';
 
 /** Copy supported rule fields so saved snapshots cannot alias editor state. */
-export function copyRule({ id, when, then, conditions, conditionMode: mode }) {
+function copyRuleContents({ id, when, then, conditions, conditionMode: mode }) {
   return { id, ...(mode !== undefined && { conditionMode: conditionMode(mode) }), ...(conditions !== undefined && { conditions: copyConditions(conditions) }), when: when.kind === 'key' ? { kind: when.kind, code: when.code, label: when.label, mode: when.mode }
     : ['overlapBegins', 'overlapEnds'].includes(when.kind) ? { kind: when.kind, ...copyOverlapFilter(when) }
     : when.kind === 'touch' ? { kind: when.kind, target: when.target }
@@ -31,10 +31,18 @@ export function copyRule({ id, when, then, conditions, conditionMode: mode }) {
     then: then.kind === 'sequence' ? { kind: 'sequence', actions: actionEntries(then).map(action => copyRule({ id, when, then: action }).then) }
       : ['moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'cancelQueuedByLabel'].includes(then.kind) ? copyMoveAction(then)
       : ['setVariable', 'changeVariable', 'appendVariable'].includes(then.kind) ? variableAction(then.kind, then.variable, then.value, typeof then.value)
+      : then.kind === 'runPreset' ? { kind: 'runPreset', presetId: then.presetId }
       : then.kind === 'spawn' ? JSON.parse(JSON.stringify(then))
       : then.kind === 'playSound' ? { kind: then.kind, soundId: then.soundId, cooldown: then.cooldown }
       : then.kind === 'push' ? { kind: then.kind, vx: then.vx, vy: then.vy }
       : then.kind === 'changeColor' ? { kind: then.kind, color: then.color } : { kind: then.kind, ...(then.kind === 'destroy' && then.target !== undefined && { target: copyActionTarget(then.target) }) } };
+}
+
+/** Copy any action target without narrowing it to transform-only actions. */
+export function copyRule(rule) {
+  const copied = copyRuleContents(rule);
+  if (rule.then.target !== undefined) copied.then.target = copyActionTarget(rule.then.target);
+  return copied;
 }
 
 /** Copy a live tree into a detached, JSON-ready project envelope. */
@@ -43,6 +51,7 @@ export function snapshotNode(node) {
     return {
       name: node.name,
       tags: copyTags(node.tags),
+      ...(node.queueDepthLimit !== undefined && { queueDepthLimit: node.queueDepthLimit }),
       position: { ...position },
       ...(rotation && { rotation: { ...rotation } }),
       ...(scale && { scale: { ...scale } }),
@@ -57,7 +66,7 @@ export function snapshotNode(node) {
 
 /** Serialize and validate the complete workspace. */
 export function serializeScene(sceneRoot, name = 'untitled') {
-  const project = { kind: 'gkiln-project', schemaVersion: 12, variables: listVariables(sceneRoot), editorSettings: readEditorSettings(sceneRoot), playSettings: readPlaySettings(sceneRoot), sounds: listSounds(sceneRoot), assets: listAssets(sceneRoot), name, world: snapshotNode(sceneRoot) };
+  const project = { kind: 'gkiln-project', schemaVersion: 12, variables: listVariables(sceneRoot), editorSettings: readEditorSettings(sceneRoot), playSettings: readPlaySettings(sceneRoot), sounds: listSounds(sceneRoot), assets: listAssets(sceneRoot), name, ...(sceneRoot.sequencePresets !== undefined && { sequencePresets: listSequencePresets(sceneRoot) }), world: snapshotNode(sceneRoot) };
   // A removed target is equivalent to no target in the saved workspace.
   if (findCameraTarget(sceneRoot, sceneRoot.cameraTargetId)) project.cameraTargetId = sceneRoot.cameraTargetId;
   return validateProject(project);
@@ -67,6 +76,8 @@ export function serializeScene(sceneRoot, name = 'untitled') {
 export function validateProject(project) {
   if (project?.kind !== 'gkiln-project') throw new Error('Not a gKILN project.');
   const legacy = project.schemaVersion === 1;
+  const sequencePresets = listSequencePresets(project);
+  const presetIds = new Set(sequencePresets.map(preset => preset.id));
   // Queueing is optional data. Migration preserves absent flags verbatim.
   const hasEditorSettings = project.schemaVersion === 12 || project.schemaVersion === 11;
   const editorSettings = readEditorSettings(hasEditorSettings ? project : {});
@@ -131,6 +142,7 @@ export function validateProject(project) {
         || (node.rotation !== undefined && !vector(node.rotation))
         || (node.scale !== undefined && !vector(node.scale)) || !Array.isArray(node.children)) return false;
     try { if (hasTags && !Array.isArray(node.tags)) return false; copyTags(node.tags); } catch { return false; }
+    if (node.queueDepthLimit !== undefined && (!Number.isSafeInteger(node.queueDepthLimit) || node.queueDepthLimit < 0)) return false;
     if (node.assetId !== undefined && !assetIds.has(node.assetId)) return false;
     if (node.shape !== undefined) {
       const shape = node.shape;
@@ -164,7 +176,7 @@ export function validateProject(project) {
         copyConditions(rule.conditions);
         for (const then of actionEntries(rule.then)) {
         if (!object(then)) return false;
-        try { if (TARGETED_ACTIONS.includes(then.kind)) copyActionTarget(then.target);
+        try { copyActionTarget(then.target);
           // Spawn parents share target validation without adding absent legacy fields.
           if (then.kind === 'spawn') copyActionTarget(then.parent);
           copyConditions(rule.conditions); conditionMode(rule.conditionMode);
@@ -179,7 +191,8 @@ export function validateProject(project) {
           : ['every', 'after'].includes(when.kind) ? !positive(when.seconds)
           : when.kind === 'key' ? !validKey : when.kind !== 'worldStart'
             && (when.kind !== 'touch' || typeof when.target !== 'string' || !when.target)) return false;
-        if (!['changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn', 'playSound', 'moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'cancelQueuedByLabel', 'setVariable', 'changeVariable', 'appendVariable'].includes(then.kind)) return false;
+        if (then.kind === 'runPreset' && !presetIds.has(then.presetId)) return false;
+        if (!['runPreset', 'changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn', 'playSound', 'moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'cancelQueuedByLabel', 'setVariable', 'changeVariable', 'appendVariable'].includes(then.kind)) return false;
         if (then.kind === 'changeColor' && (typeof then.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(then.color))) return false;
         if (then.kind === 'spawn' && (!hasAssets || !validNode(then.template, new Set())
             || ![then.x, then.y, then.cooldown].every(n => n === undefined || Number.isFinite(n))
@@ -194,6 +207,14 @@ export function validateProject(project) {
       }
     }
     return node.children.every(child => validNode(child, seen));
+  }
+  // Validate all definitions even when no rule references them yet.
+  for (const preset of sequencePresets) {
+    if (!validNode({ name: '', tags: [], position: { x: 0, y: 0, z: 0 },
+      children: [], behaviors: [], rules: [{ id: 'preset-check', when: { kind: 'worldStart' },
+        then: { kind: 'sequence', actions: preset.actions } }] }, new Set())) {
+      throw new Error('Invalid sequence preset action data.');
+    }
   }
   if (typeof project.name !== 'string' || !validNode(project.world)) {
     throw new Error('Invalid gKILN project name or world data.');
@@ -224,6 +245,7 @@ export function deserializeScene(json, nodeFactory) {
   function decode(data) {
     const node = nodeFactory(data.name);
     node.tags = copyTags(data.tags);
+    if (data.queueDepthLimit !== undefined) node.queueDepthLimit = data.queueDepthLimit;
     for (const key of ['position', 'rotation', 'scale']) {
       if (data[key]) Object.assign(node.transform[key], data[key]);
     }
@@ -239,6 +261,7 @@ export function deserializeScene(json, nodeFactory) {
     return node;
   }
   const root = decode(project.world);
+  if (project.sequencePresets !== undefined) root.sequencePresets = listSequencePresets(project);
   // Defaults need no live-tree property; exports still carry all editing choices.
   const settings = project.editorSettings;
   if (!settings.snapEnabled || settings.gridSize !== 10 || settings.rotationStep !== 15
