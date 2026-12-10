@@ -260,6 +260,15 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
       // Read the snapshot without consuming it so matching sibling rules also fire.
       let count = when.kind === 'key' && when.code ? (when.mode === 'held'
         ? Number(keys?.held.has(when.code) ?? false) : taps.get(when.code) ?? 0) : Number(Boolean(matches));
+      let collisionEvents;
+      if (when.kind === 'collidesWith' || when.kind === 'separatesFrom') {
+        collisionEvents = (pairs.collisionEdges?.[when.kind === 'collidesWith' ? 'begins' : 'ends'] ?? [])
+          .filter(([a,b]) => {
+            const other = a === node ? b : b === node ? a : null;
+            return other && matchesOverlap(other,when);
+          });
+        count = collisionEvents.length;
+      }
       if (when.kind === 'overlapBegins' || when.kind === 'overlapEnds') {
         // Consume the collision pass queue, never detect overlaps here.
         const queue = pairs.edges?.[when.kind === 'overlapBegins' ? 'begins' : 'ends'] ?? [];
@@ -285,6 +294,8 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
       }
       for (let i = 0; i < count; i++) {
         if (destroyed.has(node)) break;
+        // Earlier actions can retire a partner after this queue was counted.
+        if (collisionEvents?.[i].some(partner => destroyed.has(partner))) continue;
         // Recheck for each queued tap or timer tick, never cache a whole frame.
         if (!conditionsPass(world, rule.conditions, rule.conditionMode, node)) continue;
         // One gate consumes one event; each leaf action sees earlier writes.
