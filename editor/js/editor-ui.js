@@ -1128,13 +1128,13 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         const wait = doc.createElement('input');
         wait.type = 'checkbox';
         wait.checked = rule.then.queued === true;
-        wait.addEventListener('change', () => {
+        wait.onchange = () => {
           const then = { ...current().then };
           if (wait.checked) then.queued = true;
           else delete then.queued;
           edit({ then });
-        });
-        label.append(wait, doc.createTextNode('Wait for the current move to finish'));
+        };
+        label.append(wait, 'Wait for the current move to finish');
         panel.append(label);
       }
       if (rule.then.kind === 'playSound') {
