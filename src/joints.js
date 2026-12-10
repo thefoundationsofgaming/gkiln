@@ -509,3 +509,64 @@ function projectHinge(world,j,dt,impulses) {
   if (wa) kick(a,vx*wa,vy*wa);
   if (wb) kick(b,-vx*wb,-vy*wb);
 }
+
+/**
+ * Validate a detached rule leaf in storage units, radians per second. The actor
+ * owns attachment targeting; node and joint name selectors are not supported.
+ * Speed is required even when disabling so one rule shape has one contract.
+ * @param {object} action Stored leaf. @returns {object} Detached validated leaf.
+ */
+export function copyJointMotorAction(action) {
+  if (action?.kind !== 'setJointMotorSpeed' || !Number.isFinite(action.speed)
+      || (action.on !== undefined && typeof action.on !== 'boolean')
+      || action.target !== undefined) {
+    throw new TypeError('Motor action requires finite speed, optional boolean on and no target selector.');
+  }
+  return {kind:'setJointMotorSpeed',speed:action.speed,
+    ...(action.on !== undefined && {on:action.on})};
+}
+
+/**
+ * Author a motor rule using signed B-minus-A degrees per second, like addJoint.
+ * Omit on to retain an existing enabled state. First use on a plain hinge opts
+ * in unless explicitly off. Zero with motor on brakes relative spin and holds.
+ * @param {number} speed Finite degrees per second. @param {object} [options]
+ * @returns {object} Validated serializable leaf with speed stored in radians.
+ */
+export function jointMotorSpeedAction(speed,{on} = {}) {
+  if (!Number.isFinite(speed)) throw new TypeError('Motor speed must be finite.');
+  return copyJointMotorAction({kind:'setJointMotorSpeed',speed:speed*Math.PI/180,
+    ...(on !== undefined && {on})});
+}
+
+/**
+ * Apply one rule side effect to every live hinge attached to this exact actor.
+ * Mutate only motor fields on existing records, preserving endpoint bindings,
+ * reference poses, joint order and retirement identity. Rules run after motion;
+ * the servo reads these writes on the next movement pass, never mid-solve.
+ * Impossible attachments warn once per firing and return zero. Other legacy
+ * actions often fail silently; this explicit console warning is the motor rule
+ * convention, complementing author-time jointWarning feedback.
+ * @param {object} world Scene root. @param {object} actor Firing node.
+ * @param {object} action Validated storage-unit leaf. @returns {number} Hinges set.
+ */
+export function setAttachedJointMotorSpeed(world,actor,action) {
+  const accepted = copyJointMotorAction(action);
+  const rows = world.joints?.length ? live(world) : {map:new Map(),active:[]};
+  const hinges = rows.active.filter(j => j.kind === 'HINGE'
+    && [j.a,j.b].some(e => e.nodeId && rows.map.get(e.nodeId)?.node === actor));
+  if (!hinges.length) {
+    console.warn('setJointMotorSpeed: acting node has no attached live hinge.');
+    return 0;
+  }
+  for (const j of hinges) {
+    const plain = ['motorEnabled','motorSpeed','motorStrength'].every(k => j[k] === undefined);
+    if (plain) {
+      j.motorEnabled = true;
+      j.motorStrength = DEFAULT_MOTOR_STRENGTH;
+    }
+    j.motorSpeed = accepted.speed;
+    if (accepted.on !== undefined) j.motorEnabled = accepted.on;
+  }
+  return hinges.length;
+}
