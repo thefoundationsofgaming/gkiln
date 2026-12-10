@@ -1177,20 +1177,26 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         }, panel);
       }
       if (rule.then.kind === 'setJointMotorSpeed') {
-        // The shared helper is the sole degree-to-radian authoring boundary.
-        field('Motor speed (degrees/s)', 'number', rule.then.speed*180/Math.PI, speed =>
-          Number.isFinite(speed) && edit({then:jointMotorSpeedAction(speed,{on:current().then.on})}), panel);
+        // Explicit kind keeps linear world units separate from legacy hinge degrees.
+        const linear=rule.then.jointKind==='SLIDER',factor=linear?1:180/Math.PI;
+        const authorSpeed=()=>current().then.speed*(current().then.jointKind==='SLIDER'?1:180/Math.PI);
+        select(panel,'Motor joint kind',[['HINGE','Hinge'],['SLIDER','Slider']],
+          rule.then.jointKind??'HINGE',jointKind=>edit({then:jointMotorSpeedAction(authorSpeed(),
+            {jointKind,on:current().then.on})}));
+        field(linear?'Motor speed (units/s)':'Motor speed (degrees/s)', 'number', rule.then.speed*factor, speed =>
+          Number.isFinite(speed) && edit({then:jointMotorSpeedAction(speed,
+            {on:current().then.on,jointKind:current().then.jointKind})}), panel);
         // Three states preserve absence rather than silently enabling an old motor.
         select(panel, 'Motor on', [['unchanged','Leave unchanged'],['on','On'],['off','Off']],
           rule.then.on === undefined ? 'unchanged' : rule.then.on ? 'on' : 'off', value =>
-            edit({then:jointMotorSpeedAction(current().then.speed*180/Math.PI,
-              value === 'unchanged' ? {} : {on:value === 'on'})}));
+            edit({then:jointMotorSpeedAction(authorSpeed(),{jointKind:current().then.jointKind,
+              ...(value !== 'unchanged' && {on:value === 'on'})})}));
         const help = doc.createElement('p');
-        help.textContent = 'Sets every live hinge attached to this node at either endpoint. A plain hinge gets an enabled motor and default strength. No hinge warns and does nothing. Rules affect the next movement pass. Zero with the motor on brakes relative spin to zero and holds. Off stores speed for later; unchanged preserves an existing enabled state.';
+        help.textContent = 'Sets every live joint of the selected kind attached to this node at either endpoint. A plain joint gets an enabled motor and default strength 360 in authoring units. No match warns once. Rules affect the next movement pass. Zero with the motor on brakes relative velocity to zero and holds. Off stores speed for later; unchanged preserves an existing enabled state. Sliders use B minus A world units/s, hinges degrees/s.';
         panel.append(help);
         const code = doc.createElement('pre');
         code.textContent = 'import { jointMotorSpeedAction } from "./src/joints.js";\nstate.addRule(node, {when:{kind:"key",code:"KeyO",label:"o",mode:"tapped"}, then:jointMotorSpeedAction('
-          + (rule.then.speed*180/Math.PI) + (rule.then.on === undefined ? '' : ', {on:' + rule.then.on + '}') + ')});';
+          + (rule.then.speed*factor) + ', ' + JSON.stringify({jointKind:rule.then.jointKind,on:rule.then.on}) + ')});';
         panel.append(code);
       }
       if (rule.then.kind === 'dropThroughOneWay') {
