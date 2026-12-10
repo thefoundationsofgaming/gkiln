@@ -41,7 +41,8 @@ export function resetOverlaps(world) { overlaps.delete(world); motionFrames.dele
 export function collisionShape(node, m) {
   const s = node.shape, rect = s.kind === 'rect';
   const u = rect ? s.w / 2 : s.r, v = rect ? s.h / 2 : s.r;
-  return { node, ...(node.behaviors?.physics?.sensor === true && {sensor:true}), kind: s.kind, x: m[4], y: m[5],
+  return { node, ...(node.behaviors?.physics?.sensor === true && {sensor:true}),
+    ...(node.behaviors?.physics?.oneWay === true && {oneWay:localUp(m)}), kind: s.kind, x: m[4], y: m[5],
     u: [m[0]*u, m[1]*u], v: [m[2]*v, m[3]*v] };
 }
 
@@ -57,6 +58,7 @@ export function collisionShapes(node,m) {
     ? [collisionShape(node,m)] : [];
   return parts.map(p => ({...collisionShape({shape:{kind:'rect',w:p.w,h:p.h}},m),node,
     ...((p.sensor === true || node.behaviors?.physics?.sensor === true) && {sensor:true}),
+    ...((p.oneWay ?? node.behaviors?.physics?.oneWay) === true && {oneWay:localUp(m)}),
     x:m[4]+m[0]*p.x+m[2]*p.y, y:m[5]+m[1]*p.x+m[3]*p.y}));
 }
 
@@ -67,7 +69,50 @@ export function collisionShapes(node,m) {
  * @param {object[]} shapes Composed primitives. @returns {object[]} Solid parts.
  */
 const responseParts = shapes => shapes.filter(shape => !shape.sensor);
-const responseContact = (a,b) => compoundContact(responseParts(a),responseParts(b));
+/** Composed local up, including ancestor rotation, reflection and scale. */
+function localUp(m) {
+  const size = Math.hypot(m[2],m[3]);
+  return size ? [-m[2]/size,-m[3]/size] : [0,0];
+}
+
+/**
+ * A one-way primitive exposes only its local-up supporting face. Require the
+ * other shape to begin wholly above that plane, approach it or rest on it, and
+ * contact its outward side. Sideways and underside overlaps never recover out.
+ * The captured start plane makes deep downward steps land while upward passage
+ * cannot become a correction on the following solver revisit. Tiny roundoff at
+ * a resting face is tolerated; no persistent latch or serialized state exists.
+ * @param {object} platform Captured one-way geometry, or an ordinary primitive.
+ * @param {object} other Captured partner. @param {number[]} outward Contact normal.
+ * @param {number[]} travel Partner displacement relative to platform.
+ * @returns {boolean} Whether this face admits full ordinary solid response.
+ */
+function allowsFace(platform,other,outward,travel) {
+  if (!platform.oneWay) return true;
+  const up = platform.oneWay;
+  const tolerance = 1e-10*Math.max(1,length(platform.u),length(platform.v),length(other.u),length(other.v));
+  return dot(outward,up) > 1e-8 && dot(travel,up) <= tolerance
+    && dot(sub(support(other,up.map(v=>-v)),support(platform,up)),up) >= -tolerance;
+}
+
+/** Both partners must permit response; sensors always win over one-way flags. */
+function allowsResponse(a,b,hit,travel) {
+  return !a.sensor && !b.sensor
+    && allowsFace(a,b,hit.normal,travel.map(v=>-v))
+    && allowsFace(b,a,hit.normal.map(v=>-v),travel);
+}
+
+/** Shallowest admitted part pair, preserving legacy arithmetic and tie order. */
+function responseContact(a,b,aa=a,bb=b,travel=[0,0]) {
+  let best = null;
+  for (let x=0;x<a.length;x++) for (let y=0;y<b.length;y++) {
+    if (a[x].sensor || b[y].sensor) continue;
+    const hit = contactTranslation(a[x],b[y]);
+    if (hit && allowsResponse(aa[x],bb[y],hit,travel)
+        && (!best || hit.depth < best.depth)) best = hit;
+  }
+  return best;
+}
 
 /** Choose one shallowest part contact; equal depths retain authored pair order. */
 export function compoundContact(a,b) {
@@ -233,7 +278,7 @@ export function collectTouches(world, dt = 0) {
     remember(pair[0],pair[1],pair.impactSpeed);
     if (!current.some(([a,b]) => a === pair[0] && b === pair[1])) current.push(pair);
   }
-  // Sensors observe the realized translation after solid first-impact truncation.
+  // Sensors and one-way geometry observe realized travel after solid truncation.
   // They never join the response queue and never discard residual travel. A
   // sensor beyond a blocking wall is therefore not crossed. Transient crossings
   // contribute collision begins only, as existing swept solid impacts do; ends
@@ -245,7 +290,7 @@ export function collectTouches(world, dt = 0) {
       if (!aa || !bb || aa.length !== a.shapes.length || bb.length !== b.shapes.length) continue;
       let crossed = false, speed;
       for (let x=0;x<aa.length && !crossed;x++) for (let y=0;y<bb.length;y++) {
-        if (!aa[x].sensor && !bb[y].sensor) continue;
+        if (!aa[x].sensor && !bb[y].sensor && !aa[x].oneWay && !bb[y].oneWay) continue;
         const travel = sub(sub(center(a.shapes[x]),center(aa[x])),
           sub(center(b.shapes[y]),center(bb[y])));
         const hit = sweepTranslation(aa[x],bb[y],travel);
@@ -486,13 +531,17 @@ function sweptContact(a,b,old) {
   // A compound that began penetrating is a discrete-recovery case as a whole,
   // not a new swept hit from a different trailing part later in the same frame.
   const tolerance = 1e-10*Math.max(1,...[...aa,...bb].flatMap(s=>[length(s.u),length(s.v)]));
-  if (aa.some(x=>bb.some(y=>(contactTranslation(x,y)?.depth ?? 0)>tolerance))) return null;
   const da = sub(center(currentA[0]),center(aa[0])), db = sub(center(currentB[0]),center(bb[0]));
   const travel = sub(da,db);
+  // An open one-way overlap must not suppress a solid trailing part's sweep.
+  if (aa.some(x=>bb.some(y=>{
+    const hit = contactTranslation(x,y);
+    return hit && hit.depth > tolerance && allowsResponse(x,y,hit,travel);
+  }))) return null;
   let best = null;
   for (const x of aa) for (const y of bb) {
     const hit = sweepTranslation(x,y,travel);
-    if (hit && (!best || hit.time < best.time)) best = {...hit,travel};
+    if (hit && allowsResponse(x,y,hit,travel) && (!best || hit.time < best.time)) best = {...hit,travel};
   }
   return best;
 }
@@ -520,6 +569,10 @@ export function resolvePhysics(world,dt) {
     return [entry.node, previous ? sub(center(now),center(previous)).map(v=>v/dt)
       : [a*(drift?.vx ?? 0)+c*(drift?.vy ?? 0),b*(drift?.vx ?? 0)+d*(drift?.vy ?? 0)]];
   }));
+  // Keep gates tied to the original frame, not to geometry after a correction.
+  const gatedContact = (a,b) => responseContact(a.shapes,b.shapes,
+    old?.get(a.node),old?.get(b.node),
+    sub(velocity.get(a.node),velocity.get(b.node)).map(v=>v*dt));
   const contacts = new Map(), corrected = new Set();
   const resolved = [];
   impacts.set(world,resolved);
@@ -558,7 +611,7 @@ export function resolvePhysics(world,dt) {
       if (!solid(a) && !solid(b)) continue;
       const compound = a.node.collisionParts?.length || b.node.collisionParts?.length;
       if (corrected.has(id) && (compound || contacts.get(id)?.time !== undefined)) continue;
-      const hit = responseContact(a.shapes,b.shapes);
+      const hit = gatedContact(a,b);
       const tolerance = 1e-10*Math.max(1,...[...a.shapes,...b.shapes].flatMap(s=>[length(s.u),length(s.v)]));
       if (!hit || hit.depth <= tolerance) continue;
       separate(a,b,hit.normal.map(n=>n*hit.depth));
@@ -571,7 +624,7 @@ export function resolvePhysics(world,dt) {
     const a = entries[i], b = entries[j];
     if (!admits(a.node,b.node)) continue;
     if (!solid(a) && !solid(b)) continue;
-    const hit = contacts.get(key(i,j)) ?? responseContact(a.shapes,b.shapes);
+    const hit = contacts.get(key(i,j)) ?? gatedContact(a,b);
     if (!hit) continue;
     const pair = [a.node,b.node];
     Object.defineProperty(pair,'impactSpeed',{value:Math.max(0,
