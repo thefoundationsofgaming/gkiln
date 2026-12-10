@@ -1,4 +1,4 @@
-import { moveRule, moveCondition, moveAction, actionEntries } from '../../src/rule-authoring.js';
+import { moveRule, moveCondition, moveAction, actionEntries, listSequencePresets, putSequencePreset, deleteSequencePreset } from '../../src/rule-authoring.js';
 import { readEditorSettings, setEditorSettings, snapPosition, snapRotation, nodeBounds, snapNodePlacement } from './workspace-tools.js';
 import { copyActionTarget, TARGETED_ACTIONS } from '../../src/systems/action-targets.js';
 import { listVariables, createVariable, renameVariable, removeVariable, setVariableStart, getVariable, setVariable, changeVariable, appendVariable, copyConditions, variableAction, conditionMode, copyOverlapFilter, variableType, validateVariableRule } from '../../src/variables.js';
@@ -6,7 +6,7 @@ import { setCameraSmoothing, setDefaultPlayZoom } from '../../src/play-camera.js
 import { composeWorldTransform, setCameraTarget, clearCameraTarget } from '../../src/transform.js';
 import { copyRule, snapshotNode, serializeScene, validateProject } from './project.js';
 import { playSoundAction, spawnAction } from '../../src/systems/rules.js';
-import { copyMoveAction } from '../../src/systems/movement.js';
+import { copyMoveAction, setQueueDepthLimit } from '../../src/systems/movement.js';
 import { copyBehavior } from '../../src/systems/movement.js';
 import { Node, reparentNode, copyTags, addTag, removeTag, validTag } from '../../src/node.js';
 
@@ -37,6 +37,7 @@ export function createEditorState() {
   function cloneNode(data) {
     const node = new Node(data.name);
     node.tags = copyTags(data.tags);
+    if (data.queueDepthLimit !== undefined) node.queueDepthLimit = data.queueDepthLimit;
     node.id = crypto.randomUUID();
     for (const key of ['position', 'rotation', 'scale']) Object.assign(node.transform[key], data[key]);
     if (data.shape) node.shape = { ...data.shape };
@@ -577,7 +578,7 @@ export function createEditorState() {
      */
     addRule(node, rule) {
       if (!contains(node) || !rule?.when || !rule.then) return false;
-      if (rule.then.kind === 'sequence') {
+      if (rule.then.kind === 'sequence' || rule.then.kind === 'runPreset' || rule.then.target !== undefined) {
         if (rule.id !== undefined && (typeof rule.id !== 'string' || !rule.id)) return false;
         try {
           // Reuse complete import validation, including captured spawn templates.
@@ -682,6 +683,24 @@ export function createEditorState() {
     },
     /** Set project catch-up seconds through the shared camera API. */
     setCameraSmoothing(seconds) { return setCameraSmoothing(root, seconds); },
+    /** Set the selected node cap with the same validation as runtime code. */
+    setQueueDepthLimit(node, limit) {
+      if (!contains(node)) return false;
+      return setQueueDepthLimit(node, limit);
+    },
+    /** Read shared definitions without exposing mutable catalog aliases. */
+    listSequencePresets() { return listSequencePresets(root); },
+    /** Validate the complete candidate project before replacing shared data. */
+    putSequencePreset(preset) {
+      const candidate = { sequencePresets: listSequencePresets(root) };
+      putSequencePreset(candidate, preset);
+      validateProject({ ...serializeScene(root), sequencePresets: candidate.sequencePresets });
+      root.sequencePresets = candidate.sequencePresets;
+      return true;
+    },
+    /** Delete only unreferenced definitions, returning the explicit reason. */
+    deleteSequencePreset(id) { return deleteSequencePreset(root, id); },
+
     /** Set project starting zoom through the shared camera API. */
     setDefaultPlayZoom(zoom) { return setDefaultPlayZoom(root, zoom); },
     /** Mark a live node as the sole play target by id. */
