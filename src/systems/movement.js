@@ -136,6 +136,8 @@ function applyBehavior(node, data, dt, targets, parentX, parentY) {
  * Only action definitions are project data. Endpoints and progress never serialize.
  */
 const glides = new WeakMap();
+// Retirement is distinct from Stop: waiting actions from dead owners are ignored.
+const retiredMovers = new WeakSet();
 export const MOVE_EASINGS = Object.freeze(['linear', 'ease-in', 'ease-out', 'smooth']);
 const actionAxes = Object.freeze({ moveBy: ['dx', 'dy'], moveTo: ['x', 'y'],
   rotateBy: ['degrees'], rotateTo: ['degrees'], scaleTo: ['x', 'y'] });
@@ -151,10 +153,13 @@ export function copyMoveAction(data) {
   const axes = actionAxes[kind];
   if (!axes || !Number.isFinite(seconds) || seconds < 0
       || !MOVE_EASINGS.includes(easing) || !axes.every(key => Number.isFinite(data[key]))) return null;
+  const isMove = kind === 'moveBy' || kind === 'moveTo';
+  if (data.queued !== undefined && (!isMove || typeof data.queued !== 'boolean')) return null;
   let target;
   try { target = copyActionTarget(data.target); } catch { return null; }
   return { ...Object.fromEntries([['kind', kind], ...axes.map(key => [key, data[key]]),
-    ['seconds', seconds], ['easing', easing]]), ...(target !== undefined && { target }) };
+    ['seconds', seconds], ['easing', easing]]), ...(target !== undefined && { target }),
+    ...(data.queued !== undefined && { queued: data.queued }) };
 }
 
 /**
@@ -162,14 +167,23 @@ export function copyMoveAction(data) {
  * Rotation input is degrees; stored local rotation.z remains unwrapped radians.
  * Position, rotation and scale never cancel each other. Invalid input does nothing.
  * @param {object} node Disposable play node, not the editing workspace.
+ * Queued position actions wait FIFO; replacement discards the entire plan.
+ * Relative endpoints use the landing position, not the position when enqueued.
  * @param {object} definition Serializable transform action settings.
+ * @param {object} [owner=node] Owner used for silent retirement of waiting work.
  * @returns {boolean} Whether the action was accepted.
  */
-export function startMove(node, definition) {
+export function startMove(node, definition, owner = node) {
   const action = copyMoveAction(definition);
-  if (!node?.transform || !action) return false;
+  if (!node?.transform || !action || retiredMovers.has(node) || retiredMovers.has(owner)) return false;
   const channel = action.kind.startsWith('move') ? 'position'
     : action.kind.startsWith('rotate') ? 'rotation' : 'scale';
+  const channels = glides.get(node) ?? {};
+  // Detach definitions now, but capture relative endpoints only at segment start.
+  if (action.queued && channels.position) {
+    (channels.position.queue ??= []).push({ action, owner });
+    return true;
+  }
   const vector = node.transform[channel];
   const axes = channel === 'rotation' ? ['z'] : ['x', 'y'];
   const from = axes.map(axis => vector[axis]);
@@ -178,7 +192,6 @@ export function startMove(node, definition) {
     : channel === 'position' && action.kind === 'moveBy'
       ? [vector.x + action.dx, vector.y + action.dy] : [action.x, action.y];
   if (![...from, ...to].every(Number.isFinite)) return false;
-  const channels = glides.get(node) ?? {};
   delete channels[channel];
   if (action.seconds === 0) axes.forEach((axis, i) => { vector[axis] = to[i]; });
   else channels[channel] = { axes, from, to, seconds: action.seconds,
@@ -191,6 +204,16 @@ export function startMove(node, definition) {
 
 /** Cancel all property channels at their current values, including Stop rules. */
 export function cancelMove(node) { return glides.delete(node); }
+
+/**
+ * Retire a destroyed node and its pending work without a strong node registry.
+ * Queues on other targets skip entries owned by this node at dispatch time.
+ * @param {object} node Destroyed play node, never an authoring record.
+ */
+export function retireMove(node) {
+  retiredMovers.add(node);
+  cancelMove(node);
+}
 
 /**
  * Find the owner by stable ID, then resolve options.target in the same play tree.
@@ -209,7 +232,7 @@ function moveById(world, id, action) {
   // Resolve once per call, then use the same per-node channels as visual rules.
   let accepted = false;
   for (const target of resolveActionTargets(world, node, action.target)) {
-    accepted = startMove(target, action) || accepted;
+    accepted = startMove(target, action, node) || accepted;
   }
   return accepted;
 }
@@ -218,29 +241,29 @@ function moveById(world, id, action) {
  * Glide by a local offset through the rule core.
  * @param {object} world Play tree advanced by update.
  * @param {string} id Stable owner ID.
- * @param {{dx:number,dy:number,seconds:number,easing?:string}} options Settings.
+ * @param {{dx:number,dy:number,seconds:number,easing?:string,queued?:boolean}} options Settings.
  * @returns {boolean} Whether accepted.
  */
-export function moveBy(world, id, { dx, dy, seconds, easing = 'linear', target }) {
-  return moveById(world, id, { kind: 'moveBy', dx, dy, seconds, easing, ...(target !== undefined && { target }) });
+export function moveBy(world, id, { dx, dy, seconds, easing = 'linear', target, queued }) {
+  return moveById(world, id, { kind: 'moveBy', dx, dy, seconds, easing, ...(target !== undefined && { target }), ...(queued !== undefined && { queued }) });
 }
 
 /**
  * Glide to a local position through the rule core.
  * @param {object} world Play tree.
  * @param {string} id Stable owner ID.
- * @param {{x:number,y:number,seconds:number,easing?:string}} options Settings.
+ * @param {{x:number,y:number,seconds:number,easing?:string,queued?:boolean}} options Settings.
  * @returns {boolean} Whether accepted.
  */
-export function moveTo(world, id, { x, y, seconds, easing = 'linear', target }) {
-  return moveById(world, id, { kind: 'moveTo', x, y, seconds, easing, ...(target !== undefined && { target }) });
+export function moveTo(world, id, { x, y, seconds, easing = 'linear', target, queued }) {
+  return moveById(world, id, { kind: 'moveTo', x, y, seconds, easing, ...(target !== undefined && { target }), ...(queued !== undefined && { queued }) });
 }
 
 /**
  * Turn by signed degrees without wrapping, allowing multi-turn spins.
  * @param {object} world Play tree.
  * @param {string} id Stable owner ID.
- * @param {{degrees:number,seconds:number,easing?:string}} options Settings.
+ * @param {{degrees:number,seconds:number,easing?:string,queued?:boolean}} options Settings.
  * @returns {boolean} Whether accepted by the shared rule core.
  */
 export function rotateBy(world, id, { degrees, seconds, easing = 'linear', target }) {
@@ -273,17 +296,43 @@ export function scaleTo(world, id, { x, y, seconds, easing = 'linear', target })
 function advanceMove(node, dt) {
   const channels = glides.get(node);
   if (!channels) return;
-  for (const [channel, glide] of Object.entries(channels)) {
-    glide.elapsed = Math.min(glide.seconds, glide.elapsed + dt);
-    const t = glide.elapsed / glide.seconds;
-    const u = glide.easing === 'ease-in' ? t * t
-      : glide.easing === 'ease-out' ? t * (2 - t)
-      : glide.easing === 'smooth' ? t * t * (3 - 2 * t) : t;
-    glide.axes.forEach((axis, i) => {
-      node.transform[channel][axis] = t === 1 ? glide.to[i]
-        : glide.from[i] * (1 - u) + glide.to[i] * u;
-    });
-    if (t === 1) delete channels[channel];
+  for (const [channel, first] of Object.entries(channels)) {
+    let glide = first, remaining = dt;
+    while (glide) {
+      const used = Math.min(remaining, glide.seconds - glide.elapsed);
+      remaining -= used;
+      glide.elapsed = Math.min(glide.seconds, glide.elapsed + used);
+      const t = glide.elapsed / glide.seconds;
+      const u = glide.easing === 'ease-in' ? t * t
+        : glide.easing === 'ease-out' ? t * (2 - t)
+        : glide.easing === 'smooth' ? t * t * (3 - 2 * t) : t;
+      glide.axes.forEach((axis, i) => {
+        node.transform[channel][axis] = t === 1 ? glide.to[i]
+          : glide.from[i] * (1 - u) + glide.to[i] * u;
+      });
+      if (t !== 1) break;
+      const queue = glide.queue ?? [];
+      delete channels[channel];
+      // Drain invalid owners and instantaneous segments, carrying frame overshoot.
+      // This avoids a frame-sized gap and makes choreography independent of FPS.
+      let entry;
+      while (queue.length) {
+        const candidate = queue.shift();
+        if (!retiredMovers.has(candidate.owner)) { entry = candidate; break; }
+      }
+      if (!entry) break;
+      startMove(node, entry.action, entry.owner);
+      glide = glides.get(node)?.[channel];
+      if (glide) {
+        glide.queue = queue;
+        channels[channel] = glide;
+        glides.set(node, channels);
+      } else {
+        // A zero-duration segment lands synchronously; continue with a zero-time
+        // placeholder so the next queued entry still starts at this same boundary.
+        glide = { axes: [], from: [], to: [], seconds: 1, elapsed: 1, easing: 'linear', queue };
+      }
+    }
   }
   if (!Object.keys(channels).length) glides.delete(node);
 }
