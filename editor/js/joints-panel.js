@@ -50,6 +50,8 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
   function render() {
     content.replaceChildren();
     const list=state.root.joints??[], all=nodes();
+    // Cache empty lists too, so idle frames never replace focused controls.
+    signature=JSON.stringify([all.map(n=>[n.id,n.name]),state.root.joints]);
     if(!list.some(j=>j.name===selected)) selected=list[0]?.name??'';
     select('Selected joint',[['','None'],...list.map(j=>[j.name,j.name])],selected,v=>{selected=v;render();});
     button('Add distance joint',()=>{
