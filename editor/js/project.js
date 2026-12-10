@@ -64,7 +64,7 @@ export function snapshotNode(node) {
       ...(rotation && { rotation: { ...rotation } }),
       ...(scale && { scale: { ...scale } }),
       ...(node.shape != null && { shape: { ...node.shape } }),
-      behaviors: Object.values(node.behaviors ?? {}).map(behavior => ({ ...behavior })),
+      behaviors: Object.values(node.behaviors ?? {}).map(behavior => JSON.parse(JSON.stringify(behavior))),
       ...(node.id !== undefined && { id: node.id }),
       ...(node.assetId !== undefined && { assetId: node.assetId }),
       rules: (node.rules ?? []).map(copyRule),
@@ -273,7 +273,7 @@ export function deserializeScene(json, nodeFactory) {
     if (data.shape) node.shape = { ...data.shape };
     if (data.collisionParts !== undefined) node.collisionParts = copyCollisionParts(data.collisionParts);
     if (data.behaviors.length) {
-      node.behaviors = Object.fromEntries(data.behaviors.map(behavior => [behavior.kind, { ...behavior }]));
+      node.behaviors = Object.fromEntries(data.behaviors.map(behavior => [behavior.kind, JSON.parse(JSON.stringify(behavior))]));
     }
     // Use the engine API so decoded and freshly made trees behave alike.
     for (const child of data.children) node.addChild(decode(child));
