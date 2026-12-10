@@ -1,3 +1,4 @@
+import { copyCollisionParts, setCollisionParts } from '../../src/collision-parts.js';
 import { moveRule, moveCondition, moveAction, actionEntries, listSequencePresets, putSequencePreset, deleteSequencePreset } from '../../src/rule-authoring.js';
 import { readEditorSettings, setEditorSettings, snapPosition, snapRotation, nodeBounds, snapNodePlacement } from './workspace-tools.js';
 import { copyActionTarget, TARGETED_ACTIONS } from '../../src/systems/action-targets.js';
@@ -41,6 +42,7 @@ export function createEditorState() {
     node.id = crypto.randomUUID();
     for (const key of ['position', 'rotation', 'scale']) Object.assign(node.transform[key], data[key]);
     if (data.shape) node.shape = { ...data.shape };
+    if (data.collisionParts !== undefined) node.collisionParts = copyCollisionParts(data.collisionParts);
     if (data.assetId !== undefined) node.assetId = data.assetId;
     if (data.behaviors.length) node.behaviors = Object.fromEntries(data.behaviors.map(b => [b.kind, { ...b }]));
     if (data.rules.length) node.rules = data.rules.map(rule => ({ ...copyRule(rule), id: crypto.randomUUID() }));
@@ -79,6 +81,14 @@ export function createEditorState() {
   }
   return {
     root,
+    /**
+     * Replace the focused attached node's local collision rectangles atomically.
+     * The inspector and scripts call this same validated core. Empty means the
+     * visible legacy primitive. Clipboard copies detach every part record.
+     * @param {Node} node Attached recipient. @param {Array|undefined} parts Boxes.
+     * @returns {boolean} Whether the edit was accepted.
+     */
+    setCollisionParts(node, parts) { return contains(node) && setCollisionParts(node, parts); },
     /** Detached active world guides; never serialized or put in workspace history. */
     get snapGuides() { return structuredClone(snapGuides); },
     /**
