@@ -1148,7 +1148,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       if (rule.then.kind === 'setJointMotorSpeed') {
         // The shared helper is the sole degree-to-radian authoring boundary.
         field('Motor speed (degrees/s)', 'number', rule.then.speed*180/Math.PI, speed =>
-          edit({then:jointMotorSpeedAction(speed,{on:current().then.on})}), panel);
+          Number.isFinite(speed) && edit({then:jointMotorSpeedAction(speed,{on:current().then.on})}), panel);
         // Three states preserve absence rather than silently enabling an old motor.
         select(panel, 'Motor on', [['unchanged','Leave unchanged'],['on','On'],['off','Off']],
           rule.then.on === undefined ? 'unchanged' : rule.then.on ? 'on' : 'off', value =>
