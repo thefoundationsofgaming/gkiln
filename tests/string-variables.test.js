@@ -276,15 +276,73 @@ test('visual group removal never leaves an empty unit and touch negation toggles
   assert.equal(v.node.rules[0].conditions[0].kind, 'isNotTouching');
   v.button('Remove condition').onclick(); assert.deepEqual(v.node.rules[0].conditions, []);
 });
-test('visual append offers only string targets and retains literal brace template', () => {
+test('visual append offers both types and retains literal brace template', () => {
   const v = visual();
   v.state.addRule(v.node, { id: 'append-ui', when: start, then: setName('Guest') }); v.controls.refresh();
   v.field('Then').value = 'appendVariable'; v.field('Then').onchange();
   assert.equal(v.node.rules[0].then.kind, 'appendVariable');
-  assert.deepEqual(v.field('Variable').children.map(e => e.value), ['playerName']);
+  assert.deepEqual(v.field('Variable').children.map(e => e.value), ['playerName', 'score']);
+  v.field('Variable').value = 'playerName'; v.field('Variable').onchange();
   assert.equal(v.field('Append template').type, 'text');
   v.field('Append template').value = '{score}!'; v.field('Append template').oninput();
   assert.equal(v.node.rules[0].then.value, '{score}!');
   runRules(v.state.root, [], true);
   assert.equal(getVariable(v.state.root, 'playerName'), 'Guest2!');
+});
+
+/** Dispatch real drag handlers with deterministic browser-event boundaries. */
+function dragControl(v, handleLabel, dropLabel) {
+  const source = v.doc.all().find(e => e.tag === 'button' && e.textContent === handleLabel);
+  const target = v.doc.all().find(e => e.className === 'rule-drop' && e.textContent === dropLabel);
+  assert.ok(source, handleLabel); assert.ok(target, dropLabel);
+  const event = { preventDefault() {}, stopPropagation() {}, dataTransfer: { setData() {} } };
+  source.ondragstart(event); target.ondragover(event); target.ondrop(event);
+}
+
+test('nested visual controls author recursive groups and prune empty ancestors', () => {
+  const v = visual();
+  v.state.addRule(v.node, { id: 'nested-ui', when: start, then: setName('Guest') }); v.controls.refresh();
+  v.button('Add condition group').onclick(); v.button('Add nested group').onclick();
+  assert.equal(v.node.rules[0].conditions[0].conditions[1].kind, 'group');
+  const removals = v.doc.all().filter(e => e.tag === 'button' && e.textContent === 'Remove condition');
+  removals[1].onclick();
+  assert.equal(v.node.rules[0].conditions[0].conditions.length, 1);
+  assert.deepEqual(v.errors, []);
+});
+
+test('visual negation and numeric append use shared runtime semantics', () => {
+  const v = visual();
+  v.state.addRule(v.node, { id: 'numeric-ui', when: start, then: setName('Guest'),
+    conditions: [{ kind: 'isExactly', variable: 'playerName', value: 'Other' }] }); v.controls.refresh();
+  v.field('Comparison').value = 'isNotExactly'; v.field('Comparison').onchange();
+  v.field('Then').value = 'appendVariable'; v.field('Then').onchange();
+  v.field('Variable').value = 'score'; v.field('Variable').onchange();
+  v.field('Append template').value = '{score}'; v.field('Append template').oninput();
+  runRules(v.state.root, [], true);
+  assert.equal(getVariable(v.state.root, 'score'), 4);
+  assert.deepEqual(v.errors, []);
+});
+
+test('actual drag controls reorder rules, entries, groups and sequence actions', () => {
+  const v = visual();
+  v.state.addRule(v.node, { id: 'first', when: start, then: { kind: 'setVariable', variable: 'score', value: 5 },
+    conditions: [{ kind: 'group', mode: 'ALL', conditions: [{ kind: 'exactly', variable: 'score', value: 2 }] },
+      { kind: 'isNotExactly', variable: 'playerName', value: 'Other' }] });
+  v.state.addRule(v.node, { id: 'second', when: start, then: { kind: 'appendVariable', variable: 'score', value: 1 } });
+  v.controls.refresh();
+  dragControl(v, 'Drag entry 2', 'Drop entry at end of 1');
+  assert.equal(v.node.rules[0].conditions.length, 1);
+  dragControl(v, 'Drag entry 1.2', 'Drop entry at end of conditions');
+  assert.equal(v.node.rules[0].conditions.length, 2);
+  dragControl(v, 'Drag entry 1', 'Drop entry at end of conditions');
+  assert.equal(v.node.rules[0].conditions[1].kind, 'group');
+  dragControl(v, 'Drag rule 1', 'Drop rule at end');
+  assert.deepEqual(v.node.rules.map(r => r.id), ['second', 'first']);
+  runRules(v.state.root, [], true);
+  assert.equal(getVariable(v.state.root, 'score'), 3);
+  v.state.setRuleActions(v.node, 'second', [{ kind: 'setVariable', variable: 'score', value: 7 },
+    { kind: 'appendVariable', variable: 'score', value: 2 }]); v.controls.refresh();
+  dragControl(v, 'Drag action 1', 'Drop action at end');
+  assert.deepEqual(v.node.rules[0].then.actions.map(a => a.kind), ['appendVariable', 'setVariable']);
+  assert.deepEqual(v.errors, []);
 });
