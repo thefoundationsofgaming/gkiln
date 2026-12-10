@@ -157,6 +157,7 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
     const next=JSON.stringify([nodes().map(n=>[n.id,n.name]),state.root.joints]);
     if(next!==signature)render();
     if(!active())return;
+    drawServoTarget(ctx,state.selection,view);
     const j=state.root.joints?.find(j=>j.name===selected), p=j&&jointPoints(state.root,j);if(!p)return;
     const point=p=>({x:view.x+p.x*view.zoom,y:view.y+p.y*view.zoom});
     const a=point(p.a),b=point(p.b);
@@ -201,4 +202,20 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
     for(const p of [a,b]){ctx.beginPath();ctx.arc(p.x,p.y,4,0,Math.PI*2);ctx.fill();}
     ctx.restore();
   }};
+}
+
+/**
+ * Display-only world-target crosshair, matching the cyan joint overlay. Like
+ * hinge wedges it has no pointer handler: edit through Physics fields or code.
+ * @param {CanvasRenderingContext2D} ctx Overlay context.
+ * @param {object|null} node Selected authored node. @param {object} view Camera.
+ */
+export function drawServoTarget(ctx,node,view) {
+  const servo = node?.behaviors?.physics?.positionServo;
+  if (!servo?.enabled) return;
+  const x = view.x+servo.target.x*view.zoom, y = view.y+servo.target.y*view.zoom;
+  ctx.save(); ctx.strokeStyle='#83f6ef'; ctx.fillStyle='rgba(131,246,239,0.16)'; ctx.lineWidth=2;
+  ctx.beginPath(); ctx.arc(x,y,9,0,Math.PI*2); ctx.fill(); ctx.stroke();
+  ctx.beginPath(); ctx.moveTo(x-15,y); ctx.lineTo(x+15,y);
+  ctx.moveTo(x,y-15); ctx.lineTo(x,y+15); ctx.stroke(); ctx.restore();
 }
