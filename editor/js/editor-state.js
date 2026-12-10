@@ -1,3 +1,4 @@
+import { addJoint, setJoints } from '../../src/joints.js';
 import { addCollisionLayer, renameCollisionLayer, removeCollisionLayer, setCollisionFilter, copyCollisionFilter } from '../../src/collision-layers.js';
 import { setGravity } from '../../src/systems/movement.js';
 import { copyCollisionParts, setCollisionParts } from '../../src/collision-parts.js';
@@ -84,6 +85,9 @@ export function createEditorState() {
   }
   return {
     root,
+    /** Shared distance joint authoring API, also used by the visual panel. */
+    addJoint(definition) { return addJoint(root,definition); },
+    setJoints(definitions) { return setJoints(root,definitions); },
     /** Project layers and body filters use the same atomic API as scripts. */
     addCollisionLayer(name) { return addCollisionLayer(root,name); },
     renameCollisionLayer(from,to) { return renameCollisionLayer(root,from,to); },
@@ -733,6 +737,11 @@ export function createEditorState() {
       if (!row) return false;
       row.parent.children.splice(row.parent.children.indexOf(node), 1);
       for (const item of selected) if (!contains(item)) selected.delete(item);
+      // Editing deletion must keep exports valid, just as play retires dead endpoints.
+      if (root.joints) {
+        const ids = new Set(listNodes().map(row => row.node.id));
+        root.joints = root.joints.filter(j => [j.a,j.b].every(e => !e.nodeId || ids.has(e.nodeId)));
+      }
       return true;
     },
   };
