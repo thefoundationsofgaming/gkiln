@@ -100,7 +100,7 @@ test('nested groups recheck for each queued firing after earlier writes', () => 
 test('old one-level and flat rule bytes remain unchanged through codec', () => {
   const { state, node, root } = fixture();
   attach(state, node, 'old', set(3), [group([eq(), eq(1)], 'ANY')]);
-  const before = JSON.stringify(node.rules);
+  const before = JSON.stringify(node.rules.map(copyRule));
   assert.equal(JSON.stringify(deserializeScene(serializeScene(root), make).children[0].rules), before);
   runRules(root, [], true); assert.equal(getVariable(root, 'score'), 3);
 });
@@ -244,4 +244,12 @@ test('all new records roundtrip and replay deterministically including recursive
   assert.equal(renameVariable(root, 'score', 'points'), true);
   assert.equal(node.rules[0].then.actions[1].value, '{points}');
   assert.equal(node.rules[0].conditions[0].conditions[0].conditions[1].variable, 'points');
+});
+
+/** Fresh-node sequences and supplied identity must obey singular-rule boundaries. */
+test('sequence first attachment accepts valid IDs and rejects malformed IDs atomically', () => {
+  const { state, node } = fixture();
+  for (const id of ['', 5, null]) assert.equal(state.addRule(node, { id, when: start, then: { kind: 'sequence', actions: [set(1)] } }), false);
+  attach(state, node, 'first-sequence', { kind: 'sequence', actions: [set(1), add(2)] });
+  assert.equal(node.rules.length, 1);
 });
