@@ -3,6 +3,8 @@ import { composeWorldTransform } from '../transform.js';
 
 /** Play-only pair history. Weak ownership never adds fields to project nodes. */
 const overlaps = new WeakMap();
+/** Resolved impacts belong to this pass only, including swept first contacts. */
+const impacts = new WeakMap();
 
 /**
  * Compare collision snapshots by node identity without repeating detection math.
@@ -190,6 +192,13 @@ export function shapesTouch(a,b) {
  * @returns {Array<[object, object]>} Live pairs with non-enumerable edge queues.
  */
 export function collectTouches(world, dt = 0) {
+  const start = motionFrames.get(world) ?? new Map(responseShapes(world).map(e => [e.node,e.shapes]));
+  const before = [];
+  const initial = [...start];
+  for (let i=0;i<initial.length;i++) for (let j=i+1;j<initial.length;j++) {
+    if (compoundContact(initial[i][1],initial[j][1])) before.push([initial[i][0],initial[j][0]]);
+  }
+  impacts.delete(world);
   resolvePhysics(world,dt);
   const entries = responseShapes(world), pairs = [];
   for (let i=0;i<entries.length;i++) for (let j=i+1;j<entries.length;j++) {
@@ -198,6 +207,14 @@ export function collectTouches(world, dt = 0) {
   const edges = overlapEdges(overlaps.get(world) ?? [],pairs);
   overlaps.set(world,pairs.slice());
   Object.defineProperty(pairs,'edges',{value:edges});
+  // Keep isTouching and legacy overlap history unchanged. Collision events use
+  // frame-start geometry and solver contacts, deduplicated by whole body pair.
+  const current = pairs.slice();
+  for (const pair of impacts.get(world) ?? []) {
+    if (!current.some(([a,b]) => a === pair[0] && b === pair[1])) current.push(pair);
+  }
+  Object.defineProperty(pairs,'collisionEdges',{value:overlapEdges(before,current)});
+  impacts.delete(world);
   return pairs;
 }
 
@@ -442,6 +459,8 @@ export function resolvePhysics(world,dt) {
   let entries = responseShapes(world);
   if (!entries.some(solid)) return;
   const contacts = new Map(), corrected = new Set();
+  const resolved = [];
+  impacts.set(world,resolved);
   const key = (i,j) => i+':'+j;
   function separate(a,b,vector) {
     const pa = solid(a), pb = solid(b);
@@ -489,6 +508,7 @@ export function resolvePhysics(world,dt) {
     if (!solid(a) && !solid(b)) continue;
     const hit = contacts.get(key(i,j)) ?? compoundContact(a.shapes,b.shapes);
     if (!hit) continue;
+    resolved.push([a.node,b.node]);
     respondVelocity(a,hit.normal,dt);
     respondVelocity(b,hit.normal.map(n=>-n),dt);
   }
