@@ -3695,14 +3695,14 @@ responses without pretending this slice is a full rigid-body solver.
 
 The same validated code API is available without the inspector:
 
-   js
+```js
 state.attachBehavior(node, {
   kind:'physics', mass:2, bounce:0.5, friction:0.4,
   angularResponse:true, spin:1
 });
 // Preserve other settings when editing only one field:
 state.attachBehavior(node, {...node.behaviors.physics, spin:-0.5});
-   
+```
 
 copyBehavior validates the shared record. spin must be finite and the optional
 angularResponse must be boolean. Omitted spin means zero. Missing or false
