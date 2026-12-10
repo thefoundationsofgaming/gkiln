@@ -227,3 +227,142 @@ test('a trailing part does not sweep a compound that already began penetrating',
   // Legacy recovery sees the separated end pose, not a later trailing-part hit.
   near(a.transform.position.x,20);near(a.behaviors.drift.vx,20);
 });
+
+/**
+ * Collision events and gravity use the production frame order and real codecs.
+ * Every test below is picked up by the existing CI test glob. There is no mock
+ * collision detector, alternate movement loop, random seed or wall clock.
+ */
+import { setGravity, copyGravity, copyBehavior } from '../src/systems/movement.js';
+import { createVariable, getVariable, setVariable } from '../src/variables.js';
+import { isTouching } from '../src/systems/collision.js';
+const collideRule = (id,kind='collidesWith',filter={filter:'any'},value=1) => ({
+  id,when:{kind,...filter},then:{kind:'changeVariable',variable:'hits',value}
+});
+function collisionScene(physics=false) {
+  const a=drift(physics?solid(box(),0):box(),10), b=box(5,0,2,100), w=world(a,b);
+  a.name='Actor';b.name='Floor';b.tags=['wall'];
+  createVariable(w,'hits',0);a.rules=[collideRule('begin')];
+  return {a,b,w};
+}
+function collisionStep(w,dt=0.3,first=false) {
+  const pairs=step(w,dt);runRules(w,pairs,first,undefined,dt);return pairs;
+}
+test('collision begins once, lingers, separates and can begin again',()=>{
+  const {a,w}=collisionScene();
+  collisionStep(w,0.3,true);near(getVariable(w,'hits'),1);
+  a.behaviors.drift.vx=0;
+  for(let i=0;i<4;i++) collisionStep(w);near(getVariable(w,'hits'),1);
+  a.rules.push(collideRule('end','separatesFrom',{filter:'any'},10));
+  a.behaviors.drift.vx=-10;collisionStep(w,0.3);near(getVariable(w,'hits'),11);
+  a.behaviors.drift.vx=10;collisionStep(w,0.3);near(getVariable(w,'hits'),12);
+});
+test('a body already touching at frame start never synthesizes collision begin',()=>{
+  const {a,w}=collisionScene();a.transform.position.x=3;a.behaviors.drift.vx=0;
+  const pairs=collisionStep(w,0.1,true);
+  assert.equal(pairs.collisionEdges.begins.length,0);near(getVariable(w,'hits'),0);
+});
+test('swept first impact fires and compound duplicates count as one whole pair',()=>{
+  const {a,w}=collisionScene(true);a.behaviors.drift.vx=100;
+  setCollisionParts(a,[part(),part()]);
+  const pairs=collisionStep(w,1,true);
+  assert.equal(pairs.collisionEdges.begins.length,1);near(getVariable(w,'hits'),1);
+  near(a.transform.position.x,3);collisionStep(w,1);near(getVariable(w,'hits'),1);
+});
+for(const filter of [{filter:'name',name:'Floor'},{filter:'tag',tag:'wall'},{filter:'any'}]) {
+  test('collision selector '+filter.filter+' matches a nonphysics wall independently on both members',()=>{
+    const {a,b,w}=collisionScene(true);a.rules=[collideRule('a','collidesWith',filter)];
+    b.rules=[collideRule('b','collidesWith',{filter:'name',name:'Actor'},10)];
+    collisionStep(w,1,true);near(getVariable(w,'hits'),11);
+  });
+}
+test('collision name is exact and tag is case sensitive',()=>{
+  const {a,w}=collisionScene();a.rules=[collideRule('name','collidesWith',{filter:'name',name:'floor'}),
+    collideRule('tag','collidesWith',{filter:'tag',tag:'Wall'})];
+  collisionStep(w,0.3,true);near(getVariable(w,'hits'),0);
+});
+test('failed collision conditions consume the edge and do not retry while touching',()=>{
+  const {a,w}=collisionScene();a.rules[0].conditions=[{kind:'exactly',variable:'hits',value:9}];
+  collisionStep(w,0.3,true);a.behaviors.drift.vx=0;setVariable(w,'hits',9);
+  collisionStep(w);near(getVariable(w,'hits'),9);
+});
+test('same-pass conditions recheck and parent/tree then rule order is preserved',()=>{
+  const {a,b,w}=collisionScene();
+  a.rules.push({...collideRule('second'),conditions:[{kind:'exactly',variable:'hits',value:1}]});
+  b.rules=[{...collideRule('partner'),conditions:[{kind:'exactly',variable:'hits',value:2}]}];
+  collisionStep(w,0.3,true);near(getVariable(w,'hits'),3);
+});
+test('destroyed collision partners cannot fire their own later queued rules',()=>{
+  const {a,b,w}=collisionScene();
+  a.rules=[{id:'retire',when:{kind:'collidesWith',filter:'any'},then:{kind:'destroy',target:{kind:'name',name:'Floor'}}}];
+  b.rules=[collideRule('late')];collisionStep(w,0.3,true);
+  assert.equal(w.children.includes(b),false);near(getVariable(w,'hits'),0);
+  assert.equal(startMove(b,{kind:'moveBy',dx:1,dy:0,seconds:1}),false);
+});
+test('collision event queue is not generated for a rules-pass birth',()=>{
+  const {a,w}=collisionScene();a.behaviors.drift.vx=0;
+  const source=box();source.rules=[collideRule('born')];
+  a.rules=[{id:'spawn',when:{kind:'worldStart'},then:spawnAction(snapshotNode(source),{atOwner:true})}];
+  collisionStep(w,0.1,true);near(getVariable(w,'hits'),0);
+  collisionStep(w,0.1);near(getVariable(w,'hits'),0);
+});
+test('isTouching keeps the legacy resolved snapshot independently from collision edges',()=>{
+  const {a,b,w}=collisionScene();a.transform.position.x=3;a.behaviors.drift.vx=0;
+  const pairs=collisionStep(w,0.1,true);assert.equal(isTouching(w,a,{name:b.name}),true);
+  assert.equal(pairs.collisionEdges.begins.length,0);
+});
+test('absent and zero gravity preserve complete old scene snapshots bit for bit',()=>{
+  function sample(gravity) {
+    const {a,w}=collisionScene(true);if(gravity)setGravity(w,gravity);
+    for(let i=0;i<10;i++)step(w,0.01);return JSON.stringify(snapshotNode(w));
+  }
+  assert.equal(sample(),sample({x:0,y:0}));
+  const w=world(solid(box()));step(w);assert.equal(w.children[0].behaviors.drift,undefined);
+});
+test('gravity accelerates only physics bodies before movement and scale zero floats',()=>{
+  const a=solid(box()),b=box(),c=solid(box());c.behaviors.physics.gravityScale=0;
+  const w=world(a,b,c);setGravity(w,{x:2,y:10});update(w,0.5);
+  near(a.behaviors.drift.vx,1);near(a.behaviors.drift.vy,5);
+  near(a.transform.position.x,0.5);near(a.transform.position.y,2.5);
+  assert.equal(b.behaviors,undefined);assert.equal(c.behaviors.drift,undefined);
+  update(w,0.5);near(a.behaviors.drift.vy,10);near(a.transform.position.y,7.5);
+});
+test('gravity scale changes acceleration without changing mass',()=>{
+  const a=solid(box());a.behaviors.physics.gravityScale=3;
+  const w=world(a);setGravity(w,{x:0,y:4});update(w,0.5);
+  near(a.behaviors.drift.vy,6);near(a.behaviors.physics.mass,1);
+});
+test('gravity flows through swept bounce and tangent friction unchanged',()=>{
+  const a=drift(solid(box(),0.5,0.7),4,0),b=box(0,5,100,2),w=world(a,b);
+  setGravity(w,{x:0,y:100});const pairs=step(w,1);
+  near(a.transform.position.y,3);near(a.behaviors.drift.vy,-50);
+  near(a.behaviors.drift.vx,4*Math.exp(-0.7));assert.equal(pairs.collisionEdges.begins.length,1);
+});
+test('world gravity inverts the full parent transform before changing Drift',()=>{
+  const parent=new Node('Parent'),a=solid(box());parent.transform.rotation.z=Math.PI/2;
+  parent.transform.scale.x=2;parent.addChild(a);const w=world(parent);
+  setGravity(w,{x:0,y:10});update(w,1);near(a.behaviors.drift.vx,5);near(a.behaviors.drift.vy,0);
+});
+test('invalid gravity and scales reject atomically and singular parents stay finite',()=>{
+  const w=world(solid(box()));setGravity(w,{x:1,y:2});
+  assert.throws(()=>setGravity(w,{x:NaN,y:0}));assert.deepEqual(w.gravity,{x:1,y:2});
+  assert.throws(()=>copyGravity(null));assert.equal(copyBehavior({kind:'physics',gravityScale:Infinity}),null);
+  w.transform.scale.x=0;update(w,1);assert.equal(w.children[0].behaviors.drift,undefined);
+});
+test('collision gravity serialization roundtrip preserves absence and detached settings',()=>{
+  const state=createEditorState(),n=state.addNode('rect');
+  const old=serializeScene(state.root);assert.equal('gravity' in old,false);
+  assert.equal(state.attachBehavior(n,{kind:'physics',gravityScale:0}),true);
+  assert.equal(state.setGravity({x:2,y:3}),true);
+  for(const kind of ['collidesWith','separatesFrom']) assert.equal(state.addRule(n,{id:kind,
+    when:{kind,filter:'tag',tag:'wall'},then:{kind:'changeColor',color:'#00ff00'}}),true);
+  const saved=serializeScene(state.root),copy=deserializeScene(saved,name=>new Node(name));
+  assert.deepEqual(serializeScene(copy),saved);copy.gravity.x=99;near(state.root.gravity.x,2);
+  saved.gravity.y=NaN;assert.throws(()=>validateProject(saved));
+});
+test('gravity collision deterministic replay includes event counts and all body data',()=>{
+  function sample(){const {w}=collisionScene(true);setGravity(w,{x:5,y:0});
+    for(let i=0;i<60;i++)collisionStep(w,1/60,i===0);
+    return JSON.stringify(serializeScene(w));}
+  assert.equal(sample(),sample());
+});
