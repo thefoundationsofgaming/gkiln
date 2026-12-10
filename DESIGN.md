@@ -391,3 +391,56 @@ Open ground: per-axis velocity spaces; inheriting the owner's own Drift;
 spawn-time rotation inheritance; placement relative to non-owner nodes; and
 spawn facing direction. Existing action recipient and parent selectors are not
 a new arbitrary relative-origin expression.
+
+
+## Compound bodies and translation impact ruling
+
+December 10, 2026. Collision was already affine, not an axis-aligned box test:
+rectangles can be sheared parallelograms and circles can become ellipses through
+composed ancestors. The existing shortest translation, inverse-mass sharing,
+non-physics immovable wall, incoming Drift normal bounce and exponential tangent
+friction remain the response model. Scripted transform queues are not impulses.
+
+A node may now carry optional collisionParts, an ordered list of local offset
+rectangles with finite x and y and positive w and h. Parts replace collision
+geometry only, not artwork. Every part inherits the full composed transform.
+Missing or empty lists preserve the old primitive exactly. One origin rectangle
+with the visible rectangle dimensions has identical isolated-body behavior.
+All part pairs are tested. The shallowest penetrating pair wins, with authored
+order breaking equal-depth ties. A compound node pair separates once per frame,
+not once per part or solver revisit. This intentionally does not promise to
+clear every deeper overlap in an interlocked compound. Mass, bounce and friction
+belong to the node, never individual parts. The inspector and code share one
+validated setter and the existing optional-data project envelope.
+
+Movement records composed collider geometry before any ancestor or child moves.
+Collision measures relative translation over that frame, including all motion
+that the movement ownership rules actually apply. Active position glides still
+own that channel and suppress their own Drift; ancestor Drift and child queues
+can contribute together. Rectangles use swept separating axes, true circles a
+quadratic, and other affine primitives conservative support-distance advancement.
+Both moving bodies participate through relative displacement; there is no
+fast-versus-slow-only restriction. The earliest part impact wins; candidate node
+pairs run in impact-time order with tree order for ties. Incoming edge contact
+is impact at time zero. Penetrating starts keep legacy discrete recovery.
+
+At impact the residual relative translation is removed using the same normalized
+inverse-mass shares. An immovable wall is never corrected. A stationary wall
+therefore stops a projectile exactly at first contact. Each node reflects only
+its own incoming Drift normal and damps its tangent once for that chosen contact.
+The unused fraction of a frame is discarded, not reintegrated as a ricochet.
+No-hit motion is unchanged. Legacy single-primitive overlap constraints retain
+their bounded revisits; compound pairs never accumulate stacked pushes.
+
+Translation crossing is now swept rather than sampled. This is a deterministic,
+finite-precision, bounded contact solver, not a general rigid-body simulator.
+Smooth affine support refinement has an iteration cap. Crowded simultaneous
+constraints and interlocked compounds can remain constrained. The path is the
+straight segment between measured frame endpoints, not a reconstruction of every
+queued intermediate turn. Orientation and scale are frozen at frame start for
+the sweep; rotating or scaling into contact still uses end-frame discrete
+geometry. Rotation during a sweep is not modeled. No gravity, joints, angular
+velocity or rotational dynamics are added. Circles and convex polygons as parts,
+per-part mass, sensor-only parts, rotational sweep and residual-time multi-impact
+integration remain open ground. Birth caps, queue admission and destroy
+retirement remain unchanged.
