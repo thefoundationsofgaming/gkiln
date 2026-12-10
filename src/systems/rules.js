@@ -234,7 +234,8 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
       // Spawn owns detached authored parts, never the template array.
       Object.assign(node,copyCollisionFilter(data));
       if (data.collisionParts !== undefined) node.collisionParts = copyCollisionParts(data.collisionParts);
-      node.behaviors = Object.fromEntries(data.behaviors.map(b => [b.kind, { ...b, ...(ids.has(b.target) && { target: ids.get(b.target) }) }]));
+      // Detach nested plain data so each birth owns its servo target, too.
+      node.behaviors = Object.fromEntries(data.behaviors.map(b => [b.kind, { ...JSON.parse(JSON.stringify(b)), ...(ids.has(b.target) && { target: ids.get(b.target) }) }]));
       node.rules = JSON.parse(JSON.stringify(data.rules));
       for (const { when } of node.rules) if (ids.has(when.target)) when.target = ids.get(when.target);
       for (const child of data.children) node.addChild(build(child));
