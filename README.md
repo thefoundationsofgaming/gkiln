@@ -1965,3 +1965,156 @@ instead of the selection, optional snapping during align, and distributing with
 even gaps instead of even centers. Deeper condition groups and drag reordering
 remain a separate build. No new canon ruling was needed for these workflow
 surfaces, so DESIGN.md and ROADMAP.md remain untouched.
+
+## Recursive rules language and positional authoring
+
+December 10, 2026, continuing the December 9 build. This section supersedes the
+earlier one-level-group and string-only-append boundaries without rewriting
+those historical notes. The project envelope is unchanged. No dependency is
+added. DESIGN.md records the corresponding ruling; ROADMAP.md is unchanged.
+
+### Existing flow, extended rather than replaced
+
+A rule is plain data with an id, when event, then action, optional conditions
+and optional conditionMode. The outer condition mode combines entries in order.
+Previously each group held leaves only, the sole string comparison was isExactly,
+and append required a string destination and string input. The editor attached
+validated detached rules through addRule, automatically created a group with a
+real member and removed it when its final member left. The normal mutation
+wrapper recorded the whole workspace for undo and autosave.
+
+The same flow now accepts recursive groups and explicit negated strings. Play
+still visits parents before children and rules in array order. Later rules see
+earlier writes in the same pass. Each firing rechecks its conditions. A failed
+leaf or nested group still consumes that firing, including a once event. The
+frame still runs movement, collision, rules, render.
+
+### Recursive groups
+
+A group is { kind: 'group', mode: 'ALL' or 'ANY', conditions: [...] }.
+Entries are conditions or more groups. ALL means every entry is true; ANY means
+at least one is true. The parent's mode combines a nested group's result like
+any other entry. Singletons are transparent. Empty groups are rejected at every
+level, including imports. The outermost group counts as level one. Eight levels
+are accepted; a ninth gets a plain error. This is a deliberate readable-authoring
+boundary, not a different boolean law. The existing implementation gives no
+reason to override the requested limit. Old flat and one-level data retain
+their meaning and acquire no invented fields.
+
+In the inspector, Add condition group starts a populated group. Each group has
+its own Group mode, Add variable condition to group, touch-state buttons and
+Add nested group while below the limit. Numbered paths, depth labels and
+indentation expose the nesting. Removing or moving the final member removes
+empty ancestors in the same edit. Move out of group and Move into group buttons
+also apply to complete groups.
+
+Code uses copyConditions(entries), conditionsPass(root, entries, mode, owner)
+and state.addRule(node, rule). For example:
+
+~~~js
+const conditions = [{ kind: 'group', mode: 'ALL', conditions: [
+  { kind: 'group', mode: 'ANY', conditions: [
+    { kind: 'isExactly', variable: 'phase', value: 'ready' },
+    { kind: 'exactly', variable: 'lives', value: 3 }
+  ] },
+  { kind: 'isNotExactly', variable: 'phase', value: 'blocked' }
+] }];
+state.addRule(node, { id: 'ready-rule', when: { kind: 'worldStart' },
+  conditions, then: { kind: 'appendVariable', variable: 'score', value: 2 } });
+~~~
+
+### Exact string negation
+
+The positive condition remains isExactly: case-sensitive exact string equality,
+not contains, numeric conversion or substring matching. isNotExactly is exactly
+its boolean opposite. Missing variables make isExactly false and therefore
+isNotExactly true. Empty strings compare normally. Known numeric destinations
+remain invalid for either string comparison. A failed negative consumes its
+event just like a failed positive. Choose is not exactly in a string condition's
+Comparison control, or author { kind: 'isNotExactly', variable, value } in code.
+Explicit kinds keep saved data self-describing, as isNotTouching already does.
+
+### Append means concatenate text or add a number
+
+String destinations keep the earlier behavior exactly: input must be a string,
+brace templates resolve once at append time, unknown tokens remain literal and
+self references read the value before appending. A numeric input to a string
+destination is rejected, not coerced. A numeric variable token inside a string
+template still contributes its displayed text, as before.
+
+For a number destination, a finite number is added and the result stays a number.
+A nonblank text value is converted with Number after its one template resolution;
+only finite values and finite sums are accepted. Blank text, unknown tokens,
+nonnumeric text, booleans, arrays, objects, NaN and infinities are rejected.
+Static invalid inputs reject at authoring/import. Templates are checked when
+fired because prior rules may change their values. Direct appendVariable throws
+TypeError for an invalid resolved numeric write; the rules pass skips only that
+write and continues, without corrupting the value. Missing destinations still do
+nothing. This is addition on append, not a general arithmetic suite. Subtract,
+multiply, divide and friends stay open ground.
+
+The inspector's Append to variable action offers both destination types and an
+Append template field. Code uses appendVariable(root, name, value), the editor's
+state.appendVariable(name, value), or variableAction('appendVariable', name,
+value, destinationType). The action factory returns null for invalid static
+inputs. Self append with score 4 and value '{score}' produces numeric 8.
+
+### Dragging, ordered actions and code parity
+
+Drag rule N onto a Drop rule gap to change firing order within that node.
+Drag entry 1.2 onto an entry gap, a group's end, or the outer conditions end to
+reorder leaves and complete groups, including moving in or out. Drag action N
+onto an action gap to reorder actions within one rule. These are moves, not
+copies. Rule IDs, selectors and other references travel with their records.
+Cross-node drag and multi-selection drag are deliberately not offered.
+
+The prior then record stored one action. Add action introduces the plain record
+{ kind: 'sequence', actions: [...] } inside then. The list must be nonempty and
+contains leaf actions only, not sequences. Existing singular then records stay
+singular until another action is added. Each leaf uses the same Then editor and
+Remove action can remove a leaf while retaining at least one. One condition gate
+controls the firing, then leaves run in list order with current writes visible.
+Destroying the owner stops remaining leaves. Spawn and sound cooldowns belong
+to their leaf action, so reordering does not reset or merge their identity.
+
+Shared helpers live in src/rule-authoring.js:
+
+- actionEntries(then) reads legacy or sequence leaves.
+- moveRecord(list, from, to) is the common identity-preserving list primitive.
+- moveRule(node, from, to) reorders rules.
+- moveAction(rule, from, to) reorders sequence leaves.
+- moveCondition(rule, sourcePath, destinationGroupPath, to) moves conditions or groups.
+- pruneEmptyGroups(entries) removes empty groups bottom-up after authoring edits.
+
+The from index is zero-based. The to index is an insertion gap in the original
+list, from zero through list.length. Moving index zero to gap two in [A, B, C]
+produces [B, A, C]. A source path includes its entry index; a destination path
+names a group, or [] for the outer list. Paths resolve before removal shifts
+indices. Moving a group into itself or its descendant, exceeding eight levels,
+invalid indices and no-op gaps return false without changing data.
+
+The transactional editor facade exposes state.moveRule(node, from, to),
+state.moveCondition(node, ruleId, sourcePath, destinationGroupPath, to),
+state.moveAction(node, ruleId, from, to), and
+state.setRuleActions(node, ruleId, actions). Visual drops call those same moves.
+The normal workspace wrapper records each successful edit once for Undo/Redo
+and autosave. A script using a bare createEditorState has model operations only;
+the mounted editor supplies history, as with existing addRule edits. Serialization
+retains ordered groups, explicit negatives and sequence actions without a schema
+change. Pure reorder helpers retain exact object identity; the ordinary codec
+still returns detached snapshots.
+
+### Proof and open ground
+
+Deterministic headless tests exercise nested truth tables in both modes, every
+empty depth, the boundary at eight and nine, malformed data, consumed events,
+old one-level data, exact string complements including missing/empty variables,
+finite numeric addition and rejected mixed values, templates, record identity,
+rule firing order, entry/group/action moves, history, roundtrips and repeated
+replay. Mounted inspector tests invoke the real drag and edit handlers, not a
+second model. GitHub Actions executes these with the existing test command.
+
+Open ground: depth beyond eight if needed, reordering across nodes, drag-to-copy
+with a modifier, negations of numeric comparisons, subtract/multiply and a fuller
+arithmetic action family, and condition search or filter for long lists. Nothing
+in this build silently chooses those policies.
