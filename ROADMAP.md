@@ -162,3 +162,25 @@ or dependency. Gravity, node-owned bounce and friction, and whole-node joints
 are unchanged. No center of mass, torque or tipping is implied. Hinges, motors,
 angular dynamics, rotational sweep, limit bounce, spawn-recipe joints and
 per-part mass flowing into joints remain open ground.
+
+
+## Angular dynamics first slice milestone
+
+December 10, 2026. Optional body angularResponse and finite spin now share the
+physics copier, code state API, inspector, codec, snapshots and spawn records.
+Opt-in spin integrates radians per second after linear movement and before
+glides. Origin-based composed inertia sums base and per-part mass contributions.
+Chosen contact correction, normal stopping/bounce and tangent friction impulses
+produce bounded spin kicks. Gravity and joints remain torque-free. No schema
+change or dependency is introduced; absent fields retain the legacy path.
+
+The dated canon and README record support-patch contact points, mass bases,
+affine inertia, the per-contact twenty-radians-per-second clamp, warning on
+unusable inertia, rotation glide authority and the non-momentum-conserving
+linear response boundary. Deterministic ordinary CI exercises sign, centered
+controls, inertia, integration, serialization, spawn and lifecycle contracts;
+the production inspector parity test uses real event handlers.
+
+Hinges and motors remain open ground. Also open: limit bounce, rotational
+sweep, spawn-recipe joints, per-part mass flowing into joints, center of mass,
+joint torque and residual-time multi-impact integration.
