@@ -859,3 +859,56 @@ queue and birth caps, immediate retirement and movement, collision, rules,
 render order remain unchanged. Hinges, motors, angular dynamics, rotational
 sweep, limit bounce, spawn-recipe joints and per-part mass flowing into joints
 remain open ground.
+
+
+## Angular dynamics first-slice ruling
+
+December 10, 2026. Optional physics.angularResponse must be true before any
+physics rotation is performed. Missing or false preserves the legacy numerical
+path and absent fields stay absent. Optional finite physics.spin is radians per
+second, default zero. The shared copyBehavior validator and state.attachBehavior
+serve code and inspector. Spin and the flag travel in behavior records through
+projects, snapshots, captured templates and spawned instances. No schema bump
+or dependency is needed. Existing schema data keeps its meaning.
+
+Movement order remains frame-start capture, joint forces, gravity, then
+parent-before-child traversal. Within each node: linear behaviors, spin, then
+transform glides. Rotation glides retain final authority over their channel in
+that movement pass. Spin changes rotation about the node origin, not a center
+of mass. There is no balance point or center-of-mass shift.
+
+The visible base contributes inertia even when parts replace its collider.
+At identity scale a base box contributes m*(w*w+h*h)/12; a base circle contributes
+m*r*r/2. Each part contributes mp*((w*w+h*h)/12+x*x+y*y), where explicit part mass
+is mp and omitted mass uses body mass. Contributions add, including authored
+sensor parts. In composed world geometry, box half-axis vectors u,v contribute
+m*(dot(u,u)+dot(v,v))/3; a transformed circle contributes the same sum divided
+by 4. Part offsets use their composed vector and add mp*dot(offset,offset).
+Zero or nonfinite inertia suspends torque and warns once per live body.
+
+A chosen contact patch midpoint comes from the overlap of tangent support
+intervals and the midpoint of normal support planes. Sweeps sample that patch
+at first translation impact. The arm is patch minus the body's world origin at
+that contact. Correction contributes effective contact mass times actual world
+correction divided by dt. Node-owned velocity response contributes body mass
+times its actual world velocity change, including normal stopping and bounce
+and tangent friction. Angular impulse is cross(arm,J); divide by the body's
+own inertia. Sum all contributions for the body pair, then clamp the total
+spin change to [-20,20] radians per second per contact. A reflected parent
+reverses the local spin sign. Nonfinite spin updates are rejected.
+
+Both opted-in bodies take their own linear impulse and inertia, not a shared
+angular mass. Angular-off or nonphysics partners receive no torque; existing
+linear inverse-mass semantics are untouched, so an angular-off physics body
+is still linearly movable. This is not a momentum-conserving rigid-body solver.
+Collision changes spin, not orientation in the collision pass, preserving
+collision's final positional authority. Gravity acts at the origin and is
+torque-free. Joints remain whole-node translation-only forces and projection;
+offset attachments generate no torque and per-part mass does not enter joints.
+
+Sensors, mutual layer admission, one-way gates, impact speed and event order
+keep their existing contracts. Spin advances their composed geometry; there is
+no rotational sweep or new event. Positive local rotation is clockwise on the
+Canvas screen. Hinges and motors remain open ground, alongside limit bounce,
+rotational sweep, spawn-recipe joints, per-part mass flowing into joints,
+center of mass and joint torque.
