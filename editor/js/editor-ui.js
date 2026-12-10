@@ -1,3 +1,4 @@
+import { scaleByError } from '../../src/systems/movement.js';
 import { TARGETED_ACTIONS } from '../../src/systems/action-targets.js';
 import { interpolateText } from '../../src/variables.js';
 import { listSounds } from '../../src/sounds.js';
@@ -960,6 +961,15 @@ export function createEditorUI(doc, state, assetHooks = {}) {
    * @param {object} node Selected scene node.
    * @param {Function} field Shared inspector input builder.
    */
+  // UI-only choice, never a saved action flag. Unequal factors always show both axes.
+  const separateScaleFactors = new Set();
+  /**
+   * Render visual rules against the shared authoring API. Scale by defaults to
+   * one shared factor; separate factors expose the existing XY scale shape.
+   * @param {object} node Selected scene node.
+   * @param {Function} field Inspector field builder.
+   * @param {object} api Shared scene editing operations.
+   */
   function renderRules(node, field, api = state) {
     const section = doc.createElement('section');
     section.className = 'behaviors';
@@ -968,7 +978,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     section.append(title);
     const actions = [['changeColor', 'Change color'], ['destroy', 'Destroy'], ['stop', 'Stop'],
       ['reverse', 'Reverse'], ['push', 'Push'], ['spawn', 'Spawn'], ['moveBy', 'Move by'], ['moveTo', 'Move to'],
-      ['rotateBy', 'Rotate by'], ['rotateTo', 'Rotate to'], ['scaleTo', 'Scale to'],
+      ['rotateBy', 'Rotate by'], ['rotateTo', 'Rotate to'], ['scaleTo', 'Scale to'], ['scaleBy', 'Scale by'],
       ['setVariable', 'Set variable'], ['changeVariable', 'Change variable']];
     // Numeric-only actions never offer string targets. A rejected edit restores the UI.
     const definitions = api.listVariables();
@@ -1003,7 +1013,12 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       const edit = patch => {
         const noNumberTarget = patch.then?.kind === 'changeVariable' && !definitions.some(v => (v.type ?? 'number') === 'number');
         const accepted = !noNumberTarget && api.addRule(node, { ...current(), ...patch });
-        if (!accepted) { assetHooks.error?.('Invalid rule: use matching literal types. Change variable and numeric comparisons require numbers.'); refresh(); }
+        if (!accepted) {
+          const attempted = patch.then ?? current().then;
+          assetHooks.error?.(attempted.kind === 'scaleBy' && scaleByError(attempted)
+            || 'Invalid rule: use matching literal types. Change variable and numeric comparisons require numbers.');
+          refresh();
+        }
         return accepted;
       };
       select(panel, 'When', [['overlapBegins', 'Overlap begins'], ['overlapEnds', 'Overlap ends'], ['touch', 'Touches'], ['worldStart', 'When the world starts'], ['key', 'Key press'],
@@ -1050,7 +1065,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         : kind === 'moveBy' ? { kind, dx: 0, dy: 0, seconds: 1, easing: 'linear' }
         : kind === 'moveTo' ? { kind, x: 0, y: 0, seconds: 1, easing: 'linear' }
         : kind === 'rotateBy' || kind === 'rotateTo' ? { kind, degrees: 0, seconds: 1, easing: 'linear' }
-        : kind === 'scaleTo' ? { kind, x: 1, y: 1, seconds: 1, easing: 'linear' }
+        : kind === 'scaleTo' || kind === 'scaleBy' ? { kind, x: 1, y: 1, seconds: 1, easing: 'linear' }
         : kind === 'push' ? { kind, vx: 0, vy: 0 }
         : kind === 'changeColor' ? { kind, color: node.shape?.color ?? '#000000' } : { kind } }));
       // Blank editor text removes the selector, preserving legacy owner behavior.
@@ -1109,11 +1124,27 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         field(axis, 'number', rule.then[axis], value => edit({ then: { ...current().then, [axis]: value } }), panel);
       }
       // Reuse inspector fields so inline edits keep the latest sibling values.
-      if (['moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo'].includes(rule.then.kind)) {
+      if (['moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy'].includes(rule.then.kind)) {
         const axes = rule.then.kind === 'moveBy' ? [['dx', 'Delta X'], ['dy', 'Delta Y']]
           : rule.then.kind.startsWith('rotate') ? [['degrees', 'Degrees']]
           : rule.then.kind === 'scaleTo' ? [['x', 'Scale X'], ['y', 'Scale Y']]
           : [['x', 'X'], ['y', 'Y']];
+        if (rule.then.kind === 'scaleBy') {
+          const separate = separateScaleFactors.has(rule.id) || rule.then.x !== rule.then.y;
+          const label = document.createElement('label');
+          const toggle = document.createElement('input');
+          toggle.type = 'checkbox'; toggle.checked = separate;
+          toggle.addEventListener('change', () => {
+            if (toggle.checked) { separateScaleFactors.add(rule.id); refresh(); }
+            else { separateScaleFactors.delete(rule.id); edit({ then: { ...current().then, y: current().then.x } }); }
+          });
+          label.append(toggle, document.createTextNode('Separate factors')); panel.append(label);
+          if (!separate) {
+            field('Factor', 'number', rule.then.x, value =>
+              edit({ then: { ...current().then, x: value, y: value } }), panel);
+            axes.length = 0;
+          } else axes.splice(0, axes.length, ['x', 'Factor X'], ['y', 'Factor Y']);
+        }
         for (const [key, label] of [...axes, ['seconds', 'Seconds']]) {
           field(label, 'number', rule.then[key], value =>
             edit({ then: { ...current().then, [key]: value } }), panel);
