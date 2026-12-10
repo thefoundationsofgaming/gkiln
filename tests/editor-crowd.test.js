@@ -310,7 +310,7 @@ test('mounted hinge panel matches code for anchors degree stops lock and blank f
   assert.deepEqual(state.root.joints,code.root.joints);
   const arcs=[];api.draw({save(){},restore(){},beginPath(){},moveTo(){},lineTo(){},arc(...args){arcs.push(args);},closePath(){},fill(){},stroke(){},setLineDash(){}});
   assert.equal(arcs.length,3);close(arcs[0][3],-Math.PI/6);close(arcs[0][4],Math.PI/3);
-  const codeBlock=host.all().find(e=>e.tagName==='pre').textContent;assert.match(codeBlock,/'HINGE'|"HINGE"/);assert.match(codeBlock,/60/);
+  const codeBlock=host.all().find(e=>e.tagName==='pre').textContent;assert.match(codeBlock,/'HINGE'|"HINGE"/);close(Number(codeBlock.match(/"maxAngle": ([0-9.]+)/)[1]),60);
   input('Minimum angle degrees (blank unbounded)','60');close(state.root.joints[0].minAngle,state.root.joints[0].maxAngle);
   const before=JSON.stringify(state.root.joints);input('Minimum angle degrees (blank unbounded)','90');assert.equal(JSON.stringify(state.root.joints),before);assert.equal(errors.length,1);
   input('Minimum angle degrees (blank unbounded)','');input('Maximum angle degrees (blank unbounded)','');
