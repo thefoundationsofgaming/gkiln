@@ -1,13 +1,13 @@
-import { readEditorSettings, setEditorSettings, snapPosition, snapRotation } from './workspace-tools.js';
+import { readEditorSettings, setEditorSettings, snapPosition, snapRotation, nodeBounds } from './workspace-tools.js';
 import { copyActionTarget, TARGETED_ACTIONS } from '../../src/systems/action-targets.js';
 import { listVariables, createVariable, renameVariable, removeVariable, setVariableStart, getVariable, setVariable, changeVariable, appendVariable, copyConditions, variableAction, conditionMode, copyOverlapFilter, variableType, validateVariableRule } from '../../src/variables.js';
 import { setCameraSmoothing, setDefaultPlayZoom } from '../../src/play-camera.js';
-import { setCameraTarget, clearCameraTarget } from '../../src/transform.js';
+import { composeWorldTransform, setCameraTarget, clearCameraTarget } from '../../src/transform.js';
 import { copyRule, snapshotNode, serializeScene, validateProject } from './project.js';
 import { playSoundAction, spawnAction } from '../../src/systems/rules.js';
 import { copyMoveAction } from '../../src/systems/movement.js';
 import { copyBehavior } from '../../src/systems/movement.js';
-import { Node, reparentNode, copyTags, addTag, removeTag } from '../../src/node.js';
+import { Node, reparentNode, copyTags, addTag, removeTag, validTag } from '../../src/node.js';
 
 /**
  * Create a document and its selection without depending on a browser.
@@ -18,6 +18,7 @@ export function createEditorState() {
   const root = new Node('Scene');
   const selected = new Set();
   let clipboard = [];
+  let ruleClipboard = null;
   // Keep only the outermost selected nodes so descendants are not edited twice.
   function selectedRoots() {
     const rows = listNodes();
@@ -75,6 +76,137 @@ export function createEditorState() {
   }
   return {
     root,
+    /**
+     * Snapshot all focused rules into a detached editor-session clipboard.
+     * Copy is not a document edit. Names and tags remain literal references.
+     * @param {Node} [node] Attached source, defaulting to inspector focus.
+     * @returns {boolean} Whether a source was captured, including an empty list.
+     */
+    copyRules(node = this.selection) {
+      if (!contains(node)) return false;
+      ruleClipboard = structuredClone(node.rules ?? []);
+      return true;
+    },
+    /** Read a detached clipboard for history remounts without exposing its storage. */
+    readRulesClipboard() { return ruleClipboard === null ? null : structuredClone(ruleClipboard); },
+    /** Whether Paste rules has a nonempty list to append. */
+    get canPasteRules() { return !!ruleClipboard?.length; },
+    /**
+     * Append independent rules to every explicit selection target, never replace.
+     * Allocate all identities before rewriting internal identity references. Plain
+     * name and tag selectors are deliberately not rewritten. No codec fields grow.
+     * @param {string[]} [ids] Attached target IDs, defaulting to current selection.
+     * @returns {boolean} Whether rules were appended.
+     */
+    pasteRules(ids = this.selectionNodes.map(node => node.id)) {
+      const nodes = inspectorTargets(ids);
+      if (!nodes.length || !ruleClipboard?.length) return false;
+      for (const node of nodes) {
+        const rules = structuredClone(ruleClipboard), remap = new Map();
+        function visit(value, action) {
+          if (!value || typeof value !== 'object') return;
+          action(value);
+          for (const child of Object.values(value)) visit(child, action);
+        }
+        visit(rules, value => {
+          if (typeof value.id === 'string') remap.set(value.id, crypto.randomUUID());
+        });
+        visit(rules, value => {
+          if (remap.has(value.id)) value.id = remap.get(value.id);
+          // Internal identity selectors follow cloned records, never human text.
+          if (typeof value.target === 'string' && remap.has(value.target)) value.target = remap.get(value.target);
+        });
+        for (const rule of rules) rule.id ??= crypto.randomUUID();
+        node.rules = [...(node.rules ?? []), ...rules];
+      }
+      return true;
+    },
+    /**
+     * Rename a crowd in parent-before-child tree order, independent of click order.
+     * Existing names are not unique in this engine. One target keeps exact naming.
+     * @param {string} base Literal base name. @param {string[]} [ids] Target IDs.
+     * @returns {boolean} Whether at least one name changed.
+     */
+    renameSelection(base, ids = this.selectionNodes.map(node => node.id)) {
+      if (typeof base !== 'string') return false;
+      const wanted = new Set(inspectorTargets(ids));
+      let index = 0, changed = false;
+      for (const { node } of listNodes()) if (wanted.has(node)) {
+        const name = base + (index++ ? ' ' + index : '');
+        if (node.name !== name) { node.name = name; changed = true; }
+      }
+      return changed;
+    },
+    /**
+     * Paint one validated tag across explicit targets. Existing adds and absent
+     * removals are silent no-ops, and other tags retain their stored order.
+     * @param {string} tag Case-sensitive label. @param {boolean} [remove] Remove mode.
+     * @param {string[]} [ids] Attached target IDs. @returns {boolean} Data changed.
+     */
+    paintTag(tag, remove = false, ids = this.selectionNodes.map(node => node.id)) {
+      if (!validTag(tag)) return false;
+      let changed = false;
+      for (const node of inspectorTargets(ids)) if ((remove ? removeTag : addTag)(node, tag)) changed = true;
+      return changed;
+    },
+    /**
+     * Align world AABBs or distribute their centers without snapping or runtime work.
+     * Snapshot every world matrix first, then write parent-before-child through
+     * updated inverse parent matrices. Selected ancestors therefore move a child
+     * once, not twice. Singular parents reject the entire transaction before writes.
+     * @param {string} mode left, centerX, right, top, middleY, bottom, horizontal, vertical.
+     * @param {string[]} [ids] Explicit targets, independent of focus order.
+     * @param {Map<Node,{w:number,h:number}>} [textBounds] Measured text boxes, as in hit testing.
+     * @returns {boolean} Whether positions changed. Missing text metrics reject safely.
+     */
+    alignSelection(mode, ids = this.selectionNodes.map(node => node.id), textBounds = new Map()) {
+      const modes = ['left', 'centerX', 'right', 'top', 'middleY', 'bottom', 'horizontal', 'vertical'];
+      const nodes = inspectorTargets(ids), distribute = ['horizontal', 'vertical'].includes(mode);
+      if (!modes.includes(mode) || nodes.length < (distribute ? 3 : 2)) return false;
+      const matrices = new Map(), rows = listNodes();
+      matrices.set(root, composeWorldTransform([1,0,0,1,0,0], root.transform));
+      for (const { node, parent } of rows) matrices.set(node, composeWorldTransform(matrices.get(parent), node.transform));
+      const wanted = new Set(nodes), goals = new Map();
+      const boxes = rows.filter(row => wanted.has(row.node)).map(({ node, parent }) => {
+        const m = matrices.get(node), [a,b,c,d,e,f] = m;
+        const bounds = textBounds.get(node);
+        return { node, parent, m, ...nodeBounds({ node, bounds, matrix: { a,b,c,d,e,f } }), x: e, y: f };
+      });
+      if (boxes.some(({ node, parent }) => {
+        const [a,b,c,d] = matrices.get(parent);
+        return !Number.isFinite(a*d-b*c) || Math.abs(a*d-b*c) < 1e-12
+          || (node.shape?.kind === 'text' && !textBounds.has(node));
+      })) return false;
+      const axis = ['left','centerX','right','horizontal'].includes(mode) ? 'x' : 'y';
+      const low = axis === 'x' ? 'left' : 'top', high = axis === 'x' ? 'right' : 'bottom';
+      const start = Math.min(...boxes.map(box => box[low])), end = Math.max(...boxes.map(box => box[high]));
+      if (distribute) {
+        // Stable tree-order tie breaking makes equal centers deterministic.
+        boxes.sort((a,b) => a[axis]-b[axis]);
+        const first = boxes[0][axis], last = boxes.at(-1)[axis];
+        boxes.forEach((box,i) => goals.set(box.node, { x: box.x, y: box.y,
+          [axis]: i === 0 || i === boxes.length-1 ? box[axis] : first+(last-first)*i/(boxes.length-1) }));
+      } else {
+        const target = mode === low ? start : mode === high ? end : (start+end)/2;
+        for (const box of boxes) goals.set(box.node, { x: box.x, y: box.y,
+          [axis]: box[axis]+target-(mode === low ? box[low] : mode === high ? box[high] : box[axis]) });
+      }
+      let changed = false;
+      const updated = new Map([[root, matrices.get(root)]]);
+      for (const { node, parent } of rows) {
+        const p = updated.get(parent), goal = goals.get(node);
+        if (goal) {
+          const [a,b,c,d,e,f] = p, det = a*d-b*c, dx = goal.x-e, dy = goal.y-f;
+          const x = (d*dx-c*dy)/det, y = (a*dy-b*dx)/det;
+          if (Math.abs(node.transform.position.x-x) > 1e-10 || Math.abs(node.transform.position.y-y) > 1e-10) {
+            Object.assign(node.transform.position, { x, y }); changed = true;
+          }
+        }
+        updated.set(node, composeWorldTransform(p, node.transform));
+      }
+      return changed;
+    },
+
     /** Read a detached copy of project-owned workspace snap choices. */
     readEditorSettings() { return readEditorSettings(root); },
     /** Validate a settings patch without moving existing nodes. */
@@ -293,7 +425,7 @@ export function createEditorState() {
       return this.copySelection() ? this.pasteSelection(offset) : [];
     },
     /** Preserve the transient clipboard across history restores and imports. */
-    shareClipboardFrom(previous) { clipboard = previous.readClipboard(); },
+    shareClipboardFrom(previous) { clipboard = previous.readClipboard(); ruleClipboard = previous.readRulesClipboard(); },
     /** Return a reader for the session clipboard rather than project data. */
     readClipboard() { return clipboard; },
     listNodes,
