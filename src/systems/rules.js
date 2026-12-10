@@ -1,4 +1,4 @@
-import { retireJoints, setAttachedJointMotorSpeed } from '../joints.js';
+import { retireJoints, setAttachedJointMotorSpeed, copyJointRecipes, installJointRecipes, MAX_JOINTS } from '../joints.js';
 import { copyCollisionFilter } from '../collision-layers.js';
 import { copyCollisionParts } from '../collision-parts.js';
 import { actionEntries, expandSequenceActions } from '../rule-authoring.js';
@@ -37,7 +37,11 @@ export function spawnAction(template, { x, y, cooldown, parent, atOwner, space, 
     throw new TypeError('Spawn initial velocity requires finite X and Y');
   }
   const selector = copyActionTarget(parent);
-  return { kind: 'spawn', template: JSON.parse(JSON.stringify(template)),
+  // Validate before JSON copying can turn invalid numeric fields into null.
+  const recipes = copyJointRecipes(template);
+  const captured = JSON.parse(JSON.stringify(template));
+  if (recipes !== undefined) captured.jointRecipes = recipes;
+  return { kind: 'spawn', template: captured,
     ...(x !== undefined && { x }), ...(y !== undefined && { y }),
     ...(cooldown !== undefined && { cooldown }),
     ...(atOwner !== undefined && { atOwner }), ...(space !== undefined && { space }),
@@ -120,6 +124,7 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
   const elapsed = Number.isFinite(dt) ? Math.max(0, dt) * 1000 : 0;
   session.time += elapsed;
   const pending = [];
+  let pendingJoints = 0;
   let reserved;
   const positions = new Map();
   function locate(node, x, y) {
@@ -188,6 +193,12 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
         entries.push(child);
       }
     }
+    let recipes;
+    try { recipes = copyJointRecipes(then.template) ?? []; }
+    catch (error) { console.error('Spawn rejected: '+error.message); return; }
+    // Like the subtree birth cap, joint capacity admits the whole birth or none.
+    // Pending reservations prevent several same-pass births overbooking the pool.
+    if ((world.joints?.length ?? 0)+pendingJoints+recipes.length > MAX_JOINTS) return;
     if (!reserved) {
       reserved = new Set();
       const collect = node => { reserved.add(node.id); node.children.forEach(collect); };
@@ -203,6 +214,14 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
       fresh.set(data, id);
       if (data.id !== undefined) ids.set(data.id, id);
     }
+    // Local captured keys are resolved only through this birth's allocation map.
+    const names = new Set([...(world.joints ?? []),...pending.flatMap(p => p.joints)].map(j => j.name));
+    const joints = recipes.map((j,index) => {
+      let name = fresh.get(then.template)+':'+index+':'+j.name;
+      while (names.has(name)) name += ':';
+      names.add(name);
+      return {...j,name,a:{...j.a,nodeId:ids.get(j.a.nodeId)},b:{...j.b,nodeId:ids.get(j.b.nodeId)}};
+    });
     function build(data) {
       const node = new Node(data.name);
       node.id = fresh.get(data);
@@ -230,7 +249,8 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
     // This is a birth-time assignment, never a per-frame acceleration or reset.
     if (velocity) born.behaviors.drift = velocity;
     session.count += entries.length;
-    pending.push({ born, parent });
+    pendingJoints += joints.length;
+    pending.push({ born, parent, joints });
     return true;
   }
   function playSound(rule) {
@@ -355,8 +375,15 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
   visit(world);
   if (destroyed.size) sweepDestroyed(world, destroyed);
   // New nodes render immediately and enter movement, collision, and rules next frame.
-  for (const { born, parent } of pending) {
+  for (const { born, parent, joints } of pending) {
     // A later destroy in the same pass also retires births queued for that parent.
-    if (!destroyed.has(parent)) parent.addChild(born);
+    if (destroyed.has(parent)) continue;
+    parent.addChild(born);
+    try { installJointRecipes(world,joints); }
+    catch (error) {
+      // Validated creation is transactional: no visible half-wired subtree.
+      parent.children.splice(parent.children.indexOf(born),1);
+      console.error('Spawn rejected: '+error.message);
+    }
   }
 }
