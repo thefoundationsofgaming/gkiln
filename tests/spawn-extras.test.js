@@ -165,6 +165,21 @@ test('spawn fast projectile meets thin wall at first impact and bounces', () => 
   // Radius one meets the wall left face at four when its center reaches three.
   near(born.transform.position.x,3); near(born.behaviors.drift.vx,-100);
 });
+/** Exact live editor fixture: rotated local launcher, radius-one projectile, thin wall. */
+test('local-space launcher projectile resolves first impact instead of tunneling', () => {
+  const f = fixture(); f.owner.transform.rotation.z = Math.PI / 2;
+  f.source.behaviors.physics = {kind:'physics',mass:1,bounce:1,friction:0};
+  const born = arm(f,{atOwner:true,space:'local',initialVelocity:{x:0,y:-100}});
+  const wall = node('Wall'); wall.shape = {kind:'rect',w:2,h:100,color:'#ffffff'};
+  wall.transform.position.x = 5; f.world.addChild(wall);
+  near(born.behaviors.drift.vx,100); near(born.behaviors.drift.vy,0);
+  update(f.world,1); near(born.transform.position.x,100);
+  const pairs = collectTouches(f.world,1);
+  near(born.transform.position.x,3); near(born.transform.position.y,0);
+  near(born.behaviors.drift.vx,-100); near(born.behaviors.drift.vy,0);
+  assert.ok(pairs.some(pair=>pair.includes(born)&&pair.includes(wall)));
+});
+
 test('spawn rejects a collapsed destination before allocating a numbered identity', () => {
   const f = fixture(); f.parent.transform.scale.x = 0;
   arm(f,{atOwner:true,parent:{kind:'name',value:'Parent'},initialVelocity:{x:1,y:2}});
