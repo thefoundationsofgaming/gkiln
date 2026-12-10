@@ -1,0 +1,74 @@
+/** Deterministic retained drawing, inverse mapping and history proof for CI. */
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { Node } from '../src/node.js';
+import { readDrawing, validateDrawing, createBrushSession, renderDrawing, publishDrawing,
+  drawingSurface, drawingWorldMatrix, sceneDrawingPoint, BRUSH_HISTORY_LIMIT } from '../src/drawing.js';
+import { importAsset, assignAsset, listAssets, replaceDrawing } from '../src/assets.js';
+import { serializeScene, deserializeScene, exportFile, validateProject } from '../editor/js/project.js';
+import { createHistory } from '../editor/js/workspace-tools.js';
+import { paintTransaction } from '../editor/js/creation-painter.js';
+import { createRenderer2D } from '../src/renderer2d.js';
+const png='data:image/png;base64,AAAA';
+const ink=(tool='Brush')=>({tool,color:'#ff0000',width:8,points:[{x:20,y:30},{x:40,y:50}]});
+const make=name=>new Node(name);
+function fixture() {const root=make('World'),node=make('Sprite');root.addChild(node);node.shape={kind:'rect',w:128,h:128,color:'#000000'};const asset=importAsset(root,'Drawing',png);assignAsset(root,node,asset.id);return {root,node,asset};}
+/** Canvas operations are records, not a pretend pixel decoder. */
+function surface() {
+  const calls=[];
+  const canvas={width:128,height:128,toDataURL:()=>png};
+  const ctx={canvas};
+  for(const key of ['save','restore','clearRect','fillRect','beginPath','ellipse','fill','moveTo','lineTo','stroke','arc','translate','rotate','scale'])ctx[key]=(...args)=>calls.push([key,...args]);
+  ctx.drawImage=(image,...args)=>calls.push(['drawImage',image,...args]);
+  canvas.getContext=()=>ctx;
+  return {canvas,ctx,calls};
+}
+function session(){return createBrushSession(readDrawing(null));}
+
+test('absent drawing reads as one layer without changing legacy asset bytes',()=>{
+  const asset={id:'old',name:'Old',dataURL:png},before=JSON.stringify(asset);
+  const d=readDrawing(asset,64);assert.deepEqual(d,{width:64,height:64,layers:[{name:'Layer 1',visible:true,strokes:[],bitmap:png}]});
+  d.layers[0].name='Detached';assert.equal(JSON.stringify(asset),before);
+});
+test('new drawing starts with one visible empty named layer',()=>{assert.deepEqual(readDrawing(null).layers,[{name:'Layer 1',visible:true,strokes:[]}]);});
+test('layer add and remove have undo and redo',()=>{const s=session();s.addLayer();assert.equal(s.activeLayer,1);assert.equal(s.drawing.layers[1].name,'Layer 2');s.removeLayer();assert.equal(s.drawing.layers.length,1);s.undo();assert.equal(s.drawing.layers.length,2);s.undo();assert.equal(s.drawing.layers.length,1);s.redo();s.redo();assert.equal(s.drawing.layers.length,1);});
+test('last layer removal is protected without a history entry',()=>{const s=session();assert.equal(s.removeLayer(),false);assert.equal(s.length,0);});
+test('renaming is undoable and blank names fail atomically',()=>{const s=session();s.renameLayer(0,'Ink');assert.equal(s.drawing.layers[0].name,'Ink');assert.throws(()=>s.renameLayer(0,' '));assert.equal(s.length,1);s.undo();assert.equal(s.drawing.layers[0].name,'Layer 1');s.redo();assert.equal(s.drawing.layers[0].name,'Ink');});
+test('visibility history preserves hidden strokes',()=>{const s=session();s.stroke(ink());s.setLayerVisible(0,false);assert.equal(s.drawing.layers[0].strokes.length,1);s.undo();assert.equal(s.drawing.layers[0].visible,true);s.redo();assert.equal(s.drawing.layers[0].visible,false);});
+test('layer drag uses original positional gaps in both directions',()=>{const s=session();s.addLayer('B');s.addLayer('C');s.moveLayer(0,3);assert.deepEqual(s.drawing.layers.map(l=>l.name),['B','C','Layer 1']);s.moveLayer(2,0);assert.equal(s.drawing.layers[0].name,'Layer 1');s.undo();assert.equal(s.drawing.layers[2].name,'Layer 1');s.redo();assert.equal(s.drawing.layers[0].name,'Layer 1');});
+test('adjacent gap move is a no-op and keeps redo',()=>{const s=session();s.addLayer();s.undo();assert.equal(s.moveLayer(0,1),false);assert.equal(s.canRedo,true);});
+test('invalid positions leave every layer unchanged',()=>{const s=session(),before=s.drawing;for(const [a,b] of [[-1,0],[0,-1],[0,2],[0,0.5]])assert.throws(()=>s.moveLayer(a,b));assert.deepEqual(s.drawing,before);});
+for(const tool of ['Brush','Eraser','Rectangle','Ellipse','Line','Fill','Clear'])test(tool+' is one undoable retained stroke',()=>{const s=session(),r=ink(tool);s.stroke(r);r.points[0].x=99;assert.equal(s.length,1);assert.equal(s.drawing.layers[0].strokes[0].points[0].x,20);s.undo();assert.equal(s.drawing.layers[0].strokes.length,0);s.redo();assert.equal(s.drawing.layers[0].strokes.length,1);});
+test('stroke and layer edits share one chronological history',()=>{const s=session();s.stroke(ink());s.addLayer();s.stroke(ink('Line'));s.renameLayer(1,'Top');s.undo();s.undo();assert.equal(s.drawing.layers[1].strokes.length,0);s.undo();assert.equal(s.drawing.layers.length,1);s.undo();assert.equal(s.drawing.layers[0].strokes.length,0);});
+test('brush history drops oldest past entry at exactly one hundred',()=>{const s=session();for(let n=0;n<105;n++)s.stroke(ink());assert.equal(BRUSH_HISTORY_LIMIT,100);assert.equal(s.length,100);for(let n=0;n<100;n++)assert.equal(s.undo(),true);assert.equal(s.undo(),false);assert.equal(s.drawing.layers[0].strokes.length,5);for(let n=0;n<100;n++)assert.equal(s.redo(),true);assert.equal(s.drawing.layers[0].strokes.length,105);});
+test('new edits discard only the redo branch',()=>{const s=session();s.stroke(ink());s.undo();s.addLayer();assert.equal(s.canRedo,false);});
+test('sessions are detached and ended histories cannot edit',()=>{const s=session();s.stroke(ink());const next=createBrushSession(s.end());assert.equal(s.canUndo,false);assert.equal(next.canUndo,false);assert.throws(()=>s.stroke(ink()));next.stroke(ink());assert.equal(next.length,1);});
+test('invalid strokes and visibility are rejected atomically',()=>{const s=session(),before=s.drawing;for(const r of [{...ink(),width:0},{...ink(),points:[{x:NaN,y:0}]},{...ink(),tool:'Unknown'}])assert.throws(()=>s.stroke(r));assert.throws(()=>s.setLayerVisible(0,'yes'));assert.deepEqual(s.drawing,before);});
+test('render records follow bottom to top and skip hidden layers',()=>{const s=session();s.stroke(ink());s.addLayer('Hidden');s.stroke(ink('Rectangle'));s.setLayerVisible(1,false);s.addLayer('Top');s.stroke(ink('Line'));const out=surface();assert.deepEqual(renderDrawing(out.ctx,s.drawing,()=>surface().canvas),[{layer:0,stroke:0,tool:'Brush'},{layer:2,stroke:0,tool:'Line'}]);s.moveLayer(2,0);assert.deepEqual(renderDrawing(out.ctx,s.drawing,()=>surface().canvas).map(r=>r.tool),['Line','Brush']);});
+test('eraser draws into an isolated layer surface',()=>{const s=session();s.stroke(ink());s.addLayer();s.stroke(ink('Eraser'));const out=surface(),children=[];renderDrawing(out.ctx,s.drawing,()=>{const c=surface();children.push(c);return c.canvas;});assert.equal(children.length,2);assert.equal(out.calls.filter(c=>c[0]==='stroke').length,0);assert.equal(children[1].calls.filter(c=>c[0]==='stroke').length,1);assert.equal(out.calls.filter(c=>c[0]==='drawImage').length,2);});
+test('legacy bitmap is replayed before retained layer strokes',()=>{const d=readDrawing({dataURL:png}),out=surface(),children=[];d.layers[0].strokes.push(ink());renderDrawing(out.ctx,d,()=>{const c=surface();children.push(c);return c.canvas;},new Map([[png,'decoded']]));const calls=children[0].calls;assert.equal(calls[0][0],'drawImage');assert.equal(calls[0][1],'decoded');assert.ok(calls.findIndex(c=>c[0]==='stroke')>0);});
+test('layered overwrite preserves catalog identity and all node references',()=>{const {root,node,asset}=fixture();const other=make('Other');root.addChild(other);assignAsset(root,other,asset.id);const s=session();s.addLayer();replaceDrawing(root,asset.id,s.drawing,png,'Renamed');assert.equal(root.assets.length,1);assert.equal(node.assetId,asset.id);assert.equal(other.assetId,asset.id);assert.equal(root.assets[0].drawing.layers.length,2);const detached=listAssets(root);detached[0].drawing.layers[0].name='Leak';assert.notEqual(root.assets[0].drawing.layers[0].name,'Leak');});
+test('invalid layered overwrite leaves every asset byte unchanged',()=>{const {root,asset}=fixture(),before=JSON.stringify(root.assets);assert.throws(()=>replaceDrawing(root,asset.id,{layers:[]},png));assert.throws(()=>replaceDrawing(root,asset.id,readDrawing(null),'bad'));assert.equal(JSON.stringify(root.assets),before);});
+test('layered export roundtrip preserves all records and node references',()=>{const {root,node,asset}=fixture(),s=session();s.stroke(ink());s.addLayer();s.setLayerVisible(1,false);replaceDrawing(root,asset.id,s.drawing,png);const text=exportFile('Art',root),restored=deserializeScene(JSON.parse(text),make);assert.equal(exportFile('Art',restored),text);assert.equal(restored.children[0].assetId,node.assetId);});
+test('old project export remains byte-identical after read-only drawing access',()=>{const {root,asset}=fixture(),before=exportFile('Old',root);readDrawing(asset);const restored=deserializeScene(JSON.parse(before),make);assert.equal(exportFile('Old',restored),before);assert.equal('drawing' in root.assets[0],false);});
+test('malformed retained layer imports fail before world replacement',()=>{const {root,asset}=fixture();replaceDrawing(root,asset.id,readDrawing(null),png);const project=serializeScene(root,'Art');project.assets[0].drawing.layers=[];assert.throws(()=>validateProject(project));});
+function projectPoint(matrix,view,local){const [a,b,c,d,e,f]=matrix;return {x:(a*local.x+c*local.y+e)*view.zoom+view.x,y:(b*local.x+d*local.y+f)*view.zoom+view.y};}
+for(const kind of ['identity','rotated','scaled','nested','reflected','root transformed'])test('scene point maps exactly through '+kind+' transforms and camera',()=>{
+  const {root,node}=fixture();
+  if(kind!=='identity')node.transform.rotation.z=Math.PI/2;
+  if(['scaled','nested','reflected','root transformed'].includes(kind)){node.transform.scale.x=kind==='reflected'?-2:2;node.transform.scale.y=0.5;}
+  if(kind==='nested'){root.children.splice(0);const parent=make('Parent');root.addChild(parent);parent.addChild(node);parent.transform.position.x=73;parent.transform.rotation.z=0.7;parent.transform.scale.x=1.3;parent.transform.scale.y=0.8;}
+  if(kind==='root transformed'){root.transform.position.y=19;root.transform.rotation.z=0.3;root.transform.scale.y=2;}
+  node.transform.position.x=30;node.transform.position.y=45;
+  const matrix=drawingWorldMatrix(root,node),view={x:27,y:-19,zoom:2.5};
+  const local={x:-44,y:-34},screen=projectPoint(matrix,view,local);
+  const result=sceneDrawingPoint(view,matrix,node.shape,readDrawing(null),screen);
+  assert.ok(Math.abs(result.x-20)<1e-9);assert.ok(Math.abs(result.y-30)<1e-9);
+});
+test('contain-fit letterbox maps asset rather than shape bounds',()=>{const drawing=readDrawing(null);const shape={kind:'rect',w:256,h:128};assert.deepEqual(sceneDrawingPoint({x:0,y:0,zoom:1},[1,0,0,1,0,0],shape,drawing,{x:0,y:0}),{x:64,y:64});assert.equal(sceneDrawingPoint({x:0,y:0,zoom:1},[1,0,0,1,0,0],shape,drawing,{x:100,y:0}),null);});
+test('singular and detached nodes cannot receive scene points',()=>{const {root,node}=fixture();node.transform.scale.x=0;assert.equal(sceneDrawingPoint({x:0,y:0,zoom:1},drawingWorldMatrix(root,node),node.shape,readDrawing(null),{x:0,y:0}),null);assert.equal(drawingWorldMatrix(root,make('Detached')),null);});
+test('live publication updates the same records and renderer appearance',()=>{const {root,node,asset}=fixture(),live=root.assets[0],out=surface(),view=surface();view.canvas.ownerDocument={createElement:()=>({complete:true,naturalWidth:128,naturalHeight:128})};const s=createBrushSession(readDrawing(null),d=>{renderDrawing(out.ctx,d,()=>surface().canvas);publishDrawing(live,d,out.canvas);});s.stroke(ink());assert.equal(live.drawing.layers[0].strokes.length,1);assert.equal(drawingSurface(live),out.canvas);createRenderer2D(view.canvas).draw(root);assert.ok(view.calls.some(c=>c[0]==='drawImage'&&c[1]===out.canvas));s.undo();assert.equal(live.drawing.layers[0].strokes.length,0);s.redo();assert.equal(live.drawing.layers[0].strokes.length,1);assert.equal(node.assetId,asset.id);});
+test('scene session flushes one workspace entry regardless of brush edits',()=>{const {root,asset}=fixture(),history=createHistory(),before=exportFile('Art',root);let baseline=before,begins=0,ends=0;const tx=paintTransaction({beginGesture(){begins++;},endGesture(){ends++;const after=exportFile('Art',root);history.record(baseline,after);baseline=after;}});tx.begin();tx.begin();const s=createBrushSession(readDrawing(null),d=>replaceDrawing(root,asset.id,d,png));s.stroke(ink());s.addLayer();s.stroke(ink('Line'));s.undo();s.redo();assert.equal(history.canUndo,false);tx.end();tx.end();assert.equal(begins,1);assert.equal(ends,1);assert.equal(history.undo(),before);assert.equal(history.canUndo,false);assert.equal(history.redo(),baseline);});
+test('save boundary ends one transaction and permits the next session',()=>{let ends=0;const tx=paintTransaction({endGesture(){ends++;}});tx.begin();tx.end();tx.begin();tx.end();assert.equal(ends,2);assert.equal(tx.active,false);});
+test('identical authored inputs produce identical retained data and render records',()=>{const build=()=>{const s=session();s.stroke(ink());s.addLayer('Top');s.stroke(ink('Ellipse'));s.moveLayer(1,0);s.undo();s.redo();const out=surface();return {drawing:s.drawing,records:renderDrawing(out.ctx,s.drawing,()=>surface().canvas)};};assert.deepEqual(build(),build());});
+test('all layer controls have code API parity without DOM state',()=>{const s=session();for(const method of ['selectLayer','addLayer','removeLayer','moveLayer','renameLayer','setLayerVisible','stroke','undo','redo','end'])assert.equal(typeof s[method],'function');s.addLayer('Ink');s.selectLayer(1);s.renameLayer(1,'Lines');s.setLayerVisible(1,false);s.moveLayer(1,0);s.removeLayer(1);assert.equal(s.drawing.layers[0].name,'Lines');});
