@@ -1,3 +1,5 @@
+import { composeWorldTransform } from '../../src/transform.js';
+
 /**
  * Headless workspace history and editor viewport math. Neither affects the
  * exported schema or the disposable play world.
@@ -162,13 +164,14 @@ export function snapMove(delta, size, origin = null) {
  */
 export function readEditorSettings(root = {}) {
   const data = root.editorSettings ?? {};
-  const { snapEnabled = true, gridSize = 10, rotationStep = 15 } = data;
+  const { snapEnabled = true, gridSize = 10, rotationStep = 15, gridType = 'square', nodeSnapThreshold = 6 } = data;
   if (typeof data !== 'object' || Array.isArray(data)
       || typeof snapEnabled !== 'boolean' || !Number.isFinite(gridSize) || gridSize <= 0
+      || !['square', 'isometric'].includes(gridType) || !Number.isFinite(nodeSnapThreshold) || nodeSnapThreshold < 0
       || !Number.isFinite(rotationStep) || rotationStep < 0) {
     throw new Error('Invalid editor snap settings.');
   }
-  return { snapEnabled, gridSize, rotationStep };
+  return { snapEnabled, gridSize, rotationStep, gridType, nodeSnapThreshold };
 }
 
 /**
@@ -179,7 +182,7 @@ export function readEditorSettings(root = {}) {
  */
 export function setEditorSettings(root, patch) {
   if (!patch || typeof patch !== 'object' || Object.keys(patch).some(key =>
-    !['snapEnabled', 'gridSize', 'rotationStep'].includes(key))) return false;
+    !['snapEnabled', 'gridSize', 'rotationStep', 'gridType', 'nodeSnapThreshold'].includes(key))) return false;
   try {
     const before = readEditorSettings(root);
     const after = readEditorSettings({ editorSettings: { ...before, ...patch } });
@@ -197,8 +200,8 @@ export function setEditorSettings(root, patch) {
  * @returns {{x:number,y:number}} Detached position, free when snap is off.
  */
 export function snapPosition(root, { x, y }) {
-  const { snapEnabled, gridSize } = readEditorSettings(root);
-  return snapEnabled ? { x: snapCoordinate(x, gridSize), y: snapCoordinate(y, gridSize) } : { x, y };
+  const { snapEnabled, gridSize, gridType } = readEditorSettings(root);
+  return snapEnabled ? snapGridPoint({ x, y }, gridSize, gridType) : { x, y };
 }
 
 /**
@@ -211,4 +214,107 @@ export function snapPosition(root, { x, y }) {
 export function snapRotation(root, degrees) {
   const { snapEnabled, rotationStep } = readEditorSettings(root);
   return snapEnabled ? snapCoordinate(degrees, rotationStep) : degrees;
+}
+
+/**
+ * Convert a world point to diamond coordinates. A cell's basis is (s,s/2)
+ * and (-s,s/2), so a full diamond is twice as wide as it is tall.
+ * @param {{x:number,y:number}} point World point. @param {number} size Cell size.
+ * @returns {{u:number,v:number}} Exact inverse of latticeToWorld.
+ */
+export function worldToLattice({ x, y }, size) {
+  return { u: x / (2 * size) + y / size, v: y / size - x / (2 * size) };
+}
+
+/** Convert diamond coordinates back to world XY, without rounding.
+ * @param {{u:number,v:number}} point Lattice point. @param {number} size Cell size.
+ */
+export function latticeToWorld({ u, v }, size) {
+  return { x: size * (u - v), y: size * (u + v) / 2 };
+}
+
+/** Round lattice coordinates, with Math.round ties toward positive infinity.
+ * Square preserves the existing independent XY quantizer exactly.
+ * @param {object} point World point. @param {number} size Positive cell size.
+ * @param {string} type Square or isometric. @returns {object} Detached world point.
+ */
+export function snapGridPoint(point, size, type = 'square') {
+  if (type === 'square') return { x: snapCoordinate(point.x, size), y: snapCoordinate(point.y, size) };
+  const { u, v } = worldToLattice(point, size);
+  return latticeToWorld({ u: Math.round(u), v: Math.round(v) }, size);
+}
+
+/**
+ * Build headless world entries using the renderer's composed transform seam.
+ * The optional bounds callback lets the visual editor measure text exactly.
+ * @param {object} root Scene root. @param {Function} boundsFor Text measurement.
+ * @returns {object[]} Parent-before-child entries, excluding the scene root.
+ */
+export function worldEntries(root, boundsFor = node => node.shape?.kind === 'text'
+  ? { w: Math.max(12, node.shape.template.length * node.shape.fontSize * .6), h: node.shape.fontSize * 1.2 } : undefined) {
+  const rows = [];
+  const matrix = values => Object.fromEntries(['a','b','c','d','e','f'].map((key, i) => [key, values[i]]));
+  function visit(node, parent, include) {
+    const values = composeWorldTransform(parent, node.transform);
+    if (include) rows.push({ node, parent: matrix(parent), matrix: matrix(values), bounds: boundsFor(node) });
+    node.children.forEach(child => visit(child, values, true));
+  }
+  visit(root, [1,0,0,1,0,0], false);
+  return rows;
+}
+
+/**
+ * Resolve the nearest edge/center pair independently on each world axis.
+ * Descendants and the dragged node never attract their own ancestor. Distance
+ * ties use ascending code-unit node id, then target anchor and moving anchor
+ * order (minimum, center, maximum). Zero threshold disables node attraction.
+ * @param {object} moving Tentative world AABB. @param {object[]} targets Entries.
+ * @param {object} node Dragged node. @param {number} threshold World units.
+ * @param {boolean} suppressed Held Control key, independent of grid snapping.
+ * @returns {{dx:number,dy:number,guides:object[]}} Corrections and world guides.
+ */
+export function snapBounds(moving, targets, node, threshold, suppressed = false) {
+  const excluded = new Set();
+  function exclude(current) { excluded.add(current); current.children.forEach(exclude); }
+  exclude(node);
+  const guides = [], result = { dx: 0, dy: 0, guides };
+  if (suppressed || threshold <= 0) return result;
+  const ordered = targets.filter(row => !excluded.has(row.node) && row.node.shape)
+    .slice().sort((a,b) => String(a.node.id) < String(b.node.id) ? -1 : String(a.node.id) > String(b.node.id) ? 1 : 0);
+  for (const [axis, min, max, delta] of [['x','left','right','dx'], ['y','top','bottom','dy']]) {
+    const anchors = box => [box[min], (box[min] + box[max]) / 2, box[max]];
+    let best = null;
+    for (const row of ordered) for (const target of anchors(nodeBounds(row))) for (const source of anchors(moving)) {
+      const correction = target - source, distance = Math.abs(correction);
+      if (distance <= threshold && (!best || distance < best.distance)) best = { axis, value: target, targetId: row.node.id, correction, distance };
+    }
+    if (best) { result[delta] = best.correction; guides.push(best); }
+  }
+  return result;
+}
+
+/**
+ * Resolve a proposed parent-local node origin through grid and node attraction.
+ * Square keeps the prior local-grid behavior. Isometric uses world diamond
+ * intersections. Node anchors measured from the unsnapped AABB override the
+ * grid independently per attracted axis; rotation is already in that AABB.
+ * No history is written here: the caller owns the one gesture transaction.
+ * @param {object} root Workspace. @param {object} node Attached moving node.
+ * @param {object} point Proposed local XY. @param {object} options Suppression and entries.
+ * @returns {{position:object,guides:object[]}} Detached local origin and guides.
+ */
+export function snapNodePlacement(root, node, point, { suppressed = false, entries = worldEntries(root) } = {}) {
+  const settings = readEditorSettings(root), row = entries.find(entry => entry.node === node);
+  if (!settings.snapEnabled || !row) return { position: { ...point }, guides: [] };
+  const p = row.parent;
+  const world = { x: p.a * point.x + p.c * point.y + p.e, y: p.b * point.x + p.d * point.y + p.f };
+  const original = nodeBounds(row), dx = world.x - row.matrix.e, dy = world.y - row.matrix.f;
+  const moving = { left: original.left + dx, right: original.right + dx, top: original.top + dy, bottom: original.bottom + dy };
+  const attraction = snapBounds(moving, entries, node, settings.nodeSnapThreshold, suppressed);
+  const localGrid = snapGridPoint(point, settings.gridSize);
+  const grid = settings.gridType === 'isometric' ? snapGridPoint(world, settings.gridSize, 'isometric')
+    : { x: p.a * localGrid.x + p.c * localGrid.y + p.e, y: p.b * localGrid.x + p.d * localGrid.y + p.f };
+  const next = { x: attraction.guides.some(g => g.axis === 'x') ? world.x + attraction.dx : grid.x,
+    y: attraction.guides.some(g => g.axis === 'y') ? world.y + attraction.dy : grid.y };
+  return { position: parentDelta(p, next.x - p.e, next.y - p.f) ?? { ...point }, guides: attraction.guides };
 }
