@@ -52,7 +52,7 @@ export function snapshotNode(node) {
 
 /** Serialize and validate the complete workspace. */
 export function serializeScene(sceneRoot, name = 'untitled') {
-  const project = { kind: 'gkiln-project', schemaVersion: 11, variables: listVariables(sceneRoot), editorSettings: readEditorSettings(sceneRoot), playSettings: readPlaySettings(sceneRoot), sounds: listSounds(sceneRoot), assets: listAssets(sceneRoot), name, world: snapshotNode(sceneRoot) };
+  const project = { kind: 'gkiln-project', schemaVersion: 12, variables: listVariables(sceneRoot), editorSettings: readEditorSettings(sceneRoot), playSettings: readPlaySettings(sceneRoot), sounds: listSounds(sceneRoot), assets: listAssets(sceneRoot), name, world: snapshotNode(sceneRoot) };
   // A removed target is equivalent to no target in the saved workspace.
   if (findCameraTarget(sceneRoot, sceneRoot.cameraTargetId)) project.cameraTargetId = sceneRoot.cameraTargetId;
   return validateProject(project);
@@ -62,7 +62,8 @@ export function serializeScene(sceneRoot, name = 'untitled') {
 export function validateProject(project) {
   if (project?.kind !== 'gkiln-project') throw new Error('Not a gKILN project.');
   const legacy = project.schemaVersion === 1;
-  const hasEditorSettings = project.schemaVersion === 11;
+  // Queueing is optional data. Migration preserves absent flags verbatim.
+  const hasEditorSettings = project.schemaVersion === 12 || project.schemaVersion === 11;
   const editorSettings = readEditorSettings(hasEditorSettings ? project : {});
   const hasTypedVariables = hasEditorSettings || project.schemaVersion === 10;
   const hasTags = hasTypedVariables || project.schemaVersion === 9;
@@ -184,9 +185,9 @@ export function validateProject(project) {
   if (!hasRules) {
     const upgrade = ({ id, ...node }) => ({ ...node, behaviors: legacy ? [] : node.behaviors,
       rules: [], children: node.children.map(upgrade) });
-    return { ...project, schemaVersion: 11, variables, editorSettings, playSettings, sounds: [], assets: [], world: withTags(upgrade(project.world)) };
+    return { ...project, schemaVersion: 12, variables, editorSettings, playSettings, sounds: [], assets: [], world: withTags(upgrade(project.world)) };
   }
-  return { ...project, schemaVersion: 11, variables, editorSettings, playSettings, sounds: listSounds(soundRoot), assets: hasAssets ? project.assets : [], world: withTags(project.world) };
+  return { ...project, schemaVersion: 12, variables, editorSettings, playSettings, sounds: listSounds(soundRoot), assets: hasAssets ? project.assets : [], world: withTags(project.world) };
 }
 
 /** Rebuild with a factory (name => Node), retaining engine prototypes. */
