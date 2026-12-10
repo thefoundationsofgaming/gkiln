@@ -1,3 +1,4 @@
+import { setGravity } from '../../src/systems/movement.js';
 import { copyCollisionParts, setCollisionParts } from '../../src/collision-parts.js';
 import { moveRule, moveCondition, moveAction, actionEntries, listSequencePresets, putSequencePreset, deleteSequencePreset } from '../../src/rule-authoring.js';
 import { readEditorSettings, setEditorSettings, snapPosition, snapRotation, nodeBounds, snapNodePlacement } from './workspace-tools.js';
@@ -81,6 +82,8 @@ export function createEditorState() {
   }
   return {
     root,
+    /** Set scene-wide world acceleration through the shared validated code API. */
+    setGravity(vector) { return setGravity(root,vector); },
     /**
      * Replace the focused attached node's local collision rectangles atomically.
      * The inspector and scripts call this same validated core. Empty means the
@@ -608,7 +611,7 @@ export function createEditorState() {
       // The existing rule shape grows by an event kind, not a schema change.
       const validKey = ['held', 'tapped'].includes(mode) && typeof code === 'string' && typeof label === 'string'
         && (code === '' ? label === '' : code !== 'Unidentified' && label.trim() !== '');
-      if (['overlapBegins', 'overlapEnds'].includes(event) ? typeof (rule.when.name ?? '') !== 'string'
+      if (['overlapBegins', 'overlapEnds', 'collidesWith', 'separatesFrom'].includes(event) ? typeof (rule.when.name ?? '') !== 'string'
         : ['every', 'after'].includes(event) ? !Number.isFinite(rule.when.seconds) || rule.when.seconds <= 0
         : event === 'key' ? !validKey : event !== 'worldStart'
           && (event !== 'touch' || typeof target !== 'string' || !target)) return false;
@@ -619,12 +622,12 @@ export function createEditorState() {
       try { if (TARGETED_ACTIONS.includes(action)) copyActionTarget(rule.then.target);
         conditions = copyConditions(rule.conditions); conditionMode(rule.conditionMode);
         validateVariableRule(root, rule.then, conditions);
-        if (['overlapBegins', 'overlapEnds'].includes(event)) copyOverlapFilter(rule.when); } catch { return false; }
+        if (['overlapBegins', 'overlapEnds', 'collidesWith', 'separatesFrom'].includes(event)) copyOverlapFilter(rule.when); } catch { return false; }
       const id = rule.id ?? crypto.randomUUID();
       if (typeof id !== 'string' || !id) return false;
       // Copy only supported fields so inspector objects never become scene data.
       const when = event === 'key' ? { kind: event, code, label, mode }
-        : ['overlapBegins', 'overlapEnds'].includes(event) ? { kind: event, ...copyOverlapFilter(rule.when) }
+        : ['overlapBegins', 'overlapEnds', 'collidesWith', 'separatesFrom'].includes(event) ? { kind: event, ...copyOverlapFilter(rule.when) }
         : event === 'touch' ? { kind: event, target }
         : ['every', 'after'].includes(event) ? { kind: event, seconds: rule.when.seconds } : { kind: event };
       let then;
