@@ -1498,7 +1498,6 @@ The visual destination list contains strings only. Missing destinations remain
 dangling fail-closed references and do nothing at runtime.
 
 The appended text is a brace template, resolved once when that action fires
-
 through the exact interpolation function used by text nodes. Number variables
 can appear inside the template. Earlier writes in the same pass are visible;
 unknown tokens stay literal. Self references read the value before this append.
@@ -2999,7 +2998,6 @@ no simulation steps and Stop discards the disposable play world as before.
 Creators can author the same optional records directly, or use editor state methods:
 
 "```js
-
 import { setGravity, copyGravity, copyBehavior, update } from './src/systems/movement.js';
 import { collectTouches } from './src/systems/collision.js';
 import { runRules } from './src/systems/rules.js';
