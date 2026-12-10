@@ -430,7 +430,7 @@ test('spawn parent name lands at world offset then follows movement rotation and
   const expected = composeWorldTransform(parentMatrix(f.world, f.parent), local);
   matrix.forEach((value, i) => near(value, expected[i]));
   assert.notEqual(matrix[4], origin[4] + 7);
-  assert.deepEqual(born.transform, local);
+  assert.deepEqual(structuredClone(born.transform), local);
 });
 
 test('spawn parent rotation composes the full copied child basis', () => {
