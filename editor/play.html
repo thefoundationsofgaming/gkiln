@@ -101,7 +101,7 @@
           update(dt) {
             movePreview(world, dt);
             // Use a snapshot of post-movement contacts, just like editor play.
-            const pairs = collectTouches(world);
+            const pairs = collectTouches(world, dt);
             runRules(world, pairs, firstFrame, keys, dt, audio.schedule);
             keys = consumeTaps(keys);
             firstFrame = false;
