@@ -979,10 +979,20 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         angular.onchange = () => {
           if (!playing) api.attachBehavior(node,{...node.behaviors[kind],angularResponse:angular.checked});
         };
+        // Traction uses the same validator as scripted authoring and codecs.
+        const tractionLabel = doc.createElement('label'), traction = doc.createElement('input');
+        traction.type = 'checkbox'; traction.checked = behavior.traction === true;
+        tractionLabel.append('Traction',traction); section.append(tractionLabel);
+        traction.onchange = () => {
+          if (!playing) api.attachBehavior(node,{...node.behaviors[kind],traction:traction.checked});
+        };
+        const tractionHelp = doc.createElement('p');
+        tractionHelp.textContent = 'Traction couples spin and Drift at solid contacts. Requires Angular response and friction. Code: state.attachBehavior(node, {kind:"physics", angularResponse:true, traction:true, friction:1, spin:1}); Origin arms determine rolling speed. Gravity is torque-free; hinges can apply torque.';
+        section.append(tractionHelp);
         field('Spin (rad/s)', 'number', behavior.spin ?? 0, value =>
           api.attachBehavior(node,{...node.behaviors[kind],spin:value}),section);
         const angularHelp = doc.createElement('p');
-        angularHelp.textContent = 'Origin-based rotation, not center of mass. Opt in for spin and impact torque. Code: state.attachBehavior(node, {kind:"physics", angularResponse:true, spin:1}); Spin is radians per second; gravity and joints apply no torque.';
+        angularHelp.textContent = 'Origin-based rotation, not center of mass. Opt in for spin and impact torque. Code: state.attachBehavior(node, {kind:"physics", angularResponse:true, spin:1}); Spin is radians per second; gravity applies no torque; hinges may apply torque.';
         section.append(angularHelp);
         const wrapper = doc.createElement('label'), input = doc.createElement('input');
         input.type = 'checkbox'; input.checked = behavior.sensor === true;
