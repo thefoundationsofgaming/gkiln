@@ -1274,7 +1274,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     // Freeze target matrices before this sample. Both code and pointer use the
     // same placement resolver, inside the already-open workspace transaction.
     transformGroup(state, poses, pivot, { dx: delta.x, dy: delta.y,
-      placement: { suppressed: !!e.ctrlKey, entries: entries() } });
+      placement: { suppressed: !!e.ctrlKey, entries: entries(), excludedRoots: poses.map(pose => pose.node) } });
   }
   doc.addEventListener('pointermove', e => {
     if (playing || drag?.id !== e.pointerId) return;
@@ -1344,7 +1344,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     if (!kind) return;
     const p = screen(e);
     if (p.x < 0 || p.y < 0 || p.x >= canvas.width || p.y >= canvas.height) return;
-    state.selectNode(state.addNode(kind, screenToWorld(view, p)));
+    state.selectNode(state.addNode(kind, screenToWorld(view, p), state.root, { suppressed: !!e.ctrlKey }));
     refresh();
     canvas.focus({ preventScroll: true });
   });
