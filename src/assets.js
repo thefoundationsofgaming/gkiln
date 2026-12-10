@@ -58,3 +58,27 @@ export function removeAsset(root, id) {
   clear(root);
   return true;
 }
+
+/**
+ * Replace embedded pixels and optionally rename one existing image atomically.
+ * Stable identity keeps every node and template reference pointed at this asset.
+ * Validation happens before either field changes; a missing id never imports.
+ * @param {object} root Project scene owning the asset catalog.
+ * @param {string} id Existing catalog identity.
+ * @param {string} dataURL Complete embedded image, not a mutable canvas.
+ * @param {string} [name] Replacement name; omitted preserves the current name.
+ * @returns {object} Detached updated record.
+ * @throws {Error} If the identity, image or name is invalid.
+ */
+export function replaceAsset(root, id, dataURL, name) {
+  const asset = root.assets?.find(item => item.id === id);
+  if (!asset) throw new Error('Choose an existing image asset.');
+  const nextName = name === undefined ? asset.name : name;
+  if (typeof nextName !== 'string' || !nextName.trim() || !isImageDataURL(dataURL)) {
+    throw new Error('Expected a name and an embedded web image.');
+  }
+  // Commit only detached strings, leaving unsaved painter work outside the world.
+  asset.name = nextName.trim();
+  asset.dataURL = dataURL;
+  return { ...asset };
+}
