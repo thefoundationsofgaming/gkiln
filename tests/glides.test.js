@@ -614,3 +614,18 @@ test('scale by authoring, targeted code API, serialization and rules stay in par
     assert.deepEqual(serializeScene(state.root), saved);
   }
 });
+
+
+test('existing project envelope and old action records remain byte-for-byte unchanged', () => {
+  const { world, node } = scene();
+  node.rules = [{ id: 'old-scale', when: { kind: 'worldStart' },
+    then: { kind: 'scaleTo', x: 2, y: -3, seconds: 1, easing: 'linear' } }];
+  const old = serializeScene(world), bytes = JSON.stringify(old);
+  const decoded = deserializeScene(old, name => new Node(name));
+  assert.deepEqual(validateProject(old), old);
+  assert.equal(JSON.stringify(old), bytes);
+  assert.equal(JSON.stringify(serializeScene(decoded)), bytes);
+  assert.equal('queued' in decoded.children[0].children[0].rules[0].then, false);
+  runRules(decoded, [], true); update(decoded, 1);
+  assert.deepEqual(decoded.children[0].children[0].transform.scale, { x: 2, y: -3, z: 1 });
+});
