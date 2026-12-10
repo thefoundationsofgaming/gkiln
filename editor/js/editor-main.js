@@ -445,9 +445,9 @@ playButton?.addEventListener('click', () => {
 const loop = createLoop({
   update(dt) {
     if (!preview || audioPending) return;
-    // Collect after movement and resolve against one snapshot before drawing.
+    // Settle solids after movement, then let rules read the final contact snapshot.
     movePreview(preview, dt);
-    const pairs = collectTouches(preview);
+    const pairs = collectTouches(preview, dt);
     runRules(preview, pairs, firstPlayFrame, keys, dt, audio.schedule);
     keys = consumeTaps(keys);
     firstPlayFrame = false;
