@@ -367,3 +367,23 @@ test('mounted rules panel motor degree fields enabled states and code match shar
   const stored=serializeScene(visual.state.root);assert.deepEqual(serializeScene(deserializeScene(stored,make)),stored);
   assert.deepEqual(errors,[]);
 });
+
+
+/** Exercise the actual mounted traction listener and the same validated code API. */
+test('mounted traction checkbox preserves physics data and matches code API',()=>{
+  const errors=[],visual=uiFixture(undefined,errors),code=createEditorState();
+  const a=visual.activate('circle'),b=code.addNode('circle');
+  const attach=visual.doc.querySelector('#inspector').all().find(n=>n.tagName==='button'&&n.textContent==='Attach Physics');
+  attach.onclick();visual.api.refresh();
+  code.attachBehavior(b,{kind:'physics',mass:1,bounce:0,friction:0,gravityScale:1});
+  assert.equal(Object.hasOwn(a.behaviors.physics,'traction'),false);
+  for(const on of [true,false,true]){
+    const toggle=visual.field('Traction');assert.ok(toggle);toggle.checked=on;toggle.onchange();
+    code.attachBehavior(b,{...b.behaviors.physics,traction:on});assert.deepEqual(a.behaviors,b.behaviors);visual.api.refresh();
+  }
+  const angular=visual.field('Angular response');angular.checked=true;angular.onchange();
+  code.attachBehavior(b,{...b.behaviors.physics,angularResponse:true});assert.deepEqual(a.behaviors,b.behaviors);
+  const before=structuredClone(a.behaviors);assert.equal(visual.state.attachBehavior(a,{...a.behaviors.physics,traction:1}),false);
+  assert.deepEqual(a.behaviors,before);const saved=serializeScene(visual.state.root);
+  assert.deepEqual(serializeScene(deserializeScene(saved,make)),saved);assert.deepEqual(errors,[]);
+});
