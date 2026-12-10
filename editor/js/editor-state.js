@@ -1,6 +1,6 @@
 import { readEditorSettings, setEditorSettings, snapPosition, snapRotation } from './workspace-tools.js';
 import { copyActionTarget, TARGETED_ACTIONS } from '../../src/systems/action-targets.js';
-import { listVariables, createVariable, renameVariable, removeVariable, setVariableStart, getVariable, setVariable, changeVariable, copyConditions, variableAction, conditionMode, copyOverlapFilter, variableType, validateVariableRule } from '../../src/variables.js';
+import { listVariables, createVariable, renameVariable, removeVariable, setVariableStart, getVariable, setVariable, changeVariable, appendVariable, copyConditions, variableAction, conditionMode, copyOverlapFilter, variableType, validateVariableRule } from '../../src/variables.js';
 import { setCameraSmoothing, setDefaultPlayZoom } from '../../src/play-camera.js';
 import { setCameraTarget, clearCameraTarget } from '../../src/transform.js';
 import { copyRule, snapshotNode, serializeScene, validateProject } from './project.js';
@@ -93,6 +93,8 @@ export function createEditorState() {
     getVariable(name) { return getVariable(root, name); },
     setVariable(name, value) { return setVariable(root, name, value); },
     changeVariable(name, amount) { return changeVariable(root, name, amount); },
+    /** Append a template through the same typed core used by rule dispatch. */
+    appendVariable(name, text) { return appendVariable(root, name, text); },
     /** Edit a text template through the same appearance operation as the inspector. */
     setTextTemplate(node, template) { return this.setShapeProperty(node, 'template', template); },
     /** Assign stable IDs to legacy document nodes before inspector binding. */
@@ -436,7 +438,7 @@ export function createEditorState() {
         : ['every', 'after'].includes(event) ? !Number.isFinite(rule.when.seconds) || rule.when.seconds <= 0
         : event === 'key' ? !validKey : event !== 'worldStart'
           && (event !== 'touch' || typeof target !== 'string' || !target)) return false;
-      if (!['changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn', 'playSound', 'moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'setVariable', 'changeVariable'].includes(action)) return false;
+      if (!['changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn', 'playSound', 'moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'setVariable', 'changeVariable', 'appendVariable'].includes(action)) return false;
       if (action === 'changeColor' && (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color))) return false;
       if (action === 'push' && ![vx, vy].every(Number.isFinite)) return false;
       let conditions;
@@ -452,7 +454,7 @@ export function createEditorState() {
         : event === 'touch' ? { kind: event, target }
         : ['every', 'after'].includes(event) ? { kind: event, seconds: rule.when.seconds } : { kind: event };
       let then;
-      if (['setVariable', 'changeVariable'].includes(action)) {
+      if (['setVariable', 'changeVariable', 'appendVariable'].includes(action)) {
         then = variableAction(action, rule.then.variable, rule.then.value, variableType(root, rule.then.variable) ?? typeof rule.then.value);
         if (!then) return false;
       } else if (action === 'spawn') {
