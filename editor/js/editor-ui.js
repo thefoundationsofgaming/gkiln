@@ -535,7 +535,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     const panel = doc.createElement('fieldset'), title = doc.createElement('legend');
     title.textContent = 'Collision sub-shapes'; panel.append(title);
     const help = doc.createElement('p');
-    help.textContent = 'Local rectangles replace collision only. Empty uses the visible shape. Sensor part detects without response. One-way part exposes local top only, sides and below pass. Body one-way is the default until a part overrides it. Code: state.setCollisionParts(node, [{x:0,y:0,w:100,h:64,oneWay:true}]);';
+    help.textContent = 'Local rectangles replace collision only. Empty uses the visible shape. Sensor part detects without response. One-way part exposes local top only, sides and below pass. Body one-way is the default until a part overrides it. Code: state.setCollisionParts(node, [{x:0,y:0,w:100,h:64,oneWay:true,layer:"Shield"}]); Omit layer to inherit the body. Unknown part names fail closed and warn above.';
     panel.append(help);
     const parts = node.collisionParts ?? [];
     parts.forEach((part,index) => {
@@ -554,6 +554,26 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         };
         label.append(name,input); row.append(label);
       }
+      // Blank is inheritance, not an explicit Default, so old projects stay sparse.
+      const layerLabel = doc.createElement('label'), layer = doc.createElement('select');
+      layer.setAttribute('aria-label','Part '+(index+1)+' layer');
+      const inherit = doc.createElement('option'); inherit.value = ''; inherit.textContent = 'Inherit body layer';
+      layer.append(inherit);
+      const names = copyCollisionLayers(state.root.collisionLayers);
+      if (part.layer !== undefined && !names.includes(part.layer)) names.push(part.layer);
+      for (const name of names) {
+        const option = doc.createElement('option'); option.value = name; option.textContent = name;
+        layer.append(option);
+      }
+      layer.value = part.layer ?? '';
+      layerLabel.append('Part layer',layer); row.append(layerLabel);
+      layer.onchange = () => {
+        if (playing) return;
+        const next = structuredClone(node.collisionParts);
+        if (layer.value) next[index].layer = layer.value;
+        else delete next[index].layer;
+        state.setCollisionParts(node,next); refresh(); assetHooks.changed?.();
+      };
       // One part can detect freely while its siblings continue to support weight.
       const sensorLabel = doc.createElement('label'), sensor = doc.createElement('input');
       sensor.type = 'checkbox'; sensor.checked = part.sensor === true;
