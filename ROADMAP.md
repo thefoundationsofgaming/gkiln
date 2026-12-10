@@ -77,3 +77,16 @@ Two rules keep those doors open:
 - **The core stays headless.** The engine's core modules stay free of the DOM so they can follow gKILN to other platforms.
 
 Mobile support is not scheduled in any of the ten phases above. It is a long-run direction, not a near-term promise.
+
+
+## One-way platform milestone
+
+December 10, 2026. One-way body and rectangular part flags now expose the
+composed local top as a supporting face while sides and underside stay open.
+The inspector and shared code APIs author the same optional data. Detection,
+mutual layer filtering, sensors and ordinary solid response retain their own
+roles. The dated founding canon and README describe the precise contact and
+sweep contract, compatibility, controls and executable regression coverage.
+Per-part mass, per-part layers, rotational sweep, joints and a rules-language
+drop-through request remain future work. No dependency or schema change is
+introduced.
