@@ -2118,3 +2118,166 @@ Open ground: depth beyond eight if needed, reordering across nodes, drag-to-copy
 with a modifier, negations of numeric comparisons, subtract/multiply and a fuller
 arithmetic action family, and condition search or filter for long lists. Nothing
 in this build silently chooses those policies.
+
+
+## Creation tools: layers, brush history and scene painting
+
+December 10, 2026. This extends the painter rather than adding a second asset
+system. Snap-to-nodes, edge alignment, isometric grids and asset versioning are
+not included in this build.
+
+### What changed from the previous painter
+
+The previous painter used a square browser canvas at a chosen size, color and
+brush width. Brush and eraser motions and rectangle, ellipse and line gestures
+changed bitmap pixels. Only eight prior bitmap snapshots were retained for
+local undo, without redo. Save encoded a PNG and imported a named asset or
+replaced the existing dataURL. The project stored an id, name and embedded image,
+not the brush sizes, colors, points or dimensions as separate records. Opening
+a supported PNG decoded its dimensions; closing did not edit the saved asset.
+The asset list and nodes shared stable ids. Overwrite changed pixels and name
+on the same id, leaving every node and template reference intact.
+
+The current painter keeps those stable identities and PNG fallback images.
+Newly saved drawings also retain drawing.width, drawing.height and drawing.layers.
+Each layer contains name, visible and strokes. Strokes contain tool, color,
+width and asset-pixel points. A bitmap field can retain a legacy PNG underneath
+new strokes. There is no reconstruction of the original lost brush gestures.
+Absent drawing data reads as one visible Layer 1 without changing any old asset
+bytes. No project envelope change or migration rewrite is needed.
+
+### Layer controls and rendering
+
+Draw image starts an empty drawing. Choose Canvas size, Drawing tool, Color and
+Brush size, then draw on Image drawing canvas. Supported tools remain Brush,
+Eraser, Rectangle, Ellipse and Line. Fill background and Clear layer affect only
+the selected layer and participate in brush history. Resizing an unsaved drawing
+starts a fresh empty session; saved drawing dimensions are fixed.
+
+Add layer creates the next named layer and selects it. Select chooses the layer
+for new strokes. Edit its name field to rename it. Hide layer and Show layer
+toggle visibility without deleting marks. Remove layer cannot remove the last
+layer. Rows run bottom to top in composite order. Drag a row onto another row
+to insert before it, or onto Drop layer at top to append it. The down and up
+buttons are keyboard alternatives using exactly the same positional operation.
+Moves use a gap in the original list, so moving forward subtracts one after
+removal. Blank names and invalid positions reject without partial writes.
+
+Visible layers composite in order on isolated surfaces. Eraser affects only
+its own layer, never the content below it. Hidden layers keep all strokes and
+can be edited while hidden, but will not appear until shown. The PNG fallback
+is the same composite as the retained records, and drawing overwrites preserve
+asset ids, node appearances and references. Save as copy creates a separate
+asset and leaves existing references on the original.
+
+### Brush history and whole-workspace history
+
+Undo drawing and Redo drawing operate on individual completed strokes and on
+layer add, remove, reorder, rename and visibility edits in chronological order.
+One drag is one stroke, not one entry per pointer sample. Cancelled strokes
+restore the prior composite and make no entry. Layer selection is navigation,
+not an undo entry. No-op edits preserve the redo branch. New edits discard redo.
+History is session-only, never exported or autosaved, and keeps at most 100
+entries by dropping the oldest. Drawing-canvas Ctrl+Z and Ctrl+Y, or Ctrl+Shift+Z,
+use brush history; text fields keep native editing shortcuts.
+
+A panel draft stays detached until Save drawing or Save as copy. Each save is
+one existing whole-workspace transaction, then begins a fresh brush session.
+Close drawing discards unsaved panel edits. Reopening starts a new session.
+The old drawingHistory bitmap helper remains a compatibility API for earlier
+callers and tests; it no longer drives the visual painter.
+
+In scene Paint mode, the original asset updates live. Workspace history holds
+one existing gesture transaction open while brush history handles the strokes
+and layer operations. Workspace undo is unavailable until that session ends.
+End Paint, Close drawing or Save drawing commits the painting session once;
+Save drawing exits scene painting. Export, import, New World and Play also end
+painting before crossing their workspace boundary. Unrelated node editing
+panels are inert during Paint mode. After exit, workspace Undo and Redo keep
+their prior whole-workspace meaning and restore the complete before/after asset.
+This reuses the existing workspace gesture seam instead of inventing a second
+project-history store. In an unchanged session, identical snapshots make no
+workspace history entry.
+
+### Paint where the drawing sits
+
+Select one node whose appearance is a saved drawing, then choose Paint in the
+scene toolbar. Supported legacy square PNGs can also open as one bitmap layer.
+The floating drawing controls and scene canvas now share the same session,
+active layer, tools and brush history. Paint directly on the node, or draw in
+its panel canvas, and both doors edit the same records. Every node referencing
+that asset updates live, not just the selected instance. End Paint finishes.
+
+The editor camera pans and zooms independently of project data. A scene sample
+first converts CSS pixels to canvas backing pixels, reverses editor pan and
+zoom, then uses the inverse composed world transform of root, parents and node.
+The renderer's centered contain fit converts that node-local position into
+asset pixels. Rotated, scaled, reflected and nested nodes use this same path.
+Singular transforms and samples outside the fitted image are ignored. Color
+and brush width are retained in asset space, so a scaled node scales its ink
+naturally. Camera movement and edit zoom do not alter saved stroke coordinates.
+The disposable play camera, its zoom and smoothing remain play-only; painting
+is unavailable during Play. Painting without a selected drawing is not included.
+
+### Code APIs behind the controls
+
+~~~js
+import { readDrawing, createBrushSession, renderDrawing, publishDrawing,
+  drawingWorldMatrix, sceneDrawingPoint } from './src/drawing.js';
+import { replaceDrawing, listAssets } from './src/assets.js';
+
+const draft = readDrawing(asset, 128, 128); // Legacy read is detached.
+const brush = createBrushSession(draft, drawing => repaint(drawing));
+brush.addLayer();
+brush.selectLayer(1);
+brush.renameLayer(1, 'Highlights');
+brush.setLayerVisible(1, false);
+brush.moveLayer(1, 0); // Original-list destination gap.
+brush.removeLayer(1); // Last-layer removal returns false.
+brush.stroke({ tool: 'Brush', color: '#ffd080', width: 8,
+  points: [{ x: 10, y: 12 }, { x: 30, y: 22 }] });
+brush.undo();
+brush.redo();
+const records = renderDrawing(ctx, brush.drawing, makeCanvas, decodedBitmaps);
+replaceDrawing(root, asset.id, brush.drawing, canvas.toDataURL('image/png'), name);
+// Live scene publishing uses the actual catalog object, never listAssets copies.
+publishDrawing(root.assets.find(a => a.id === asset.id), brush.drawing, canvas);
+const matrix = drawingWorldMatrix(root, node);
+const local = sceneDrawingPoint(view, matrix, node.shape, brush.drawing, backingPoint);
+const finalDrawing = brush.end(); // Ends history and forbids further edits.
+~~~
+
+readDrawing defaults to a new empty drawing when no asset is supplied.
+validateDrawing validates dimensions, nonempty layer stacks and stroke data.
+createBrushSession exposes detached drawing, activeLayer, length, canUndo and
+canRedo getters. All visual layer and stroke operations call this same API.
+renderStroke is the shared replay primitive; renderDrawing returns deterministic
+visible layer/stroke render records and uses isolated layer surfaces.
+replaceDrawing validates all inputs before replacing one stable asset record.
+listAssets and project serialization deep-copy optional drawing data.
+publishDrawing updates retained records, the PNG fallback and a browser-only
+composite surface; drawingSurface reads that live cache, never project data.
+
+mountCreationPainter in editor/js/creation-painter.js connects those primitives
+to actual controls. Its returned openAsset, beginScene, stop, save and session
+API supports the same code door. Its paintTransaction helper wraps the existing
+beginGesture/endGesture hooks and ends idempotently. inspectCreationSession in
+editor/js/editor-main.js provides a detached project snapshot, current painter
+records, camera and workspace flags for browser instrumentation, including live
+unsaved scene strokes. It does not expose mutable workspace history.
+
+### Proof and open ground
+
+The deterministic headless creation-painter tests execute in the normal CI
+node:test suite. They exercise legacy no-rewrite reads, all layer operations,
+composite records, layer-local erasure, stable overwrite references, detached
+records, brush undo/redo and its cap, session scope, camera/inverse transform
+mapping including nested parents, live render surfaces, the single workspace
+entry seam, serialization, rejected malformed data, API parity and determinism.
+These record-level tests do not claim to decode or compare browser canvas pixels.
+
+Open ground: layer opacity and blend modes; per-layer locking; more than 100
+history entries; painting new drawings directly on the scene without a selected
+node; painting across multiple nodes; pressure or tilt input. Snap-to-nodes,
+edge alignment, isometric grids and asset versioning remain the next creation
+tools half, not hidden partial implementations here.
