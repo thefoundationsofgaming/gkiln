@@ -1624,6 +1624,7 @@ export function mountQueueInspector(doc, host, { getRoot, getSelectedId = () => 
   cancelFrame = handle => cancelAnimationFrame(handle) }) {
   const panel = doc.createElement('section'); panel.id = 'queue-inspector';
   panel.setAttribute('aria-label', 'Live queue inspector');
+  panel.setAttribute('style', 'overflow-wrap:anywhere; min-width:0;');
   const title = doc.createElement('h3'); title.textContent = 'Live queues';
   const nodeLabel = doc.createElement('label'); nodeLabel.textContent = 'Inspect node';
   const picker = doc.createElement('select'); picker.setAttribute('aria-label', 'Inspect node'); nodeLabel.append(picker);
@@ -1639,7 +1640,7 @@ export function mountQueueInspector(doc, host, { getRoot, getSelectedId = () => 
     function visit(node) { if (!node) return; if (node.id) rows.push(node); for (const child of node.children ?? []) visit(child); }
     visit(getRoot()); return rows;
   };
-  const describe = action => action ? JSON.stringify(action) : 'Idle';
+  const describe = action => action ? JSON.stringify({ ...action, label: action.label ?? '', loop: action.loop ?? false }) : 'Idle';
   function refresh() {
     if (disposed) return;
     const rows = nodes(), nextExternal = getSelectedId();
@@ -1654,6 +1655,8 @@ export function mountQueueInspector(doc, host, { getRoot, getSelectedId = () => 
     picker.value = selected ?? '';
     const node = rows.find(entry => entry.id === selected);
     snapshot = node ? readQueueState(node) : null;
+    // Detached DOM evidence also works when automation uses an isolated realm.
+    panel.dataset.snapshot = JSON.stringify(snapshot);
     cancel.disabled = !node;
     content.replaceChildren();
     if (!snapshot) { content.textContent = 'Select a node to inspect its live queues.'; return; }
