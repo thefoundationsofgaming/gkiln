@@ -1209,3 +1209,113 @@ test('admitted part history still reports a real geometric exit',()=>{
   a.behaviors.drift.vx=-30;const pairs=collisionStep(w,0.1);
   assert.equal(pairs.edges.ends.length,1);assert.equal(pairs.collisionEdges.ends.length,1);
 });
+
+/**
+ * Optional part mass contracts exercise the production contact solver and UI.
+ * Hand-derived shares use a unit penetration against a unit-mass partner.
+ * Velocity reflection has never shared momentum: preserve each body's own
+ * bounce and exponential friction while weighting position correction only.
+ */
+import { addJoint } from '../src/joints.js';
+function massScene(mass, y=0, sweep=false) {
+  const a=drift(solid(box(),0.5,0.7,4),sweep?10:4,2);
+  const b=solid(box(sweep?5:1,y,2,10),0,0,1);
+  setCollisionParts(a,[{...part(),...(mass!==undefined&&{mass})},part(0,20)]);
+  return {a,b,w:world(a,b)};
+}
+for(const mass of [0,-1,NaN,Infinity,-Infinity,null,'2',true]) test('part mass rejects invalid '+String(mass),()=>{
+  const n=box();setCollisionParts(n,[part()]);const before=snapshotNode(n);
+  assert.equal(setCollisionParts(n,[{...part(),mass}]),false);
+  assert.throws(()=>copyCollisionParts([{...part(),mass}]));
+  assert.deepEqual(snapshotNode(n),before);
+});
+test('heavy and light contact sides of one mixed compound weight only the chosen part',()=>{
+  const trial=y=>{const {a,b,w}=massScene(9,y);a.collisionParts[1].mass=1;
+    collectTouches(w,0.25);return {a,b};};
+  const heavy=trial(0),light=trial(20);
+  near(heavy.a.transform.position.x,-0.1);near(light.a.transform.position.x,-0.5);
+  near(heavy.b.transform.position.x,1.9);near(light.b.transform.position.x,1.5);
+  assert.ok(Math.abs(heavy.a.transform.position.x)<Math.abs(light.a.transform.position.x));
+  near(heavy.a.transform.rotation.z,0);near(light.a.transform.rotation.z,0);
+});
+test('mixed inherited part and base primitive keep whole-node mass exactly',()=>{
+  const {a,b,w}=massScene(9,20);collectTouches(w,0.25);
+  near(a.transform.position.x,-0.2);near(b.transform.position.x,1.8);
+  const base=massScene(undefined);delete base.a.collisionParts;collectTouches(base.w,0.25);
+  near(base.a.transform.position.x,-0.2);near(base.b.transform.position.x,1.8);
+});
+test('absent part mass has exact legacy arithmetic and no authored default',()=>{
+  const trial=compound=>{const {a,b,w}=massScene(undefined);if(!compound)delete a.collisionParts;
+    collectTouches(w,0.25);return [a.transform,a.behaviors,b.transform];};
+  assert.deepEqual(trial(true),trial(false));
+  assert.deepEqual(copyCollisionParts([part()]),[part()]);
+});
+test('swept selected part shares residual travel and preserves bounce and friction',()=>{
+  for(const mass of [1,9]) {
+    const {a,b,w}=massScene(mass,0,true);a.behaviors.drift.vy=0;
+    step(w,1);near(a.transform.position.x,10-7/(mass+1));
+    near(b.transform.position.x,5+7*mass/(mass+1));near(a.behaviors.drift.vx,-5);
+    const discrete=massScene(mass);collectTouches(discrete.w,0.25);
+    near(discrete.a.transform.position.x,-1/(mass+1));
+    near(discrete.a.behaviors.drift.vx,-2);
+    near(discrete.a.behaviors.drift.vy,2*Math.exp(-0.175));
+  }
+});
+test('both explicit masses and extreme finite masses use stable normalized shares',()=>{
+  for(const mass of [Number.MIN_VALUE,Number.MAX_VALUE,9]) {
+    const {a,b,w}=massScene(mass);setCollisionParts(b,[{...part(0,0,2,10),mass}]);
+    collectTouches(w,0.25);near(a.transform.position.x,-0.5);near(b.transform.position.x,1.5);
+  }
+});
+test('part mass codec snapshots templates and spawned instances detach and roundtrip',()=>{
+  const {a,w}=massScene(9);const template=snapshotNode(a),owner=new Node('Owner');w.addChild(owner);
+  owner.rules=[{id:'mass-birth',when:{kind:'worldStart'},then:spawnAction(template,{atOwner:true})}];
+  const saved=serializeScene(w),copy=deserializeScene(saved,n=>new Node(n));
+  assert.deepEqual(serializeScene(copy),saved);assert.equal(copy.children[0].collisionParts[0].mass,9);
+  runRules(copy,[],true);const born=copy.children.at(-1);assert.equal(born.collisionParts[0].mass,9);
+  born.collisionParts[0].mass=3;assert.equal(copy.children[2].rules[0].then.template.collisionParts[0].mass,9);
+  const bad=structuredClone(saved);bad.scene.children[0].collisionParts[0].mass=0;
+  assert.equal(validateProject(bad),false);
+});
+test('gravity accelerates heavy and light parts equally',()=>{
+  const trial=mass=>{const a=solid(box());setCollisionParts(a,[{...part(),mass}]);
+    const w=world(a);setGravity(w,{x:0,y:20});for(let i=0;i<10;i++)step(w,0.1);
+    return [a.transform,a.behaviors];};assert.deepEqual(trial(1),trial(100));
+});
+for(const kind of ['RIGID','SPRING']) test('part mass does not flow into '+kind+' joints',()=>{
+  const trial=mass=>{const a=solid(box(),0,0,4),b=solid(box(20));a.id='a';b.id='b';
+    setCollisionParts(a,[{...part(),...(mass!==undefined&&{mass})}]);const w=world(a,b);
+    addJoint(w,{name:'Link',kind,a:{nodeId:'a',x:0,y:0},b:{nodeId:'b',x:0,y:0},distance:10,stiffness:20,damping:2});
+    for(let i=0;i<12;i++)step(w,1/60);return [a.transform,a.behaviors,b.transform,b.behaviors];};
+  assert.deepEqual(trial(100),trial(undefined));
+});
+for(const gate of ['sensor','layer','oneWay']) test('part mass leaves '+gate+' admission unchanged',()=>{
+  const trial=mass=>{const {a,b,w}=massScene(mass);if(gate==='sensor')a.collisionParts[0].sensor=true;
+    if(gate==='layer')a.collisionParts[0].layer='Unknown';if(gate==='oneWay')b.behaviors.physics.oneWay=true;
+    const pairs=collectTouches(w,0.25);return [a.transform,a.behaviors,b.transform,pairs.length];};
+  assert.deepEqual(trial(9),trial(undefined));
+});
+test('part mass leaves incoming impact strength and threshold gates unchanged',()=>{
+  for(const mass of [1,100])for(const threshold of [29,30,31]) {
+    const {a,b,w}=partLayerScene();b.collisionParts[1].mass=mass;a.rules[0].when.minImpactSpeed=threshold;
+    const pairs=collisionStep(w,1,true);near(pairs.collisionEdges.begins[0].impactSpeed,30);
+    near(getVariable(w,'hits'),threshold<=30?1:0);
+  }
+});
+test('part mass replay is deterministic through codec and collision',()=>{
+  const trial=()=>{const {w}=massScene(9,0,true),saved=serializeScene(w),copy=deserializeScene(saved,n=>new Node(n));
+    const out=[];for(let i=0;i<20;i++){step(copy,0.1);out.push(serializeScene(copy));}return out;};
+  assert.deepEqual(trial(),trial());
+});
+test('mounted optional mass input inherits rejects and matches the code API',()=>{
+  const state=createEditorState(),node=state.addNode('rect'),doc=new Element('document');
+  const host=new Element('main');host.id='editor';doc.append(host);host.append(new Element('section'));
+  const toolbar=new Element('div');host.append(toolbar);const query=doc.querySelector.bind(doc);
+  doc.querySelector=s=>s==='.toolbar'?toolbar:query(s);state.selectNode(node);createEditorUI(doc,state,{});
+  doc.all().find(e=>e.tag==='button'&&e.textContent==='Add collision part').onclick();
+  const input=doc.all().find(e=>e['aria-label']==='Part 1 mass');assert.equal(input.value,'');
+  input.value='9';input.oninput();const code=box();setCollisionParts(code,[{...part(0,0,100,64),mass:9}]);
+  assert.deepEqual(node.collisionParts,code.collisionParts);
+  for(const bad of ['0','-1','Infinity','NaN']){input.value=bad;input.oninput();assert.equal(node.collisionParts[0].mass,9);assert.ok(input.validationMessage);}
+  input.value='';input.oninput();assert.equal(Object.hasOwn(node.collisionParts[0],'mass'),false);assert.equal(input.validationMessage,'');
+});
