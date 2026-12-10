@@ -86,7 +86,7 @@ export function replaceAsset(root, id, dataURL, name) {
   asset.name = nextName.trim();
   asset.dataURL = dataURL;
   delete asset.drawing;
-  return { ...asset };
+  return structuredClone(asset);
 }
 
 /**
