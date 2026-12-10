@@ -6,7 +6,7 @@ import { readPlaySettings } from '../../src/play-camera.js';
 import { findCameraTarget, setCameraTarget } from '../../src/transform.js';
 import { isImageDataURL, listAssets } from '../../src/assets.js';
 import { defineSound, listSounds } from '../../src/sounds.js';
-import { copyMoveAction } from '../../src/systems/movement.js';
+import { copyMoveAction, scaleByError } from '../../src/systems/movement.js';
 import { copyBehavior } from '../../src/systems/movement.js';
 
 /**
@@ -24,7 +24,7 @@ export function copyRule({ id, when, then, conditions, conditionMode: mode }) {
     : ['overlapBegins', 'overlapEnds'].includes(when.kind) ? { kind: when.kind, ...copyOverlapFilter(when) }
     : when.kind === 'touch' ? { kind: when.kind, target: when.target }
     : ['every', 'after'].includes(when.kind) ? { kind: when.kind, seconds: when.seconds } : { kind: when.kind },
-    then: ['moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo'].includes(then.kind) ? copyMoveAction(then)
+    then: ['moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy'].includes(then.kind) ? copyMoveAction(then)
       : ['setVariable', 'changeVariable'].includes(then.kind) ? variableAction(then.kind, then.variable, then.value, typeof then.value)
       : then.kind === 'spawn' ? JSON.parse(JSON.stringify(then))
       : then.kind === 'playSound' ? { kind: then.kind, soundId: then.soundId, cooldown: then.cooldown }
@@ -157,7 +157,7 @@ export function validateProject(project) {
           : ['every', 'after'].includes(when.kind) ? !positive(when.seconds)
           : when.kind === 'key' ? !validKey : when.kind !== 'worldStart'
             && (when.kind !== 'touch' || typeof when.target !== 'string' || !when.target)) return false;
-        if (!['changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn', 'playSound', 'moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'setVariable', 'changeVariable'].includes(then.kind)) return false;
+        if (!['changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn', 'playSound', 'moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'setVariable', 'changeVariable'].includes(then.kind)) return false;
         if (then.kind === 'changeColor' && (typeof then.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(then.color))) return false;
         if (then.kind === 'spawn' && (!hasAssets || !validNode(then.template, new Set())
             || ![then.x, then.y, then.cooldown].every(n => n === undefined || Number.isFinite(n))
@@ -165,7 +165,8 @@ export function validateProject(project) {
         if (then.kind === 'playSound' && (!hasSounds || typeof then.soundId !== 'string'
             || !then.soundId.trim() || (then.cooldown !== undefined
             && (!Number.isFinite(then.cooldown) || then.cooldown < 0)))) return false;
-        if ((['moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo'].includes(then.kind)) && !copyMoveAction(then)) return false;
+        if (then.kind === 'scaleBy' && scaleByError(then)) throw new Error(scaleByError(then));
+        if ((['moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy'].includes(then.kind)) && !copyMoveAction(then)) return false;
         if (then.kind === 'push' && ![then.vx, then.vy].every(Number.isFinite)) return false;
       }
     }
