@@ -1026,3 +1026,13 @@ for motor speed, SPRING hinge, limit bounce, rotational sweep, spawn-recipe
 joints, per-part mass in joints, center of mass, rolling from spin and
 residual-time multi-impact integration. Scripts may change motor speed today
 through setJoints using radians. No dependency or schema change is needed.
+
+
+## Shipped motor ledger note
+
+December 10, 2026. The earlier Hinge motor ruling entry described a torque-cap
+variant that was not shipped. The Hinge motor acceleration clarification above
+is the shipped canon: strength caps relative acceleration, default 360 degrees
+per second squared; authoring speed and strength use degrees, stored values
+use radians. The earlier entry remains in this append-only ledger as history,
+not an alternate supported motor mode.
