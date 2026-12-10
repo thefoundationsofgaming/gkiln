@@ -15,6 +15,8 @@ import { copyBehavior } from '../../src/systems/movement.js';
  * Rotation and scale travel with position whenever the transform supplies them.
  * Typed definitions migrate absent types to numbers and retain only project starts.
  * Editing settings migrate independently and never quantize existing world data.
+ * Condition groups and append use the existing extensible rule envelope.
+ * Copying validates units recursively without injecting fields into legacy rules.
  */
 export const WORKSPACE_KEY = 'gkiln.workspace';
 
@@ -25,7 +27,7 @@ export function copyRule({ id, when, then, conditions, conditionMode: mode }) {
     : when.kind === 'touch' ? { kind: when.kind, target: when.target }
     : ['every', 'after'].includes(when.kind) ? { kind: when.kind, seconds: when.seconds } : { kind: when.kind },
     then: ['moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy'].includes(then.kind) ? copyMoveAction(then)
-      : ['setVariable', 'changeVariable'].includes(then.kind) ? variableAction(then.kind, then.variable, then.value, typeof then.value)
+      : ['setVariable', 'changeVariable', 'appendVariable'].includes(then.kind) ? variableAction(then.kind, then.variable, then.value, typeof then.value)
       : then.kind === 'spawn' ? JSON.parse(JSON.stringify(then))
       : then.kind === 'playSound' ? { kind: then.kind, soundId: then.soundId, cooldown: then.cooldown }
       : then.kind === 'push' ? { kind: then.kind, vx: then.vx, vy: then.vy }
@@ -148,7 +150,7 @@ export function validateProject(project) {
           copyConditions(rule.conditions); conditionMode(rule.conditionMode);
           validateVariableRule(variableRoot, then, rule.conditions);
           if (['overlapBegins', 'overlapEnds'].includes(when.kind)) copyOverlapFilter(when); } catch { return false; }
-        if (['setVariable', 'changeVariable'].includes(then.kind) && !variableAction(then.kind, then.variable, then.value, typeof then.value)) return false;
+        if (['setVariable', 'changeVariable', 'appendVariable'].includes(then.kind) && !variableAction(then.kind, then.variable, then.value, typeof then.value)) return false;
         // The rule shape was built to grow. This adds an event kind, not a schema change.
         const { code, label, mode } = when;
         const validKey = ['held', 'tapped'].includes(mode) && typeof code === 'string' && typeof label === 'string'
@@ -157,7 +159,7 @@ export function validateProject(project) {
           : ['every', 'after'].includes(when.kind) ? !positive(when.seconds)
           : when.kind === 'key' ? !validKey : when.kind !== 'worldStart'
             && (when.kind !== 'touch' || typeof when.target !== 'string' || !when.target)) return false;
-        if (!['changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn', 'playSound', 'moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'setVariable', 'changeVariable'].includes(then.kind)) return false;
+        if (!['changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn', 'playSound', 'moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'setVariable', 'changeVariable', 'appendVariable'].includes(then.kind)) return false;
         if (then.kind === 'changeColor' && (typeof then.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(then.color))) return false;
         if (then.kind === 'spawn' && (!hasAssets || !validNode(then.template, new Set())
             || ![then.x, then.y, then.cooldown].every(n => n === undefined || Number.isFinite(n))
