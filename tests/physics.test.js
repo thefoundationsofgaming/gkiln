@@ -531,3 +531,138 @@ test('traction templates retain atomic subtree birth caps and queue admission',(
   assert.equal(startMove(born,action),true);assert.equal(startMove(born,{...action,queued:true}),false);
   assert.equal(executeNodeAction(root,born,{kind:'destroy'}),1);assert.equal(startMove(born,action),false);
 });
+
+/**
+ * Position servo contracts run through the real movement, collision, project
+ * and editor APIs in the normal headless CI glob. Fixed steps make replay exact.
+ * The measured speed and vector acceleration assertions bound the actual profile,
+ * not merely its final point. External pushes are intentionally not speed-clipped.
+ */
+const servoData = (target={x:120,y:0}, extra={}) => ({enabled:true,target,speed:120,strength:360,...extra});
+function servoFixture(options={}) {
+  const n=physics(shape(),{positionServo:servoData(),...options});n.id='servo-body';
+  const root=world(n);return {n,root};
+}
+function servoRun(root,count=600,dt=1/60) {for(let i=0;i<count;i++)update(root,dt);}
+for(const target of [{x:120,y:0},{x:-120,y:0},{x:72,y:96},{x:0.001,y:0}]) {
+  test('servo bounded no-overshoot landing '+JSON.stringify(target),()=>{
+    const {n,root}=servoFixture({positionServo:servoData(target)}), dt=1/60;
+    let vx=0,vy=0,prior=Math.hypot(target.x,target.y),peak=0,accel=0;
+    for(let i=0;i<900;i++) {
+      update(root,dt);const v=n.behaviors.drift,p=n.transform.position;
+      const speed=Math.hypot(v.vx,v.vy),a=Math.hypot(v.vx-vx,v.vy-vy)/dt;
+      assert.ok(speed<=120+1e-9);assert.ok(a<=360+1e-8);
+      const gap=Math.hypot(target.x-p.x,target.y-p.y);
+      assert.ok(gap<=prior+1e-10);assert.ok(p.x*target.x+p.y*target.y<=target.x**2+target.y**2+1e-8);
+      peak=Math.max(peak,speed);accel=Math.max(accel,a);prior=gap;vx=v.vx;vy=v.vy;
+    }
+    near(n.transform.position.x,target.x);near(n.transform.position.y,target.y);
+    near(vx,0);near(vy,0);assert.ok(peak>0);
+    if(Math.hypot(target.x,target.y)>100){near(peak,120);near(accel,360);}
+  });
+}
+test('servo pushed through rules returns after release and excessive impulse yields',()=>{
+  const {n,root}=servoFixture();servoRun(root);
+  executeNodeAction(root,n,{kind:'push',vx:600,vy:0});
+  const old=n.transform.position.x;update(root,1/60);
+  assert.ok(n.transform.position.x>old);near(n.behaviors.drift.vx,594);
+  servoRun(root,1800);near(n.transform.position.x,120);near(n.behaviors.drift.vx,0);
+});
+test('servo external acceleration beyond strength yields then recovers',()=>{
+  const {n,root}=servoFixture();servoRun(root);
+  for(let i=0;i<60;i++){n.behaviors.drift.vx+=12;update(root,1/60);}
+  assert.ok(n.transform.position.x>120);assert.ok(n.behaviors.drift.vx>=360-1e-8);
+  servoRun(root,1800);near(n.transform.position.x,120);
+});
+test('servo cancels affordable gravity with zero equilibrium offset',()=>{
+  const {n,root}=servoFixture();root.gravity={x:0,y:90};servoRun(root,1800);
+  near(n.transform.position.x,120);near(n.transform.position.y,0);near(n.behaviors.drift.vy,0);
+});
+test('servo has no torque under angular response',()=>{
+  const {n,root}=servoFixture({angularResponse:true,spin:0.75});servoRun(root,120);
+  near(n.behaviors.physics.spin,0.75);near(n.transform.rotation.z,1.5);
+});
+test('servo and hinge coexist with constraint authority',()=>{
+  const {n,root}=servoFixture({angularResponse:true,spin:1});
+  addJoint(root,{name:'Pinned',kind:'HINGE',a:{x:0,y:0},b:{nodeId:n.id}});
+  servoRun(root,240);assert.ok(Math.abs(n.transform.position.x)<0.001);near(n.behaviors.physics.spin,1);
+});
+test('collision wall retains final authority over servo and hinge',()=>{
+  const {n,root}=servoFixture();const wall=shape('rect',40,0);wall.shape.h=100;root.addChild(wall);
+  for(let i=0;i<900;i++){step(root,1/60);assert.ok(n.transform.position.x<=38+1e-7);}
+  assert.ok(n.transform.position.x>37.9);
+});
+test('servo on singular parent warns once and is a no-op',()=>{
+  const {n,root}=servoFixture();root.transform.scale.x=0;
+  const warn=console.warn,messages=[];console.warn=x=>messages.push(x);
+  try{servoRun(root,10);}finally{console.warn=warn;}
+  assert.deepEqual(messages,['Position servo: immovable node is a no-op.']);
+  near(n.transform.position.x,0);assert.equal(n.behaviors.drift,undefined);
+});
+for(const bad of [{target:{x:NaN,y:0}},{target:{x:0,y:Infinity}},{speed:Infinity},{speed:0},{strength:NaN},{strength:-1},{enabled:1}]) {
+  test('servo validation rejects '+JSON.stringify(bad),()=>{
+    assert.equal(copyBehavior({kind:'physics',positionServo:servoData(undefined,bad)}),null);
+    const s=createEditorState(),n=s.addNode('circle');
+    assert.equal(s.attachBehavior(n,{kind:'physics',positionServo:servoData(undefined,bad)}),false);
+  });
+}
+test('servo absent and disabled have identical legacy movement and no hidden velocity',()=>{
+  const a=servoFixture(),b=servoFixture({positionServo:servoData(undefined,{enabled:false})});
+  delete a.n.behaviors.physics.positionServo;
+  for(const f of [a,b]){drift(f.n,12,-3);f.root.gravity={x:1,y:2};}
+  for(let i=0;i<120;i++){
+    update(a.root,1/60);update(b.root,1/60);
+    assert.deepEqual(a.n.transform,b.n.transform);assert.deepEqual(a.n.behaviors.drift,b.n.behaviors.drift);
+  }
+  assert.equal(Object.hasOwn(copyBehavior({kind:'physics'}),'positionServo'),false);
+});
+test('position glide wins its channel and drift resumes with servo next pass',()=>{
+  const {n,root}=servoFixture();startMove(n,{kind:'moveTo',x:30,y:0,seconds:1,easing:'linear'});
+  update(root,0.5);near(n.transform.position.x,15);assert.equal(n.behaviors.drift,undefined);
+  update(root,0.5);near(n.transform.position.x,30);update(root,1/60);assert.ok(n.transform.position.x>30);
+  servoRun(root);near(n.transform.position.x,120);
+});
+test('moving parent relocates child before world servo steers back',()=>{
+  const {n,root}=servoFixture({positionServo:servoData({x:0,y:0})});drift(root,60,0);
+  update(root,1/60);near(root.transform.position.x,1);assert.ok(n.transform.position.x<0);
+  assert.ok(root.transform.position.x+n.transform.position.x>0);
+  root.behaviors.drift.vx=0;servoRun(root);near(root.transform.position.x+n.transform.position.x,0);
+});
+test('rotated scaled parent uses world velocity and acceleration caps',()=>{
+  const {n,root}=servoFixture();root.transform.rotation.z=Math.PI/2;root.transform.scale.x=2;
+  let prior=[0,0];
+  for(let i=0;i<900;i++){
+    update(root,1/60);const d=n.behaviors.drift,v=[-d.vy,2*d.vx];
+    assert.ok(Math.hypot(...v)<=120+1e-8);assert.ok(Math.hypot(v[0]-prior[0],v[1]-prior[1])*60<=360+1e-7);prior=v;
+  }
+  near(-n.transform.position.y,120);near(2*n.transform.position.x,0);
+});
+test('servo editor code parity detached capture recipes and independent births',()=>{
+  const s=createEditorState(),source=s.addNode('circle');source.id='servo-source';
+  const data={kind:'physics',positionServo:servoData()};assert.equal(s.attachBehavior(source,data),true);
+  data.positionServo.target.x=999;near(source.behaviors.physics.positionServo.target.x,120);
+  const captured=snapshotNode(source),saved=serializeScene(s.root);
+  source.behaviors.physics.positionServo.target.x=400;
+  near(captured.behaviors[0].positionServo.target.x,120);
+  const decoded=deserializeScene(saved,name=>new Node(name));
+  near(decoded.children[0].behaviors.physics.positionServo.target.x,120);
+  decoded.children[0].behaviors.physics.positionServo.target.x=500;
+  near(saved.world.children[0].behaviors[0].positionServo.target.x,120);
+  const owner=new Node('Owner'),root=world(owner);
+  owner.rules=[{id:'birth',when:{kind:'key',code:'KeyS',mode:'tapped'},then:spawnAction(captured)}];
+  runRules(root,[],true,{taps:['KeyS']});runRules(root,[],false,{taps:['KeyS']});
+  const first=root.children[1],second=root.children[2];servoRun(root);
+  near(first.transform.position.x,120);near(second.transform.position.x,120);
+  first.behaviors.physics.positionServo.target.x=900;
+  near(second.behaviors.physics.positionServo.target.x,120);near(captured.behaviors[0].positionServo.target.x,120);
+  const invalid=structuredClone(saved);invalid.world.children[0].behaviors[0].positionServo.strength=Infinity;
+  assert.throws(()=>validateProject(invalid));
+});
+test('servo exact deterministic replay across project serialization',()=>{
+  const {root}=servoFixture(),saved=serializeScene(root);
+  const copies=[0,1].map(()=>deserializeScene(saved,name=>new Node(name)));
+  for(let i=0;i<900;i++){
+    for(const tree of copies)update(tree,1/60);
+    assert.deepEqual(serializeScene(copies[0]),serializeScene(copies[1]));
+  }
+});
