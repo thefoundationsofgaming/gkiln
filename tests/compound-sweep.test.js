@@ -1191,3 +1191,21 @@ test('mounted part layer selector inherits overrides warns and matches code API'
   assert.equal('layer' in node.collisionParts[0],false);
   assert.equal(collisionLayerWarnings(state.root).length,0);
 });
+
+/** An admitted remote sibling must never donate a filtered contact's exit. */
+for(const edit of ['part membership','body permission']) test('part history hides exits after '+edit+' changes',()=>{
+  const {a,b,w}=partLayerScene();
+  b.collisionParts[0]={...part(5,100),layer:'Hidden'};
+  a.collidesWithLayers=['Hidden','Shield'];
+  collisionStep(w,1,true);near(a.transform.position.x,13);
+  if(edit==='part membership') b.collisionParts[1].layer='Default';
+  else a.collidesWithLayers=['Hidden'];
+  const pairs=collisionStep(w,0.1);
+  assert.equal(pairs.length,0);assert.equal(pairs.edges.ends.length,0);
+  assert.equal(pairs.collisionEdges.ends.length,0);
+});
+test('admitted part history still reports a real geometric exit',()=>{
+  const {a,w}=partLayerScene();collisionStep(w,1,true);
+  a.behaviors.drift.vx=-30;const pairs=collisionStep(w,0.1);
+  assert.equal(pairs.edges.ends.length,1);assert.equal(pairs.collisionEdges.ends.length,1);
+});
