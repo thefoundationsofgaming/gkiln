@@ -33,8 +33,15 @@ export function readOneWayPass(node) { return oneWayPasses.get(node) ?? 0; }
  * never acquire response. A fully clear body or an exhausted countdown expires.
  * @param {object[]} entries Final composed bodies. @param {function} admits Layer gate.
  */
-function finishOneWayPasses(entries, admits) {
-  for (const entry of entries) {
+function finishOneWayPasses(world, entries, admits) {
+  // A recipient can lose its last collider during play. No geometry means clear,
+  // not a countdown that silently stops advancing outside the collider list.
+  const byNode = new Map(entries.map(entry => [entry.node,entry]));
+  const nodes = [];
+  const visit = node => { nodes.push(node); node.children.forEach(visit); };
+  visit(world);
+  for (const node of nodes) {
+    const entry = byNode.get(node) ?? {node,shapes:[]};
     const remaining = oneWayPasses.get(entry.node);
     if (remaining === undefined) continue;
     const touching = entries.some(other => other.node !== entry.node
@@ -354,7 +361,7 @@ export function collectTouches(world, dt = 0) {
   }
   Object.defineProperty(pairs,'collisionEdges',{value:collisionEdges});
   impacts.delete(world);
-  finishOneWayPasses(entries,admits);
+  finishOneWayPasses(world,entries,admits);
   return pairs;
 }
 
