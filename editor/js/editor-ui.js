@@ -1,3 +1,4 @@
+import { actionEntries, pruneEmptyGroups } from '../../src/rule-authoring.js';
 import { scaleByError, queueActionError } from '../../src/systems/movement.js';
 import { TARGETED_ACTIONS } from '../../src/systems/action-targets.js';
 import { interpolateText } from '../../src/variables.js';
@@ -998,12 +999,12 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     const actions = [['changeColor', 'Change color'], ['destroy', 'Destroy'], ['stop', 'Stop'],
       ['reverse', 'Reverse'], ['push', 'Push'], ['spawn', 'Spawn'], ['moveBy', 'Move by'], ['moveTo', 'Move to'],
       ['rotateBy', 'Rotate by'], ['rotateTo', 'Rotate to'], ['scaleTo', 'Scale to'], ['scaleBy', 'Scale by'], ['cancelQueuedByLabel', 'Cancel queued by label'],
-      ['setVariable', 'Set variable'], ['changeVariable', 'Change variable'], ['appendVariable', 'Append to string']];
+      ['setVariable', 'Set variable'], ['changeVariable', 'Change variable'], ['appendVariable', 'Append to variable']];
     // Numeric-only actions never offer string targets. A rejected edit restores the UI.
     const definitions = api.listVariables();
     const typeOf = name => definitions.find(v => v.name === name)?.type ?? 'number';
     const literal = name => typeOf(name) === 'string' ? '' : 0;
-    const firstVariable = kind => definitions.find(v => kind === 'appendVariable' ? v.type === 'string' : kind !== 'changeVariable' || (v.type ?? 'number') === 'number')?.name ?? 'missing';
+    const firstVariable = kind => definitions.find(v => kind !== 'changeVariable' || (v.type ?? 'number') === 'number')?.name ?? 'missing';
     const defaultCondition = variable => ({ kind: typeOf(variable) === 'string' ? 'isExactly' : 'exactly', variable, value: literal(variable) });
     const sounds = listSounds(api.root);
     if (sounds.length || node.rules?.some(rule => rule.then.kind === 'playSound')) actions.push(['playSound', 'Play sound']);
@@ -1025,63 +1026,16 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       if (filter === 'tag') field('Other node tag (blank means any)', 'text', value.tag ?? '', tag => update({ tag }), panel);
     }
 
-    for (const rule of node.rules ?? []) {
-      const panel = doc.createElement('fieldset');
-      if (node.group) { const legend = doc.createElement('legend'); legend.textContent = 'Rule slot ' + (Number(rule.id.slice(5)) + 1) + ' (first available copy)'; panel.append(legend); }
-      const current = () => node.rules.find(entry => entry.id === rule.id);
-      const edit = patch => {
-        const noNumberTarget = patch.then?.kind === 'changeVariable' && !definitions.some(v => (v.type ?? 'number') === 'number');
-        const noStringTarget = patch.then?.kind === 'appendVariable' && !definitions.some(v => v.type === 'string');
-        const accepted = !noNumberTarget && !noStringTarget && api.addRule(node, { ...current(), ...patch });
-        if (!accepted) {
-          const attempted = patch.then ?? current().then;
-          assetHooks.error?.(queueActionError(attempted) || attempted.kind === 'scaleBy' && scaleByError(attempted)
-            || 'Invalid rule: use matching literal types. Change variable and numeric comparisons require numbers. Append requires a string variable and text.');
-          refresh();
-        }
-        return accepted;
-      };
-      select(panel, 'When', [['overlapBegins', 'Overlap begins'], ['overlapEnds', 'Overlap ends'], ['touch', 'Touches'], ['worldStart', 'When the world starts'], ['key', 'Key press'],
-        ['every', 'Every N seconds'], ['after', 'Once after N seconds']], rule.when.kind,
-        kind => edit({ when: ['overlapBegins', 'overlapEnds'].includes(kind) ? { kind, name: '' }
-          : kind === 'touch' ? { kind, target: 'anything' }
-          : kind === 'key' ? { kind, mode: 'held', code: '', label: '' }
-          : ['every', 'after'].includes(kind) ? { kind, seconds: 2 } : { kind } }));
-      if (['every', 'after'].includes(rule.when.kind)) {
-        field('Interval seconds', 'number', rule.when.seconds,
-          seconds => edit({ when: { ...current().when, seconds } }), panel);
+      function variableChoices(name, numbersOnly = false, stringsOnly = false) {
+        const variables = definitions.filter(v => (!numbersOnly || (v.type ?? 'number') === 'number') && (!stringsOnly || v.type === 'string')).map(v => [v.name, v.name]);
+        return variables.some(([key]) => key === name) ? variables : [...variables, [name, '(missing or incompatible) ' + name]];
       }
-      if (['overlapBegins', 'overlapEnds'].includes(rule.when.kind)) {
-        overlapFilter(panel, rule.when, patch => edit({ when: { ...current().when, ...patch } }));
-      }
-      if (rule.when.kind === 'touch') {
-        const target = rule.when.target;
-        const index = others.findIndex(other => other.id === target);
-        const selected = target === 'anything' ? 'anything' : index < 0 ? 'missing' : String(index);
-        const choices = [['anything', 'anything'], ...others.map((other, i) => [String(i), other.name || '(unnamed)'])];
-        if (selected === 'missing') choices.push(['missing', '(missing target)']);
-        select(panel, 'Target', choices, selected, value => {
-          if (value === 'missing') return false;
-          const other = others[Number(value)];
-          // Give a referenced node a stable ID only when needed, then save both in one edit.
-          if (other) other.id ??= crypto.randomUUID();
-          return edit({ when: { kind: 'touch', target: other?.id ?? 'anything' } });
-        });
-      }
-      if (rule.when.kind === 'key') {
-        const binder = doc.createElement('button');
-        binder.type = 'button';
-        binder.textContent = rule.when.label ? 'Recapture key: ' + rule.when.label : 'Press a key';
-        const updateKey = patch => edit({ when: { ...current().when, ...patch } });
-        bindKey(binder, (code, label) => updateKey({ code, label }));
-        panel.append(binder);
-        select(panel, 'Key mode', [['held', 'Held'], ['tapped', 'Tapped']],
-          rule.when.mode, mode => updateKey({ mode }));
-        if (rule.when.code) button(panel, 'Clear key', () => updateKey({ code: '', label: '' }));
-      }
+
+    /** Render leaf action fields once for both legacy actions and ordered sequences. */
+    function actionEditor(panel, rule, current, edit) {
       select(panel, 'Then', actions, rule.then.kind, kind => edit({ then: kind === 'spawn' ? api.makeSpawnAction(node)
         : kind === 'playSound' ? { kind, soundId: sounds[0]?.id ?? 'missing' }
-        : ['setVariable', 'changeVariable', 'appendVariable'].includes(kind) ? { kind, variable: firstVariable(kind), value: kind === 'appendVariable' ? '' : literal(firstVariable(kind)) }
+        : ['setVariable', 'changeVariable', 'appendVariable'].includes(kind) ? { kind, variable: firstVariable(kind), value: literal(firstVariable(kind)) }
         : kind === 'moveBy' ? { kind, dx: 0, dy: 0, seconds: 1, easing: 'linear' }
         : kind === 'moveTo' ? { kind, x: 0, y: 0, seconds: 1, easing: 'linear' }
         : kind === 'rotateBy' || kind === 'rotateTo' ? { kind, degrees: 0, seconds: 1, easing: 'linear' }
@@ -1103,85 +1057,12 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           edit({ then: value === '' ? then : { ...then, target: { kind: targetKind, value } } });
         }, panel);
       }
-      function variableChoices(name, numbersOnly = false, stringsOnly = false) {
-        const variables = definitions.filter(v => (!numbersOnly || (v.type ?? 'number') === 'number') && (!stringsOnly || v.type === 'string')).map(v => [v.name, v.name]);
-        return variables.some(([key]) => key === name) ? variables : [...variables, [name, '(missing or incompatible) ' + name]];
-      }
       if (['setVariable', 'changeVariable', 'appendVariable'].includes(rule.then.kind)) {
-        select(panel, 'Variable', variableChoices(rule.then.variable, rule.then.kind === 'changeVariable', rule.then.kind === 'appendVariable'), rule.then.variable,
+        select(panel, 'Variable', variableChoices(rule.then.variable, rule.then.kind === 'changeVariable'), rule.then.variable,
           variable => edit({ then: { ...current().then, variable, value: literal(variable) } }));
         const text = typeOf(rule.then.variable) === 'string';
-        field(rule.then.kind === 'appendVariable' ? 'Append template' : text ? 'Text literal' : 'Number', text ? 'text' : 'number', rule.then.value, value => edit({ then: { ...current().then, value } }), panel);
+        field(rule.then.kind === 'appendVariable' ? 'Append template' : text ? 'Text literal' : 'Number', text || rule.then.kind === 'appendVariable' ? 'text' : 'number', rule.then.value, value => edit({ then: { ...current().then, value } }), panel);
       }
-      // The outer mode combines group results and lone entries in list order.
-      select(panel, 'Condition mode', [['ALL', 'ALL conditions'], ['ANY', 'ANY condition']],
-        rule.conditionMode ?? 'ALL', conditionMode => edit({ conditionMode }));
-      /**
-       * Render one shallow condition unit through the shared validated rule API.
-       * A group starts with a real condition. Removing or moving its final member
-       * removes that unit, so the editor never creates a hidden empty group.
-       * @param {HTMLElement} host List container. @param {object[]} entries Units.
-       * @param {number|null} groupIndex Outer group position, or null at the top.
-       */
-      function conditionRows(host, entries, groupIndex = null) {
-        const save = change => {
-          const conditions = JSON.parse(JSON.stringify(current().conditions ?? []));
-          change(conditions, groupIndex === null ? conditions : conditions[groupIndex].conditions);
-          return edit({ conditions: conditions.filter(entry => entry.kind !== 'group' || entry.conditions.length) });
-        };
-        for (const [index, condition] of entries.entries()) {
-          const row = doc.createElement('div');
-          row.className = 'rule-condition';
-          if (condition.kind === 'group') {
-            const heading = doc.createElement('strong');
-            heading.textContent = 'Condition group ' + (index + 1);
-            row.append(heading);
-            select(row, 'Group mode', [['ALL', 'ALL in group'], ['ANY', 'ANY in group']],
-              condition.mode ?? 'ALL', mode => save((all, list) => { list[index].mode = mode; }));
-            conditionRows(row, condition.conditions, index);
-            button(row, 'Add variable condition to group', () => save((all, list) => {
-              list[index].conditions.push(defaultCondition(firstVariable('setVariable')));
-            }));
-            for (const kind of ['isTouching', 'isNotTouching']) button(row,
-              kind === 'isTouching' ? 'Add is touching to group' : 'Add is not touching to group',
-              () => save((all, list) => { list[index].conditions.push({ kind, filter: 'any' }); }));
-            button(row, 'Remove group', () => save((all, list) => { list.splice(index, 1); }));
-          } else {
-            const update = patch => save((all, list) => { list[index] = { ...list[index], ...patch }; });
-            if (['isTouching', 'isNotTouching'].includes(condition.kind)) {
-              select(row, 'Touch test', [['isTouching', 'is touching'], ['isNotTouching', 'is not touching']],
-                condition.kind, kind => update({ kind }));
-              overlapFilter(row, condition, update);
-            } else {
-              select(row, 'If variable', variableChoices(condition.variable), condition.variable,
-                variable => update(defaultCondition(variable)));
-              const text = typeOf(condition.variable) === 'string';
-              select(row, 'Comparison', text ? [['isExactly', 'is exactly']] : [['exactly', 'is exactly'], ['atLeast', 'is at least'], ['atMost', 'is at most']],
-                condition.kind, kind => update({ kind }));
-              field(text ? 'Compare text' : 'Compare number', text ? 'text' : 'number', condition.value, value => update({ value }), row);
-            }
-            button(row, 'Remove condition', () => save((all, list) => { list.splice(index, 1); }));
-            if (groupIndex !== null) button(row, 'Move out of group', () => save((all, list) => {
-              all.splice(groupIndex + 1, 0, list.splice(index, 1)[0]);
-            }));
-            else entries.forEach((entry, destination) => {
-              if (entry.kind === 'group') button(row, 'Move into group ' + (destination + 1), () => save((all, list) => {
-                const group = list[destination];
-                group.conditions.push(list.splice(index, 1)[0]);
-              }));
-            });
-          }
-          host.append(row);
-        }
-      }
-      conditionRows(panel, rule.conditions ?? []);
-      button(panel, 'Add variable condition', () => edit({ conditions: [...(current().conditions ?? []),
-        defaultCondition(firstVariable('setVariable'))] }));
-      for (const kind of ['isTouching', 'isNotTouching']) button(panel,
-        kind === 'isTouching' ? 'Add is touching condition' : 'Add is not touching condition',
-        () => edit({ conditions: [...(current().conditions ?? []), { kind, filter: 'any' }] }));
-      button(panel, 'Add condition group', () => edit({ conditions: [...(current().conditions ?? []),
-        { kind: 'group', mode: 'ALL', conditions: [{ kind: 'isTouching', filter: 'any' }] }] }));
       if (rule.then.kind === 'changeColor') field('Color', 'color', rule.then.color,
         color => edit({ then: { kind: 'changeColor', color } }), panel);
       if (rule.then.kind === 'push') for (const axis of ['vx', 'vy']) {
@@ -1299,9 +1180,207 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           }, panel);
         }
       }
+    }
+
+    // Drag state is editor-local. The drop calls the exact same public move as code.
+    let dragging = null;
+    function dragHandle(host, label, payload) {
+      if (node.group) return;
+      const handle = doc.createElement('button');
+      handle.type = 'button'; handle.textContent = label; handle.draggable = true;
+      handle.ondragstart = event => {
+        if (playing) { event.preventDefault(); return; }
+        event.stopPropagation(); dragging = payload;
+        event.dataTransfer?.setData('text/plain', label);
+        if (event.dataTransfer) event.dataTransfer.effectAllowed = 'move';
+      };
+      handle.ondragend = () => { dragging = null; };
+      host.append(handle);
+    }
+    function dropTarget(host, label, type, apply) {
+      if (node.group) return;
+      const target = doc.createElement('div');
+      target.className = 'rule-drop'; target.textContent = label;
+      target.setAttribute('aria-label', label);
+      target.style.borderTop = '1px dashed currentColor';
+      target.ondragover = event => {
+        if (!playing && dragging?.type === type) { event.preventDefault(); event.stopPropagation(); }
+      };
+      target.ondrop = event => {
+        event.preventDefault(); event.stopPropagation();
+        const payload = dragging; dragging = null;
+        if (!playing && payload?.type === type && apply(payload)) refresh();
+      };
+      host.append(target);
+    }
+
+    for (const [ruleIndex, rule] of (node.rules ?? []).entries()) {
+      dropTarget(section, 'Drop rule before ' + (ruleIndex + 1), 'rule', payload => api.moveRule(node, payload.index, ruleIndex));
+      const panel = doc.createElement('fieldset');
+      if (node.group) { const legend = doc.createElement('legend'); legend.textContent = 'Rule slot ' + (Number(rule.id.slice(5)) + 1) + ' (first available copy)'; panel.append(legend); }
+      dragHandle(panel, 'Drag rule ' + (ruleIndex + 1), { type: 'rule', index: ruleIndex });
+      const current = () => node.rules.find(entry => entry.id === rule.id);
+      const edit = patch => {
+        const noNumberTarget = patch.then?.kind === 'changeVariable' && !definitions.some(v => (v.type ?? 'number') === 'number');
+        const noStringTarget = patch.then?.kind === 'appendVariable' && !definitions.length;
+        const accepted = !noNumberTarget && !noStringTarget && api.addRule(node, { ...current(), ...patch });
+        if (!accepted) {
+          const attempted = patch.then ?? current().then;
+          assetHooks.error?.(queueActionError(attempted) || attempted.kind === 'scaleBy' && scaleByError(attempted)
+            || 'Invalid rule: use matching literal types. Change variable and numeric comparisons require numbers. Append requires text for strings or a finite number or template for numbers.');
+          refresh();
+        }
+        return accepted;
+      };
+      select(panel, 'When', [['overlapBegins', 'Overlap begins'], ['overlapEnds', 'Overlap ends'], ['touch', 'Touches'], ['worldStart', 'When the world starts'], ['key', 'Key press'],
+        ['every', 'Every N seconds'], ['after', 'Once after N seconds']], rule.when.kind,
+        kind => edit({ when: ['overlapBegins', 'overlapEnds'].includes(kind) ? { kind, name: '' }
+          : kind === 'touch' ? { kind, target: 'anything' }
+          : kind === 'key' ? { kind, mode: 'held', code: '', label: '' }
+          : ['every', 'after'].includes(kind) ? { kind, seconds: 2 } : { kind } }));
+      if (['every', 'after'].includes(rule.when.kind)) {
+        field('Interval seconds', 'number', rule.when.seconds,
+          seconds => edit({ when: { ...current().when, seconds } }), panel);
+      }
+      if (['overlapBegins', 'overlapEnds'].includes(rule.when.kind)) {
+        overlapFilter(panel, rule.when, patch => edit({ when: { ...current().when, ...patch } }));
+      }
+      if (rule.when.kind === 'touch') {
+        const target = rule.when.target;
+        const index = others.findIndex(other => other.id === target);
+        const selected = target === 'anything' ? 'anything' : index < 0 ? 'missing' : String(index);
+        const choices = [['anything', 'anything'], ...others.map((other, i) => [String(i), other.name || '(unnamed)'])];
+        if (selected === 'missing') choices.push(['missing', '(missing target)']);
+        select(panel, 'Target', choices, selected, value => {
+          if (value === 'missing') return false;
+          const other = others[Number(value)];
+          // Give a referenced node a stable ID only when needed, then save both in one edit.
+          if (other) other.id ??= crypto.randomUUID();
+          return edit({ when: { kind: 'touch', target: other?.id ?? 'anything' } });
+        });
+      }
+      if (rule.when.kind === 'key') {
+        const binder = doc.createElement('button');
+        binder.type = 'button';
+        binder.textContent = rule.when.label ? 'Recapture key: ' + rule.when.label : 'Press a key';
+        const updateKey = patch => edit({ when: { ...current().when, ...patch } });
+        bindKey(binder, (code, label) => updateKey({ code, label }));
+        panel.append(binder);
+        select(panel, 'Key mode', [['held', 'Held'], ['tapped', 'Tapped']],
+          rule.when.mode, mode => updateKey({ mode }));
+        if (rule.when.code) button(panel, 'Clear key', () => updateKey({ code: '', label: '' }));
+      }
+      // The outer mode combines group results and lone entries in list order.
+      select(panel, 'Condition mode', [['ALL', 'ALL conditions'], ['ANY', 'ANY condition']],
+        rule.conditionMode ?? 'ALL', conditionMode => edit({ conditionMode }));
+      /**
+       * Render recursive paths, not array slots captured from only one level.
+       * Content edits clone through addRule; position edits use shared moves.
+       * Removing a last member prunes empty ancestors in the same transaction.
+       * @param {HTMLElement} host Container. @param {object[]} entries Ordered data.
+       * @param {number[]} path Ancestor group indices, outer list by default.
+       */
+      function conditionRows(host, entries, path = []) {
+        const save = change => {
+          const conditions = JSON.parse(JSON.stringify(current().conditions ?? []));
+          let list = conditions;
+          for (const index of path) list = list[index].conditions;
+          change(conditions, list);
+          return edit({ conditions: pruneEmptyGroups(conditions) });
+        };
+        const move = (from, parent, to) => api.moveCondition(node, rule.id, from, parent, to);
+        for (const [index, condition] of entries.entries()) {
+          const here = [...path, index];
+          dropTarget(host, 'Drop entry before ' + here.map(part => part + 1).join('.'), 'condition', payload =>
+            payload.ruleId === rule.id && move(payload.path, path, index));
+          const row = doc.createElement('div');
+          row.className = 'rule-condition';
+          row.style.marginLeft = '12px';
+          row.style.borderLeft = '2px solid currentColor';
+          dragHandle(row, 'Drag entry ' + here.map(part => part + 1).join('.'), { type: 'condition', ruleId: rule.id, path: here });
+          if (condition.kind === 'group') {
+            const heading = doc.createElement('strong');
+            heading.textContent = 'Condition group ' + here.map(part => part + 1).join('.') + ' (depth ' + here.length + ')';
+            row.append(heading);
+            select(row, 'Group mode', [['ALL', 'ALL in group'], ['ANY', 'ANY in group']],
+              condition.mode ?? 'ALL', mode => save((all, list) => { list[index].mode = mode; }));
+            conditionRows(row, condition.conditions, here);
+            button(row, 'Add variable condition to group', () => save((all, list) => {
+              list[index].conditions.push(defaultCondition(firstVariable('setVariable')));
+            }));
+            for (const kind of ['isTouching', 'isNotTouching']) button(row,
+              kind === 'isTouching' ? 'Add is touching to group' : 'Add is not touching to group',
+              () => save((all, list) => { list[index].conditions.push({ kind, filter: 'any' }); }));
+            if (here.length < 8) button(row, 'Add nested group', () => save((all, list) => {
+              list[index].conditions.push({ kind: 'group', mode: 'ALL', conditions: [{ kind: 'isTouching', filter: 'any' }] });
+            }));
+            button(row, 'Remove group', () => save((all, list) => { list.splice(index, 1); }));
+          } else {
+            const update = patch => save((all, list) => { list[index] = { ...list[index], ...patch }; });
+            if (['isTouching', 'isNotTouching'].includes(condition.kind)) {
+              select(row, 'Touch test', [['isTouching', 'is touching'], ['isNotTouching', 'is not touching']],
+                condition.kind, kind => update({ kind }));
+              overlapFilter(row, condition, update);
+            } else {
+              select(row, 'If variable', variableChoices(condition.variable), condition.variable,
+                variable => update(defaultCondition(variable)));
+              const text = typeOf(condition.variable) === 'string';
+              select(row, 'Comparison', text ? [['isExactly', 'is exactly'], ['isNotExactly', 'is not exactly']] : [['exactly', 'is exactly'], ['atLeast', 'is at least'], ['atMost', 'is at most']],
+                condition.kind, kind => update({ kind }));
+              field(text ? 'Compare text' : 'Compare number', text ? 'text' : 'number', condition.value, value => update({ value }), row);
+            }
+            button(row, 'Remove condition', () => save((all, list) => { list.splice(index, 1); }));
+          }
+          if (!node.group) {
+            if (path.length) button(row, 'Move out of group', () => move(here, path.slice(0, -1), path.at(-1) + 1));
+            entries.forEach((entry, destination) => {
+              if (entry.kind === 'group' && destination !== index) button(row, 'Move into group ' + (destination + 1),
+                () => move(here, [...path, destination], entry.conditions.length));
+            });
+          }
+          host.append(row);
+        }
+        dropTarget(host, 'Drop entry at end of ' + (path.length ? path.map(part => part + 1).join('.') : 'conditions'), 'condition', payload =>
+          payload.ruleId === rule.id && move(payload.path, path, entries.length));
+      }
+      conditionRows(panel, rule.conditions ?? []);
+      button(panel, 'Add variable condition', () => edit({ conditions: [...(current().conditions ?? []),
+        defaultCondition(firstVariable('setVariable'))] }));
+      for (const kind of ['isTouching', 'isNotTouching']) button(panel,
+        kind === 'isTouching' ? 'Add is touching condition' : 'Add is not touching condition',
+        () => edit({ conditions: [...(current().conditions ?? []), { kind, filter: 'any' }] }));
+      button(panel, 'Add condition group', () => edit({ conditions: [...(current().conditions ?? []),
+        { kind: 'group', mode: 'ALL', conditions: [{ kind: 'isTouching', filter: 'any' }] }] }));
+      // Legacy single actions stay single until a maker adds another action.
+      const leaves = actionEntries(rule.then);
+      leaves.forEach((action, index) => {
+        dropTarget(panel, 'Drop action before ' + (index + 1), 'action', payload =>
+          payload.ruleId === rule.id && api.moveAction(node, rule.id, payload.index, index));
+        const actionHost = doc.createElement('div');
+        actionHost.className = 'rule-action';
+        dragHandle(actionHost, 'Drag action ' + (index + 1), { type: 'action', ruleId: rule.id, index });
+        const actionCurrent = () => ({ ...current(), then: actionEntries(current().then)[index] });
+        const actionEdit = patch => {
+          if (rule.then.kind !== 'sequence') return edit(patch);
+          const actions = actionEntries(current().then).slice();
+          actions[index] = patch.then;
+          return edit({ then: { kind: 'sequence', actions } });
+        };
+        actionEditor(actionHost, { ...rule, then: action }, actionCurrent, actionEdit);
+        if (leaves.length > 1) button(actionHost, 'Remove action ' + (index + 1), () => {
+          const actions = actionEntries(current().then).filter((entry, at) => at !== index);
+          return edit({ then: { kind: 'sequence', actions } });
+        });
+        panel.append(actionHost);
+      });
+      dropTarget(panel, 'Drop action at end', 'action', payload =>
+        payload.ruleId === rule.id && api.moveAction(node, rule.id, payload.index, leaves.length));
+      button(panel, 'Add action', () => edit({ then: { kind: 'sequence', actions: [
+        ...actionEntries(current().then), { kind: 'changeColor', color: node.shape?.color ?? '#000000' }] } }));
       button(panel, 'Remove rule', () => api.removeRule(node, rule.id));
       section.append(panel);
     }
+    dropTarget(section, 'Drop rule at end', 'rule', payload => api.moveRule(node, payload.index, node.rules.length));
     button(section, 'Add rule', () => api.addRule(node, {
       when: { kind: 'touch', target: 'anything' },
       then: { kind: 'changeColor', color: node.shape?.color ?? '#000000' },
