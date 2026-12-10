@@ -484,3 +484,38 @@ Open ground remains sensor-only shapes that touch without resolving, per-part
 mass, collision filtering by layer, impact-strength conditions, rotational sweep
 and joints. This section extends the prior no-gravity build without rewriting
 its historical rulings.
+
+
+## Sensor-only collision ruling
+
+December 10, 2026. Optional boolean sensor belongs to a physics behavior and to
+individual collisionParts rectangles. A body sensor overrides every part. A
+pair involving either sensor geometry detects normally but never separates,
+reflects Drift, damps friction, changes velocity or acts as an immovable wall.
+Gravity, Drift and authored movement continue without sensor response. Two
+sensors detect independently in both members' rules. Non-physics sensor parts
+are detection-only too. Mixed compounds choose response contacts and swept
+first impacts from solid-solid part pairs only, with existing stable ties and
+one correction per compound body pair. A penetrating sensor cannot suppress a
+solid sweep from another part. Missing or false flags retain old numerical
+behavior; absent fields remain absent in saved data. No schema bump is needed.
+
+Sensor sweeps observe the straight translation from captured frame-start
+geometry to the final position after solid resolution. They never enter the
+first-impact response queue or truncate remaining travel. A sensor before a
+blocking wall fires; one beyond the wall does not. This is the realized endpoint
+segment, not a reconstructed multi-impact path. Rotation and scale during the
+sweep retain the existing frozen-start limitation. isTouching observes inclusive
+final overlap. Collision edges compare frame-start contacts against final
+contacts plus swept crossings. A complete transient crossing fires a begin but
+does not latch touching or invent an end next frame, exactly like the existing
+swept-contact event contract. An overlap present at frame start and absent at
+frame end fires separatesFrom. Failed conditions still consume events.
+
+Physics sensor and Sensor part checkboxes write the same validated records as
+copyBehavior, attachBehavior and setCollisionParts. Queue caps, birth caps,
+spawn recipes, destruction retirement, tree and rule order, and the movement,
+collision, rules, render frame order are unchanged. Detection-only is useful
+for triggers, pickups and regions that react without becoming obstacles.
+Per-part mass, layer filtering, impact-strength conditions, rotational sweep,
+joints and one-way platforms remain open ground. No dependency is introduced.
