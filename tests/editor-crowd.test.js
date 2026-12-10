@@ -103,7 +103,7 @@ const snapshot = state => JSON.stringify(serializeScene(state.root));
 const seed = state => {
   state.createVariable('score',0);
   return { id:'source-rule', when:{kind:'worldStart'}, then:{kind:'changeColor',color:'#123456'},
-    conditions:[{kind:'group',mode:'all',conditions:[{kind:'atLeast',variable:'score',value:0}]}] };
+    conditions:[{kind:'group',mode:'ALL',conditions:[{kind:'atLeast',variable:'score',value:0}]}] };
 };
 
 test('rule copy freezes semantics and paste appends independently to every target', () => {
