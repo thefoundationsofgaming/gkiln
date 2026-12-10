@@ -5,8 +5,8 @@ import { TARGETED_ACTIONS } from '../../src/systems/action-targets.js';
 import { interpolateText } from '../../src/variables.js';
 import { listSounds } from '../../src/sounds.js';
 import { TOUCH_SPAWN_COOLDOWN } from '../../src/systems/rules.js';
-import { groupCenter, hitTest, marqueeNodes, parentDelta, transformGroup, screenToWorld, worldToScreen, zoomAt } from './workspace-tools.js';
-import { assignAsset, importAsset, listAssets, removeAsset, renameAsset, replaceAsset } from '../../src/assets.js';
+import { groupCenter, hitTest, marqueeNodes, parentDelta, transformGroup, screenToWorld, worldToScreen, zoomAt, worldToLattice, latticeToWorld } from './workspace-tools.js';
+import { assignAsset, importAsset, listAssets, removeAsset, renameAsset, replaceAsset, listAssetVersions, restoreAssetVersion } from '../../src/assets.js';
 
 /**
  * Convert two canvas points into a shape definition. Filled shapes use the
@@ -191,6 +191,27 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     rotationStep.title = 'Project rotation step in degrees, 0 disables rotation snap';
     toolbar.append(rotationStep);
   }
+  // These are project data, not view preferences. Changing them never moves nodes.
+  let gridType = toolbar.querySelector('#grid-type');
+  if (!gridType) {
+    gridType = doc.createElement('select'); gridType.id = 'grid-type';
+    gridType.setAttribute('aria-label', 'Grid type');
+    for (const value of ['square', 'isometric']) {
+      const option = doc.createElement('option'); option.value = value; option.textContent = value;
+      gridType.append(option);
+    }
+    toolbar.append(gridType);
+  }
+  let threshold = toolbar.querySelector('#node-snap-threshold');
+  if (!threshold) {
+    threshold = doc.createElement('input'); threshold.id = 'node-snap-threshold'; threshold.type = 'number';
+    threshold.min = '0'; threshold.step = 'any'; threshold.style.width = '5em';
+    threshold.setAttribute('aria-label', 'Node snap threshold in world units');
+    threshold.title = 'Node attraction in world units, 0 disables; hold Control to suppress';
+    toolbar.append(threshold);
+  }
+  gridType.onchange = () => { if (!playing && !drag) state.setEditorSettings({ gridType: gridType.value }); refreshTools(); };
+  threshold.onchange = () => { if (!playing && !drag) state.setEditorSettings({ nodeSnapThreshold: threshold.valueAsNumber }); refreshTools(); };
   toggle.title = 'Project snapping for creation, Move, paste and Rotate gestures';
   toggle.onclick = () => {
     if (!playing && !drag) state.setEditorSettings({ snapEnabled: !state.readEditorSettings().snapEnabled });
@@ -206,7 +227,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
   };
   const status = doc.querySelector('#tool-status');
   const help = doc.querySelector('#help');
-  const tools = { select: 'Click or Shift-click shapes, or drag empty space to select by rectangle.', move: 'Drag a shape to move it. Alt-drag to change its parent.',
+  const tools = { select: 'Click or Shift-click shapes, or drag empty space to select by rectangle.', move: 'Drag a shape to move it. Alt-drag to change its parent. Hold Control to suppress node snapping.',
     rotate: 'Drag a selection around its shared center to rotate it.', scale: 'Drag toward or away from the selection center to resize it.' };
   let tool = 'select';
   /** Keep toolbar, instructions and selection name in sync. */
@@ -218,6 +239,8 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     const settings = state.readEditorSettings();
     toggle.setAttribute('aria-pressed', String(settings.snapEnabled));
     spacing.value = settings.gridSize;
+    gridType.value = settings.gridType; threshold.value = settings.nodeSnapThreshold;
+    gridType.disabled = threshold.disabled = playing;
     rotationStep.value = settings.rotationStep;
     toggle.disabled = spacing.disabled = rotationStep.disabled = playing;
     const label = tool[0].toUpperCase() + tool.slice(1);
@@ -314,7 +337,22 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         edit.onclick = () => reopenDrawing(asset);
         row.append(edit);
       }
-      row.append(remove);
+      const versions = listAssetVersions(state.root, asset.id);
+      const history = doc.createElement('details');
+      const heading = doc.createElement('summary'); heading.textContent = 'History: ' + versions.length + ' snapshots (maximum 10)';
+      history.append(heading);
+      versions.forEach((snapshot, index) => {
+        const restore = doc.createElement('button'); restore.type = 'button';
+        restore.textContent = 'Restore snapshot ' + (index + 1) + ': ' + snapshot.name;
+        restore.disabled = playing || painter.active;
+        restore.onclick = () => {
+          if (playing || painter.active) return;
+          // One ordinary workspace edit; the history API preserves current content first.
+          if (restoreAssetVersion(state.root, asset.id, index)) { assetHooks.changed?.(); refresh(); }
+        };
+        history.append(restore);
+      });
+      row.append(history, remove);
       assetList.append(row);
     }
   }
@@ -1233,8 +1271,10 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     const p = point(e);
     const { start, pivot, poses } = drag;
     const delta = { x: p.x - start.x, y: p.y - start.y };
-    // Quantize each resulting parent-local origin through the same path as creation.
-    transformGroup(state, poses, pivot, { dx: delta.x, dy: delta.y, placement: true });
+    // Freeze target matrices before this sample. Both code and pointer use the
+    // same placement resolver, inside the already-open workspace transaction.
+    transformGroup(state, poses, pivot, { dx: delta.x, dy: delta.y,
+      placement: { suppressed: !!e.ctrlKey, entries: entries() } });
   }
   doc.addEventListener('pointermove', e => {
     if (playing || drag?.id !== e.pointerId) return;
@@ -1382,6 +1422,8 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     /** Lock controls and drop any unfinished drag while the live world plays. */
     refresh,
     painter,
+    /** Detached observations of the mounted gesture, for tests and tooling. */
+    get snapEvidence() { return { active: !!drag?.poses && tool === 'move', guides: drag?.poses && tool === 'move' ? state.snapGuides : [] }; },
     setPlaying(value) {
       painter.setPlaying(value);
       playing = value;
@@ -1394,6 +1436,27 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     },
     /** Paint the selection after the scene so the outline stays visible. */
     drawSelection(ctx) {
+      const settings = state.readEditorSettings();
+      // Square retains its existing uncluttered view. Diamond lines are an
+      // authoring overlay only, never runtime rendering or exported geometry.
+      if (settings.gridType === 'isometric') {
+        drawIsometricGrid(ctx, canvas, view, settings.gridSize);
+      }
+      if (drag?.poses && tool === 'move') {
+        ctx.save(); ctx.strokeStyle = '#83f6ef'; ctx.lineWidth = 1;
+        for (const guide of state.snapGuides) {
+          ctx.beginPath();
+          if (guide.axis === 'x') {
+            const x = worldToScreen(view, { x: guide.value, y: 0 }).x;
+            ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height);
+          } else {
+            const y = worldToScreen(view, { x: 0, y: guide.value }).y;
+            ctx.moveTo(0, y); ctx.lineTo(canvas.width, y);
+          }
+          ctx.stroke();
+        }
+        ctx.restore();
+      }
       if (drag?.marquee) {
         const a = worldToScreen(view, drag.marquee.start);
         const b = worldToScreen(view, drag.marquee.end);
@@ -1435,4 +1498,27 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       }
     },
   };
+}
+
+/**
+ * Draw both families of diamond lines in screen space. The visible lattice
+ * range comes from inverse camera corners, so pan and zoom never move anchors.
+ * Very dense views sample lines to bound drawing work, not snapping precision.
+ * @param {object} ctx Canvas context. @param {object} canvas Pixel dimensions.
+ * @param {object} view Editor camera. @param {number} size World cell size.
+ */
+export function drawIsometricGrid(ctx, canvas, view, size) {
+  const corners = [[0,0], [canvas.width,0], [0,canvas.height], [canvas.width,canvas.height]]
+    .map(([x,y]) => worldToLattice(screenToWorld(view, { x,y }), size));
+  const lowU = Math.floor(Math.min(...corners.map(p => p.u))), highU = Math.ceil(Math.max(...corners.map(p => p.u)));
+  const lowV = Math.floor(Math.min(...corners.map(p => p.v))), highV = Math.ceil(Math.max(...corners.map(p => p.v)));
+  const stride = Math.max(1, Math.ceil(Math.max(highU-lowU, highV-lowV) / 500));
+  const line = (a,b) => {
+    a = worldToScreen(view, latticeToWorld(a,size)); b = worldToScreen(view, latticeToWorld(b,size));
+    ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y);
+  };
+  ctx.save(); ctx.strokeStyle = 'rgba(131,246,239,.16)'; ctx.lineWidth = 1; ctx.beginPath();
+  for (let u = Math.ceil(lowU/stride)*stride; u <= highU; u += stride) line({ u,v:lowV },{ u,v:highV });
+  for (let v = Math.ceil(lowV/stride)*stride; v <= highV; v += stride) line({ u:lowU,v },{ u:highU,v });
+  ctx.stroke(); ctx.restore();
 }
