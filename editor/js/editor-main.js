@@ -477,7 +477,7 @@ loop.start();
  */
 export function inspectCreationSession() {
   return { project: serializeScene(state.root, projectName),
-    painter: ui.painter.evidence, view: { ...view },
+    painter: ui.painter.evidence, snapping: ui.snapEvidence, view: { ...view },
     workspace: { canUndo: history.canUndo, canRedo: history.canRedo, gesture } };
 }
 
