@@ -283,3 +283,59 @@ Explicit catalog overwrites still append their previous state. Restore and
 plain-image replacement invalidate any live browser surface so cached pixels
 can never hide the restored portable content. This clarifies the live painting
 seam without changing the separate brush and workspace undo boundaries.
+
+## Observable shared choreography
+
+December 10, 2026. The live queue inspector is read-only except for cancel by
+exact label. It reads a detached shared API snapshot, not the private runtime
+map. Each channel shows the active action, elapsed and remaining play seconds,
+progress and waiting FIFO entries with labels, timing, easing and loop flags.
+Its display clock stays awake while simulation is paused. It works against the
+disposable tree in both players, never the preserved authoring tree. Cancel
+uses the existing ruling: remove matching waiting entries across channels and
+suppress re-entry of matching active loops, but finish that active turn.
+Editing and reordering live work remain open ground.
+
+An optional node queueDepthLimit is a nonnegative safe integer. Absent means
+unlimited. The same setting independently caps each channel's waiting entries;
+the running segment never consumes a slot. A new enqueue at the cap is rejected
+before mutation. Boolean helpers return false; enqueueMove returns an explicit
+accepted/reason receipt. The inspector retains the latest rejection per channel,
+including rule dispatch and automatic loop re-entry. Re-entry is an ordinary
+tail enqueue: when full, that turn finishes and its next turn is rejected, not
+silently admitted beyond the cap. Replacement still discards its channel plan.
+Lowering a cap preserves already accepted work and prevents further waiting
+admission until there is room. A zero cap permits running work but no waiting.
+Distinct settings for different channels remain open ground.
+
+Sequence presets are project-level plain identity/name/actions records. Rules
+store an identity reference, not a copied action list. Editing that definition
+changes future firings of every reference; already accepted segments keep their
+captured definitions. A preset is a nonempty ordered list of existing leaf
+actions, excluding run preset and sequence wrappers. Nesting and cycles reject
+plainly before authoring mutation. Deletion is blocked while any authored rule
+refers to the identity, including captured spawn templates in the scene or
+catalog. This avoids silently changing a game through dangling references.
+The preset panel reuses a selected source rule's visual action controls for
+creation and editing rather than inventing another action language. Loading a
+preset into that source is an explicit inline editing copy; other references
+stay shared. Preset parameters, folders and separate import/export are open.
+
+Every action leaf can carry the existing exact-name or tag selector. No selector
+means the actor, preserving old data; unresolved selectors silently skip that
+step. Matches use the shared tree-order resolver, including duplicate names and
+tags. Each resolved target uses its own local channels and cap. A sequence
+expands after one firing gate and dispatches leaves in list order without
+waiting for earlier motion to finish. This is enqueue order, not completion
+order. Relative transforms remain recipient-local; targeting never reparents,
+rewrites an ancestor transform or converts local endpoints into world space.
+A target on run preset supplies a default only to leaves without a target.
+Project-wide variable and sound effects run once per resolved recipient when
+explicitly targeted. Untargeted spawn retains its existing touch-anchor behavior.
+Completion-ordered waits and rule-time target expressions remain open ground.
+
+Optional fields fit the existing project envelope. Absent presets mean none;
+absent caps mean unlimited; absent targets preserve previous behavior. Runtime
+queue identities, clocks and rejection observations never serialize. Visual
+controls and code use the same authoring, admission, snapshot and cancellation
+APIs. No additional dependency or separate choreography registry is introduced.
