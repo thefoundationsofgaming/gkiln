@@ -112,6 +112,16 @@ export function validateProject(project) {
           || assetIds.has(asset.id) || typeof asset.name !== 'string' || !asset.name.trim()
           || !isImageDataURL(asset.dataURL)) throw new Error('Invalid image asset record.');
       if (asset.drawing !== undefined) validateDrawing(asset.drawing);
+      // History is optional for older projects and contains only full content.
+      if (asset.versions !== undefined) {
+        if (!Array.isArray(asset.versions) || asset.versions.length > 10) throw new Error('Invalid asset history.');
+        for (const snapshot of asset.versions) {
+          if (!object(snapshot) || typeof snapshot.name !== 'string' || !snapshot.name.trim()
+              || !isImageDataURL(snapshot.dataURL) || Object.keys(snapshot).some(key =>
+                !['name', 'dataURL', 'drawing'].includes(key))) throw new Error('Invalid asset snapshot.');
+          if (snapshot.drawing !== undefined) validateDrawing(snapshot.drawing);
+        }
+      }
       assetIds.add(asset.id);
     }
   }
