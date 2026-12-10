@@ -263,7 +263,7 @@ export function moveTo(world, id, { x, y, seconds, easing = 'linear', target, qu
  * Turn by signed degrees without wrapping, allowing multi-turn spins.
  * @param {object} world Play tree.
  * @param {string} id Stable owner ID.
- * @param {{degrees:number,seconds:number,easing?:string,queued?:boolean}} options Settings.
+ * @param {{degrees:number,seconds:number,easing?:string}} options Settings.
  * @returns {boolean} Whether accepted by the shared rule core.
  */
 export function rotateBy(world, id, { degrees, seconds, easing = 'linear', target }) {
