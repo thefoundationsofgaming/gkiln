@@ -3758,3 +3758,84 @@ rotational volume. No new events are added.
 Open ground: hinges, motors, limit bounce, rotational sweep, spawn-recipe
 joints, per-part mass flowing into joints, center of mass, joint torque and
 residual-time multi-impact integration. Hinges and motors are not in this build.
+
+
+## Hinged doors and torque-carrying pins
+
+December 10, 2026. A HINGE holds two composed attachment points together while
+allowing them to turn. This is the first torque-carrying joint: distance and
+slider joints stay torque-free. The purpose is a door that actually swings,
+not a rotation animation disguised as a physical joint.
+
+In the Palette, create a door and a static wall or pin. In the door Inspector,
+add Physics and enable Angular response. Spin is radians per second. Leave the
+wall without Physics for an immovable endpoint. In Joints, choose Add hinge
+joint or HINGE in Joint kind. Select each endpoint's node (or one fixed world
+point) and edit its local X/Y anchor offsets. Offsets follow all parent
+transforms, not just translation. Put the moving origin at or near the hinge
+point for the most faithful door pattern. With no center-of-mass model, a far
+offset origin can wobble as projection and rotation interact.
+
+Minimum angle degrees and Maximum angle degrees are independently blankable.
+Blank means unbounded; both blank means free swing. Limits measure B relative
+to A from the authored initial pose, so the door as built starts at zero.
+Positive rotation is clockwise on Canvas. Equal minimum and maximum deliberately
+lock the hinge. Minimum greater than maximum rejects instead of swapping.
+The selected gizmo shows both anchors and an allowed-swing arc wedge when a
+bound exists. Stops clamp outward angle and outward relative spin, never bounce
+or drive. Inward rotation is always allowed. Both angular bodies share a stop
+by inverse origin inertia; nonphysics and angular-off endpoints do not rotate.
+
+Code uses the same validated state API as the panel:
+
+~~~js
+import { addJoint, setJoints, jointPoints, hingeAngles } from './src/joints.js';
+
+// addJoint, including state.addJoint, accepts authored angle limits in degrees.
+const pin = addJoint(world, {
+  name: 'Door pin', kind: 'HINGE',
+  a: { nodeId: wall.id, x: 0, y: 0 },
+  b: { nodeId: door.id, x: 0, y: 0 },
+  minAngle: 0, maxAngle: 90
+});
+// An editor state exposes state.addJoint(definition) and state.setJoints(list).
+// Accepted records and setJoints use radians, like stored node rotations.
+setJoints(world, world.joints.map(j => j.name === pin.name
+  ? { ...j, maxAngle: Math.PI / 3 } : j));
+const anchors = jointPoints(world, world.joints[0]);
+const turn = hingeAngles(world, world.joints[0]); // angle and base, in radians
+~~~
+
+The accepted record stores referenceAngle in radians, capturing the authored
+initial B-minus-A pose. Keep it when editing a saved hinge so changing its stops
+does not silently re-zero it. Omitting it on a newly accepted record captures
+the current authored pose. Turns are unwrapped signed rotation coordinates;
+ancestor reflections reverse descendant turns. This is not affine shear's
+polar-decomposed orientation. Project serialization, snapshots of the affected
+nodes and captured node templates retain angular data. Project-level hinges
+roundtrip through the same codec; spawn recipes do not carry cross-instance
+joint links. Add a hinge after spawning when concrete live node identities exist.
+
+HINGE is RIGID only. Eight fixed authored-order visits correct 80 percent of
+anchor separation per visit, with whole-node inverse-mass sharing. Correction
+impulse is body mass times actual world displacement divided by the step.
+Its cross product with anchor minus world origin goes through the same origin
+inertia and reflected-parent angular response as collision. Contributions are
+summed across those visits and the hinge endpoint's spin change is clamped to
+twenty radians per second once per step. Angular-off endpoints translate only.
+A free hinge applies no angular stop or damping. Correction torque can still
+change spin when the anchor is away from the origin. Gravity adds no torque.
+
+All joints share the same 64-entry cap, unique names, atomic validation,
+destroy retirement and identity-reuse guard. Same-body and both-immovable
+hinges are warned no-ops. A nonphysics endpoint is an immovable anchor. Joint
+translation still uses whole-node mass; per-part collision mass does not select
+a joint's mass. Inertia continues to use the existing origin formula. Rigid
+projection is partial and residual error is honest. Collision runs after
+projection and retains final positional authority. Joints do not suppress
+contacts, layer gates, sensors or one-way platforms. Existing projects without
+hinges remain unchanged; no schema bump or dependency is introduced.
+
+Open ground: motors, SPRING hinge, limit bounce, rotational sweep, spawn-recipe
+joints, per-part mass in joint translation, center of mass, joint torque beyond
+hinges and residual-time multi-impact integration.
