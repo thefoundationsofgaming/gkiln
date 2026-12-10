@@ -1,3 +1,4 @@
+import { validateDrawing } from '../../src/drawing.js';
 import { actionEntries } from '../../src/rule-authoring.js';
 import { readEditorSettings } from './workspace-tools.js';
 import { copyActionTarget, TARGETED_ACTIONS } from '../../src/systems/action-targets.js';
@@ -110,6 +111,7 @@ export function validateProject(project) {
       if (!object(asset) || typeof asset.id !== 'string' || !asset.id.trim()
           || assetIds.has(asset.id) || typeof asset.name !== 'string' || !asset.name.trim()
           || !isImageDataURL(asset.dataURL)) throw new Error('Invalid image asset record.');
+      if (asset.drawing !== undefined) validateDrawing(asset.drawing);
       assetIds.add(asset.id);
     }
   }
