@@ -974,20 +974,21 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       if (kind === 'physics') {
 
         // Plain nested data, shared with attachBehavior and project validation.
+        // Read the latest record on every edit: sibling fields remain mounted.
         const servo = behavior.positionServo ?? {enabled:false,target:{x:0,y:0},speed:120,strength:360};
         const servoLabel = doc.createElement('label'), servoToggle = doc.createElement('input');
         servoToggle.type = 'checkbox'; servoToggle.checked = servo.enabled;
         servoToggle.setAttribute('aria-label','Position servo'); servoToggle.disabled = playing;
         servoLabel.textContent = 'Position servo'; servoLabel.append(servoToggle); section.append(servoLabel);
         servoToggle.onchange = () => {
-          if (!playing) api.attachBehavior(node,{...node.behaviors[kind],positionServo:{...servo,enabled:servoToggle.checked}});
+          if (!playing) api.attachBehavior(node,{...node.behaviors[kind],positionServo:{...(node.behaviors[kind].positionServo ?? servo),enabled:servoToggle.checked}});
           refresh();
         };
         if (behavior.positionServo) {
           for (const axis of ['x','y']) field('Servo target '+axis.toUpperCase()+' world', 'number', servo.target[axis], value =>
-            api.attachBehavior(node,{...node.behaviors[kind],positionServo:{...servo,target:{...servo.target,[axis]:value}}}),section);
+            api.attachBehavior(node,{...node.behaviors[kind],positionServo:{...node.behaviors[kind].positionServo,target:{...node.behaviors[kind].positionServo.target,[axis]:value}}}),section);
           for (const key of ['speed','strength']) field('Servo '+key,'number',servo[key],value =>
-            api.attachBehavior(node,{...node.behaviors[kind],positionServo:{...servo,[key]:value}}),section);
+            api.attachBehavior(node,{...node.behaviors[kind],positionServo:{...node.behaviors[kind].positionServo,[key]:value}}),section);
         }
         const servoHelp = doc.createElement('p');
         servoHelp.textContent = 'World target in transform units, speed in units per second (120), strength in units per second squared (360). A moving parent carries the child first; the servo fights back within its caps. Excess pushes yield then return. No torque. Position glides win. Code: state.attachBehavior(node, {...node.behaviors.physics, positionServo:{enabled:true,target:{x:300,y:200},speed:120,strength:360}}); The selected target marker is display-only, like hinge gizmos.';
