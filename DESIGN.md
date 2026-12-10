@@ -1216,3 +1216,64 @@ reachable-final-step wording is superseded: landing converges to floating-point
 tolerance without a position snap or instant velocity reset. Hold has no
 intentional equilibrium offset. Deterministic varying-step regressions cover
 abrupt duration changes as well as the ordinary fixed-step profile.
+
+
+## Slider speed motor ruling
+
+December 10, 2026. Optional motorEnabled, motorSpeed and motorStrength live on
+the SLIDER joint record, not on a separate MOTOR kind. Missing enabled means
+o drive; missing speed means zero; missing strength uses 360 world units per
+second squared. Enabled is boolean, speed finite signed world units per second,
+and explicit strength positive finite. Authoring and storage use the same
+world units without conversion, unlike hinge degrees authored and radians stored.
+
+Travel remains the signed dot of composed B anchor minus A anchor with the
+normalized composed A-local axis. It is not measured from a captured reference
+pose. Positive speed increases that B-minus-A coordinate. One motor kick per
+movement pass approaches relative axial Drift with strength times play seconds
+as its acceleration cap. The existing normalized inverse whole-node masses
+share the change: A receives minus change times its inverse-mass fraction and B
+plus change times its fraction. A world point, nonphysics node or unrepresentable
+endpoint has zero inverse mass, leaving the movable endpoint the full change.
+No per-part mass or center of mass is introduced.
+
+Stops outrank outward motor drive before integration and in the existing
+post-movement projection. A pressed motor holds without repeated motor-induced
+overshoot, jitter or creep; inward reversal remains free. Motor writes are
+translation-only axial Drift, never transverse velocity, spin or torque. RIGID
+rails retain their eight transverse corrections; SPRING rails retain soft
+transverse response. Missing or disabled motor fields leave the prior numerical
+path bit-identical, without materializing a hidden motor.
+
+Joint forces still precede gravity, then parent-before-child linear behaviors,
+spin and glides. A position servo steers Drift immediately before each node's
+linear behavior loop. An endpoint servo and a slider motor therefore fight
+through their ordinary acceleration caps with no special case. The rail
+constrains their fight after movement; glides still own their channel and
+collision has final authority even over an incompatible rail or stop. Traction
+remains a contact effect and may turn slider-driven translation into spin; the
+slider motor itself remains torque-free.
+
+setJointMotorSpeed now has optional jointKind HINGE or SLIDER, default HINGE.
+jointMotorSpeedAction(speed,{jointKind:'SLIDER',on}) accepts world units per
+second; legacy hinge leaves and their radians storage remain unchanged. Every
+live joint of the chosen kind attached to either endpoint of the exact firing
+actor is written in joint order. Absent on preserves an existing enabled state,
+true enables and false disables while storing the required speed. First use on
+a joint with no motor fields creates enabled true and default strength, unless
+on explicitly disables it. Zero speed brakes relative axial velocity to zero,
+not to a remembered position. In-place writes preserve strength, stops, bindings
+and order; retired endpoint identities cannot be revived. Rules run after
+motion, so the effect begins next movement pass. No match warns once per firing.
+
+The slider panel and code share joint validation and world units. Toggle, speed
+and optional strength follow hinge controls. The signed rail drive arrow is
+display-only, like the hinge arrow; it has no drag handler. The Rules panel
+chooses the kind and labels its units through the same action helper. Capture
+and spawn recipes preserve slider motor fields as detached plain data and
+remap internal endpoint identities for each newborn assembly.
+
+Open ground: a separate MOTOR kind, joint name selectors, limit bounce,
+rotational sweep, per-part mass in joints, center of mass, rest and sleep,
+rolling resistance, setServoTarget rules action and local-space servo targets.
+Zero dependencies are added.
