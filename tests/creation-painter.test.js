@@ -72,3 +72,68 @@ test('scene session flushes one workspace entry regardless of brush edits',()=>{
 test('save boundary ends one transaction and permits the next session',()=>{let ends=0;const tx=paintTransaction({endGesture(){ends++;}});tx.begin();tx.end();tx.begin();tx.end();assert.equal(ends,2);assert.equal(tx.active,false);});
 test('identical authored inputs produce identical retained data and render records',()=>{const build=()=>{const s=session();s.stroke(ink());s.addLayer('Top');s.stroke(ink('Ellipse'));s.moveLayer(1,0);s.undo();s.redo();const out=surface();return {drawing:s.drawing,records:renderDrawing(out.ctx,s.drawing,()=>surface().canvas)};};assert.deepEqual(build(),build());});
 test('all layer controls have code API parity without DOM state',()=>{const s=session();for(const method of ['selectLayer','addLayer','removeLayer','moveLayer','renameLayer','setLayerVisible','stroke','undo','redo','end'])assert.equal(typeof s[method],'function');s.addLayer('Ink');s.selectLayer(1);s.renameLayer(1,'Lines');s.setLayerVisible(1,false);s.moveLayer(1,0);s.removeLayer(1);assert.equal(s.drawing.layers[0].name,'Lines');});
+
+
+import { mountCreationPainter } from '../editor/js/creation-painter.js';
+/**
+ * A deterministic DOM seam for the real mounted controller. These tests execute
+ * its actual control callbacks and pointer listeners, without a browser engine
+ * or pixel decoder. Canvas calls remain observable render records.
+ */
+function mountedPainter() {
+  const ids=new Map(),all=[];
+  const doc={querySelector(selector){return selector==='.toolbar'?toolbar:ids.get(selector.slice(1))??null;},createElement(tag){return element(tag);},addEventListener(){}};
+  function element(tag) {
+    const listeners=new Map(),e={tagName:tag,style:{},children:[],ownerDocument:doc,open:false,inert:false,
+      append(...items){for(const child of items){this.children.push(child);if(child&&typeof child==='object')child.parentElement=this;}},
+      replaceChildren(...items){this.children=[];this.append(...items);},setAttribute(key,value){this[key]=value;},
+      remove(){},addEventListener(type,fn){const f=listeners.get(type)??[];f.push(fn);listeners.set(type,f);},
+      emit(type,event={}){for(const fn of listeners.get(type)??[])fn({pointerId:7,button:0,clientX:100,clientY:100,preventDefault(){},stopImmediatePropagation(){},...event});},
+      getBoundingClientRect(){return {left:0,top:0,width:this.width??128,height:this.height??128};},
+      setPointerCapture(){},focus(){},show(){this.open=true;},showModal(){this.open=true;},close(){this.open=false;},
+      toDataURL(){return png;},
+    };
+    Object.defineProperty(e,'id',{get(){return this._id;},set(value){this._id=value;ids.set(value,this);}});
+    if(tag==='canvas'){const out=surface();e.width=e.height=128;out.ctx.canvas=e;e.getContext=()=>out.ctx;}
+    all.push(e);return e;
+  }
+  doc.body=element('body');const toolbar=element('nav'),palette=element('section'),tree=element('ul'),inspector=element('div'),viewport=element('canvas');
+  palette.id='palette';tree.id='tree';inspector.id='inspector';viewport.id='viewport';viewport.width=960;viewport.height=600;
+  const assetImport=element('button');assetImport.id='asset-import';palette.append(assetImport);
+  const {root,node,asset}=fixture();node.transform.position.x=100;node.transform.position.y=100;replaceDrawing(root,asset.id,readDrawing(null),png);
+  let begins=0,ends=0,changes=0;const errors=[];
+  const api=mountCreationPainter(doc,{root,selection:node},{view:{x:0,y:0,zoom:1},active:()=>true,beginGesture(){begins++;},endGesture(){ends++;},changed(){changes++;},error(message){errors.push(message);}});
+  return {api,root,node,asset,viewport,inspector,palette,tree,all,errors,
+    counts:()=>({begins,ends,changes}),button:text=>all.filter(e=>e.tagName==='button'&&e.textContent===text).at(-1),
+    panel:()=>all.find(e=>e.tagName==='canvas'&&e!==viewport)};
+}
+function gesture(canvas,a={x:100,y:100},b={x:110,y:110}) {canvas.emit('pointerdown',{clientX:a.x,clientY:a.y});canvas.emit('pointermove',{clientX:b.x,clientY:b.y});canvas.emit('pointerup',{clientX:b.x,clientY:b.y});}
+
+test('mounted scene and panel pointer doors share the actual brush session',async()=>{
+  const m=mountedPainter();await m.api.beginScene(m.node);assert.deepEqual(m.errors,[]);
+  assert.equal(m.inspector.inert,true);gesture(m.viewport);gesture(m.panel(),{x:20,y:30},{x:40,y:50});
+  assert.equal(m.api.session.length,2);assert.equal(m.root.assets[0].drawing.layers[0].strokes.length,2);
+  assert.deepEqual(m.api.session.drawing.layers[0].strokes[0].points[0],{x:64,y:64});
+  await m.button('Undo drawing').onclick();assert.equal(m.root.assets[0].drawing.layers[0].strokes.length,1);
+  await m.button('Redo drawing').onclick();assert.equal(m.root.assets[0].drawing.layers[0].strokes.length,2);
+  m.api.stop();m.api.stop();assert.deepEqual(m.counts(),{begins:1,ends:1,changes:0});assert.equal(m.inspector.inert,false);
+});
+test('mounted panel save keeps drafts detached and resets brush history',async()=>{
+  const m=mountedPainter(),before=JSON.stringify(m.root.assets);await m.api.openAsset(m.root.assets[0]);
+  gesture(m.panel(),{x:10,y:10},{x:30,y:30});await m.button('Add layer').onclick();
+  assert.equal(JSON.stringify(m.root.assets),before);assert.equal(m.api.session.length,2);
+  await m.button('Save drawing').onclick();assert.equal(m.root.assets[0].id,m.asset.id);
+  assert.equal(m.root.assets[0].drawing.layers.length,2);assert.equal(m.api.session.length,0);
+  assert.deepEqual(m.counts(),{begins:0,ends:0,changes:1});assert.deepEqual(m.errors,[]);
+});
+test('mounted scene save ends exactly one workspace boundary and brush session',async()=>{
+  const m=mountedPainter();await m.api.beginScene(m.node);gesture(m.viewport);
+  await m.button('Save drawing').onclick();assert.equal(m.api.active,false);assert.equal(m.api.session,null);
+  assert.deepEqual(m.counts(),{begins:1,ends:1,changes:0});m.api.stop();assert.equal(m.counts().ends,1);
+});
+test('mounted cancellation removes live preview without making a stroke entry',async()=>{
+  const m=mountedPainter();await m.api.beginScene(m.node);
+  m.viewport.emit('pointerdown');m.viewport.emit('pointermove',{clientX:110});
+  assert.equal(m.root.assets[0].drawing.layers[0].strokes.length,1);
+  m.viewport.emit('pointercancel');assert.equal(m.root.assets[0].drawing.layers[0].strokes.length,0);assert.equal(m.api.session.length,0);
+});
