@@ -65,7 +65,7 @@ export function hitTest(view, pointer, entries) {
     const { x, y } = row.matrix.inverse().transformPoint(world);
     if (shape?.kind === 'circle' && Math.hypot(x, y) <= shape.r) return row;
     const box = row.bounds ?? (shape?.kind === 'rect' ? shape : null);
-    if (box && Math.abs(x) <= box.w / 2 && Math.abs(y) <= box.h / 2) return row;
+    if (box && Math.abs(x-(box.cx ?? 0)) <= box.w / 2 && Math.abs(y-(box.cy ?? 0)) <= box.h / 2) return row;
   }
 }
 
@@ -77,7 +77,8 @@ export function nodeBounds({ node, bounds, matrix: { a, b, c, d, e, f } }) {
     : box ? (Math.abs(a) * box.w + Math.abs(c) * box.h) / 2 : 0;
   const h = s?.kind === 'circle' ? s.r * Math.hypot(b, d)
     : box ? (Math.abs(b) * box.w + Math.abs(d) * box.h) / 2 : 0;
-  return { left: e - w, right: e + w, top: f - h, bottom: f + h };
+  const x=e+a*(box?.cx ?? 0)+c*(box?.cy ?? 0), y=f+b*(box?.cx ?? 0)+d*(box?.cy ?? 0);
+  return { left: x - w, right: x + w, top: y - h, bottom: y + h };
 }
 
 /** Return nodes whose complete world bounds fit between two world points. */
