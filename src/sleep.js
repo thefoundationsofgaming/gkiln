@@ -18,7 +18,13 @@ let jointEdges = () => [];
  */
 export function registerSleepJoints(reader) { jointEdges=reader; }
 const dynamic = node => node?.behaviors?.physics?.kind === 'physics';
-const samePair = (pair,a,b) => pair[0]===a && pair[1]===b || pair[0]===b && pair[1]===a;
+function addPair(index,a,b) {
+  if(!index.has(a))index.set(a,new Set());
+  if(!index.has(b))index.set(b,new Set());
+  index.get(a).add(b);index.get(b).add(a);
+}
+function pairIndex(pairs) {const index=new Map();for(const [a,b] of pairs)addPair(index,a,b);return index;}
+const hasPair=(index,a,b)=>index.get(a)?.has(b) === true;
 
 /**
  * Rebuild adjacency from today's joints and the latest admitted resting
@@ -55,8 +61,8 @@ function wakeOne(node,reason,reset=true) {
  * Mixed awake/sleep groups become wholly awake before any response shares.
  * Only explicit wakes reset all members; waiting for a peer retains rest.
  */
-function reconcile(f) {
-  const edges=graph(f),seen=new Set();
+function reconcile(f,edges=graph(f)) {
+  const seen=new Set();
   for (const node of edges.keys()) {
     if (seen.has(node)) continue;
     const group=component(node,edges);group.forEach(n=>seen.add(n));
@@ -139,7 +145,9 @@ function driving(node,hasGlide) {
 export function beginSleepFrame(world,dt,hasGlide=()=>false) {
   const previous=frames.get(world), rows=[],present=new Set(),activeNodes=new Set();
   const f={world,rows,dt,integrated:0,skipped:0,contacts:[],activeNodes,
-    previous:previous?.contacts ?? [],resting:previous?.resting ?? [],present,index:new Map()};
+    previous:previous?.contacts ?? [],resting:previous?.resting ?? [],present,index:new Map(),
+    previousPairs:pairIndex(previous?.contacts ?? []),contactPairs:new Map(),
+    previousSolid:pairIndex(previous?.finalSolid ?? []),finalSolid:[],finalSolidPairs:new Map()};
   // Collect write wakes until the existing traversal has indexed every peer.
   // This adds no second scene walk and never integrates a partly awake island.
   const pending=[];frames.set(world,f);
@@ -161,11 +169,17 @@ export function beginSleepFrame(world,dt,hasGlide=()=>false) {
     for (const child of node.children) visit(child,matrix,node);
   }
   visit(world,[1,0,0,1,0,0],null);
-  for(const [node,reason] of pending)wakeBody(node,reason);
+  // Batch boundary wakes so many driven members do not rebuild the graph
+  // once per member. Each connected component is visited at most once here.
+  const boundaryEdges=graph(f),woken=new Set();
+  for(const [node,reason] of pending) {
+    if(woken.has(node))continue;
+    for(const member of component(node,boundaryEdges)){woken.add(member);wakeOne(member,reason);}
+  }
   // A detected boundary write resets earned rest but this supplied dt still
   // counts when its resulting motion is quiet, matching the solo contract.
   for(const {s} of rows)s.woken=false;
-  reconcile(f);
+  reconcile(f,boundaryEdges);
   const byNode=new Map(rows.map(r=>[r.node,r]));
   for (const [a,b] of f.previous) for (const [m,n] of [[a,b],[b,a]]) {
     const r=byNode.get(m), other=byNode.get(n);
@@ -181,10 +195,13 @@ export function beginSleepFrame(world,dt,hasGlide=()=>false) {
  * contacts wake immediately; persistent quiet gravity supports do not chatter.
  * A zero-speed newborn overlapping a sleeper also counts as a fresh touch.
  */
-export function touchSleep(world,a,b,velocity) {
+export function touchSleep(world,a,b,velocity,finalSolid=false) {
   const f=frames.get(world); if (!f) return;
-  const old=f.previous.some(([x,y])=>x===a&&y===b || x===b&&y===a);
-  if (!f.contacts.some(([x,y])=>x===a&&y===b || x===b&&y===a)) f.contacts.push([a,b]);
+  const old=hasPair(f.previousPairs,a,b);
+  if(!hasPair(f.contactPairs,a,b)){f.contacts.push([a,b]);addPair(f.contactPairs,a,b);}
+  if(finalSolid && !hasPair(f.finalSolidPairs,a,b)){
+    f.finalSolid.push([a,b]);addPair(f.finalSolidPairs,a,b);
+  }
   for (const [m,n] of [[a,b],[b,a]]) {
     if (!isSleeping(n) || isSleeping(m)) continue;
     const v=velocity?.get(m) ?? [0,0];
@@ -229,9 +246,8 @@ export function finishSleepFrame(world,finalContacts=[]) {
   }
   // Only solid contacts still present at the end of two consecutive passes
   // qualify. A swept bounce that departs this pass is never a resting edge.
-  f.resting=f.contacts.filter(([a,b])=>f.previous.some(pair=>samePair(pair,a,b))
-    && finalContacts.some(pair=>samePair(pair,a,b))
-    && !a.behaviors?.physics?.sensor && !b.behaviors?.physics?.sensor);
+  const finalPairs=pairIndex(finalContacts);
+  f.resting=f.finalSolid.filter(([a,b])=>hasPair(f.previousSolid,a,b) && hasPair(finalPairs,a,b));
   const edges=reconcile(f),seen=new Set();
   for (const {node} of f.rows) {
     if(seen.has(node))continue;
