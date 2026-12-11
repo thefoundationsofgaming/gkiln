@@ -1,3 +1,4 @@
+import { angularPivot, centerMoment, usesMassCenter } from '../mass-properties.js';
 import { collisionAdmission } from '../collision-layers.js';
 import { copyCollisionParts } from '../collision-parts.js';
 import { composeWorldTransform } from '../transform.js';
@@ -8,7 +9,8 @@ export const MAX_CONTACT_SPIN_CHANGE = 20;
 const inertiaWarnings = new WeakSet();
 
 /**
- * Compute mass moment about the node origin, never a center of mass.
+ * Compute mass moment about the active pivot. COM is an explicit opt-in;
+ * the legacy origin arithmetic below is kept unchanged for absent or false.
  * The visible base contributes even when collision parts replace its collider.
  * Each part contributes independently, including sensor parts as authored mass.
  * In composed world geometry a box is m*(|u|^2+|v|^2)/3 and an ellipse
@@ -19,6 +21,7 @@ const inertiaWarnings = new WeakSet();
  * @returns {number} World-space mass moment; nonfinite results fail safe.
  */
 export function momentOfInertia(node,parent=[1,0,0,1,0,0]) {
+  if (usesMassCenter(node)) return centerMoment(node,parent);
   const mass = node.behaviors?.physics?.mass ?? 1;
   const m = composeWorldTransform(parent,node.transform);
   const square = (x,y) => x*x+y*y;
@@ -169,7 +172,7 @@ export function resetOverlaps(world) {
 export function collisionShape(node, m) {
   const s = node.shape, rect = s.kind === 'rect';
   const u = rect ? s.w / 2 : s.r, v = rect ? s.h / 2 : s.r;
-  return { node, ...(node.behaviors?.physics?.angularResponse === true && {origin:[m[4],m[5]]}), ...(node.behaviors?.physics?.sensor === true && {sensor:true}),
+  return { node, ...(node.behaviors?.physics?.angularResponse === true && {origin:angularPivot(node,m)}), ...(node.behaviors?.physics?.sensor === true && {sensor:true}),
     ...(node.behaviors?.physics?.oneWay === true && {oneWay:localUp(m)}), kind: s.kind, x: m[4], y: m[5],
     u: [m[0]*u, m[1]*u], v: [m[2]*v, m[3]*v] };
 }
@@ -187,7 +190,7 @@ export function collisionShapes(node,m) {
   if (!parts?.length) return node.shape?.kind === 'rect' || node.shape?.kind === 'circle'
     ? [collisionShape(node,m)] : [];
   return parts.map(p => ({...collisionShape({shape:{kind:'rect',w:p.w,h:p.h}},m),node,
-    ...(node.behaviors?.physics?.angularResponse === true && {origin:[m[4],m[5]]}),
+    ...(node.behaviors?.physics?.angularResponse === true && {origin:angularPivot(node,m)}),
     ...(p.layer !== undefined && {layer:p.layer}),
     ...(p.mass !== undefined && {mass:p.mass}),
     ...((p.sensor === true || node.behaviors?.physics?.sensor === true) && {sensor:true}),
@@ -597,7 +600,7 @@ function respondVelocity(entry,normal,dt,traction=false) {
  * One traction-enabled angular endpoint activates the pair. Only angular physics
  * endpoints accept reactions; angular-off and nonphysics partners are kinematic
  * surfaces. Their measured frame velocity still contributes to relative slip.
- * The contact arm is measured from the node origin, never a center of mass.
+ * The contact arm is measured from the active pivot, COM only when opted in.
  *
  * Friction remains an inverse-second rate. The larger endpoint coefficient sets
  * the pair budget: remove at most 1-exp(-friction*dt) of current slip. The exact
@@ -786,7 +789,8 @@ export function resolvePhysics(world,dt) {
     const previous = old?.get(entry.node)?.[0], now = entry.shapes[0];
     const drift = entry.node.behaviors?.drift;
     const [a,b,c,d] = entry.parent;
-    return [entry.node, previous ? sub(center(now),center(previous)).map(v=>v/dt)
+    return [entry.node, previous ? sub(usesMassCenter(entry.node) ? now.origin : center(now),
+      usesMassCenter(entry.node) ? previous.origin : center(previous)).map(v=>v/dt)
       : [a*(drift?.vx ?? 0)+c*(drift?.vy ?? 0),b*(drift?.vx ?? 0)+d*(drift?.vy ?? 0)]];
   }));
   // Keep gates tied to the original frame, not to geometry after a correction.
