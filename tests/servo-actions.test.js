@@ -321,14 +321,15 @@ for(const [kind,build,key] of [['setServoSpeed',setServoSpeedAction,'speed'],['s
   f.state.addRule(n,rule(leaf()));f.api.refresh();
   const all=()=>f.doc.querySelector('#inspector').all();
   const select=label=>all().find(e=>e.tagName==='label' && e.textContent.startsWith(label))?.children.find(e=>e.tagName==='select');
+  const ruleField=label=>all().filter(e=>e.tagName==='label' && e.textContent===label).at(-1)?.children.find(e=>e.tagName==='input');
   let picker=select('Then');assert.ok(picker);picker.value=kind;picker.onchange();
   const label=key==='speed'?'Servo speed':'Servo strength';
-  assert.ok(f.field(label));f.field(label).value='44';f.field(label).oninput();assert.deepEqual(n.rules[0].then,build(44));
-  f.field(label).value='0';f.field(label).oninput();assert.deepEqual(n.rules[0].then,build(44));
+  assert.ok(ruleField(label));ruleField(label).value='44';ruleField(label).oninput();assert.deepEqual(n.rules[0].then,build(44));
+  ruleField(label).value='0';ruleField(label).oninput();assert.deepEqual(n.rules[0].then,build(44));
   assert.equal(all().some(e=>e.tagName==='label' && e.textContent.startsWith('Target matching')),false);
   let mode=select(label+' write');mode.value='unchanged';mode.onchange();assert.deepEqual(n.rules[0].then,build());
   mode=select(label+' write');mode.value='set';mode.onchange();
-  f.field(label).value='55';f.field(label).oninput();assert.deepEqual(n.rules[0].then,build(55));
+  ruleField(label).value='55';ruleField(label).oninput();assert.deepEqual(n.rules[0].then,build(55));
   const play=deserializeScene(serializeScene(f.state.root),name=>new Node(name));runRules(play,[],false,press);
   assert.equal(play.children[0].behaviors.physics.positionServo[key],55);
 });
