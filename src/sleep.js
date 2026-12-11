@@ -39,10 +39,7 @@ function graph(f,seeds=[],includeAwake=true) {
   // awake members or explicit wakes need traversal. Dormant islands do not
   // become frame-wide work just because decorative scene nodes were added.
   const queue=[...seeds];
-  if(includeAwake){
-    for(const {node} of f.rows)if(!isSleeping(node))queue.push(node);
-    for(const [a,b] of joints)for(const n of [a,b])if(dynamic(n)&&!isSleeping(n))queue.push(n);
-  }
+  if(includeAwake)queue.push(...f.awake);
   const result=new Map(),seen=new Set(queue);
   for(let i=0;i<queue.length;i++){
     const node=queue[i];if(!dynamic(node)||!f.present.has(node))continue;
@@ -62,6 +59,7 @@ function component(node,edges) {
   return queue;
 }
 function wakeOne(node,reason,reset=true) {
+  if(dynamic(node))owners.get(node)?.awake.add(node);
   const s=states.get(node);
   if (s) {s.asleep=false;if(reset){s.rest=0;s.woken=true;}s.reason=reason;}
 }
@@ -154,7 +152,7 @@ function driving(node,hasGlide) {
  */
 export function beginSleepFrame(world,dt,hasGlide=()=>false) {
   const previous=frames.get(world), rows=[],present=new Set(),activeNodes=new Set();
-  const f={world,rows,dt,integrated:0,skipped:0,contacts:[],activeNodes,
+  const f={world,rows,dt,integrated:0,skipped:0,contacts:[],activeNodes,awake:new Set(),
     previous:previous?.contacts ?? [],resting:previous?.resting ?? [],restingIndex:previous?.restingIndex ?? new Map(),present,index:new Map(),
     previousPairs:pairIndex(previous?.contacts ?? []),contactPairs:new Map(),
     previousSolid:pairIndex(previous?.finalSolid ?? []),finalSolid:[],finalSolidPairs:new Map()};
@@ -175,6 +173,7 @@ export function beginSleepFrame(world,dt,hasGlide=()=>false) {
       if (s.active) pending.push([node,'active drive']);
       rows.push({node,parent,s});
     } else { states.delete(node); }
+    if(dynamic(node) && !isSleeping(node))f.awake.add(node);
     const matrix=composeWorldTransform(parent,node.transform);
     for (const child of node.children) visit(child,matrix,node);
   }
@@ -270,7 +269,8 @@ export function finishSleepFrame(world,finalContacts=[]) {
     });
     for(const n of group) {
       const s=states.get(n);if(!s)continue;
-      s.asleep=!!canSleep;if(canSleep)s.reason='island settled';
+      s.asleep=!!canSleep;
+      if(canSleep){s.reason='island settled';f.awake.delete(n);}else if(dynamic(n))f.awake.add(n);
     }
   }
   f.poses=new Map(f.contacts.flatMap(pair=>pair.map(node=>[node,JSON.stringify(node.transform)])));
