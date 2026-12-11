@@ -3,13 +3,15 @@
  * may reshape or replace this module. Nothing here is canon.
  * Schedule one update followed by one draw per animation frame.
  * Optional fixedStep drives every simulation pass with the same dt.
+ * beforeUpdate snapshots external inputs outside each deterministic update call.
+ * It is synchronous and earns no simulation time, including at initialization.
  * The editor uses 1/60 second. Legacy embedders may omit it. Unspent fractional
  * time stays in the accumulator; pause rebases wall time and keeps the remainder.
  * @param {{update:Function,draw:Function,fixedStep?:number,requestFrame?:Function,cancelFrame?:Function}} options Callbacks and optional headless scheduler.
  * @returns {{start:Function,stop:Function,pause:Function,resume:Function,isPaused:Function}} Idempotent lifecycle controls for the current run. Pause holds both passes
  * and discards wall time; the first resumed frame has zero delta.
  */
-export function createLoop({ update, draw, fixedStep = 0,
+export function createLoop({ update, draw, beforeUpdate = () => {}, fixedStep = 0,
   requestFrame = callback => requestAnimationFrame(callback),
   cancelFrame = handle => cancelAnimationFrame(handle),
 }) {
@@ -39,7 +41,7 @@ export function createLoop({ update, draw, fixedStep = 0,
             update(fixedStep);
             run.accumulator -= fixedStep;
           }
-        } else update(dt);
+        } else { beforeUpdate(); update(dt); }
         if (active !== run) return;
         if (!run.paused) draw(dt);
         if (active === run) run.handle = requestFrame(frame);
