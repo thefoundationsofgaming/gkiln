@@ -190,6 +190,6 @@ test('practical 64-cell solid floor settles with exact body count',()=>{
 });
 test('real shell paths mount Tiles and share renderer for play modes without a new pass',()=>{
  const html=readFileSync(new URL('../editor/index.html',import.meta.url),'utf8'),main=readFileSync(new URL('../editor/js/editor-main.js',import.meta.url),'utf8'),player=readFileSync(new URL('../editor/play.html',import.meta.url),'utf8');
- assert.ok(html.includes('data-shape="tilemap"'));assert.ok(html.includes('data-dock-tab="tiles"'));assert.ok(main.includes('mountTiles(document, editing'));
+ assert.ok(html.includes('data-shape="tilemap"'));assert.ok(html.includes('data-command="create-tilemap"'));assert.ok(html.includes('id="create-tilemap"')); assert.ok(html.includes('data-dock-tab="tiles"'));assert.ok(main.includes('mountTiles(document, editing'));
  assert.ok(player.includes('createRenderer2D'));assert.ok(main.includes('renderer.drawPlay(preview'));
 });
