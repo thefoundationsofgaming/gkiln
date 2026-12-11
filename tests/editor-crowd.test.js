@@ -497,3 +497,43 @@ test('mounted servo action target fields and three state on match code and firin
   const saved=serializeScene(visual.state.root);assert.deepEqual(serializeScene(deserializeScene(saved,make)),saved);
   assert.deepEqual(errors,[]);
 });
+
+/** Production Rules controls and code must produce the same named leaf. */
+test('mounted named motor selector preserves name across all edits and matches code firing',()=>{
+  const errors=[],visual=uiFixture(undefined,errors),node=visual.activate('rect');
+  visual.state.addJoint({name:'Door',kind:'HINGE',a:{x:0,y:0},b:{nodeId:node.id}});
+  visual.state.addJoint({name:'Other',kind:'HINGE',a:{x:0,y:0},b:{nodeId:node.id}});
+  visual.api.refresh();
+  const all=()=>visual.doc.querySelector('#inspector').all();
+  const click=text=>{const e=all().find(n=>n.tagName==='button'&&n.textContent===text);assert.ok(e,text);e.onclick();};
+  const select=(label,value)=>{const e=all().find(n=>n.tagName==='label'&&n.children[0]===label)?.children.find(n=>n.tagName==='select');assert.ok(e,label);e.value=value;e.onchange();return e;};
+  click('Add rule');select('Then','setJointMotorSpeed');
+  const chooser=select('Motor joint name','Door');assert.ok(chooser.children.some(n=>n.textContent==='Other'));
+  const speed=visual.field('Motor speed (degrees/s)');speed.value='-45';speed.oninput();
+  for(const [value,on] of [['off',false],['on',true],['unchanged',undefined]]){
+    select('Motor on',value);assert.deepEqual(node.rules[0].then,jointMotorSpeedAction(-45,{jointName:'Door',on}));
+  }
+  select('Motor joint kind','SLIDER');assert.equal(node.rules[0].then.jointName,'Door');
+  select('Motor joint kind','HINGE');
+  assert.deepEqual(node.rules[0].then,jointMotorSpeedAction(-45,{jointKind:'HINGE',jointName:'Door'}));
+  const copy=deserializeScene(serializeScene(visual.state.root),make),actor=copy.children[0];
+  actor.rules=[{...actor.rules[0],then:jointMotorSpeedAction(-45,{jointKind:'HINGE',jointName:'Door'})}];
+  for(const w of [visual.state.root,copy])runRules(w,[],false,{held:new Set(),taps:[node.rules[0].when.code]});
+  assert.deepEqual(visual.state.root.joints,copy.joints);
+  assert.equal(visual.state.root.joints[1].motorSpeed,undefined);
+  assert.equal(all().some(n=>n.tagName==='pre'&&n.textContent.includes('"jointName":"Door"')),true);
+  select('Motor joint name','');assert.equal(Object.hasOwn(node.rules[0].then,'jointName'),false);
+  assert.deepEqual(errors,[]);
+});
+test('joint panel keeps multiple unnamed records individually selectable and rejects duplicate names',()=>{
+  const doc=new JointElement(),host=new JointElement();doc.createElement=tag=>new JointElement(tag);
+  const state=createEditorState(),node=state.addNode('rect'),errors=[];
+  mountJointsPanel(doc,host,state,{active:()=>true,changed:()=>{},report:e=>errors.push(e),view:{x:0,y:0,zoom:1}});
+  const click=text=>host.all().find(e=>e.tagName==='button'&&e.textContent===text).emit('click');
+  const input=(label,value)=>{const e=host.all().find(e=>e.attrs['aria-label']===label);assert.ok(e,label);e.value=value;e.emit('change');};
+  click('Add hinge joint');input('Joint name','');click('Add hinge joint');input('Joint name','');
+  input('Selected joint','0');input('Joint name','Door');
+  input('Selected joint','1');input('Joint name','Door');assert.equal(errors.length,1);
+  assert.equal(state.root.joints[0].name,'Door');assert.equal(state.root.joints[1].name,'');
+  input('Joint name','Other');assert.equal(state.root.joints[1].name,'Other');
+});
