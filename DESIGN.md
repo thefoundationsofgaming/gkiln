@@ -2736,3 +2736,24 @@ projection and inverse mapping, floor and sleep, landing, code parity, tile
 collision and picking, save and player-link round trips are release gates.
 Rotation, perspective, 3D colliders, body-on-body Z resting and ground painting
 are deliberately outside this leg.
+
+
+## Owner clarification: migrated floors and existing support
+
+December 11, 2026. The owner confirmed both preservation rulings after the
+migration audit. These clarify the earlier Z core floor and stacking boundary.
+
+Migration explicitly authors no ground and no floor for existing projects.
+Newly created projects default to the Z=0 ground with its authored color and
+the default floor. Ground and floor are ordinary removable project data, never
+a legacy runtime flag. Old projects have no floor today, and remapped content
+can sit below Z=0. Adding a floor would catch falls that previously continued
+forever. Identical old-game behavior takes precedence over adding new defaults
+to old authored data.
+
+The body-on-body Z resting ban prohibits only a NEW volumetric stacking solver
+in this leg. Existing planar collider support carries through migration
+unchanged, including a body resting vertically on another collider. No new Z
+stacking behavior is added, and no existing support behavior is removed.
+The earlier statement that bodies do not stand on other bodies is narrowed by
+this clarification, not a command to remove shipped planar collision response.
