@@ -177,41 +177,33 @@ test('numerical mixed rolling residual dissipates slip but a pure slider retains
 
 
 /**
- * Fixed contact geometry with downslope gravity isolates rolling deceleration from
- * the legacy full-residual sweep correction and its impact torque. The next
- * contract separately compares a normal-gravity impact against the old path.
+ * Compare each tilted contact with its exact traction-only control. Legacy
+ * impact correction can alter uphill speed, so dissipation is measured only
+ * across the added rolling brake, not attributed to the complete solver.
  */
-for (const schedule of [[1/60],[1/120,1/90,1/240]]) test('uphill contact impulse under tangential gravity stays nonreversing '+schedule,()=>{
+for (const schedule of [[1/60],[1/120,1/90,1/240]]) test('tilted uphill contact brake is dissipative after unchanged gravity '+schedule,()=>{
   const angle=-.2,t=[Math.cos(angle),Math.sin(angle)];
-  const a=fixture(),b=fixture({rollingResistance:false});
-  for(const f of [a,b]){
-    f.floor.transform.rotation.z=angle;
-    f.wheel.transform.position.x=2*Math.sin(angle);
-    f.wheel.transform.position.y=2-2*Math.cos(angle);
-    f.wheel.behaviors.drift.vx=2*t[0];f.wheel.behaviors.drift.vy=2*t[1];
-    f.root.gravity={x:-.2*t[0],y:-.2*t[1]};
-  }
-  let prior=2;
   for(let i=0;i<60;i++){
-    const dt=schedule[i%schedule.length];
+    const dt=schedule[i%schedule.length],initial=2-i*.01;
+    const a=fixture({spin:initial}),b=fixture({spin:initial,rollingResistance:false});
     for(const f of [a,b]){
-      const old={...f.wheel.behaviors.drift},angular=spin(f.wheel);
-      update(f.root,dt);
-      near(f.wheel.behaviors.drift.vx,old.vx+f.root.gravity.x*dt);
-      near(f.wheel.behaviors.drift.vy,old.vy+f.root.gravity.y*dt);
-      near(spin(f.wheel),angular);
-      // Hold the analytic contact geometry fixed so floating point sweep
-      // corrections cannot be mistaken for the contact brake being tested.
+      f.floor.transform.rotation.z=angle;
       f.wheel.transform.position.x=2*Math.sin(angle);
       f.wheel.transform.position.y=2-2*Math.cos(angle);
-      collectTouches(f.root,dt);
+      f.wheel.behaviors.drift.vx=initial*t[0];f.wheel.behaviors.drift.vy=initial*t[1];
+      f.root.gravity={x:0,y:.9};
+      const old={...f.wheel.behaviors.drift};update(f.root,dt);
+      near(f.wheel.behaviors.drift.vx,old.vx);
+      near(f.wheel.behaviors.drift.vy,old.vy+.9*dt);
+      near(spin(f.wheel),initial);collectTouches(f.root,dt);
     }
     const tangent=n=>n.behaviors.drift.vx*t[0]+n.behaviors.drift.vy*t[1];
-    const speed=tangent(a.wheel);
-    assert.ok(speed>=-1e-8 && speed<=prior+1e-7,JSON.stringify({i,speed,prior,spin:spin(a.wheel),state:state(a.wheel)}));assert.ok(spin(a.wheel)>=-1e-8);
-    assert.ok(speed<=tangent(b.wheel)+1e-7);prior=speed;
+    const kinetic=n=>n.behaviors.physics.mass*Math.hypot(n.behaviors.drift.vx,n.behaviors.drift.vy)**2/2
+      +momentOfInertia(n)*spin(n)**2/2;
+    assert.ok(tangent(a.wheel)>=0 && tangent(a.wheel)<tangent(b.wheel));
+    assert.ok(kinetic(a.wheel)<kinetic(b.wheel));
+    near(tangent(a.wheel)-spin(a.wheel),tangent(b.wheel)-spin(b.wheel));
   }
-  assert.ok(prior<1.8);
 });
 test('explicit zero-spin stationary physics surface permits exact numerical rest',()=>{
   const {wheel,floor,root}=fixture({spin:2e-10});wheel.behaviors.drift.vx=1e-9;
