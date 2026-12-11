@@ -1564,3 +1564,26 @@ wheels, gravity, bypasses, validation, capture/spawn and replay contracts.
 Open ground: a separate MOTOR kind, limit bounce, rotational sweep, per-part
 mass in joint translation, rest and sleep, servo speed and strength actions,
 and COM-relative servo targeting. Earlier entries remain historical.
+
+
+### Numerical rolling settling clarification
+
+December 10, 2026. Live acceptance with a tapped linear push exposed a tiny
+exponential slip tail after the rolling component was exhausted. The rolling
+clamp above is extended only in a numerical speed band, not by a sleep state.
+After full traction, the same pre-existing matched-rolling gate must still pass.
+When abs(u) and abs(z) are both at most 1e-8 world units per second and rho*dt
+covers both, finish du=-u and dz=-z: P=-u/L and Q=-z/H. Residual contact slip
+then decreases to zero rather than remaining unchanged in this narrow band.
+Both relative kinetic modes still lose energy, and a pure slider with no prior
+matching spin still receives exactly its old traction response.
+
+Against a stationary reaction sink with zero spin, an isolated owned roll can
+finish at actual zero Drift and spin when its candidate world Drift magnitude
+and abs(spin*c) are both within that band. Actual velocity deltas update the
+contact bookkeeping, not a displacement-roundoff approximation. This may clear
+a numerical normal residual too, never appreciable normal motion, parent carry
+or surface drive. No position is snapped and no persistent rest flag is stored.
+The next gravity kick, push or motor can move the body normally. Exact-rest
+headless contracts include fixed and varying steps plus continued hold; the
+earlier unchanged-slip statement applies outside this documented settling band.
