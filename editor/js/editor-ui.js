@@ -1,3 +1,4 @@
+import { SLEEP_DEFAULTS } from '../../src/sleep.js';
 import { centerOfMass } from '../../src/mass-properties.js';
 import { setServoTargetAction } from '../../src/servo-actions.js';
 import { jointMotorSpeedAction } from '../../src/joints.js';
@@ -991,6 +992,22 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       }
       // The optional body flag overrides all parts, using the same validated API.
       if (kind === 'physics') {
+        // Authoring policy only. Runtime sleep belongs to the disposable preview.
+        const sleep = behavior.sleep && behavior.sleep !== true ? behavior.sleep : SLEEP_DEFAULTS;
+        const sleepLabel=doc.createElement('label'), sleepToggle=doc.createElement('input');
+        sleepToggle.type='checkbox'; sleepToggle.checked=!!behavior.sleep && sleep.enabled !== false;
+        sleepToggle.setAttribute('aria-label','Sleep enabled'); sleepToggle.disabled=playing;
+        sleepLabel.append('Sleep enabled',sleepToggle); section.append(sleepLabel);
+        sleepToggle.onchange=()=>{
+          if (!playing) api.attachBehavior(node,{...node.behaviors[kind],sleep:sleepToggle.checked ? {...sleep,enabled:true}:false});
+          refresh();
+        };
+        if (sleepToggle.checked) for (const [key,label] of [['linearThreshold','Sleep linear threshold'],['angularThreshold','Sleep angular threshold'],['seconds','Sleep rest seconds']]) {
+          field(label,'number',sleep[key],value=>api.attachBehavior(node,{...node.behaviors[kind],sleep:{...sleep,[key]:value}}),section);
+        }
+        const sleepHelp=doc.createElement('p');
+        sleepHelp.textContent='Optional rest policy. Defaults: 0.01 world units/s, 0.001 rad/s, continuously for 0.5 simulation seconds. Gravity resting on collision counts. Active servo, glides, behaviors and awake joint partners prevent sleep. Movement sleeps; rules and obstacles remain. Play shows a display-only cyan rest readout. Code: state.attachBehavior(node,{...node.behaviors.physics,sleep:{enabled:true,linearThreshold:0.01,angularThreshold:0.001,seconds:0.5}}). Read readSleepState(node) from src/sleep.js. Play edits are disabled.';
+        section.append(sleepHelp);
 
         // Plain nested data, shared with attachBehavior and project validation.
         // Read the latest record on every edit: sibling fields remain mounted.
