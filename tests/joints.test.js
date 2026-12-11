@@ -822,3 +822,81 @@ test('powered slider leaves final authority to solid collision',()=>{
   for(let i=0;i<120;i++)slideStep(w,1/60);
   assert.ok(b.transform.position.x<=12+1e-8);near(wall.transform.position.x,14);
 });
+
+/**
+ * Named motor contracts use the real liveness gate, rule firing and solver.
+ * A name narrows kind and actor attachment, never replaces either safety check.
+ * Replay compares every serialized frame at fixed and varying explicit deltas.
+ */
+for (const name of [undefined,'','   ']) test('joint optional name roundtrip '+String(name),()=>{
+  const {w}=ruleDoor();const data={...w.joints[0]};delete data.name;
+  if(name!==undefined)data.name=name;
+  setJoints(w,[data,{...data}]);assert.equal(w.joints.length,2);
+  assert.equal(Object.hasOwn(w.joints[0],'name'),name!==undefined);
+  const saved=serializeScene(w);assert.deepEqual(serializeScene(deserializeScene(saved,n=>new Node(n))),saved);
+});
+test('joint exact nonempty names are unique and authoring rejection is atomic',()=>{
+  const {w}=ruleDoor(),before=JSON.stringify(w.joints);
+  assert.throws(()=>setJoints(w,[w.joints[0],{...w.joints[0]}]),/unique name/);
+  assert.equal(JSON.stringify(w.joints),before);
+  setJoints(w,[w.joints[0],{...w.joints[0],name:w.joints[0].name.toLowerCase()}]);
+  assert.equal(w.joints.length,2);
+});
+for(const name of ['', ' ', 5, null]) test('motor selector rejects invalid name '+String(name),()=>{
+  assert.throws(()=>jointMotorSpeedAction(90,{jointName:name}),TypeError);
+});
+test('named motor touches only one same-kind joint and keeps record identity',()=>{
+  const {w,b}=ruleDoor();hinge(w,{name:'Other'});
+  const [chosen,other]=w.joints,before=JSON.stringify(other);
+  keyDrive(w,b,75,{jointName:chosen.name});
+  assert.equal(w.joints[0],chosen);assert.equal(w.joints[1],other);
+  near(chosen.motorSpeed,75*Math.PI/180);assert.equal(JSON.stringify(other),before);
+});
+for(const reason of ['missing','detached','kind','retired','destroy'])test('named motor unmatched '+reason+' warns once each firing',()=>{
+  const {w,a,b}=ruleDoor();let actor=b,name=w.joints[0].name,options={};
+  if(reason==='missing')name='Missing';
+  if(reason==='detached')actor=a;
+  if(reason==='kind')options.jointKind='SLIDER';
+  if(reason==='retired'){w.children=w.children.filter(n=>n!==b);actor=angular(body('b'));w.addChild(actor);}
+  if(reason==='destroy')executeNodeAction(w,b,{kind:'destroy'});
+  const messages=[],warn=console.warn;
+  try{console.warn=m=>messages.push(m);for(let i=0;i<2;i++)
+    assert.equal(setAttachedJointMotorSpeed(w,actor,jointMotorSpeedAction(33,{...options,jointName:name})),0);
+  }finally{console.warn=warn;}
+  assert.equal(messages.length,2);
+  assert.ok((w.joints??[]).every(j=>j.motorSpeed===undefined));
+  if(['retired','destroy'].includes(reason))assert.equal(w.joints.length,0);
+});
+test('named slider uses linear speed and actor may be either endpoint',()=>{
+  const {w,a,b}=ruleDoor();slider(w,{name:'Rail',a:{nodeId:'a'},b:{nodeId:'b'}});
+  for(const actor of [a,b])assert.equal(setAttachedJointMotorSpeed(w,actor,
+    jointMotorSpeedAction(-24,{jointKind:'SLIDER',jointName:'Rail'})),1);
+  assert.equal(w.joints[1].motorSpeed,-24);assert.equal(w.joints[0].motorSpeed,undefined);
+});
+for(const varying of [false,true])test('named fixed and varying replay plus resumed snapshot '+varying,()=>{
+  function trial(){const {w,b}=ruleDoor();hinge(w,{name:'Other'});const out=[];
+    for(let i=0;i<100;i++){
+      if(i===0||i===40)keyDrive(w,b,i?0:90,{jointName:w.joints[0].name,on:true});
+      const dt=varying?[1/240,1/30,1/90,1/60][i%4]:1/60;update(w,dt);out.push(JSON.stringify(serializeScene(w)));
+    }return out;
+  }assert.deepEqual(trial(),trial());
+  const {w,b}=ruleDoor();keyDrive(w,b,90,{jointName:w.joints[0].name});update(w,1/60);
+  const copy=deserializeScene(serializeScene(w),n=>new Node(n));
+  for(let i=0;i<80;i++){const dt=varying?[1/120,1/50,1/60][i%3]:1/60;update(w,dt);update(copy,dt);}
+  assert.deepEqual(serializeScene(w),serializeScene(copy));
+});
+for(const varying of [false,true])test('absent selector is byte-identical to legacy all-attached writes '+varying,()=>{
+  function trial(manual){const {w,b}=ruleDoor();hinge(w,{name:'Other'});const out=[];
+    for(let i=0;i<90;i++){
+      if(i===0){if(manual){for(const j of w.joints){j.motorEnabled=true;j.motorStrength=DEFAULT_MOTOR_STRENGTH;j.motorSpeed=Math.PI/2;}}
+        else keyDrive(w,b,90);b.rules=undefined;}
+      update(w,varying?[1/240,1/30,1/90][i%3]:1/60);out.push(JSON.stringify(serializeScene(w)));
+    }return out;
+  }assert.deepEqual(trial(false),trial(true));
+});
+test('named actions cannot bypass the shared joint cap',()=>{
+  const {w,b}=ruleDoor();for(let i=1;i<MAX_JOINTS;i++)hinge(w,{name:'Pin '+i});
+  keyDrive(w,b,30,{jointName:'Pin 63'});assert.equal(w.joints.length,MAX_JOINTS);
+  assert.equal(w.joints.filter(j=>j.motorSpeed!==undefined).length,1);
+  assert.throws(()=>hinge(w,{name:'Overflow'}),/64/);
+});
