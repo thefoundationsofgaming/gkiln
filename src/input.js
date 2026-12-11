@@ -1,0 +1,151 @@
+/**
+ * Sampled, genre-neutral input primitives. No DOM is required by the reducer.
+ * One browser pad snapshot enters each fixed step. Pointer edges are buffered
+ * until that boundary, so a short begin/end pair is not lost between steps.
+ * Runtime state lives outside project data and never survives Stop.
+ */
+import { composeWorldTransform } from './transform.js';
+import { runtimeCameraView } from './play-camera.js';
+import { validVariableName, variableType, setVariable } from './variables.js';
+
+export const INPUT_TRIGGERS = ['gamepadButton','gamepadRelease','gamepadAxis','touchBegin','touchEnd'];
+export const GAMEPAD_BUTTONS = ['A','B','X','Y','Left bumper','Right bumper','Left trigger','Right trigger','Back','Start','Left stick','Right stick','D-pad up','D-pad down','D-pad left','D-pad right','Home'];
+export const GAMEPAD_AXES = ['Left stick X','Left stick Y','Right stick X','Right stick Y'];
+const sessions = new WeakMap();
+const emptyPad = () => ({connected:false,index:null,id:'',buttons:[],axes:[0,0,0,0]});
+const clone = value => structuredClone(value);
+
+/** Validate authored indices, not controller-specific labels. */
+export function copyInputTrigger(when) {
+  const kind=when?.kind;
+  if (!INPUT_TRIGGERS.includes(kind)) throw new TypeError('Invalid input trigger.');
+  if (kind==='touchBegin' || kind==='touchEnd') {
+    if (typeof when.target!=='string' || !when.target) throw new TypeError('Choose a node or screen.');
+    return {kind,target:when.target};
+  }
+  if (kind==='gamepadAxis') {
+    const {axis,threshold=0.5,direction=1}=when;
+    if (!Number.isInteger(axis) || axis<0 || axis>3 || !Number.isFinite(threshold) || threshold<=0 || threshold>1 || ![-1,1].includes(direction)) throw new TypeError('Invalid axis crossing.');
+    return {kind,axis,threshold,direction};
+  }
+  if (!Number.isInteger(when.button) || when.button<0 || when.button>16) throw new TypeError('Invalid standard button.');
+  return {kind,button:when.button};
+}
+
+/** Same explicit two-variable copy pattern as node position, with no new types. */
+export function copyTouchAction(action) {
+  if (action?.kind!=='copyTouchToVariables' || !['screen','world'].includes(action.space)
+      || !validVariableName(action.xVariable) || !validVariableName(action.yVariable) || action.xVariable===action.yVariable) throw new TypeError('Choose a space and two distinct numeric variables.');
+  return {kind:action.kind,space:action.space,xVariable:action.xVariable,yVariable:action.yVariable};
+}
+
+/** Start a disposable input session. Browser access is injected for CI. */
+export function startInput(root,{getGamepads=()=>globalThis.navigator?.getGamepads?.()??[]}={}) {
+  const session={getGamepads,pad:emptyPad(),previous:emptyPad(),pending:[],events:[],pointers:new Map(),recent:null,steps:0};
+  sessions.set(root,session);
+  return ()=>{if(sessions.get(root)===session)sessions.delete(root);};
+}
+
+/** Invert the rendered active camera. A collapsed or nonfinite view has no world point. */
+export function touchWorldPosition(root,screen,width,height,view=runtimeCameraView(root,width,height)) {
+  if (!view || ![view.zoom,view.x,view.y,screen.x,screen.y].every(Number.isFinite) || Math.abs(view.zoom)<1e-12) return null;
+  const x=(screen.x-view.x)/view.zoom,y=(screen.y-view.y)/view.zoom;
+  return [x,y].every(Number.isFinite)?{x,y}:null;
+}
+
+/** Full ancestor matrices match rendering, including shear and mirrored scale.
+ * Every intersected shaped node is a target. A singular node cannot be hit.
+ */
+export function hitTouchNodes(root,point) {
+  const hits=[];
+  if (!point) return hits;
+  function visit(node,parent) {
+    const m=composeWorldTransform(parent,node.transform),[a,b,c,d,tx,ty]=m,det=a*d-b*c;
+    if (Number.isFinite(det) && Math.abs(det)>1e-12) {
+      const dx=point.x-tx,dy=point.y-ty,x=(d*dx-c*dy)/det,y=(a*dy-b*dx)/det,s=node.shape;
+      const inside=s?.kind==='circle'?x*x+y*y<=s.r*s.r:s?.kind==='rect'?Math.abs(x)<=s.w/2 && Math.abs(y)<=s.h/2:false;
+      if(inside && node.id) hits.push(node.id);
+    }
+    for(const child of node.children??[])visit(child,m);
+  }
+  visit(root,[1,0,0,1,0,0]);return hits;
+}
+
+/** Code and browser handlers share this per-pointer reducer. End remembers begin
+ * targets regardless of drift. Screen coordinates are canvas pixels, not CSS or
+ * client coordinates. World coordinates are captured through the current camera.
+ */
+export function queueTouch(root,type,pointerId,screen,width=960,height=600,view) {
+  const s=sessions.get(root);if(!s)return false;
+  if(!['begin','move','end','cancel'].includes(type) || ![screen?.x,screen?.y].every(Number.isFinite))return false;
+  const old=s.pointers.get(pointerId);
+  if(type==='begin' ? !!old : !old)return false;
+  const world=touchWorldPosition(root,screen,width,height,view);
+  const event={type:type==='cancel'?'end':type,pointerId,screen:{...screen},world,targets:type==='begin'?hitTouchNodes(root,world):old.targets.slice(),cancelled:type==='cancel'};
+  if(type==='end' || type==='cancel')s.pointers.delete(pointerId);else s.pointers.set(pointerId,event);
+  s.pending.push(event);return true;
+}
+
+/** Exactly one call to getGamepads per step. Disconnect is not a release edge.
+ * Lowest browser index among connected standard pads wins. Browsers can reorder
+ * indices and hide pads until interaction. No claim about physical history is
+ * possible between polls; only sampled crossings exist for a gamepad.
+ */
+export function sampleInput(root) {
+  const s=sessions.get(root);if(!s)return readInput(root);
+  let pads=[];try{pads=Array.from(s.getGamepads()??[]);}catch{ /* Restricted browser: disconnected, not a crash. */ }
+  const p=pads.filter(p=>p?.connected && p.mapping==='standard').sort((a,b)=>a.index-b.index)[0];
+  const next=p?{connected:true,index:p.index,id:String(p.id??''),buttons:Array.from({length:17},(_,i)=>({pressed:!!p.buttons?.[i]?.pressed,touched:!!p.buttons?.[i]?.touched,value:Number.isFinite(p.buttons?.[i]?.value)?p.buttons[i].value:0})),axes:Array.from({length:4},(_,i)=>Number.isFinite(p.axes?.[i])?Math.max(-1,Math.min(1,p.axes[i])):0)}:emptyPad();
+  s.previous=s.pad.connected && next.connected && s.pad.index===next.index && s.pad.id===next.id?s.pad:emptyPad();
+  s.pad=next;s.events=s.pending;s.pending=[];
+  if(s.events.length)s.recent=s.events.at(-1);
+  s.steps++;return readInput(root);
+}
+
+/** Detached raw sampled state. Per-touch records are intentionally code-only. */
+export function readInput(root) {
+  const s=sessions.get(root);
+  return s?clone({gamepad:s.pad,touches:[...s.pointers.values()],activeCount:s.pointers.size,recent:s.recent,events:s.events,steps:s.steps}):{gamepad:emptyPad(),touches:[],activeCount:0,recent:null,events:[],steps:0};
+}
+
+/** Code parity with Rules: all sibling rules see the same unconsumed edge list. */
+export function inputTriggerEvents(root,when) {
+  const s=sessions.get(root);if(!s)return [];
+  const w=copyInputTrigger(when);
+  if(w.kind==='touchBegin' || w.kind==='touchEnd')return clone(s.events.filter(e=>e.type===(w.kind==='touchBegin'?'begin':'end') && (w.target==='screen' || e.targets.includes(w.target))));
+  if(!s.pad.connected)return [];
+  const now=s.pad,old=s.previous;
+  const fired=w.kind==='gamepadAxis'?now.axes[w.axis]*w.direction>=w.threshold && old.axes[w.axis]*w.direction<w.threshold
+    :w.kind==='gamepadButton'?now.buttons[w.button].pressed && !old.buttons[w.button]?.pressed:!now.buttons[w.button].pressed && !!old.buttons[w.button]?.pressed;
+  return fired?[{kind:w.kind}]:[];
+}
+
+/** Atomic copy of the most recent sampled touch, not a per-rule hidden cursor.
+ * Missing world data or incompatible destinations spend the triggering event.
+ */
+export function copyTouchToVariables(root,space,xVariable,yVariable) {
+  const s=sessions.get(root),point=s?.recent?.[space];
+  if(!['screen','world'].includes(space) || !point || ![point.x,point.y].every(Number.isFinite) || xVariable===yVariable || variableType(root,xVariable)!=='number' || variableType(root,yVariable)!=='number')return false;
+  setVariable(root,xVariable,point.x);setVariable(root,yVariable,point.y);return true;
+}
+
+/** Pointer Events are the single play-surface door. Chrome stays untouched.
+ * Capture keeps drift/end delivery. Cleanup restores every changed style.
+ */
+export function bindTouchInput(canvas,root,active) {
+  const old={touchAction:canvas.style.touchAction,userSelect:canvas.style.userSelect};
+  canvas.style.touchAction='none';canvas.style.userSelect='none';
+  const listeners=[];
+  for(const [name,type] of [['pointerdown','begin'],['pointermove','move'],['pointerup','end'],['pointercancel','cancel'],['lostpointercapture','cancel']]) {
+    const fn=e=>{
+      if(!active() || e.pointerType!=='touch')return;
+      e.preventDefault();const r=canvas.getBoundingClientRect();if(!r.width || !r.height)return;
+      queueTouch(root,type,e.pointerId,{x:(e.clientX-r.left)*canvas.width/r.width,y:(e.clientY-r.top)*canvas.height/r.height},canvas.width,canvas.height);
+      if(type==='begin')try{canvas.setPointerCapture?.(e.pointerId);}catch{ /* Synthetic pointers have no native capture. */ }
+    };
+    canvas.addEventListener(name,fn,{passive:false});listeners.push([name,fn]);
+  }
+  const prevent=e=>{if(active())e.preventDefault();};
+  canvas.addEventListener('contextmenu',prevent);
+  return ()=>{for(const [name,fn] of listeners)canvas.removeEventListener(name,fn);canvas.removeEventListener('contextmenu',prevent);Object.assign(canvas.style,old);};
+}
