@@ -246,7 +246,7 @@ test('oversized share dialog explains the file alternative without writing clipb
 });
 test('clipboard failure is honest and retains the file option', async () => {
   const doc = new Document(); const dispose = mountShareDialog(doc, { getText: () => fixture().text, download() {}, editorURL: 'https://example.org/gkiln/editor/', clipboard: null });
-  doc.querySelector('#share-link').click(); await new Promise(resolve => setTimeout(resolve, 30)); assert.match(doc.querySelector('#share-status').textContent, /Clipboard access is unavailable/); dispose();
+  await doc.querySelector('#share-link').click(); assert.match(doc.querySelector('#share-status').textContent, /Clipboard access is unavailable/); dispose();
 });
 test('all three play surfaces import the shared step and file export delegates unchanged', () => {
   const editor = readFileSync(new URL('../editor/js/editor-main.js', import.meta.url), 'utf8');
