@@ -482,7 +482,7 @@ test('mounted servo action target fields and three state on match code and firin
   const select=(label,value)=>{const e=all().find(n=>n.tagName==='label'&&n.children[0]===label)?.children.find(n=>n.tagName==='select');assert.ok(e,label);e.value=value;e.onchange();};
   click('Add rule');select('Then','setServoTarget');
   for(const [axis,value] of [['X','700'],['Y','300']]){
-    const e=visual.field('Servo target '+axis+' world');assert.ok(e);e.value=value;e.oninput();
+    const e=visual.field('Servo target '+axis+' unchanged space');assert.ok(e);e.value=value;e.oninput();
   }
   assert.deepEqual(n.rules[0].then,setServoTargetAction({x:700,y:300}));
   for(const [value,on] of [['off',false],['on',true],['unchanged',undefined]]){
@@ -492,7 +492,7 @@ test('mounted servo action target fields and three state on match code and firin
     runRules(visual.state.root,[],true);runRules(code.root,[],true);
     assert.deepEqual(n.behaviors,b.behaviors);
   }
-  const before=structuredClone(n.rules[0].then),x=visual.field('Servo target X world');
+  const before=structuredClone(n.rules[0].then),x=visual.field('Servo target X unchanged space');
   x.value='Infinity';x.oninput();assert.deepEqual(n.rules[0].then,before);
   const saved=serializeScene(visual.state.root);assert.deepEqual(serializeScene(deserializeScene(saved,make)),saved);
   assert.deepEqual(errors,[]);
@@ -587,4 +587,40 @@ test('mounted COM readouts follow valid part and body edits immediately',()=>{
   mass.value='';mass.oninput();read();assert.deepEqual(centerOfMass(n),{x:5,y:0,mass:2});
   const bodyMass=visual.field('Physics mass');assert.ok(bodyMass);bodyMass.value='2';bodyMass.oninput();read();
   assert.deepEqual(centerOfMass(n),{x:5,y:0,mass:4});
+});
+
+/** Mounted controls, not hand-built lookalikes, must preserve the selected frame. */
+test('mounted local servo Physics and Rules controls match code and preserve space',()=>{
+  const errors=[],visual=uiFixture(undefined,errors),n=visual.activate('rect');
+  visual.state.attachBehavior(n,{kind:'physics'});visual.api.refresh();
+  const all=()=>visual.doc.querySelector('#inspector').all();
+  const select=(label,value)=>{const e=all().find(n=>n.tagName==='label'&&n.children[0]===label)?.children.find(n=>n.tagName==='select');assert.ok(e,label);e.value=value;e.onchange();};
+  const click=text=>{const e=all().find(n=>n.tagName==='button'&&n.textContent===text);assert.ok(e,text);e.onclick();};
+  let flag=visual.field('Position servo');flag.checked=true;flag.onchange();
+  select('Servo target space','local');
+  for(const [axis,value] of [['X','30'],['Y','40']]){const e=visual.field('Servo target '+axis+' local');assert.ok(e);e.value=value;e.oninput();}
+  const code=createEditorState(),b=code.addNode('rect');
+  code.attachBehavior(b,{kind:'physics',positionServo:{enabled:true,target:{x:30,y:40},targetSpace:'local',speed:120,strength:360}});
+  assert.deepEqual(n.behaviors,b.behaviors);
+  click('Add rule');select('Then','setServoTarget');select('Servo action target space','local');
+  const x=visual.field('Servo target X local');x.value='12';x.oninput();
+  for(const [value,on] of [['off',false],['on',true],['unchanged',undefined]]){
+    select('Servo on',value);assert.deepEqual(n.rules[0].then,setServoTargetAction({x:12,y:300},{targetSpace:'local',on}));
+  }
+  select('Servo action target space','unchanged');assert.equal(Object.hasOwn(n.rules[0].then,'targetSpace'),false);
+  runRules(visual.state.root,[],true);assert.equal(n.behaviors.physics.positionServo.targetSpace,'local');
+  select('Servo action target space','world');assert.equal(n.rules[0].then.targetSpace,'world');
+  assert.deepEqual(errors,[]);
+});
+test('local target crosshair composes full ancestors each draw without mutating data',()=>{
+  const root=new Node('Root'),parent=new Node('Parent'),n=new Node('Child');root.addChild(parent);parent.addChild(n);
+  root.transform.position.x=7;root.transform.position.y=-5;root.transform.scale.x=2;
+  parent.transform.position.x=10;parent.transform.position.y=20;parent.transform.rotation.z=Math.PI/2;
+  parent.transform.scale.x=2;parent.transform.scale.y=3;
+  n.behaviors={physics:{kind:'physics',positionServo:{enabled:true,target:{x:3,y:4},targetSpace:'local'}}};
+  const before=JSON.stringify(serializeScene(root)),arcs=[],ctx={save(){},restore(){},beginPath(){},arc(...p){arcs.push(p);},fill(){},stroke(){},moveTo(){},lineTo(){}};
+  drawServoTarget(ctx,n,{x:5,y:7,zoom:2});close(arcs[0][0],11);close(arcs[0][1],49);
+  assert.equal(JSON.stringify(serializeScene(root)),before);
+  parent.transform.position.x+=10;drawServoTarget(ctx,n,{x:5,y:7,zoom:2});close(arcs[1][0],51);
+  const solo=new Node('Solo');solo.behaviors=n.behaviors;drawServoTarget(ctx,solo,{x:0,y:0,zoom:1});close(arcs[2][0],3);close(arcs[2][1],4);
 });
