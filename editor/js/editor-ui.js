@@ -1220,7 +1220,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         select(panel,'Servo action target space',[['unchanged','Leave unchanged'],['world','World'],['local','Local']],
           rule.then.targetSpace ?? 'unchanged',value => {
             const leaf=current().then;
-            edit({then:setServoTargetAction(leaf.target,{on:leaf.on,
+            return edit({then:setServoTargetAction(leaf.target,{on:leaf.on,
               ...(value !== 'unchanged' && {targetSpace:value})})});
           });
         for (const axis of ['x','y']) field('Servo target '+axis.toUpperCase()+' '+(rule.then.targetSpace ?? 'unchanged space'), 'number', rule.then.target[axis], value => {
