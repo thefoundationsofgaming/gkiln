@@ -2524,3 +2524,127 @@ Rules all query the same unconsumed sampled edge list as inputTriggerEvents.
 The ordinary CI suite mocks Gamepad API and Pointer Events deterministically.
 Hardware responsiveness and real mobile browser gesture behavior require
 physical-device testing beyond synthetic dispatch. Sharing is the next leg.
+
+
+## Sharing law and serverless completion
+
+December 11, 2026. Sharing is the seventh and last leg of the ruled 2D
+completion arc, after camera, text and UI, animation, tilemaps, player save
+data, and gamepad and touch. These dated rulings govern this leg where earlier
+sharing or publishing plans differ. The engine remains genre-neutral. Templates
+belong above these primitives, never inside them.
+
+### A file and a link, not a service
+
+Phase 9 was allowed to exceed static hosting. This build explicitly chooses
+not to do so. Sharing stays serverless: no backend ever enters this leg.
+The Pages repository serves player/index.html beside editor/index.html, at
+/gkiln/player/ beside /gkiln/editor/. A finished project reaches a player through
+its complete .gkiln file or through a link carrying that same project in its
+hash. Neither route uploads a project. There is no storefront, hosted gallery,
+account, comment system, analytics, hosting service or social sharing layer.
+The file is project JSON to load in the static player, not a self-contained
+HTML executable. No paid-tier or self-hosted-HTML product ships in this leg.
+
+File > Share opens a small dialog inside the settled shell patterns.
+Download game file invokes the existing all-or-nothing export control, not a
+second exporter. Copy play link packs the identical exportFile JSON. The public
+code APIs readSharedProject, packProject, unpackProject and makePlayLink expose
+the same codec underneath the visual door. Sharing adds no authored fields or
+triggers, no dependency and no migration. Project schema remains 17. The player
+requires that exact known schema and validates before staging a world. Unknown
+older or newer schemas fail plainly; open older work in the editor and export
+a current file rather than asking the player to guess.
+
+### One runtime, with an honest start gate
+
+Before this leg, in-place editor Play and editor/play.html used the same engine
+systems but duplicated their orchestration. Now all three surfaces, including
+the standalone player, call src/play-step.js. It invokes the existing movement,
+collision, rules and destroy sweep, animation and renderer camera adapter in
+that fixed order. Rendering remains observational and last. Existing fixed
+1/60 clock semantics, including zero-time world-start initialization, are
+unchanged. Keyboard, gamepad snapshots, touch and UI events, audio, tilemaps,
+camera and player saves come from the exact existing runtime modules, not a
+fork or a genre-aware player implementation. Identical project, input and
+step schedules have identical behavior; different wall-time input sampling
+is not a replay guarantee.
+
+Loading either route shows the project name and Start game. No simulation
+clock or input session starts before that interaction. That gesture begins
+audio unlock and input arming; the clock waits for unlock to settle, including
+a harmless audio failure. This is the primitive needed for browser audio and
+gamepad interaction policy, not decoration or a promise that every device
+will be exposed without pressing a controller button. After start there is a
+play surface, Fullscreen and Return to start. Return retires the clock, input
+listeners and audio, discards the runtime copy and offers a fresh start of the
+same authored project. No pause menu, settings or credits screen is supplied;
+creators compose such game meaning in their own projects. Window-level
+capture handlers prevent default for dragover and every drop, including a
+missed target, so a dropped file cannot navigate the player away.
+
+### Open format is a feature
+
+A .gkiln file is the whole project in readable JSON. Anyone who has it can open
+it in the editor and inspect and edit everything, including embedded assets
+and rules. A play link is equally extractable. This is the nature and feature
+of the format, not a leak. This leg supplies no obfuscation, lock or DRM and
+makes no future DRM promise without a new owner ruling. Never put secrets in
+a shared project. Player save slots are not included in either export route.
+
+### Packed-link boundary
+
+The supported link input boundary is 16384 UTF-8 bytes of the complete exported
+JSON, before compression. It is a byte limit, not a character limit. At 16385
+bytes the dialog says: This project is too large for a link. Download the game
+file instead. It does not truncate or replace the clipboard with a partial
+link. Larger projects remain whole files.
+
+Packing uses the platform CompressionStream with gzip and in-house base64url.
+The binary transport header has a version byte, an explicit raw-or-gzip flag,
+the uncompressed byte length and CRC32. These are transport details, not project
+schema or user-facing release labels. Absent CompressionStream selects raw
+base64url; the player obeys the recorded flag rather than guessing. A gzip link
+on a browser without DecompressionStream explains the file/current-browser
+alternative. Both streamed unpack output and claimed sizes are bounded.
+Malformed base64url, unknown flags or transport, damage, truncation and invalid
+projects fail before play with a plain message and a disabled Start button.
+CRC32 detects accidental corruption; it is not an authentication signature.
+
+Real-browser acceptance on December 11 used a complete 16384-byte export with
+a deterministic ASCII name filler. The gzip hash measured 11484 characters
+including #. The raw fallback hash measured 21860 including #. Both loaded and
+ran through the actual player document. The raw figure is also the maximum
+encoded length at the input boundary. Compression ratios vary with data, so
+the gzip measurement is a fixture result, not a universal compressed length.
+This limit is tested in the task browser, not guaranteed across all browser,
+clipboard, messaging or link-preview implementations. Fragments stay out of
+the page's HTTP request, but copied links, history, messages and client scripts
+can expose them. Intermediaries may shorten or reject long URLs. Send the file
+when a channel cannot carry the link intact.
+
+CompressionStream is absent in Chrome before 80, Firefox before 113 and Safari
+before 16.4, including the corresponding older Android and iOS families;
+The implementation detects the API rather than browser names. Raw fallback
+only addresses missing compression; it does not claim support for every other
+engine requirement in every historical browser. The compatibility reference
+is MDN's browser-compat-data api/CompressionStream.json.
+
+### Saves, phones and acceptance seams
+
+The player uses the existing root-id namespace gkiln.player. plus the encoded
+root id and slot name, on the same Pages localStorage origin as the editor.
+A save made in the player is visible to the editor's Clear player data and a
+clear is visible in the player. The existing save adapter catches denied or
+unavailable storage, so storage failure does not prevent the game itself from
+loading. Other origins, browser profiles and devices do not share these saves.
+
+The player is phone-usable in principle because it binds the existing touch
+and UI-pointer input and scales the play canvas. No physical phone or physical
+gamepad was tested in this leg. Browser acceptance proves DOM, state, storage
+and synthetic input; task-browser canvas pixels render black and were not
+visually verified. The file route was exercised with the exact existing export
+Blob bytes supplied as a real browser File to the actual file input's change
+path. The task attachment saver rejected .gkiln download retention; this is not
+a claim of a verified OS file-picker transfer. Fresh player documents had no
+opener; a separately isolated browser profile was not exercised.
