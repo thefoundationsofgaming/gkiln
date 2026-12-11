@@ -1,4 +1,4 @@
-import { connectSleep, isSleeping } from './sleep.js';
+import { connectSleep, isSleeping, registerSleepJoints } from './sleep.js';
 import { angularPivot, rotateAboutMassCenter, usesMassCenter } from './mass-properties.js';
 import { composeWorldTransform } from './transform.js';
 import { momentOfInertia, applyContactSpin } from './systems/collision.js';
@@ -40,6 +40,19 @@ function stopRebound(j,speed,locked) {
 }
 
 const bindings = new WeakMap();
+
+/**
+ * Supply sleep with the same identity retirement rule as live(). The current
+ * movement index is already available, so reading edges adds no scene walk.
+ * World anchors and nonphysics endpoints cannot merge dynamic islands. Motor
+ * flags remain visible before force sharing, including newly authored joints.
+ */
+registerSleepJoints((world,index)=>(world.joints ?? []).flatMap(j=>{
+  const a=index.get(j.a.nodeId),b=index.get(j.b.nodeId),prior=bindings.get(j);
+  if (j.a.nodeId && !a || j.b.nodeId && !b
+      || prior && (prior[0]!==a && (prior[0] || a) || prior[1]!==b && (prior[1] || b))) return [];
+  return [[a,b,j.motorEnabled === true]];
+}));
 const identity = [1,0,0,1,0,0];
 const finite = n => Number.isFinite(n) && n >= 0;
 
