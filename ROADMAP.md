@@ -702,3 +702,34 @@ historical, not a replacement for that existing source behavior.
 
 Open ground: separate MOTOR kind, per-part mass in joint translation,
 island-wide sleep grouping and linear sweep generalization for combined motion.
+
+
+## Editor shell phase: professional workspace milestone
+
+December 11, 2026. Phase 2 now has the professional shell rebuild rather than
+the earlier fixed four-panel skeleton. A menu bar and real-action toolbar
+surround a quiet graphite viewport workspace, scene hierarchy at left,
+collapsible inspector at right, bottom Assets/Rules/Console workshop and a
+selection/coordinates/play-state status bar. Kiln-fire amber marks active work;
+colors, spacing and typography are centralized theme tokens.
+
+Scene rows share selection with the viewport, expand and collapse, rename
+inline and drag onto a parent or the scene root through the existing
+world-preserving reparent API. Editor-only eyes do not change project data or
+Play. Dock edges resize with pointer or keyboard, and View can hide/restore
+docks. This is resizable docking, not free-floating drag-and-redock.
+
+All preceding image, drawing, sound, behavior, physics, joint, rules, variable,
+sequence, queue, camera, project, history, gesture and shortcut capabilities
+have explicit homes in the README capability map. Existing panel builders
+still mount the real controls. Ordinary CI adds mounted shell contracts for
+menu dispatch, tab switching, tree/viewport selection, reparent parity,
+inspector controls, dock resizing, theme-token wiring, console lifecycle and
+unchanged workspace roundtrips. The prior tests retain their contracts.
+
+The engine and project codec remain untouched, with no new dependency or
+engine hook. Free-floating docks and the agreed next authoring powers remain
+later work. Existing undo/redo, group editing and sequence presets are retained
+without expanding them. Node graphs remain a future editor surface, not a
+stub offered as a working feature. Earlier roadmap milestones are append-only
+history rather than descriptions of the new shell.
