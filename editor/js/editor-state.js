@@ -1,4 +1,4 @@
-import { copyServoTargetAction } from '../../src/servo-actions.js';
+import { copyServoTargetAction, copyServoTuningAction } from '../../src/servo-actions.js';
 import { addJoint, setJoints, copyJointMotorAction, captureJointRecipes } from '../../src/joints.js';
 import { addCollisionLayer, renameCollisionLayer, removeCollisionLayer, setCollisionFilter, copyCollisionFilter } from '../../src/collision-layers.js';
 import { setGravity } from '../../src/systems/movement.js';
@@ -627,7 +627,7 @@ export function createEditorState() {
         : ['every', 'after'].includes(event) ? !Number.isFinite(rule.when.seconds) || rule.when.seconds <= 0
         : event === 'key' ? !validKey : event !== 'worldStart'
           && (event !== 'touch' || typeof target !== 'string' || !target)) return false;
-      if (!['setServoTarget', 'changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn', 'playSound', 'moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'cancelQueuedByLabel', 'dropThroughOneWay', 'setJointMotorSpeed', 'setVariable', 'changeVariable', 'appendVariable'].includes(action)) return false;
+      if (!['setServoSpeed', 'setServoStrength', 'setServoTarget', 'changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn', 'playSound', 'moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'cancelQueuedByLabel', 'dropThroughOneWay', 'setJointMotorSpeed', 'setVariable', 'changeVariable', 'appendVariable'].includes(action)) return false;
       if (action === 'changeColor' && (typeof color !== 'string' || !/^#[0-9a-f]{6}$/i.test(color))) return false;
       if (action === 'push' && ![vx, vy].every(Number.isFinite)) return false;
       let conditions;
@@ -643,7 +643,9 @@ export function createEditorState() {
         : event === 'touch' ? { kind: event, target }
         : ['every', 'after'].includes(event) ? { kind: event, seconds: rule.when.seconds } : { kind: event };
       let then;
-      if (action === 'setServoTarget') {
+      if (['setServoSpeed','setServoStrength'].includes(action)) {
+        try { then = copyServoTuningAction(rule.then); } catch { return false; }
+      } else if (action === 'setServoTarget') {
         try { then = copyServoTargetAction(rule.then); } catch { return false; }
       } else if (action === 'setJointMotorSpeed') {
         try { then = copyJointMotorAction(rule.then); } catch { return false; }
