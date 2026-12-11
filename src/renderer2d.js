@@ -1,3 +1,4 @@
+import { frameRect } from './animation.js';
 import { drawText, drawUI } from './text-ui.js';
 import { drawingSurface } from './drawing.js';
 import { interpolateText } from './variables.js';
@@ -41,10 +42,11 @@ export function createRenderer2D(canvas) {
       // Contain within the shape bounds without changing collision geometry.
       const w = shape?.kind === 'rect' ? shape.w : shape?.r * 2 || iw;
       const h = shape?.kind === 'rect' ? shape.h : shape?.r * 2 || ih;
-      const fit = Math.min(w / iw, h / ih);
-      const width = iw * fit;
-      const height = ih * fit;
-      ctx.drawImage(live ?? image, -width / 2, -height / 2, width, height);
+      // Both clip and simple player drive the same row-major source cell.
+      const cell = node.sprite ? frameRect(node.sprite,iw,ih) : {x:0,y:0,w:iw,h:ih};
+      const fit = Math.min(w/cell.w,h/cell.h), width=cell.w*fit, height=cell.h*fit;
+      if (node.sprite) ctx.drawImage(live ?? image,cell.x,cell.y,cell.w,cell.h,-width/2,-height/2,width,height);
+      else ctx.drawImage(live ?? image,-width/2,-height/2,width,height);
     } else if (shape) {
       ctx.fillStyle = shape.color;
       if (shape.kind === 'text') {
