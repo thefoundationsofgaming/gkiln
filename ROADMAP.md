@@ -467,3 +467,35 @@ contracts. No dependency or project migration is introduced.
 Remaining ground: a separate MOTOR kind, limit bounce, rotational sweep, per-part
 mass in joint translation, rest and sleep, rolling resistance, servo speed and
 strength actions, and COM-relative servo targeting.
+
+
+## Rolling resistance milestone
+
+December 10, 2026. Optional physics.rollingResistance gives creators a gentle
+coast-down without changing old projects. Absent or false is the old path;
+a positive finite coefficient is deceleration in world units per second squared.
+The Physics toggle starts at 12, stopping a 60 units/second pure roll in five
+seconds. Code supplies that same plain number through attachBehavior. Validation
+rejects zero, negatives, nonfinite and nonnumeric values. No rules action ships.
+
+Only active nonzero-friction traction contacts brake. Existing traction removes
+its full slip budget first, then resistance removes only previously matched
+linear/spin rolling motion. Pure sliding gets no extra brake in that contact.
+Inverse whole-node mass and active-pivot inertia share linear impulses and
+rolling couples. The dated canon and README give the exact slip-preserving,
+energy-dissipating formula and bounded zero-speed clamp. Coefficient magnitude
+controls stopping time, never a reversal or a new rest latch. Gravity stays
+torque-free and may roll a stopped uphill body downhill; resistance cannot.
+
+COM arms, parent carry, servo steering, motors, limits/stops, impact clamp and
+final collision authority retain their contracts. A driven wheel can overcome
+the brake; a free rolling wheel coasts down. Sensors and bypassed one-way faces
+remain exempt, while admitted top faces retain ordinary traction. Capture and
+spawn carry detached optional physics data, without computed or recipe fields.
+Headless CI executes analytic deceleration, coast distance/time, fixed/varying
+steps, energy/slip bounds, mass sharing, COM, motor, gravity, bypass, validation,
+legacy parity, capture/spawn and replay contracts. No dependency or migration.
+
+Remaining ground: a separate MOTOR kind, limit bounce, rotational sweep, per-part
+mass in joint translation, rest and sleep, servo speed and strength actions,
+and COM-relative servo targeting. Earlier entries remain historical.
