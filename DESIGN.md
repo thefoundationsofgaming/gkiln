@@ -1277,3 +1277,38 @@ Open ground: a separate MOTOR kind, joint name selectors, limit bounce,
 rotational sweep, per-part mass in joints, center of mass, rest and sleep,
 rolling resistance, setServoTarget rules action and local-space servo targets.
 Zero dependencies are added.
+
+
+## Rule-addressable position servo target
+
+December 10, 2026. setServoTargetAction(target, options) builds the plain leaf
+{kind:'setServoTarget',target:{x,y},on?}. Both coordinates are required finite
+world transform units, matching the positionServo field. The optional on flag
+has three states: true enables, false disables, absent preserves existing state.
+First use on an existing Physics body creates enabled true, speed 120 world
+units per second and strength 360 world units per second squared when on is
+absent or true. Missing servo plus explicit false is a harmless silent no-op,
+following stop on a node with no mover. A target remains required even for off.
+No Physics body follows the motor action deliberate-exception warning, once
+per firing, and does not invent a body. Singular-parent immovability is reported
+only by the servo own once-per-live-body warning; firing never double-warns.
+
+Writes mutate the existing servo in place, preserving speed, strength, other
+authored fields, object identity and property order. Only target and explicit
+enabled change. Disabling releases steering immediately and retains Drift,
+exactly like the Physics toggle. No velocity clearing or glide cancellation.
+Rules still follow movement and collision, so new steering starts next movement
+pass. The frame order remains movement, collision, rules, render, with glides
+outranking the servo and collision retaining final authority.
+
+Like setJointMotorSpeed, this action uses the exact firing actor, not name or
+tag recipients. Target means a world coordinate, never a recipient selector.
+It changes no other node servo. Ordered sequences and reusable presets retain
+this scope. The Rules panel uses the same builder as code, with world X and Y
+and the same Leave unchanged, On and Off selector as the motor action.
+Capture and spawn carry the action as detached plain rule data. No dependency,
+project migration or alternate steering solver is added.
+
+Open ground: servo speed and strength actions if wanted, a separate MOTOR kind,
+joint name selectors, limit bounce, rotational sweep, per-part mass in joints,
+center of mass, rest and sleep, rolling resistance and local-space servo targets.
