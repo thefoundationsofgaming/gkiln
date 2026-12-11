@@ -431,6 +431,7 @@ playButton?.addEventListener('click', () => {
     if (gesture) return;
     try {
       // The detached copy is the safety boundary. Systems never see state.root.
+      sweepProof.frames=0;
       preview = deserializeScene(snapshotForPlay(), makeNode);
       disarmKeys = armKeys(preview, update => { keys = update(keys); });
       disarmZoom = bindPlayZoom(surface, preview, () => loop.isPaused());
@@ -477,6 +478,8 @@ const loop = createLoop({
     firstPlayFrame = false;
     renderer.updatePlay(preview, dt);
     if (sweepProof.frames>=sweepProof.stopAfter) loop.pause();
+    document.documentElement.dataset.sweepProof=JSON.stringify({frames:sweepProof.frames,last:sweepProof.last,
+      paused:loop.isPaused(),playing:!!preview,scene:serializeScene(preview)});
   },
   draw() {
     // Draw the overlay last so selection is legible above every shape.
