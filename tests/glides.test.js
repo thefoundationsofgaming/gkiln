@@ -441,7 +441,7 @@ test('legacy migration changes only the envelope and preserves absent queue flag
   const old = serializeScene(world); old.schemaVersion = 11;
   const bytes = JSON.stringify(old), migrated = validateProject(old);
   assert.equal(JSON.stringify(old), bytes);
-  assert.equal(migrated.schemaVersion, 13);
+  assert.equal(migrated.schemaVersion, 14);
   assert.equal(JSON.stringify(migrated.world), JSON.stringify(old.world));
   assert.equal('queued' in migrated.world.children[1].rules[0].then, false);
   const before = deserializeScene(old, name => new Node(name)), after = deserializeScene(migrated, name => new Node(name));
