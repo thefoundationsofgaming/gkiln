@@ -449,3 +449,38 @@ test('slider recipe capture spawn and codec preserve motor units stops and fresh
   j.motorSpeed=12;assert.equal(recipe.motorSpeed,-24);assert.equal(f.world.joints[0].motorSpeed,-24);
   const saved=serializeScene(f.world);assert.deepEqual(serializeScene(deserializeScene(saved,name=>new Node(name))),saved);
 });
+
+/** Named recipe selection follows the existing namespace, not a second solver. */
+import { jointMotorSpeedAction as namedMotor, setAttachedJointMotorSpeed as applyNamedMotor } from '../src/joints.js';
+test('named recipe actions capture spawn remap and fire against only newborn links',()=>{
+  const f=recipeFixture();
+  f.a.rules=[{id:'drive',when:{kind:'key',code:'KeyO',label:'o',mode:'tapped'},
+    then:{kind:'sequence',actions:[namedMotor(45,{jointName:'Axle'})]}}];
+  const action=f.state.makeSpawnAction(f.source),before=JSON.stringify(action);
+  assert.equal(action.template.jointRecipes[0].name,'Axle');
+  assert.equal(action.template.children[0].rules[0].then.actions[0].jointName,'Axle');
+  const born=recipeArm(f,action),j=f.world.joints.at(-1),leaf=born.children[0].rules[0].then.actions[0];
+  assert.equal(j.name,born.id+':0:Axle');assert.equal(leaf.jointName,j.name);
+  const original=JSON.stringify(f.world.joints[0]);
+  assert.equal(applyNamedMotor(f.world,born.children[0],leaf),1);
+  assert.equal(j.motorSpeed,Math.PI/4);assert.equal(JSON.stringify(f.world.joints[0]),original);
+  assert.equal(JSON.stringify(action),before);
+  const saved=serializeScene(f.world);assert.deepEqual(serializeScene(deserializeScene(saved,n=>new Node(n))),saved);
+});
+test('recipe joint name collision uses exact existing trailing colon precedent',()=>{
+  const f=recipeFixture();
+  recipeJoint(f.world,{...f.world.joints[0],name:'spawn-1:0:Axle'});
+  recipeJoint(f.world,{...f.world.joints[0],name:'spawn-1:0:Axle:'});
+  const action=f.state.makeSpawnAction(f.source);
+  // Capture just one link so the collision fixture is not itself cloned.
+  action.template.jointRecipes=action.template.jointRecipes.slice(0,1);
+  const born=recipeArm(f,action);
+  assert.equal(born.id,'spawn-1');assert.equal(f.world.joints.at(-1).name,'spawn-1:0:Axle::');
+});
+for(const name of [undefined,'',' '])test('unnamed recipe remains unaddressable after birth '+String(name),()=>{
+  const f=recipeFixture(),data={...f.world.joints[0]};delete data.name;if(name!==undefined)data.name=name;
+  f.state.setJoints([data]);const action=f.state.makeSpawnAction(f.source);
+  const born=recipeArm(f,action),j=f.world.joints.at(-1);
+  assert.equal(j.name,name);assert.equal(Object.hasOwn(j,'name'),name!==undefined);
+  assert.equal(j.a.nodeId,born.children[0].id);
+});
