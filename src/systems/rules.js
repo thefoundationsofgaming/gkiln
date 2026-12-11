@@ -1,5 +1,5 @@
 import { wakeBody } from '../sleep.js';
-import { setNodeServoTarget } from '../servo-actions.js';
+import { setNodeServoTarget, setNodeServoTuning } from '../servo-actions.js';
 import { retireJoints, setAttachedJointMotorSpeed, copyJointRecipes, installJointRecipes, MAX_JOINTS } from '../joints.js';
 import { copyCollisionFilter } from '../collision-layers.js';
 import { copyCollisionParts } from '../collision-parts.js';
@@ -346,14 +346,15 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
         if (destroyed.has(actor)) break;
         // Transform actions already resolve targets and retain actor ownership.
         // Other leaves use the same exact-name and tag discipline here.
-        const recipients = ['setJointMotorSpeed','setServoTarget'].includes(step.kind) || TARGETED_ACTIONS.includes(step.kind) ? [actor]
+        const recipients = ['setJointMotorSpeed','setServoTarget','setServoSpeed','setServoStrength'].includes(step.kind) || TARGETED_ACTIONS.includes(step.kind) ? [actor]
           : resolveActionTargets(world, actor, step.target, destroyed);
         for (const node of recipients) {
         const then = step;
         if (destroyed.has(node)) continue;
         // Sleep pauses movement, not rule evaluation or same-value motion writes.
         if (['push','stop','reverse'].includes(then.kind)) wakeBody(node,'rule motion write');
-        if (then.kind === 'setServoTarget') setNodeServoTarget(actor,then);
+        if (['setServoSpeed','setServoStrength'].includes(then.kind)) setNodeServoTuning(actor,then);
+        else if (then.kind === 'setServoTarget') setNodeServoTarget(actor,then);
         else if (then.kind === 'setJointMotorSpeed') setAttachedJointMotorSpeed(world,actor,then);
         else if (then.kind === 'setVariable') setVariable(world, then.variable, then.value);
         else if (then.kind === 'appendVariable') {
