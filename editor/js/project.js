@@ -190,7 +190,7 @@ export function validateProject(project) {
         copyConditions(rule.conditions);
         for (const then of actionEntries(rule.then)) {
         if (!object(then)) return false;
-        try { copyActionTarget(then.target);
+        try { if (then.kind !== 'setServoTarget') copyActionTarget(then.target);
           // Spawn parents share target validation without adding absent legacy fields.
           if (then.kind === 'spawn') spawnAction(then.template, then);
           copyConditions(rule.conditions); conditionMode(rule.conditionMode);
