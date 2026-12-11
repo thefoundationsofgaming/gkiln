@@ -1,3 +1,4 @@
+import { rotateAboutMassCenter } from '../mass-properties.js';
 import { applyJointForces, solveDistanceJoints } from '../joints.js';
 import { composeWorldTransform } from '../transform.js';
 import { beginOneWayPass, capturePhysicsFrame } from './collision.js';
@@ -12,7 +13,9 @@ const runtime = new WeakMap();
  * Copy and validate one supported behavior record for code and inspector edits.
  * Optional boolean physics.traction couples spin and Drift at resolved contacts.
  * It is inert unless angularResponse is true; absence preserves legacy records.
- * Optional physics.angularResponse opts into origin-based rotation; finite spin
+ * Optional physics.centerOfMass selects the computed pivot when angularResponse
+ * is true. Gravity and the position servo translate that center without torque.
+ * Optional physics.angularResponse opts into rotation; finite spin
  * is radians per second. Missing fields stay absent for legacy byte parity.
  * Spin advances after all linear behaviors and before transform glides.
  * Optional boolean physics.sensor disables every collision response, not motion
@@ -25,9 +28,10 @@ export function copyBehavior(data) {
   const { kind, vx, vy, speed, turn, target, distance, amount } = data ?? {};
   // Collision owns impulses; movement alone integrates opted-in spin.
   if (kind === 'physics') {
-    const { mass = 1, bounce = 0, friction = 0, gravityScale, sensor, oneWay, angularResponse, traction, spin, positionServo } = data;
+    const { mass = 1, bounce = 0, friction = 0, gravityScale, sensor, oneWay, angularResponse, traction, centerOfMass, spin, positionServo } = data;
     const servo = copyPositionServo(positionServo);
-    return servo !== null && (traction === undefined || typeof traction === 'boolean')
+    return servo !== null && (centerOfMass === undefined || typeof centerOfMass === 'boolean')
+      && (traction === undefined || typeof traction === 'boolean')
       && (angularResponse === undefined || typeof angularResponse === 'boolean')
       && (spin === undefined || Number.isFinite(spin))
       && (oneWay === undefined || typeof oneWay === 'boolean')
@@ -38,6 +42,7 @@ export function copyBehavior(data) {
       ? { kind, mass, bounce, friction, ...(gravityScale !== undefined && { gravityScale }),
         ...(sensor !== undefined && { sensor }),
         ...(angularResponse !== undefined && { angularResponse }),
+        ...(centerOfMass !== undefined && { centerOfMass }),
         ...(traction !== undefined && { traction }),
         ...(positionServo !== undefined && { positionServo: servo }),
         ...(spin !== undefined && { spin }),
@@ -228,7 +233,7 @@ export function update(world, dt) {
     const physics = node.behaviors?.physics;
     if (physics?.angularResponse === true && Number.isFinite(physics.spin) && physics.spin) {
       const angle = node.transform.rotation.z + physics.spin * dt;
-      if (Number.isFinite(angle)) node.transform.rotation.z = angle;
+      if (Number.isFinite(angle)) rotateAboutMassCenter(node,angle);
     }
     advanceMove(node, dt);
     // Carry the updated parent origin so child walls are in world coordinates.
