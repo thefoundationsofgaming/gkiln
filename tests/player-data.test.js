@@ -11,7 +11,7 @@ import { createLoop } from '../src/loop.js';
 import { createEditorState } from '../editor/js/editor-state.js';
 import { serializeScene, deserializeScene, copyRule } from '../editor/js/project.js';
 import { runRules } from '../src/systems/rules.js';
-import { createVariable, getVariable, setVariable, resetVariableValues, renameVariable, removeVariable } from '../src/variables.js';
+import { createVariable, getVariable, setVariable, resetVariableValues, renameVariable, removeVariable, listVariables, copyPositionToVariables } from '../src/variables.js';
 import { putSequencePreset } from '../src/rule-authoring.js';
 import { SAVE_ACTIONS, copySaveAction, playerDataPrefix, preparePlayerData, saveToSlot,
   loadFromSlot, clearSlot, clearPlayerData, playerSlotCount } from '../src/player-data.js';
@@ -110,7 +110,7 @@ test('player data variable set drift restores saved names and retains newer valu
 
 test('player data removed definitions stay removed and incompatible types fail atomically',()=>{
   const f=fixture();setVariable(f.root,'score',7);saveToSlot(f.root,'main');removeVariable(f.root,'name');
-  assert.equal(loadFromSlot(f.root,'main'),true);assert.equal(getVariable(f.root,'name'),undefined);
+  assert.equal(loadFromSlot(f.root,'main'),true);assert.equal(getVariable(f.root,'name'),'Guest');assert.equal(listVariables(f.root).some(v=>v.name==='name'),false);
   removeVariable(f.root,'unlocked');createVariable(f.root,'unlocked','yes','string');setVariable(f.root,'score',50);
   assert.equal(loadFromSlot(f.root,'main'),false);assert.equal(getVariable(f.root,'score'),50);assert.match(f.logs.at(-1),/type changed/);
 });
@@ -187,4 +187,17 @@ test('loop external input hook precedes every simulation update without changing
   const events=[];let callback;const loop=createLoop({fixedStep:1/60,requestFrame:fn=>(callback=fn,1),cancelFrame:()=>{},
     beforeUpdate:()=>events.push('input'),update:dt=>events.push(dt),draw:()=>events.push('draw')});
   loop.start();callback(0);callback(40);loop.stop();assert.deepEqual(events,['input',0,'draw','input',1/60,'input',1/60,'draw']);
+});
+
+
+test('position-to-variable bridge copies local XY before saving through rules and code',()=>{
+  const a=fixture(),b=fixture();for(const f of [a,b]){f.state.createVariable('savedX',0);f.state.createVariable('savedY',0);f.actor.transform.position.x=31;f.actor.transform.position.y=-9;}
+  const action={kind:'copyPositionToVariables',nodeId:b.actor.id,xVariable:'savedX',yVariable:'savedY'};
+  assert.equal(b.state.addRule(b.actor,{id:'position',when:{kind:'worldStart'},then:action}),true);
+  assert.equal(copyPositionToVariables(a.root,a.actor.id,'savedX','savedY'),true);saveToSlot(a.root,'place');
+  tap(b,{kind:'sequence',actions:[action,{kind:'saveToSlot',slot:'place'}]});
+  assert.deepEqual([...a.storage.values],[...b.storage.values]);assert.equal(getVariable(b.root,'savedX'),31);assert.equal(getVariable(b.root,'savedY'),-9);
+  const before=[getVariable(b.root,'savedX'),getVariable(b.root,'savedY')];assert.equal(copyPositionToVariables(b.root,'missing','savedX','savedY'),false);
+  assert.equal(copyPositionToVariables(b.root,b.actor.id,'savedX','name'),false);assert.deepEqual([getVariable(b.root,'savedX'),getVariable(b.root,'savedY')],before);
+  const project=serializeScene(b.root,'Position');assert.deepEqual(serializeScene(deserializeScene(project,name=>new Node(name)),'Position'),project);
 });
