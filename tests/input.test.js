@@ -179,3 +179,20 @@ test('both Play routes wire identical sample and pointer lifecycles without chan
   for(const text of [main,player]){assert.ok(text.includes('sampleInput('));assert.ok(text.includes('startInput('));assert.ok(text.includes('bindTouchInput('));assert.ok(text.includes('stopInput'));}
   for(const kind of INPUT_TRIGGERS)assert.ok(ui.includes(kind));assert.ok(main.includes('gamepad-readout'));assert.ok(ui.includes('GAMEPAD_BUTTONS'));
 });
+
+/** Text metrics are injected for headless parity; real players use Canvas metrics. */
+test('text and tilemap nodes use their own local bounds under full transforms',()=>{
+ const f=fixture();f.node.shape={kind:'text'};
+ const textBounds=()=>({w:60,h:20,cx:30,cy:10});
+ assert.ok(hitTouchNodes(f.root,{x:150,y:90},{textBounds}).includes('actor'));
+ assert.ok(!hitTouchNodes(f.root,{x:90,y:70},{textBounds}).includes('actor'));
+ f.node.kind='tilemap';f.node.tilemap={columns:3,rows:2,tileWidth:20,tileHeight:10};
+ assert.ok(hitTouchNodes(f.root,{x:150,y:90}).includes('actor'));
+ assert.ok(!hitTouchNodes(f.root,{x:90,y:90}).includes('actor'));
+});
+test('touch raw reads change only at the fixed sample boundary',()=>{
+ const f=fixture();queueTouch(f.root,'begin',1,{x:100,y:80});assert.equal(readInput(f.root).activeCount,0);
+ sampleInput(f.root);assert.equal(readInput(f.root).activeCount,1);
+ queueTouch(f.root,'end',1,{x:200,y:200});assert.equal(readInput(f.root).activeCount,1);
+ sampleInput(f.root);assert.equal(readInput(f.root).activeCount,0);
+});
