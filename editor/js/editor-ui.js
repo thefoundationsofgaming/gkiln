@@ -1050,6 +1050,17 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         angular.onchange = () => {
           if (!playing) api.attachBehavior(node,{...node.behaviors[kind],angularResponse:angular.checked});
         };
+        /** The toggle writes the same optional boolean accepted by code and recipes. */
+        const sweepLabel=doc.createElement('label'),sweep=doc.createElement('input');
+        sweep.type='checkbox';sweep.checked=behavior.rotationalSweep === true;
+        sweep.setAttribute('aria-label','Rotational sweep');sweep.disabled=playing;
+        sweepLabel.append('Rotational sweep',sweep);section.append(sweepLabel);
+        sweep.onchange=()=>{
+          if (!playing) api.attachBehavior(node,{...node.behaviors[kind],rotationalSweep:sweep.checked});
+        };
+        const sweepHelp=doc.createElement('p');
+        sweepHelp.textContent='Catch fast spinners against thin walls between movement samples. Off by default. Samples the active origin or COM arc through the parent transform, at most two degrees per interval before extent refinement and a hard 64 interval cap. Sixteen refinements locate the first sampled contact. Very thin features can still be missed at the cap. Sensors sample too. No additional translation sweep. Existing linear collision coverage is unchanged. Code: state.attachBehavior(node, {...node.behaviors.physics, rotationalSweep:true});';
+        section.append(sweepHelp);
         // A boolean selects the pivot; computed coordinates are never authored.
         const comLabel = doc.createElement('label'), com = doc.createElement('input');
         com.type = 'checkbox'; com.checked = behavior.centerOfMass === true;
