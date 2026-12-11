@@ -1,3 +1,4 @@
+import { createTilemap, copyTilemap, setTilemap, getTile, paintTiles, TILE_ACTIONS } from '../../src/tilemap.js';
 import { setClips, listClips, setSprite, ANIMATION_ACTIONS } from '../../src/animation.js';
 import { setWorldText, putUI, removeUI, TEXT_ACTIONS } from '../../src/text-ui.js';
 import { copyServoTargetAction, copyServoTuningAction } from '../../src/servo-actions.js';
@@ -50,6 +51,7 @@ export function createEditorState() {
     for (const key of ['position', 'rotation', 'scale']) Object.assign(node.transform[key], data[key]);
     if (data.shape) node.shape = { ...data.shape };
     if (data.kind === 'text') node.kind = 'text';
+    if (data.kind === 'tilemap') {node.kind='tilemap';node.tilemap=copyTilemap(data.tilemap);}
     if (data.collisionParts !== undefined) node.collisionParts = copyCollisionParts(data.collisionParts);
     if (data.assetId !== undefined) node.assetId = data.assetId;
     if (data.behaviors.length) node.behaviors = Object.fromEntries(data.behaviors.map(b => [b.kind, { ...b }]));
@@ -58,6 +60,7 @@ export function createEditorState() {
     return node;
   }
   const defaults = {
+    tilemap: {},
     rect: { w: 100, h: 64, color: '#ca8766' },
     circle: { r: 36, color: '#7fae9b' },
     text: { template: 'Score: {score}', fontSize: 32, color: '#fff4e4' },
@@ -91,6 +94,16 @@ export function createEditorState() {
     root,
     /** UI authoring and world text share the same validated code operations. */
     /** Animation authoring uses the exact same validators as scripts. */
+    /** Replace every authorable tilemap field through the validated engine API. */
+    setTilemap(node,data) { return contains(node) && setTilemap(node,data); },
+    /** Shared effects include brush, erase, rectangle, flood and read-only picker.
+     * Drag transaction grouping belongs to the existing workspace history layer.
+     */
+    paintTiles(node,layer,tool,x,y,index,x2=x,y2=y) {
+      return contains(node) && paintTiles(node,layer,tool,x,y,index,x2,y2);
+    },
+    /** Observational cell read never records an undo transaction. */
+    getTile(node,layer,x,y) { return contains(node) ? getTile(node,layer,x,y) : undefined; },
     setClips(data) { return setClips(root,data); },
     listClips() { return listClips(root); },
     setSprite(node,data) { return contains(node) && setSprite(node,data); },
@@ -509,10 +522,10 @@ export function createEditorState() {
     addNode(kind, { x = 0, y = 0 } = {}, parent = root, options = {}) {
       if (!Object.hasOwn(defaults, kind) || ![x, y].every(Number.isFinite)
           || (parent !== root && !contains(parent))) return null;
-      const node = new Node(kind === 'rect' ? 'Rectangle' : kind === 'text' ? 'Text' : 'Circle');
+      const node = kind === 'tilemap' ? createTilemap() : new Node(kind === 'rect' ? 'Rectangle' : kind === 'text' ? 'Text' : 'Circle');
       node.id = crypto.randomUUID();
       // Copy defaults so inspector edits cannot change future shapes.
-      node.shape = { kind, ...defaults[kind] };
+      if (kind !== 'tilemap') node.shape = { kind, ...defaults[kind] };
       if (kind === 'text') setWorldText(node,{template:defaults.text.template});
       Object.assign(node.transform.position, { x, y });
       parent.addChild(node);
@@ -615,7 +628,7 @@ export function createEditorState() {
      */
     addRule(node, rule) {
       if (!contains(node) || !rule?.when || !rule.then) return false;
-      if (ANIMATION_ACTIONS.includes(rule.then.kind) || rule.when.kind === 'uiClick' || TEXT_ACTIONS.includes(rule.then.kind) || CAMERA_ACTIONS.includes(rule.then.kind) || rule.then.kind === 'sequence' || rule.then.kind === 'runPreset' || rule.then.target !== undefined) {
+      if (TILE_ACTIONS.includes(rule.then.kind) || ANIMATION_ACTIONS.includes(rule.then.kind) || rule.when.kind === 'uiClick' || TEXT_ACTIONS.includes(rule.then.kind) || CAMERA_ACTIONS.includes(rule.then.kind) || rule.then.kind === 'sequence' || rule.then.kind === 'runPreset' || rule.then.target !== undefined) {
         if (rule.id !== undefined && (typeof rule.id !== 'string' || !rule.id)) return false;
         try {
           // Reuse complete import validation, including captured spawn templates.
