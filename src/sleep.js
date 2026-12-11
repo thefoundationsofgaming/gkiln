@@ -54,9 +54,9 @@ export function countSleepWork(world,node) {
 function stamp(node) {
   const behaviors = node.behaviors, servo = behaviors?.physics?.positionServo;
   if (!servo) return JSON.stringify([node.transform,behaviors,node.collisionParts]);
-  // Tuning is not motion. Exclude only these two caps from the wake signature;
+  // Tuning is not motion. Exclude caps and anchor from the wake signature;
   // target, enabled, space, mass, Drift and every other write remain observable.
-  const {speed,strength,...motionServo} = servo;
+  const {speed,strength,targetAnchor,...motionServo} = servo;
   return JSON.stringify([node.transform,{...behaviors,physics:{...behaviors.physics,
     positionServo:motionServo}},node.collisionParts]);
 }
