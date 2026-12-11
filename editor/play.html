@@ -99,6 +99,7 @@
         // Play frame order: 1. Movement. 2. Collision. 3. Rules and destroy sweep. 4. Render.
         let keys = createKeyState();
         const loop = createLoop({
+      fixedStep: 1 / 60,
           update(dt) {
             movePreview(world, dt);
             // Use a snapshot of post-movement contacts, just like editor play.
