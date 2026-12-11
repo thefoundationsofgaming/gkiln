@@ -944,3 +944,37 @@ Deliberately excluded from this leg: body-on-body Z resting, flat ground
 tilemaps, view rotation, perspective and 3D colliders. Painting ground on the
 X/Y plane under the tilted camera is the named next leg. No genre semantics,
 platformer helpers, new dock, theme overhaul, dependencies or backend enter here.
+
+
+## Z core typed payload checkpoint, milestone still open
+
+December 11, 2026. Typed authored transport now has an isolated implementation
+and 79 additional CI tests. The existing suite and six frozen preconversion
+baselines are unchanged. This checkpoint transports validated payloads for
+transforms, gravity, linear behavior, servos, transform queues, joints,
+animation and camera data. It is not an automatic project migration and is
+not connected to the codec or any runtime entry point.
+
+The absolute planar action audit adds an explicit preservation invariant:
+an old move-to or scale-to action must not overwrite the transported dormant
+depth axis. Only addressed axes travel in its candidate endpoint. Signed
+slider travel follows the transported axis, while vertical camera intervals
+reverse endpoints. Vertical animation values change sign, scale channels do
+not, and all eight easing curves keep their timing and identifiers.
+
+Still required before this milestone can close: the complete recursive codec
+migration and old-schema chain; all rule/preset/spawn and variable/touch
+surfaces; collision geometry, one-way faces, COM and sleep/island parity;
+negative Z dynamics and stable removable per-node floors; landing and code
+parity; pitch projection, inverse input and degeneracy; authored editable and
+removable ground and shadows; depth order; vertical tile rendering, picking
+and collision; editor controls; shared preview/player execution; saves and
+tilted packed-link round trips; the plain-language README guide; and the full
+live editor acceptance with exact workspace restoration. No release gate is
+satisfied merely by candidate payload or easing-curve equivalence.
+
+The owner preservation rulings remain binding: migrated projects acquire no
+ground or floor, new projects receive ordinary removable authored defaults,
+and the ban on new volumetric stacking does not remove existing planar
+body support. The new helpers introduce none of those runtime features.
+The Z core milestone remains incomplete.
