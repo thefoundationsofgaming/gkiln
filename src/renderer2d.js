@@ -1,6 +1,6 @@
 import { drawingSurface } from './drawing.js';
 import { interpolateText } from './variables.js';
-import { advanceCamera, cameraView, playCameraSession, readPlaySettings } from './play-camera.js';
+import { advanceCamera, cameraView, playCameraSession, readPlaySettings, updateCamera, runtimeCameraView } from './play-camera.js';
 import { playCameraView, composeWorldTransform } from './transform.js';
 
 /**
@@ -77,12 +77,14 @@ export function createRenderer2D(canvas) {
      * @param {object} root Disposable world. @param {number} seconds Play step.
      */
     updatePlay(root, seconds) {
+      if (root.camera) { updateCamera(root, seconds, canvas.width, canvas.height); return; }
       const camera = playCameraSession(root);
       camera.position = advanceCamera(camera.position, targetPoint(root), seconds,
         readPlaySettings(root).cameraSmoothing);
     },
     /** Draw without advancing time, including while paused. */
     drawPlay(root) {
+      if (root.camera) { this.draw(root, runtimeCameraView(root, canvas.width, canvas.height)); return; }
       const camera = playCameraSession(root), target = targetPoint(root);
       // Hard lock stays exact even before the first update or after target removal.
       const position = !target || readPlaySettings(root).cameraSmoothing === 0
