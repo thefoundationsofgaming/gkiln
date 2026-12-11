@@ -4509,3 +4509,116 @@ same validated action builder and data, with no project migration.
 Open ground: a separate MOTOR kind, limit bounce, rotational sweep, per-part
 mass in joints, center of mass, rest and sleep, rolling resistance, servo speed
 and strength actions and local-space servo targets.
+
+
+## Let angular physics turn about the mass center
+
+December 10, 2026. An off-origin heavy panel should balance around its mass,
+not around an arbitrary transform handle. Center of mass is an explicit Physics
+opt-in beside Angular response. Existing projects keep their origin-based
+numerical path when it is absent or false. Merely adding a part mass does not
+silently change a shipped project's pivot.
+
+In the inspector, attach Physics, enable Angular response and Center of mass,
+and author collision sub-shapes with local X,Y, dimensions and optional Part
+mass. Blank mass inherits body mass. The computed local X,Y and distribution
+mass are read-only in the part and physics panels. A cyan selected-body
+crosshair marks the computed point through the full parent transform and editor
+camera. It is display-only, like the servo target and hinge swing wedge, not a
+drag handle or a separately authored coordinate.
+
+Code has the same power through the same validated APIs:
+
+```js
+import { centerOfMass, centerMoment } from './src/mass-properties.js';
+state.attachBehavior(door, {
+  kind:'physics', mass:1, angularResponse:true, centerOfMass:true, spin:0
+});
+state.setCollisionParts(door, [
+  {x:50,y:0,w:20,h:80,mass:1},
+  {x:70,y:0,w:20,h:80,mass:3}
+]);
+const center = centerOfMass(door); // {x:52,y:0,mass:5} with a visible base
+const inertia = centerMoment(door); // identity-parent diagnostic
+state.addJoint({name:'Door pin',kind:'HINGE',
+  a:{x:240,y:160},b:{nodeId:door.id,x:40,y:-40},
+  motorEnabled:true,motorSpeed:90,motorStrength:360});
+// A zero speed command with the motor on brakes relative spin, not angle.
+```
+
+### Exact distribution and inertia
+
+The visible base contributes body mass at local zero even when collision parts
+replace only its collider, following the established inertia model. Each
+rectangular part contributes explicit positive finite mass, or body mass if
+omitted, at its local center (x,y). Sensors contribute too. C = sum(mi*pi) /
+sum(mi). There is no area weighting: equal/default masses average contribution
+centers, not the polygon union's area centroid. With no supported base and no
+parts the total is zero and C falls back to the origin. Authored zero masses
+remain invalid. Nonfinite distribution arithmetic also fails safe to origin.
+
+Inertia uses parallel axis per contribution: central moment plus mi times
+squared composed distance from that contribution center to C. For a box the
+central moment is mi*(|L(w,0)|^2+|L(0,h)|^2)/12; for an affine circle it is
+mi*r^2*(|L(1,0)|^2+|L(0,1)|^2)/4. L includes the complete parent chain.
+No large-total subtraction is needed. Whole-node mass still controls linear
+response and joint translation, not the summed diagnostic distribution mass.
+
+Hand-check: base mass2 rect2 by2 at zero and one mass2 rect2 by2 at X6 give
+C=(3,0), total4 and COM inertia116/3, versus origin inertia224/3. Unequal
+weights1 at0,1 at4,2 at10 give C=(6,0). These answers execute in CI.
+
+### Motion, contacts and doors
+
+Free spin preserves world COM and spin while the node origin orbits C. That
+origin motion is necessary transform compensation, not phantom Drift. A moving
+parent carries the local COM exactly like any other local point. Uniform
+gravity translates the mass center without torque as a consequence of the pivot
+choice. Linear behaviors, parent-before-child order and transform glides retain
+their existing semantics. Rotation glides remain origin-authored, not physics
+spin. Collision retains final authority after joint projection.
+
+Impact and traction use the chosen contact patch minus active pivot. Traction
+measures COM translation before adding omega cross r, avoiding double-counted
+origin orbit. The existing impact spin-change clamp remains twenty radians per
+second per summed contact. Traction still uses its coupled exponential slip
+budget, not that impact clamp. Gravity and position servo steering never write
+spin. The servo's target remains the world node origin; it translates the body
+without torque, but an offset spinning origin need not remain fixed on the mark.
+
+A hinge pin is still a world point composed from its endpoint. COM hinges use
+coupled two-by-two anchor mobility so their linear and angular reactions agree;
+eight fixed partial projections remain. Hinge velocity torque uses pin minus
+COM and retains a summed twenty-radians-per-second endpoint kick bound. Limits
+keep the authored zero and outward-stop contract. Motors keep relative speed,
+angular units and acceleration caps, now using active-pivot inertia sharing.
+Distance and slider joint forces remain translation-only and torque-free.
+
+The old origin-near-pin recommendation is no longer required for opted-in mass
+balance: the unequal-mass edge-pin regression swings toward its true COM under
+gravity, and a motor kick followed by zero-speed braking settles. The legacy
+comparison can also have tiny pin residual and settle under braking; this does
+not claim every old door visibly jittered. Finite projection, contact conflicts,
+large steps, ancestor coupling and affine-shear approximation remain boundaries.
+There is no universal rest/sleep promise for a free undamped pendulum, no new
+physical drag, and no general momentum-conserving rigid-body solver.
+
+### Persistence and proof
+
+COM and inertia are computed, never authored or cached into project records.
+The optional boolean and existing part masses use the shared behavior and part
+copiers, so snapshots, capture, spawn and project round trips need no new COM
+recipe fields. Spawned instances recompute the same local center independently.
+No project migration or dependency is introduced.
+
+Ordinary headless CI executes analytic COM and parallel axis, zero fallback,
+free-spin conservation, impact clamp, traction arm/effective mass, edge-pin
+hinges, motor brake and limits, gravity, servo, parent carry, glides, collision
+authority, capture/spawn, deterministic replay and resumed snapshots with fixed
+and varying steps. Actual mounted inspector handlers and marker drawing are
+also tested. Missing or false preserves legacy numerical results and missing
+fields remain absent in saved old projects.
+
+Open ground: a separate MOTOR kind, limit bounce, rotational sweep, per-part
+mass in joint translation, rest and sleep, rolling resistance, servo speed and
+strength actions, and local-space servo targets.
