@@ -1,3 +1,7 @@
+import { mountAnimations } from './animations-panel.js';
+import { updateAnimations } from '../../src/animation.js';
+import { mountAnimations } from './animations-panel.js';
+import { updateAnimations } from '../../src/animation.js';
 import { bindUIInput } from '../../src/text-ui.js';
 import { createShellSession, mountShell } from './editor-shell.js';
 import { readSleepState, readSleepWork } from '../../src/sleep.js';
@@ -125,7 +129,7 @@ document.addEventListener('keydown', event => {
 });
 
 // Tag changes participate in the existing save and undo transaction boundary.
-const mutations = new Set(['putUI','removeUI','setWorldText','addCollisionLayer', 'renameCollisionLayer', 'removeCollisionLayer', 'setCollisionFilter', 'setGravity', 'setCollisionParts', 'setQueueDepthLimit', 'putSequencePreset', 'deleteSequencePreset', 'moveRule', 'moveCondition', 'moveAction', 'setRuleActions', 'pasteRules', 'renameSelection', 'paintTag', 'alignSelection', 'shiftSelection', 'editInspectorGroup', 'setEditorSettings', 'addTag', 'removeTag', 'addNode', 'moveNode', 'rotateNode', 'scaleNode', 'attachBehavior', 'detachBehavior', 'addRule', 'removeRule', 'renameNode', 'setShapeProperty', 'applyInspectorProperty', 'deleteNode', 'setCameraConfig', 'setCameraTarget', 'clearCameraTarget', 'setCameraSmoothing', 'setDefaultPlayZoom', 'createVariable', 'renameVariable', 'removeVariable', 'setVariableStart', 'setTextTemplate']);
+const mutations = new Set(['setClips','setSprite','putUI','removeUI','setWorldText','addCollisionLayer', 'renameCollisionLayer', 'removeCollisionLayer', 'setCollisionFilter', 'setGravity', 'setCollisionParts', 'setQueueDepthLimit', 'putSequencePreset', 'deleteSequencePreset', 'moveRule', 'moveCondition', 'moveAction', 'setRuleActions', 'pasteRules', 'renameSelection', 'paintTag', 'alignSelection', 'shiftSelection', 'editInspectorGroup', 'setEditorSettings', 'addTag', 'removeTag', 'addNode', 'moveNode', 'rotateNode', 'scaleNode', 'attachBehavior', 'detachBehavior', 'addRule', 'removeRule', 'renameNode', 'setShapeProperty', 'applyInspectorProperty', 'deleteNode', 'setCameraConfig', 'setCameraTarget', 'clearCameraTarget', 'setCameraSmoothing', 'setDefaultPlayZoom', 'createVariable', 'renameVariable', 'removeVariable', 'setVariableStart', 'setTextTemplate']);
 
 /** Save synchronously after successful edits so a refresh has no pending timer. */
 function autosave() {
@@ -179,6 +183,8 @@ function mount(world) {
     beginGesture() { gesture = true; syncHistory(); },
     endGesture() { if (!gesture) return; gesture = false; workspaceChanged(); },
   });
+  mountAnimations(document, editing, {active:()=>!bindings.signal.aborted && !preview, refresh:()=>ui?.refresh(), report, signal:bindings.signal});
+  mountAnimations(document, editing, {active:()=>!bindings.signal.aborted && !preview, refresh:()=>ui?.refresh(), report, signal:bindings.signal});
   mountPlaySettings(document.querySelector('.details'), editing);
   const canvas = document.querySelector('#viewport');
   // Open, New and history replace main. Rebind preview keys to its real canvas.
@@ -496,6 +502,8 @@ const loop = createLoop({
     runRules(preview, pairs, firstPlayFrame, keys, dt, audio.schedule);
     keys = consumeTaps(keys);
     firstPlayFrame = false;
+    updateAnimations(preview, dt);
+    updateAnimations(preview, dt);
     renderer.updatePlay(preview, dt);
   },
   draw() {
