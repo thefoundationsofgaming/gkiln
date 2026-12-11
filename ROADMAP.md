@@ -499,3 +499,15 @@ legacy parity, capture/spawn and replay contracts. No dependency or migration.
 Remaining ground: a separate MOTOR kind, limit bounce, rotational sweep, per-part
 mass in joint translation, rest and sleep, servo speed and strength actions,
 and COM-relative servo targeting. Earlier entries remain historical.
+
+
+### Rolling numerical rest acceptance
+
+December 10, 2026. A real tapped push revealed residual exponential slip after
+matched rolling had almost vanished. The numerical settling clarification now
+finishes both relative modes only below 1e-8 world units per second, when the
+rolling deceleration budget covers them and a prior rolling match exists.
+Pure sliding keeps the old response. An isolated owned roll on a stationary
+surface reaches actual zero Drift and spin without a position snap or sleep
+flag. Fixed and varying-step exact-rest and continued-hold contracts execute
+in ordinary CI. The dated canon contains the precise impulse and tolerance.
