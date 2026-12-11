@@ -12,6 +12,8 @@ const runtime = new WeakMap();
 
 /**
  * Copy and validate one supported behavior record for code and inspector edits.
+ * Optional boolean physics.rotationalSweep enables bounded intermediate arc tests.
+ * Absence and false preserve the existing collision path and serialized absence.
  * Optional boolean physics.traction couples spin and Drift at resolved contacts.
  * It is inert unless angularResponse is true; absence preserves legacy records.
  * Optional physics.rollingResistance is false or a positive finite rolling
@@ -32,10 +34,11 @@ export function copyBehavior(data) {
   const { kind, vx, vy, speed, turn, target, distance, amount } = data ?? {};
   // Collision owns impulses; movement alone integrates opted-in spin.
   if (kind === 'physics') {
-    const { mass = 1, bounce = 0, friction = 0, gravityScale, sensor, oneWay, angularResponse, traction, rollingResistance, centerOfMass, spin, positionServo, sleep } = data;
+    const { mass = 1, bounce = 0, friction = 0, gravityScale, sensor, oneWay, angularResponse, traction, rollingResistance, centerOfMass, spin, positionServo, sleep, rotationalSweep } = data;
     const servo = copyPositionServo(positionServo);
     const rest = copySleep(sleep);
-    return rest !== null && servo !== null && (centerOfMass === undefined || typeof centerOfMass === 'boolean')
+    return (rotationalSweep === undefined || typeof rotationalSweep === 'boolean')
+      && rest !== null && servo !== null && (centerOfMass === undefined || typeof centerOfMass === 'boolean')
       && (rollingResistance === undefined || rollingResistance === false
         || (Number.isFinite(rollingResistance) && rollingResistance > 0))
       && (traction === undefined || typeof traction === 'boolean')
@@ -48,6 +51,7 @@ export function copyBehavior(data) {
       && [bounce, friction].every(n => Number.isFinite(n) && n >= 0 && n <= 1)
       ? { kind, mass, bounce, friction, ...(gravityScale !== undefined && { gravityScale }),
         ...(sensor !== undefined && { sensor }),
+        ...(rotationalSweep !== undefined && { rotationalSweep }),
         ...(angularResponse !== undefined && { angularResponse }),
         ...(centerOfMass !== undefined && { centerOfMass }),
         ...(traction !== undefined && { traction }),
