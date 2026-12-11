@@ -1496,7 +1496,7 @@ test('ancestor-driven rotation is swept and collision can truncate its path',()=
 });
 test('rotation glide uses the same arc as spin',()=>{
   const {a,w}=arcScene();a.behaviors.physics.spin=0;
-  startMove(a,{kind:'rotateBy',dz:180,seconds:0.25,easing:'linear'});
+  assert.equal(startMove(a,{kind:'rotateBy',degrees:180,seconds:0.25,easing:'linear'}),true);
   const pairs=step(w,0.25);assert.ok(a.transform.rotation.z<Math.PI/2);assert.equal(pairs.collisionEdges.begins.length,1);
 });
 test('position servo stays torque-free while authored spin sweeps',()=>{
