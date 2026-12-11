@@ -1147,9 +1147,13 @@ export function resolvePhysics(world,dt) {
     const a = entries[i], b = entries[j];
     if (!admits(a.node,b.node)) continue;
     if (!body(a) && !body(b)) continue;
-    const hit = contacts.get(key(i,j)) ?? gatedContact(a,b);
+    // Qualify a resting edge only from an admitted solid contact at the final
+    // pose. A swept hit may already have bounced away, or only sensor parts may
+    // still overlap. Neither is a support edge merely because an event exists.
+    const finalHit = gatedContact(a,b);
+    const hit = contacts.get(key(i,j)) ?? finalHit;
     if (!hit) continue;
-    touchSleep(world,a.node,b.node,velocity);
+    touchSleep(world,a.node,b.node,velocity,!!finalHit);
     const pair = [a.node,b.node];
     Object.defineProperty(pair,'impactSpeed',{value:Math.max(0,
       dot(sub(velocity.get(a.node),velocity.get(b.node)),hit.normal))});
