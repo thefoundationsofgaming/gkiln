@@ -4804,3 +4804,18 @@ not appreciable normal motion, parent carry or surface drive. There is no
 position snap, sleep flag, rest latch or gravity change. A later push or motor
 can move the body normally. Fixed and varying-step CI tests now require exact
 zero and unchanged held state, not just closeness to a small speed.
+
+
+## December 10, 2026: incline impact boundary
+
+Rolling resistance is dissipative relative to the identical traction-only
+contact. This does not promise monotone speed for the entire collision solver
+on an incline. Existing time-zero sweeps can discard residual tangential travel
+and feed that correction into impact torque. A tilted wheel under normal
+gravity can therefore receive an existing impact spin kick even while the
+added rolling brake removes energy. Gravity remains unchanged and torque-free;
+impact response and its spin clamp remain unchanged. Fixed and varying-step
+uphill contact contracts compare resistance with the identical traction-only
+response, including unchanged gravity and residual slip. They do not establish
+a monotone multi-step normal-gravity incline trajectory. That retained impact
+limitation is separate open ground, not a rolling-resistance energy source.
