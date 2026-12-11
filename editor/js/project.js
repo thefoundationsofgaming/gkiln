@@ -13,7 +13,7 @@ import { actionEntries, listSequencePresets } from '../../src/rule-authoring.js'
 import { readEditorSettings } from './workspace-tools.js';
 import { copyActionTarget, TARGETED_ACTIONS } from '../../src/systems/action-targets.js';
 import { copyTags } from '../../src/node.js';
-import { listVariables, createVariable, copyConditions, variableAction, conditionMode, copyOverlapFilter, validateVariableRule } from '../../src/variables.js';
+import { copyPositionReadAction, listVariables, createVariable, copyConditions, variableAction, conditionMode, copyOverlapFilter, validateVariableRule } from '../../src/variables.js';
 import { readPlaySettings, readCameraConfig, copyCameraAction, CAMERA_ACTIONS } from '../../src/play-camera.js';
 import { findCameraTarget, setCameraTarget } from '../../src/transform.js';
 import { isImageDataURL, listAssets } from '../../src/assets.js';
@@ -39,6 +39,7 @@ function copyRuleContents({ id, when, then, conditions, conditionMode: mode }) {
     : when.kind === 'touch' ? { kind: when.kind, target: when.target }
     : ['every', 'after'].includes(when.kind) ? { kind: when.kind, seconds: when.seconds } : { kind: when.kind },
     then: then.kind === 'sequence' ? { kind: 'sequence', actions: actionEntries(then).map(action => copyRule({ id, when, then: action }).then) }
+      : then.kind === 'copyPositionToVariables' ? copyPositionReadAction(then)
       : SAVE_ACTIONS.includes(then.kind) ? copySaveAction(then)
       : TILE_ACTIONS.includes(then.kind) ? copyTileAction(then)
       : ANIMATION_ACTIONS.includes(then.kind) ? copyAnimationAction(then)
@@ -232,7 +233,7 @@ export function validateProject(project) {
           : when.kind === 'key' ? !validKey : when.kind !== 'worldStart'
             && (when.kind !== 'touch' || typeof when.target !== 'string' || !when.target)) return false;
         if (then.kind === 'runPreset' && !presetIds.has(then.presetId)) return false;
-        if (![...SAVE_ACTIONS, ...TILE_ACTIONS, ...ANIMATION_ACTIONS, ...TEXT_ACTIONS, ...CAMERA_ACTIONS, 'setServoSpeed', 'setServoStrength', 'setServoTarget', 'setJointMotorSpeed', 'runPreset', 'changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn', 'playSound', 'moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'cancelQueuedByLabel', 'dropThroughOneWay', 'setVariable', 'changeVariable', 'appendVariable'].includes(then.kind)) return false;
+        if (!['copyPositionToVariables', ...SAVE_ACTIONS, ...TILE_ACTIONS, ...ANIMATION_ACTIONS, ...TEXT_ACTIONS, ...CAMERA_ACTIONS, 'setServoSpeed', 'setServoStrength', 'setServoTarget', 'setJointMotorSpeed', 'runPreset', 'changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn', 'playSound', 'moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'cancelQueuedByLabel', 'dropThroughOneWay', 'setVariable', 'changeVariable', 'appendVariable'].includes(then.kind)) return false;
         if (then.kind === 'changeColor' && (typeof then.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(then.color))) return false;
         if (then.kind === 'spawn' && (!hasAssets || !validNode(then.template, new Set())
             || ![then.x, then.y, then.cooldown].every(n => n === undefined || Number.isFinite(n))
@@ -240,6 +241,7 @@ export function validateProject(project) {
         if (then.kind === 'playSound' && (!hasSounds || typeof then.soundId !== 'string'
             || !then.soundId.trim() || (then.cooldown !== undefined
             && (!Number.isFinite(then.cooldown) || then.cooldown < 0)))) return false;
+        if (then.kind === 'copyPositionToVariables') copyPositionReadAction(then);
         if (SAVE_ACTIONS.includes(then.kind)) copySaveAction(then);
         if (TILE_ACTIONS.includes(then.kind)) copyTileAction(then);
         if (ANIMATION_ACTIONS.includes(then.kind)) copyAnimationAction(then);
