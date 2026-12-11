@@ -59,7 +59,7 @@ test('variable definitions roundtrip through real browser storage codec', () => 
   const storage = { getItem: k => values.get(k) ?? null, setItem: (k, v) => values.set(k, v) };
   saveWorkspace('Score world', root, storage);
   const project = loadWorkspace(storage);
-  assert.equal(project.schemaVersion, 16);
+  assert.equal(project.schemaVersion, 17);
   assert.deepEqual(project.variables, [{ name: 'score', type: 'number', start: 9 }]);
   const loaded = deserializeScene(project, make);
   assert.deepEqual(serializeScene(loaded, 'Score world'), project);
@@ -72,7 +72,7 @@ for (const schema of [5, 6, 7]) test('older schema ' + schema + ' migrates witho
   old.schemaVersion = schema; delete old.variables;
   if (schema < 7) delete old.playSettings;
   const before = JSON.stringify(old), next = validateProject(old);
-  assert.equal(next.schemaVersion, 16);
+  assert.equal(next.schemaVersion, 17);
   assert.deepEqual(next.variables, []);
   assert.equal(JSON.stringify(old), before);
   assert.deepEqual(next.world, old.world);
@@ -469,7 +469,7 @@ test('old logic projects migrate empty tags and retain default ALL without mutat
   const strip = node => { delete node.tags; node.children.forEach(strip); }; strip(old.world);
   const original = JSON.stringify(old), next = validateProject(old);
   assert.equal(JSON.stringify(old), original);
-  assert.equal(next.schemaVersion, 16);
+  assert.equal(next.schemaVersion, 17);
   assert.deepEqual(next.world.tags, []);
   for (const node of next.world.children) assert.deepEqual(node.tags, []);
   const restored = deserializeScene(next, make);
