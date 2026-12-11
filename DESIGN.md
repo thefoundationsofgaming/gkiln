@@ -1692,3 +1692,48 @@ Open ground: separate MOTOR kind, limit bounce, rotational sweep, per-part mass
 in joint translation, servo speed and strength actions, COM-relative servo
 targeting, island-wide sleep grouping and the retained incline impact boundary.
 Zero dependencies are added. Earlier entries remain historical.
+
+
+## Rule-addressable servo speed and strength
+
+December 10, 2026. Two small leaves extend the setServo family:
+setServoSpeedAction(value) builds {kind:'setServoSpeed',value?};
+setServoStrengthAction(value) builds {kind:'setServoStrength',value?}.
+An omitted value, including the Rules panel Leave unchanged choice, writes
+nothing. An explicit value must be a positive finite number, the same class as
+the Physics panel. Zero, negatives, nonnumbers and nonfinite values reject before
+mutation at builder, editor and project boundaries. Each leaf addresses only the
+exact firing actor, including through sequences and presets. An explicit write
+without an existing position servo warns once per firing and invents no target.
+A disabled servo can be tuned and uses the accepted caps when later enabled.
+
+The real field names remain speed and strength. Speed caps corrective world
+Drift in units per second, not parent carry. Strength caps velocity change in
+units per second squared, not mass-scaled stiffness. For distance d, strength a
+and step dt, k=a*dt, E=2*a*d and desired approach speed is
+min(speed,E/(sqrt(E+k*k)+k)), or zero at the mark. Drift moves toward the desired
+velocity vector by at most a*dt. A stronger opposing load can therefore defeat
+a weak servo. No steering arithmetic or frame ordering changes in this leg.
+
+Writes preserve servo identity, target, targetSpace, enabled state, Drift and
+property order. They never re-steer in the rules pass: movement, collision,
+rules, render remains the order and tuning applies next movement pass. Later
+rules in the same pass observe earlier writes. Parent-local target resolution,
+parent carry, glide ownership, torque-free steering and collision final authority
+are unchanged. Tuning alone never wakes, immediately or on the next pass. Only
+the two tuning caps are excluded from the sleep motion signature; active servos
+still prevent sleep and retarget still wakes as before.
+
+Persistence exactly matches setServoTargetAction: writes mutate the live servo
+record. Play runs a detached scene, so Stop discards preview tuning and keeps
+authored values. Explicit serialization of a live changed scene retains its
+tuning and resumption uses it. Saved rules retain their detached plain leaves.
+There are no new authored physics fields, recipe fields, schema changes or
+dependencies. Unused actions and absent servos preserve old project behavior.
+The Rules picker adds Set servo speed and Set servo strength, each with its own
+Leave unchanged or Set value selector, numeric field, units help and code sample.
+Panel and code share the builders, admission and runtime handlers.
+
+Open ground: a separate MOTOR kind, limit bounce, rotational sweep, per-part
+mass in joint translation, COM-relative servo targeting and island-wide sleep
+grouping. Earlier entries remain historical.
