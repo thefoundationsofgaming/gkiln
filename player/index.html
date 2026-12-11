@@ -1,0 +1,50 @@
+<!doctype html>
+<!-- Standalone gKILN play surface. Project data enters only through validated file or hash. -->
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="referrer" content="no-referrer">
+  <title>gKILN player</title>
+  <style>
+    :root { color-scheme: dark; font: 16px system-ui, sans-serif; background: #17191c; color: #e7e9ec; }
+    body { margin: 0; padding: 1rem; }
+    main { max-width: 960px; margin: auto; }
+    h1 { font-size: 1.5rem; overflow-wrap: anywhere; }
+    button, input::file-selector-button { font: inherit; color: #e7e9ec; background: #1e2125; border: 1px solid #454a51; border-radius: 4px; padding: .7rem 1rem; margin: .25rem; cursor: pointer; }
+    button:focus-visible, input:focus-visible { outline: 2px solid #e6ad56; outline-offset: 3px; }
+    button:disabled { opacity: .5; cursor: default; }
+    #start { border-color: #e6ad56; }
+    input { max-width: 100%; }
+    #gate { padding: 1rem; border: 1px solid #454a51; border-radius: 4px; background: #1e2125; }
+    #surface:fullscreen { background: #17191c; padding: 1rem; overflow: auto; }
+    canvas { display: block; width: 100%; height: auto; background: #101215; }
+    :fullscreen canvas { max-height: calc(100dvh - 6rem); object-fit: contain; }
+    [hidden] { display: none !important; }
+    #status { overflow-wrap: anywhere; }
+  </style>
+</head>
+<body>
+  <main>
+    <h1 id="game-name">gKILN player</h1>
+    <section id="gate" aria-label="Start game">
+      <p>Choose or drop a .gkiln game file here, or open a play link.</p>
+      <label for="game-file">Game file</label>
+      <input id="game-file" type="file" accept=".gkiln,application/json">
+      <p><button id="start" type="button" disabled>Start game</button></p>
+    </section>
+    <section id="surface" aria-label="Game" hidden>
+      <button id="fullscreen" type="button" disabled>Fullscreen</button>
+      <button id="return-start" type="button">Return to start</button>
+      <canvas id="viewport" width="960" height="600" tabindex="0" aria-label="Game viewport"></canvas>
+    </section>
+    <p id="status" role="status"></p>
+  </main>
+  <script type="module">
+    import { mountPlayer } from './player.js';
+    const player = mountPlayer();
+    // Like the editor's inspection doors, this returns detached evidence only.
+    globalThis.gkilnPlayer = Object.freeze({ inspect: () => player.inspect() });
+  </script>
+</body>
+</html>
