@@ -145,7 +145,7 @@ test('click hit regions use canvas coordinates and never enqueue paused or stopp
     addEventListener:(k,f)=>handlers.set(k,f),removeEventListener:k=>handlers.delete(k)};
   let state=createKeyState(),active=false;
   const dispose=bindUIInput(canvas,w,()=>active,update=>{state=update(state);});
-  const click=()=>handlers.get('click')({clientX:25,clientY:30});
+  const click=()=>{const event={clientX:25,clientY:30,pointerId:1};handlers.get('pointerdown')(event);handlers.get('pointerup')(event);};
   click();assert.equal(state.uiClicks,undefined);active=true;click();assert.deepEqual(state.uiClicks,['button']);
   active=false;click();assert.equal(state.uiClicks.length,1);dispose();assert.equal(handlers.size,0);
   showUI(w,'button',false);assert.equal(hitUIButton(w,30,40,400,300),null);
