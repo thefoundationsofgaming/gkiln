@@ -177,11 +177,11 @@ test('numerical mixed rolling residual dissipates slip but a pure slider retains
 
 
 /**
- * Tilted support with downslope gravity isolates rolling deceleration from
+ * Fixed contact geometry with downslope gravity isolates rolling deceleration from
  * the legacy full-residual sweep correction and its impact torque. The next
  * contract separately compares a normal-gravity impact against the old path.
  */
-for (const schedule of [[1/60],[1/120,1/90,1/240]]) test('uphill under tangential gravity keeps rolling braking nonreversing '+schedule,()=>{
+for (const schedule of [[1/60],[1/120,1/90,1/240]]) test('uphill contact impulse under tangential gravity stays nonreversing '+schedule,()=>{
   const angle=-.2,t=[Math.cos(angle),Math.sin(angle)];
   const a=fixture(),b=fixture({rollingResistance:false});
   for(const f of [a,b]){
@@ -199,7 +199,12 @@ for (const schedule of [[1/60],[1/120,1/90,1/240]]) test('uphill under tangentia
       update(f.root,dt);
       near(f.wheel.behaviors.drift.vx,old.vx+f.root.gravity.x*dt);
       near(f.wheel.behaviors.drift.vy,old.vy+f.root.gravity.y*dt);
-      near(spin(f.wheel),angular);collectTouches(f.root,dt);
+      near(spin(f.wheel),angular);
+      // Hold the analytic contact geometry fixed so floating point sweep
+      // corrections cannot be mistaken for the contact brake being tested.
+      f.wheel.transform.position.x=2*Math.sin(angle);
+      f.wheel.transform.position.y=2-2*Math.cos(angle);
+      collectTouches(f.root,dt);
     }
     const tangent=n=>n.behaviors.drift.vx*t[0]+n.behaviors.drift.vy*t[1];
     const speed=tangent(a.wheel);
@@ -237,4 +242,3 @@ test('incline normal impacts retain old torque while resistance itself adds no e
   near(tangent(a.wheel)-spin(a.wheel),tangent(b.wheel)-spin(b.wheel));
   assert.ok(Math.abs(spin(a.wheel)-2)<=MAX_CONTACT_SPIN_CHANGE);
 });
-
