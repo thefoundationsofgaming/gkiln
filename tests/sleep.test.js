@@ -255,3 +255,89 @@ for(const traction of [false,true])test('rolling or traction mover contact wakes
 for(const value of [null,0,1,'true',[],{enabled:1},{enabled:null}])test('sleep rejects malformed enablement '+JSON.stringify(value),()=>{
   assert.equal(copyBehavior({kind:'physics',sleep:value}),null);
 });
+
+/**
+ * Island acceptance exercises the production movement, solver and rule passes.
+ * No mocked graph or alternate timer can satisfy these assertions. Fixtures
+ * avoid gravity unless testing contact, isolating grouping from impact policy.
+ */
+function islandPair(sleepB=true,contact=false) {
+  const w=new Node('World'),a=body('Island A'),b=body('Island B',sleepB);
+  b.transform.position.x=contact?10:20;w.addChild(a);w.addChild(b);
+  if(!contact)addJoint(w,{name:'Island link',kind:'RIGID',a:{nodeId:a.id},b:{nodeId:b.id},distance:20});
+  return {w,a,b};
+}
+const flags=({a,b})=>[asleep(a),asleep(b)];
+for(const schedule of [[1/60],[.013,.027,.009,.031]]) {
+  test('island restless joint peer vetoes both then settled pair sleeps '+schedule,()=>{
+    const f=islandPair();f.b.behaviors.physics.angularResponse=true;f.b.behaviors.physics.spin=.1;
+    settle(f.w,schedule);assert.deepEqual(flags(f),[false,false]);
+    f.b.behaviors.physics.spin=0;settle(f.w,schedule);assert.deepEqual(flags(f),[true,true]);
+  });
+  test('island contact pair sleeps and impact wakes both '+schedule,()=>{
+    const f=islandPair(true,true);settle(f.w,schedule);assert.deepEqual(flags(f),[true,true]);
+    const striker=body('Striker',false);striker.transform.position.x=-11;
+    striker.behaviors.drift.vx=20;f.w.addChild(striker);
+    const pairs=step(f.w,.1);assert.deepEqual(flags(f),[false,false]);
+    assert.ok(pairs.collisionEdges.begins.some(p=>p.includes(striker)&&p.includes(f.a)));
+  });
+}
+test('island explicit wake is immediate lossless and can re-sleep',()=>{
+  const f=islandPair();settle(f.w);assert.deepEqual(flags(f),[true,true]);
+  const before=[motion(f.a),motion(f.b)];wakeBody(f.b,'island acceptance');
+  assert.deepEqual(flags(f),[false,false]);assert.deepEqual([motion(f.a),motion(f.b)],before);
+  settle(f.w);assert.deepEqual(flags(f),[true,true]);
+});
+for(const contact of [false,true])test('island non-enabled member vetoes all '+contact,()=>{
+  const f=islandPair(false,contact);settle(f.w);assert.deepEqual(flags(f),[false,false]);
+  f.b.behaviors.physics=copyBehavior({kind:'physics',sleep:true});settle(f.w);
+  assert.deepEqual(flags(f),[true,true]);
+});
+for(const kind of ['HINGE','SLIDER'])test('island motor vetoes whole group '+kind,()=>{
+  const f=islandPair();f.w.joints=[];
+  f.a.behaviors.physics.angularResponse=true;f.b.behaviors.physics.angularResponse=true;
+  addJoint(f.w,{name:'Motor',kind,a:{nodeId:f.a.id,x:10},b:{nodeId:f.b.id,x:-10},
+    ...(kind==='SLIDER'?{axis:{x:1,y:0}}:{}),motorEnabled:true,motorSpeed:0});
+  settle(f.w);assert.deepEqual(flags(f),[false,false]);
+});
+test('island overlap rules and timers do not wake settled members',()=>{
+  const f=islandPair(true,true);settle(f.w);assert.deepEqual(flags(f),[true,true]);
+  f.a.rules=[{id:'island-color',when:{kind:'touch',target:'anything'},then:{kind:'changeColor',color:'#abcdef'}}];
+  const pairs=step(f.w);assert.ok(pairs.some(p=>p.includes(f.a)&&p.includes(f.b)));
+  runRules(f.w,pairs,false,undefined,1/60);assert.equal(f.a.shape.color,'#abcdef');
+  assert.deepEqual(flags(f),[true,true]);
+});
+test('island joining a younger member retains each personal window',()=>{
+  const f=islandPair();f.w.joints=[];step(f.w,.3);
+  wakeBody(f.b,'younger member');step(f.w,.1);
+  addJoint(f.w,{kind:'RIGID',a:{nodeId:f.a.id},b:{nodeId:f.b.id},distance:20});
+  step(f.w,.1);assert.deepEqual(flags(f),[false,false]);
+  assert.ok(readSleepState(f.a).restSeconds>=.5-1e-12);
+  assert.ok(readSleepState(f.b).restSeconds<.3);
+  step(f.w,.3);assert.deepEqual(flags(f),[true,true]);
+});
+test('island topology split and rejoin can sleep again without stale membership',()=>{
+  const f=islandPair();settle(f.w);const link=f.w.joints[0];f.w.joints=[];
+  wakeBody(f.a,'split');assert.deepEqual(flags(f),[false,true]);
+  f.w.joints=[link];wakeBody(f.a,'rejoin');assert.deepEqual(flags(f),[false,false]);
+  settle(f.w);assert.deepEqual(flags(f),[true,true]);
+});
+test('island static ground never bridges unrelated dynamic bodies',()=>{
+  const {w,n}=fixture();const b=body('Other',false);b.transform.position.x=20;w.addChild(b);
+  settle(w);assert.equal(asleep(n),true);assert.equal(asleep(b),false);
+});
+test('island serialization contains policy but no grouping or earned rest',()=>{
+  const f=islandPair();const before=serializeScene(f.w);settle(f.w);assert.deepEqual(flags(f),[true,true]);
+  const saved=serializeScene(f.w);assert.deepEqual(saved,before);
+  for(const key of ['restSeconds','asleep','island','resting'])assert.equal(JSON.stringify(saved).includes('"'+key+'"'),false);
+  const loaded=deserializeScene(saved,name=>new Node(name));
+  assert.deepEqual(serializeScene(loaded),saved);assert.equal(loaded.children.some(asleep),false);
+  settle(loaded);assert.equal(loaded.children.every(asleep),true);
+});
+for(const schedule of [[1/60],[.013,.027,.009,.031]])test('island deterministic sleep wake replay '+schedule,()=>{
+  function run(){const f=islandPair(true,true),history=[];
+    for(let i=0;i<180;i++){if(i===90)wakeBody(f.a,'replay');step(f.w,schedule[i%schedule.length]);
+      history.push([flags(f),motion(f.a),motion(f.b),readSleepState(f.a),readSleepState(f.b)]);}
+    return history;}
+  assert.deepEqual(run(),run());
+});
