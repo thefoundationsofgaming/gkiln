@@ -78,9 +78,89 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
       const j=state.addJoint({name:'Hinge '+n,kind:'HINGE',
         a:{x:p.x,y:p.y},b:{nodeId:node.id,x:0,y:0}});
       selected=j.name;commit();
+
+/**
+ * Distance, slider and hinge authoring door. Every mutation calls the same state/core API
+ * as code and one existing workspace transaction. Selection is session-only.
+ * The scene overlay draws composed world attachments, never local guesses.
+ * @param {Document} doc Host document. @param {Element} host Details column.
+ * @param {object} state Shared editor state. @param {object} options Lifecycle.
+ * @returns {{draw:Function}} Overlay and cheap panel synchronization per frame.
+ */
+export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
+  host.querySelector('#joints-panel')?.remove();
+  const panel=doc.createElement('section'); panel.id='joints-panel';
+  panel.setAttribute('aria-label','Joints');
+  const title=doc.createElement('h2'); title.textContent='Joints'; panel.append(title);
+  const help=doc.createElement('p');
+  help.textContent='Pick node attachments or one fixed world point. Offsets follow the full composed transform. Walls win constraint conflicts. Hinges alone carry torque; place a door origin at its hinge.';
+  panel.append(help); host.append(panel);
+  // Session-only list indices keep multiple unnamed joints individually editable.
+  let selected=-1,signature='';
+  const content=doc.createElement('div'); panel.append(content);
+  function nodes() { return state.listNodes().map(row=>row.node); }
+  function button(label,run,parent=content) {
+    const b=doc.createElement('button'); b.type='button'; b.textContent=label;
+    b.addEventListener('click',()=>{if(!active())return; try {run();} catch(e){report(e.message);} });
+    parent.append(b); return b;
+  }
+  function field(label,value,apply,type='number',parent=content) {
+    const l=doc.createElement('label'),input=doc.createElement('input');
+    l.textContent=label; input.type=type; input.value=value; input.setAttribute('aria-label',label);
+    if(type==='number') input.step='any';
+    input.addEventListener('change',()=>{
+      if(!active())return;
+      try {apply(type==='number'?Number(input.value):input.value); commit();}
+      catch(e){report(e.message);render();}
+    }); l.append(input); parent.append(l); return input;
+  }
+  function select(label,values,value,apply,parent=content) {
+    const l=doc.createElement('label'),input=doc.createElement('select');
+    l.textContent=label; input.setAttribute('aria-label',label);
+    for(const [key,name] of values) {const o=doc.createElement('option');o.value=key;o.textContent=name;input.append(o);}
+    input.value=value;
+    input.addEventListener('change',()=>{if(!active())return;try{apply(input.value);}catch(e){report(e.message);render();}});
+    l.append(input); parent.append(l); return input;
+  }
+  function commit() {changed();signature='';render();}
+  function replace(j) {
+    state.setJoints((state.root.joints??[]).map((old,index)=>index===selected?j:old));
+
+  }
+  function render() {
+    content.replaceChildren();
+    const list=state.root.joints??[], all=nodes();
+    // Cache empty lists too, so idle frames never replace focused controls.
+    signature=JSON.stringify([all.map(n=>[n.id,n.name]),state.root.joints]);
+    if(!list[selected]) selected=list.length?0:-1;
+    select('Selected joint',[['-1','None'],...list.map((j,index)=>[String(index),j.name?.trim()?j.name:'Unnamed joint '+(index+1)])],String(selected),v=>{selected=Number(v);render();});
+    button('Add distance joint',()=>{
+      if(!all.length)throw new Error('Add a node from the palette first.');
+      let n=1;while(list.some(j=>j.name==='Joint '+n))n++;
+      const j=state.addJoint({name:'Joint '+n,kind:'RIGID',a:{nodeId:all[0].id,x:0,y:0},
+        b:all[1]?{nodeId:all[1].id,x:0,y:0}:{x:all[0].transform.position.x,y:all[0].transform.position.y-100}});
+      selected=state.root.joints.length-1;commit();
     });
-    const j=list.find(j=>j.name===selected); if(!j)return;
-    field('Joint name',j.name,v=>replace({...j,name:v}),'text');
+    button('Add slider joint',()=>{
+      if(!all.length)throw new Error('Add a node from the palette first.');
+      let n=1;while(list.some(j=>j.name==='Rail '+n))n++;
+      const node=all.find(n=>n.shape)??all[0];
+      const p=jointPoints(state.root,{a:{nodeId:node.id,x:0,y:0},b:{x:0,y:0}}).a;
+      const j=state.addJoint({name:'Rail '+n,kind:'SLIDER',mode:'RIGID',
+        a:{x:p.x,y:p.y},b:{nodeId:node.id,x:0,y:0},axis:{x:1,y:0}});
+      selected=state.root.joints.length-1;commit();
+    });
+    button('Add hinge joint',()=>{
+      if(!all.length)throw new Error('Add a node from the palette first.');
+      let n=1;while(list.some(j=>j.name==='Hinge '+n))n++;
+      const node=all.find(n=>n.shape)??all[0];
+      const p=jointPoints(state.root,{a:{nodeId:node.id,x:0,y:0},b:{x:0,y:0}}).a;
+      const j=state.addJoint({name:'Hinge '+n,kind:'HINGE',
+        a:{x:p.x,y:p.y},b:{nodeId:node.id,x:0,y:0}});
+      selected=state.root.joints.length-1;commit();
+    });
+    const j=list[selected]; if(!j)return;
+    field('Joint name',j.name??'',v=>replace({...j,name:v}),'text');
     select('Joint kind',[['RIGID','Distance RIGID'],['SPRING','Distance SPRING'],['SLIDER','SLIDER'],['HINGE','HINGE']],j.kind,v=>{const p=jointPoints(state.root,j); replace({...j,kind:v,distance:j.distance??Math.hypot(p.b.x-p.a.x,p.b.y-p.a.y)});commit();});
     for(const side of ['a','b']) {
       const box=doc.createElement('fieldset'),legend=doc.createElement('legend');
@@ -159,7 +239,7 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
       ...(j.motorSpeed!==undefined&&{motorSpeed:j.motorSpeed*180/Math.PI}),
       ...(j.motorStrength!==undefined&&{motorStrength:j.motorStrength*180/Math.PI})}:j,null,2)+');';
     code.style.whiteSpace='pre-wrap';code.style.overflowWrap='anywhere';content.append(code);
-    button('Remove selected joint',()=>{state.setJoints(list.filter(old=>old.name!==selected));selected='';commit();});
+    button('Remove selected joint',()=>{state.setJoints(list.filter((old,index)=>index!==selected));selected=-1;commit();});
     signature=JSON.stringify([all.map(n=>[n.id,n.name]),state.root.joints]);
   }
   render();
@@ -169,7 +249,7 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
     if(next!==signature)render();
     if(!active())return;
     drawServoTarget(ctx,state.selection,view);
-    const j=state.root.joints?.find(j=>j.name===selected), p=j&&jointPoints(state.root,j);if(!p)return;
+    const j=state.root.joints?.[selected], p=j&&jointPoints(state.root,j);if(!p)return;
     const point=p=>({x:view.x+p.x*view.zoom,y:view.y+p.y*view.zoom});
     const a=point(p.a),b=point(p.b);
     ctx.save();ctx.strokeStyle='#83f6ef';ctx.fillStyle='#ffe0a6';ctx.lineWidth=2;
@@ -238,3 +318,4 @@ export function drawServoTarget(ctx,node,view) {
   ctx.beginPath(); ctx.moveTo(x-15,y); ctx.lineTo(x+15,y);
   ctx.moveTo(x,y-15); ctx.lineTo(x,y+15); ctx.stroke(); ctx.restore();
 }
+      
