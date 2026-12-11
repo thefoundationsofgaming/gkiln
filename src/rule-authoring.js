@@ -95,7 +95,7 @@ export function listSequencePresets(root) {
   const catalog = root.sequencePresets ?? [];
   if (!Array.isArray(catalog)) throw new TypeError('Sequence presets must be a list.');
   const ids = new Set();
-  const kinds = ['copyPositionToVariables','saveToSlot','loadFromSlot','clearSlot','setTile','fillTiles','readTile','setText','setTextColor','showUI','hideUI','cameraFollow','cameraStopFollowing','cameraZoomTo','cameraMoveTo','cameraShake','cameraSetOffset','setServoSpeed', 'setServoStrength', 'setServoTarget', 'changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn',
+  const kinds = ['copyTouchToVariables','copyPositionToVariables','saveToSlot','loadFromSlot','clearSlot','setTile','fillTiles','readTile','setText','setTextColor','showUI','hideUI','cameraFollow','cameraStopFollowing','cameraZoomTo','cameraMoveTo','cameraShake','cameraSetOffset','setServoSpeed', 'setServoStrength', 'setServoTarget', 'changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn',
     'setJointMotorSpeed', 'dropThroughOneWay', 'playSound', 'moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy',
     'cancelQueuedByLabel', 'setVariable', 'changeVariable', 'appendVariable'];
   return catalog.map(preset => {
