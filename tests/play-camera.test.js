@@ -448,3 +448,20 @@ test('invalid camera config and actions reject atomically',()=> {
     {kind:'cameraMoveTo',duration:-1},{kind:'cameraShake',strength:-2},
     {kind:'cameraZoomTo',easing:'unknown'},{kind:'cameraSetOffset',x:NaN}]) assert.throws(()=>copyCameraAction(action));
 });
+
+
+test('disabled authored camera outranks stale legacy target and zoom aliases',()=> {
+  const {root}=cameraFixture();root.cameraTargetId='wanderer';root.playSettings={cameraSmoothing:2,defaultPlayZoom:3};
+  setCameraConfig(root,readCameraConfig({}));
+  const restored=deserializeScene(serializeScene(root),name=>new Node(name));
+  assert.equal(readCameraConfig(restored).enabled,false);
+  assert.deepEqual(runtimeCameraView(restored,960,600),{zoom:1,x:0,y:0});
+});
+
+test('fixed clock initialization and resume do not replay zero-time rules',()=> {
+  let tick;const steps=[];
+  const loop=createLoop({fixedStep:1/60,requestFrame:fn=>{tick=fn;},cancelFrame(){},update:dt=>steps.push(dt),draw(){}});
+  loop.start();tick(0);tick(0);tick(10);assert.deepEqual(steps,[0]);
+  loop.pause();tick(5000);loop.resume();tick(6000);assert.deepEqual(steps,[0]);
+  tick(6010);assert.deepEqual(steps,[0,1/60]);loop.stop();
+});
