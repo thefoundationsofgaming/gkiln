@@ -5414,3 +5414,41 @@ December 11, 2026. World transform preservation in the mapping above means
 world position under the existing reparent API contract. Local rotation and
 scale retain that API's existing values. This shell does not promise full
 world-pose invariance and does not change the engine reparent operation.
+
+
+## Sleep together, wake together
+
+December 11, 2026. Sleep is still an optional setting on each Physics body.
+There is no new switch, panel or field to learn. Bodies connected by live joints
+or resting solid contact automatically form a sleep island. All dynamic members
+must enable sleep and stay quiet for their own rest window before any member
+sleeps. One moving, motor-driven or non-enabled member keeps the island awake.
+A crate resting on static ground can still sleep by itself; static ground does
+not connect all the crates standing on it into one island.
+
+The defaults have not changed: motion below 0.01 world units per second and
+0.001 radians per second, continuously for 0.5 simulation seconds. Membership
+changes do not restart everyone's personal rest clock. A newly joined member
+must still earn its own quiet window. An existing wake on any member wakes the
+whole connected island immediately without clearing velocity or changing pose.
+When it settles again, the island can sleep again. Splitting and rejoining are
+allowed; there is no permanent awake latch.
+
+Resting contact means solid contact at the final pose in consecutive collision
+passes. A bouncing touch that leaves the surface, a swept impact event by
+itself, and a sensor-only overlap are not resting support edges. Bouncing bodies
+can join later when contact persists. Grouping only knows the contacts the
+existing collision detector reports. It adds no new collision coverage.
+
+Sleeping bodies remain obstacles. Overlap and impact events, rules and child
+traversal continue; color rules and timers do not wake a body just because they
+run. Sleeping children still ride their parents. Active servos, glides,
+behaviors and motors keep their islands awake under the existing motion rules.
+Projects save the sleep policy, never earned sleep time, asleep flags or island
+membership. Loaded scenes start awake and earn rest again.
+
+The saving is body integration, not all frame work. Island traversal follows
+awake dynamic members and their reachable neighbors rather than decorative
+scene size. Contact bookkeeping, collision detection, rules and the ordinary
+scene traversal still cost work, including on sleeping supports. No dependencies
+or editor shell changes are required.
