@@ -506,3 +506,13 @@ globalThis.gkilnChoreography = Object.freeze({ inspect() {
   visit(preview ?? state.root);
   return { playing: !!preview, paused: loop.isPaused(), selected: queueInspector.inspect(), queues };
 } });
+
+/** Temporary live proof observer. Reads the mounted preview only, with no writes. */
+globalThis.gkilnJointProof = Object.freeze({inspect(){
+  const nodes=[];
+  function visit(node){nodes.push({id:node.id,name:node.name,
+    rotation:node.transform.rotation.z,physics:node.behaviors?.physics});
+    for(const child of node.children)visit(child);}
+  if(preview)visit(preview);
+  return JSON.parse(JSON.stringify({playing:!!preview,joints:preview?.joints??[],nodes}));
+}});
