@@ -1,5 +1,5 @@
 import { copySleep, beginSleepFrame, isSleeping, countSleepWork, wakeBody } from '../sleep.js';
-import { rotateAboutMassCenter } from '../mass-properties.js';
+import { rotateAboutMassCenter, angularPivot, usesMassCenter } from '../mass-properties.js';
 import { applyJointForces, solveDistanceJoints } from '../joints.js';
 import { composeWorldTransform } from '../transform.js';
 import { beginOneWayPass, capturePhysicsFrame } from './collision.js';
@@ -74,6 +74,8 @@ export function copyBehavior(data) {
 
 /**
  * Validate and detach an optional position servo. Absent targetSpace is world.
+ * Optional targetAnchor selects origin (default) or com independently of space.
+ * COM uses the active mass pivot; without enabled COM it is exactly the origin.
  * Local coordinates use the parent frame, including its full rotation and scale.
  * Speed is world units per second; strength is world units per second squared.
  * Absence stays absent. Both authoring doors reject invalid data atomically.
@@ -83,19 +85,23 @@ export function copyBehavior(data) {
 export function copyPositionServo(value) {
   if (value === undefined) return undefined;
   if (!value || typeof value !== 'object') return null;
-  const { enabled = false, target, speed = 120, strength = 360, targetSpace } = value;
-  if ((targetSpace !== undefined && !['world','local'].includes(targetSpace))
+  const { enabled = false, target, speed = 120, strength = 360, targetSpace, targetAnchor } = value;
+  if ((targetAnchor !== undefined && !['origin','com'].includes(targetAnchor))
+      || (targetSpace !== undefined && !['world','local'].includes(targetSpace))
       || typeof enabled !== 'boolean' || !target
       || ![target.x,target.y].every(Number.isFinite)
       || !Number.isFinite(speed) || speed <= 0
       || !Number.isFinite(strength) || strength <= 0) return null;
   return { enabled, target: { x:target.x,y:target.y }, speed, strength,
-    ...(targetSpace !== undefined && {targetSpace}) };
+    ...(targetSpace !== undefined && {targetSpace}),
+    ...(targetAnchor !== undefined && {targetAnchor}) };
 }
 
 const servoWarnings = new WeakSet();
 /**
- * Steer the node origin, without torque, after gravity and before linear motion.
+ * Steer the selected body point, without torque, before linear motion.
+ * COM spin leaves the aim point fixed while the origin orbits. Translation uses
+ * the same Drift channel for both points; no angular velocity is ever written.
  * Incoming Drift includes external impulses. Limit the world velocity change,
  * not external forces: an excessive push necessarily yields before returning.
  * The braking envelope reserves this step plus continuous stopping distance.
@@ -125,8 +131,12 @@ function steerPosition(node,parent,dt) {
   const target = servo.targetSpace === 'local'
     ? {x:a*servo.target.x+c*servo.target.y+px,y:b*servo.target.x+d*servo.target.y+py}
     : servo.target;
-  const dx = target.x-(a*p.x+c*p.y+px);
-  const dy = target.y-(b*p.x+d*p.y+py);
+  // Only enabled COM opts into new arithmetic. Keep legacy and COM-off exact.
+  // Compose through every ancestor, just as the mass pivot used by spin does.
+  const aim = servo.targetAnchor === 'com' && usesMassCenter(node)
+    ? angularPivot(node,composeWorldTransform(parent,node.transform)) : null;
+  const dx = target.x-(aim ? aim[0] : a*p.x+c*p.y+px);
+  const dy = target.y-(aim ? aim[1] : b*p.x+d*p.y+py);
   const distance = Math.hypot(dx,dy), kick = servo.strength*dt;
   const drift = node.behaviors.drift ?? {kind:'drift',vx:0,vy:0};
   const vx = a*drift.vx+c*drift.vy, vy = b*drift.vx+d*drift.vy;
