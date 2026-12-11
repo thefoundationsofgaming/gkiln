@@ -76,6 +76,8 @@ function references(node, oldName, newName) {
     for (const field of [...actionEntries(rule.then), ...conditionLeaves(rule.conditions ?? [])]) {
       if (field.variable === oldName) field.variable = newName;
       if (field.slotVariable === oldName) field.slotVariable = newName;
+      if (field.xVariable === oldName) field.xVariable = newName;
+      if (field.yVariable === oldName) field.yVariable = newName;
       if (field.kind === 'appendVariable' && typeof field.value === 'string') field.value = field.value.replace(/\{([^{}]+)\}/g,
         (whole, name) => name === oldName ? '{' + newName + '}' : whole);
     }
@@ -299,4 +301,45 @@ export function interpolateText(template, root) {
     const value = getVariable(root, name);
     return value === undefined ? whole : String(value);
   });
+}
+
+/**
+ * Apply a validated saved variable set to runtime values, never definitions.
+ * Saved names removed from the authored catalog remain readable through getVariable
+ * for this session. Newer names keep their current values. Validation is complete
+ * before this function is called, so no partial load can be observed by rules.
+ * @param {object} root Play root. @param {object[]} entries Detached saved values.
+ */
+export function restoreCapturedVariables(root, entries) {
+  if (!sessions.has(root)) resetVariableValues(root);
+  for (const entry of entries) sessions.get(root).set(entry.name,entry.value);
+}
+
+/**
+ * Copy a named node's local XY into two existing numeric variables. This is an
+ * explicit general-purpose rules bridge, not world persistence. Parent transforms
+ * are not baked into these numbers; creators decide which frame they want to save.
+ * Both destinations and the source must be valid before either value changes.
+ * @param {object} root Play root. @param {string} nodeId Exact node identity.
+ * @param {string} xVariable Existing numeric X destination.
+ * @param {string} yVariable Existing distinct numeric Y destination.
+ * @returns {boolean} Whether both values were copied.
+ */
+export function copyPositionToVariables(root,nodeId,xVariable,yVariable) {
+  let found;
+  function visit(node){if(node.id===nodeId)found=node;for(const child of node.children??[])visit(child);}
+  visit(root);
+  const point=found?.transform?.position;
+  if (!point || ![point.x,point.y].every(Number.isFinite) || xVariable===yVariable
+      || variableType(root,xVariable)!=='number' || variableType(root,yVariable)!=='number') return false;
+  setVariable(root,xVariable,point.x);setVariable(root,yVariable,point.y);return true;
+}
+
+/** Validate the explicit position-copy leaf shared by both authoring doors. */
+export function copyPositionReadAction(action) {
+  if (action?.kind!=='copyPositionToVariables' || typeof action.nodeId!=='string' || !action.nodeId
+      || !validVariableName(action.xVariable) || !validVariableName(action.yVariable) || action.xVariable===action.yVariable) {
+    throw new TypeError('Copy position needs a node and two distinct numeric variable names.');
+  }
+  return {kind:action.kind,nodeId:action.nodeId,xVariable:action.xVariable,yVariable:action.yVariable};
 }
