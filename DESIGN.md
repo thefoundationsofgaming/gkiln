@@ -2427,3 +2427,100 @@ project data and never serialized into a workspace snapshot or .gkiln export.
 Rule recipes and the already-supported root identity remain ordinary project data.
 There is no save-data migration field to hunt for. System pass order, zero
 dependencies, full visual/code parity and the settled shell/theme remain law.
+
+
+## Gamepad and touch input ruling
+
+December 11, 2026. The sixth ruled 2D leg adds input primitives, not game
+meaning. The ANY GAME law remains absolute. No virtual joystick, d-pad overlay,
+tap recognizer, player role or genre touch behavior enters the engine. Creators
+compose meaning in rules or code; templates may compose controls above it later.
+Zero dependencies and full visual/code parity remain law.
+
+### One standard pad and the fixed input boundary
+
+The connected standard-mapping pad with the lowest browser index is sampled.
+Only one pad participates. Browser exposure often requires a user interaction;
+indices can change when devices reconnect. There is no persistent hardware
+identity or guarantee beyond this lowest-index selection. Multi-pad is future
+ground. Standard buttons are authored as indices 0 through 16, with A, B, X, Y
+and other standard friendly names in the picker. Axes 0 through 3 are left stick
+X/Y and right stick X/Y. Raw sampled button pressed/touched/value records, axes,
+connected state, index and browser label are available through readInput.
+
+A button event fires on a sampled up-to-down crossing; release fires on the
+reverse crossing. Axis events use a positive threshold, default 0.5, with one
+authored direction per event. Crossing from below to at least that signed
+threshold fires once. Holding beyond it does not repeat. The threshold is the
+dead zone. There is no hysteresis: drift below and back across re-fires.
+Disconnect emits neither a fake release nor an axis event. Reconnection starts
+against neutral sampled state, so an already held button can fire on connection.
+A newly selected lower-index pad likewise starts a fresh sampled identity.
+
+The existing keyboard reducer buffers physical taps, including a press and
+release between updates, and consumes them after the full Rules pass. The
+existing loop calls beforeUpdate once immediately before every simulation
+update, including zero-time initialization and catchup updates. Gamepads are
+polled exactly once at this boundary, not per node, rule or render. Pointer edges
+are buffered to the same boundary. Identical samples and schedules reproduce
+identical crossings. The browser Gamepad API provides snapshots, not a history
+of button events: a physical press and release entirely between polls cannot
+honestly be recovered. The guarantee is sampled crossings, never invented
+hardware events. Buffered touch begin/end pairs between steps are both retained.
+
+### Touch identity, spaces and node bounds
+
+Pointer Events are the single browser door because authoring already uses
+them. Touch triggers accept touch pointers only; UI buttons accept mouse, pen
+and touch. Every touch has its pointer id. Begin and end fire per touch, not
+per frame. Cancel is an end with cancelled true in the code record. No tap
+gesture is synthesized. A screen target has no node hit gate. A node target
+is resolved at begin through every ancestor translation, rotation and scale,
+including reflection and shear. End stays with its begin targets regardless
+of drift. Every intersected node with bounds may receive it, not only the
+frontmost. Rectangles and circles use shape bounds, tilemaps use their local
+grid rectangle, and text uses the editor's measured pick bounds. Geometryless
+nodes have no hit area. Singular node transforms cannot be hit.
+
+Screen positions are canvas pixels after CSS-to-canvas conversion, never client
+coordinates. World positions invert the actual active renderer camera at the
+time of the pointer event. They are world units, not parent-local positions.
+No finite invertible camera means world is null, while screen remains readable.
+Per-pointer screen/world records, sampled active count, recent touch and event
+list are code reads. The simple copyTouchToVariables action and same-named code
+function copy the most recent sampled touch in the chosen space into two
+distinct existing numeric variables, atomically. They do not secretly select
+a different touch for each firing. Missing world coordinates or incompatible
+destinations consume the firing without a partial write or hidden retry, just
+like a failed condition. No new variable type ships.
+
+### Browser lifecycle and authored data
+
+The previous UI adapter used click. It now matches pointer down/up on the same
+visible UI button and queues one uiClick; compatibility click is not listened
+to, avoiding duplicate delivery on phones. Existing button projects need no
+recipe changes. During Play only, the canvas sets touch-action none and
+user-select none, prevents touch defaults and uses pointer capture for drift.
+Cleanup restores prior styles and listeners. Editor chrome keeps normal touch
+behavior. Authoring never starts an input session or evaluates these triggers.
+In-place, detached and fullscreen players use the same reducer and fixed-step
+sampling. Stop deletes the session, ceases polling and retains the authored
+world. A passive connected-pad readout lives in the existing Console dock.
+There is no touch indicator overlay or new dock, and no theme overhaul.
+
+Project schema advances from 16 to 17 because the new trigger kinds are authored
+data. Imports of old projects add no input bindings or behaviors and remove
+none. Current export/import preserves all five trigger kinds, indices, options
+and coordinate-copy recipes. Relabeling a current input project as an older
+envelope is rejected rather than silently discarding its events. Runtime pad
+and touch state never enter export, workspace history or the authored tree.
+
+startInput, sampleInput, readInput, queueTouch, hitTouchNodes,
+touchWorldPosition, inputTriggerEvents, copyInputTrigger, copyTouchAction,
+copyTouchToVariables and bindTouchInput are the shared code doors. Headless
+text hit tests inject textBounds metrics; browser play supplies the actual
+Canvas metrics through textPickBounds. Button, release, axis, begin and end
+Rules all query the same unconsumed sampled edge list as inputTriggerEvents.
+The ordinary CI suite mocks Gamepad API and Pointer Events deterministically.
+Hardware responsiveness and real mobile browser gesture behavior require
+physical-device testing beyond synthetic dispatch. Sharing is the next leg.
