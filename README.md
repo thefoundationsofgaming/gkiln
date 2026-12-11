@@ -5516,3 +5516,87 @@ easeOut and easeInOut. Camera movement runs after movement, collisions and rules
 on each fixed simulation step, never per render. In-place, new-tab and
 fullscreen play all use that same path. There is one camera today, with no
 new dependency and no change to the professional shell layout or theme.
+
+
+## Put words in the world and build screen UI
+
+December 11, 2026. gKILN now provides world text plus screen labels, panels and buttons. These are general-purpose building blocks, not a built-in dialog system, inventory or tutorial. Creators compose those; templates may later live on top. UI images, sliders, text input fields and scrolling are future ground. The familiar shell and its theme are unchanged.
+
+### Put a sign beside a wall
+
+Choose Text from the normal creation palette, or drag it from Assets into the viewport. It appears in the scene tree with the same transform and parenting as other nodes. Select it and edit Content, Font family, Font weight, Font size, Text color, Text alignment and Wrap width in the inspector. Zero wrap width keeps each authored line unwrapped. Screen size lock is off by default; enable it to keep glyph size steady as the camera zooms. Its origin still travels with the world and camera, and parent scale still applies. Empty content draws no letters but retains a small editor selection handle.
+
+A text node is render-only: it has no Physics body or collision parts. Text layout never changes collision or movement. Rename, parent, move, rotate or scale it through the ordinary scene controls. The code door uses the same fields and validation:
+
+```js
+const sign = state.addNode('text', {x:220, y:160});
+state.renameNode(sign, 'Wall sign');
+state.setWorldText(sign, {
+  template:'Welcome', fontFamily:'serif', fontSize:28, fontWeight:'bold',
+  color:'#fff4e4', align:'left', wrapWidth:180, screenSizeLock:false,
+});
+```
+
+The stored content field is called template so older text and variable tokens remain compatible. Native browser font stacks are sans, serif, monospace, verdana, tahoma and trebuchet. Missing installed fonts fall through the stack; no font is downloaded or bundled. Unknown stack identifiers reject rather than silently becoming a remote font. Wrapping uses Canvas measureText and manual word breaking. Browser loaded fonts can differ, so pixel-exact wrapping can differ across machines. These measurements stay in rendering and editor picking, never simulation.
+
+### Keep a label on screen
+
+Open the bottom UI tab. Add UI label, Add UI panel and Add UI button create the three supported kinds. Select an item in that list to edit it in the existing inspector. UI lives outside the scene tree. Choose an Anchor from the nine corners, edge midpoints and center positions, then Offset x/y and UI size w/h in canvas pixels. The matching edge or center of the element aligns with the anchor. A top-left label with offsets 16,32 stays there while the world camera moves. With the UI tab active, drag a visible UI rectangle in the viewport to adjust its offsets. Delete UI removes it.
+
+Labels and buttons have the same typography as world text. Panels and buttons also have Fill, optional Border color and Border thickness. A blank border color draws none. Authored visibility is saved; runtime Show UI and Hide UI are disposable overrides. Buttons retain their full rectangular hit region even with empty label text. Screen UI renders above the world and ignores camera pan/zoom and physics.
+
+```js
+const counter = state.putUI({
+  id:'counter', kind:'label', name:'Counter', anchor:'top-left',
+  offset:{x:16,y:32}, size:{w:220,h:48}, visible:true,
+  template:'Score: {score}', fontFamily:'sans', fontSize:24,
+});
+const button = state.putUI({
+  id:'add-point', kind:'button', name:'Add point', anchor:'bottom-right',
+  offset:{x:-16,y:-16}, size:{w:180,h:48}, template:'Add point',
+  fill:'#302c35', borderColor:'#fff4e4', borderThickness:1,
+});
+// All fields are plain data. Replace through the validated shared setter.
+state.putUI({...counter, anchor:'top-center', offset:{x:0,y:16}});
+state.removeUI('add-point');
+```
+
+### Build a score counter with a string variable and a label
+
+In Rules > Variables, create a number variable score starting at 0 and a string variable scoreText starting at Score: {score}. Types remain fixed. Select a node to own the rule, such as the sign or wall. Add a rule, choose When the world starts, Then Set text, Text layer Screen UI, the counter's Text or UI identity, Text source String variable, and scoreText. UI identities are stable and can be read from the project file or code API. For an in-world recipient choose World text and that node's identity.
+
+The text action copies the string content. Existing tokens resolve on each draw, so Score: {score} displays the current number without converting a string variable into a number. In code:
+
+```js
+state.createVariable('score', 0, 'number');
+state.createVariable('scoreText', 'Score: {score}', 'string');
+state.addRule(sign, {
+  when:{kind:'worldStart'},
+  then:{kind:'setText',layer:'ui',id:'counter',variable:'scoreText'},
+});
+// A literal uses value instead of variable. Empty text is valid.
+state.addRule(sign, {
+  when:{kind:'key',code:'KeyH',label:'h',mode:'tapped'},
+  then:{kind:'setText',layer:'world',id:sign.id,value:'Hello'},
+});
+```
+
+For a string-only tally, start a string at I and Append variable with I on each click: I, II, III. Change variable remains number-only. This is deliberate type honesty, not an implicit numeric conversion. A rule that Set text copies from that tally after the append updates the label's actual content too.
+
+### Make a button do something
+
+Add a UI button and select a scene node to own its rule. In Rules choose UI button clicked and the button's name, then Change variable, score, 1. Press Play and click the button in the viewport. Its real input event enters the same fixed-step input snapshot as key taps. With an ordered sequence, later text actions see earlier variable writes. Literal text, text color, Show UI and Hide UI are also available in Then. Failed conditions or missing recipients consume that click; they do not wait and fire later. Paused or stopped buttons enqueue nothing.
+
+```js
+state.putUI(button);
+state.addRule(sign, {
+  when:{kind:'uiClick',id:button.id},
+  then:{kind:'changeVariable',variable:'score',value:1},
+});
+state.addRule(sign, {
+  when:{kind:'key',code:'KeyH',label:'h',mode:'tapped'},
+  then:{kind:'hideUI',layer:'ui',id:'counter'},
+});
+```
+
+Code can use copyTextAction and executeTextAction from src/text-ui.js for the same leaf actions, or showUI(root,id,boolean) for a runtime visibility override. putUI/removeUI and setWorldText are exported there as well as on editor state. Invalid edits reject atomically. Project import/export retains text nodes, the UI array and authored visibility; older projects receive an empty UI layer. Runtime visibility is never saved. In-place, new-tab and fullscreen play use the same implementation. Stop discards the play copy, including text writes and button-driven variables, and returns to the authored workshop.
