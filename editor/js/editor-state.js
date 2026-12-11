@@ -1,3 +1,4 @@
+import { setWorldText, putUI, removeUI, TEXT_ACTIONS } from '../../src/text-ui.js';
 import { copyServoTargetAction, copyServoTuningAction } from '../../src/servo-actions.js';
 import { addJoint, setJoints, copyJointMotorAction, captureJointRecipes } from '../../src/joints.js';
 import { addCollisionLayer, renameCollisionLayer, removeCollisionLayer, setCollisionFilter, copyCollisionFilter } from '../../src/collision-layers.js';
@@ -47,6 +48,7 @@ export function createEditorState() {
     node.id = crypto.randomUUID();
     for (const key of ['position', 'rotation', 'scale']) Object.assign(node.transform[key], data[key]);
     if (data.shape) node.shape = { ...data.shape };
+    if (data.kind === 'text') node.kind = 'text';
     if (data.collisionParts !== undefined) node.collisionParts = copyCollisionParts(data.collisionParts);
     if (data.assetId !== undefined) node.assetId = data.assetId;
     if (data.behaviors.length) node.behaviors = Object.fromEntries(data.behaviors.map(b => [b.kind, { ...b }]));
@@ -86,6 +88,10 @@ export function createEditorState() {
   }
   return {
     root,
+    /** UI authoring and world text share the same validated code operations. */
+    putUI(data) { return putUI(root,data); },
+    removeUI(id) { return removeUI(root,id); },
+    setWorldText(node,fields) { return contains(node) && setWorldText(node,fields); },
     /** Shared distance joint authoring API, also used by the visual panel. */
     addJoint(definition) { return addJoint(root,definition); },
     setJoints(definitions) { return setJoints(root,definitions); },
@@ -502,6 +508,7 @@ export function createEditorState() {
       node.id = crypto.randomUUID();
       // Copy defaults so inspector edits cannot change future shapes.
       node.shape = { kind, ...defaults[kind] };
+      if (kind === 'text') setWorldText(node,{template:'Text'});
       Object.assign(node.transform.position, { x, y });
       parent.addChild(node);
       const placement = snapNodePlacement(root, node, { x, y }, options);
@@ -580,7 +587,7 @@ export function createEditorState() {
      * @returns {boolean} Whether the record was accepted.
      */
     attachBehavior(node, behaviorData) {
-      if (!contains(node) || !behaviorData) return false;
+      if (!contains(node) || !behaviorData || node.kind === 'text') return false;
       const behavior = copyBehavior(behaviorData);
       if (!behavior) return false;
       // Like shape, this is an own property with plain data, not an engine object.
@@ -603,7 +610,7 @@ export function createEditorState() {
      */
     addRule(node, rule) {
       if (!contains(node) || !rule?.when || !rule.then) return false;
-      if (CAMERA_ACTIONS.includes(rule.then.kind) || rule.then.kind === 'sequence' || rule.then.kind === 'runPreset' || rule.then.target !== undefined) {
+      if (rule.when.kind === 'uiClick' || TEXT_ACTIONS.includes(rule.then.kind) || CAMERA_ACTIONS.includes(rule.then.kind) || rule.then.kind === 'sequence' || rule.then.kind === 'runPreset' || rule.then.target !== undefined) {
         if (rule.id !== undefined && (typeof rule.id !== 'string' || !rule.id)) return false;
         try {
           // Reuse complete import validation, including captured spawn templates.
