@@ -1,3 +1,4 @@
+import { preparePlayerData, playerSlotCount, clearPlayerData } from '../../src/player-data.js';
 import { mountTiles } from './tiles-panel.js';
 import { mountAnimations } from './animations-panel.js';
 import { updateAnimations } from '../../src/animation.js';
@@ -163,6 +164,9 @@ function mount(world) {
     // Keep the state API's root identity: its operations close over that root.
     Object.assign(model.root, world);
   }
+  // Reuse the existing serialized scene identity field, not player slot data.
+  // Legacy worlds acquire it on their next edit or Play, never on mere page load.
+  model.root.id ??= crypto.randomUUID();
   // Upgrade older workspace identities before binding the group inspector.
   model.ensureInspectorIds();
   state = model;
@@ -337,6 +341,10 @@ document.querySelector('#project-new')?.addEventListener('click', () => {
 /** Use the project round trip to keep preview behavior changes out of the editor. */
 function snapshotForPlay() {
   ui?.painter?.stop();
+  // Persist the project identity before a session can write a player slot.
+  // A disabled browser store does not prevent Play; save actions report failure.
+  try { saveWorkspace(projectName,state.root); }
+  catch (error) { report('Could not retain project identity: '+error.message); }
   const snapshot = serializeScene(state.root, projectName);
   function orderBehaviors(node) {
     // Apply drift before bounce so bounce gets the final wall check.
@@ -499,6 +507,9 @@ playButton?.addEventListener('click', () => {
 
 const loop = createLoop({
   fixedStep: 1 / 60,
+  beforeUpdate() {
+    if (preview && !audioPending) preparePlayerData(preview,{report});
+  },
   update(dt) {
     if (!preview || audioPending) return;
     // Settle solids after movement, then let rules read the final contact snapshot.
@@ -566,3 +577,26 @@ globalThis.gkilnRest=Object.freeze({inspect(){
   visit(preview ?? state.root);
   return {playing:!!preview,work:readSleepWork(preview ?? state.root),nodes};
 }});
+
+/**
+ * Player data is browser runtime state, not workspace history. Match File New's
+ * native destructive confirmation. Refresh on menu opening so other tabs' saves
+ * are visible without adding a dock or retaining a second save browser model.
+ */
+function refreshPlayerDataCommand() {
+  const button=document.querySelector('#clear-player-data');
+  if (!button) return;
+  const readable=preparePlayerData(state.root,{report});
+  button.textContent=readable?'Clear player data ('+playerSlotCount(state.root)+' slots)':'Clear player data (storage unavailable)';
+}
+document.addEventListener('toggle',event=>{
+  if (event.target.matches?.('.menu-bar details') && event.target.open) refreshPlayerDataCommand();
+},true);
+document.addEventListener('click',event=>{
+  if (!event.target.closest?.('#clear-player-data')) return;
+  if (!preparePlayerData(state.root,{report})) {report('Player data storage is unavailable.');return;}
+  const count=playerSlotCount(state.root);
+  if (!confirm('Clear '+count+' player data slots for this project in this browser? This cannot be undone.')) return;
+  if (clearPlayerData(state.root)) report('Player data cleared. Workspace and undo history are unchanged.');
+  refreshPlayerDataCommand();
+});
