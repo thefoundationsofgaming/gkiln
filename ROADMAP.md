@@ -779,3 +779,12 @@ The ordered 2D completion arc continues with text and UI, animation, tilemaps,
 player save data, gamepad and touch, then sharing. This milestone implements
 only camera. Multiple cameras, camera nodes and replay recording remain open.
 Zero dependencies and the completed shell layout/theme are preserved.
+
+
+## Creator-facing text and UI milestone
+
+December 11, 2026. The creator-facing authoring and play phases now include words in the world and an independent screen UI layer. World text uses normal nodes and parenting; screen labels, panels and buttons use a UI bottom dock and the existing inspector. Nine viewport anchors, offsets, size, colors, browser font stacks, alignment, manual wrapping and authored visibility are shared data and code operations. Text and UI are render-only, outside physics. Native button events join the fixed-step rules input path, with literal/string text writes, color and disposable visibility actions.
+
+This milestone ships primitives, not dialog, inventory or tutorial systems. Browser font metrics remain render-side; no dependency or font asset is added. Play modes share rendering/input, while Stop retains the authored workshop. The new project envelope migrates existing projects with an empty UI layer. The settled shell layout and theme remain intact.
+
+The ordered 2D completion arc continues with animation, tilemaps, player save data, gamepad and touch, then sharing. UI images, sliders, text entry and scrolling remain future ground. Earlier milestones and their historical boundaries remain untouched.
