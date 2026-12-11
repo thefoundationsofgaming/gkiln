@@ -7,7 +7,7 @@
  * It is synchronous and earns no simulation time, including at initialization.
  * The editor uses 1/60 second. Legacy embedders may omit it. Unspent fractional
  * time stays in the accumulator; pause rebases wall time and keeps the remainder.
- * @param {{update:Function,draw:Function,fixedStep?:number,requestFrame?:Function,cancelFrame?:Function}} options Callbacks and optional headless scheduler.
+ * @param {{update:Function,draw:Function,beforeUpdate?:Function,fixedStep?:number,requestFrame?:Function,cancelFrame?:Function}} options Callbacks and optional headless scheduler.
  * @returns {{start:Function,stop:Function,pause:Function,resume:Function,isPaused:Function}} Idempotent lifecycle controls for the current run. Pause holds both passes
  * and discards wall time; the first resumed frame has zero delta.
  */
@@ -35,9 +35,10 @@ export function createLoop({ update, draw, beforeUpdate = () => {}, fixedStep = 
         run.previous = now;
         if (fixedStep) {
           // Zero initializes world-start rules without inventing elapsed time.
-          if (!run.initialized) { update(0); run.initialized = true; }
+          if (!run.initialized) { beforeUpdate(); update(0); run.initialized = true; }
           run.accumulator += dt;
           while (run.accumulator + 1e-12 >= fixedStep && active === run && !run.paused) {
+            beforeUpdate();
             update(fixedStep);
             run.accumulator -= fixedStep;
           }
