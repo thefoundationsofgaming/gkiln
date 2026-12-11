@@ -158,7 +158,7 @@ export function visibleTiles(node,matrix,view,width,height) {
 export function drawTilemap(ctx,node,image,iw,ih,matrix,view,width,height) {
   const m=node.tilemap;
   for(const tile of visibleTiles(node,matrix,view,width,height)) {
-    const r=frameRect({...m.grid,frame:tile.index},iw,ih);
+    const r=frameRect({...m.grid,frame:tile.index,fps:0,loop:false,playing:false},iw,ih);
     ctx.drawImage(image,r.x,r.y,r.w,r.h,tile.x*m.tileWidth,tile.y*m.tileHeight,m.tileWidth,m.tileHeight);
   }
 }
