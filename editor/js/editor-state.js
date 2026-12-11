@@ -1,3 +1,4 @@
+import { setClips, listClips, setSprite, ANIMATION_ACTIONS } from '../../src/animation.js';
 import { setWorldText, putUI, removeUI, TEXT_ACTIONS } from '../../src/text-ui.js';
 import { copyServoTargetAction, copyServoTuningAction } from '../../src/servo-actions.js';
 import { addJoint, setJoints, copyJointMotorAction, captureJointRecipes } from '../../src/joints.js';
@@ -89,6 +90,10 @@ export function createEditorState() {
   return {
     root,
     /** UI authoring and world text share the same validated code operations. */
+    /** Animation authoring uses the exact same validators as scripts. */
+    setClips(data) { return setClips(root,data); },
+    listClips() { return listClips(root); },
+    setSprite(node,data) { return contains(node) && setSprite(node,data); },
     putUI(data) { return putUI(root,data); },
     removeUI(id) { return removeUI(root,id); },
     setWorldText(node,fields) { return contains(node) && setWorldText(node,fields); },
@@ -610,7 +615,7 @@ export function createEditorState() {
      */
     addRule(node, rule) {
       if (!contains(node) || !rule?.when || !rule.then) return false;
-      if (rule.when.kind === 'uiClick' || TEXT_ACTIONS.includes(rule.then.kind) || CAMERA_ACTIONS.includes(rule.then.kind) || rule.then.kind === 'sequence' || rule.then.kind === 'runPreset' || rule.then.target !== undefined) {
+      if (ANIMATION_ACTIONS.includes(rule.then.kind) || rule.when.kind === 'uiClick' || TEXT_ACTIONS.includes(rule.then.kind) || CAMERA_ACTIONS.includes(rule.then.kind) || rule.then.kind === 'sequence' || rule.then.kind === 'runPreset' || rule.then.target !== undefined) {
         if (rule.id !== undefined && (typeof rule.id !== 'string' || !rule.id)) return false;
         try {
           // Reuse complete import validation, including captured spawn templates.
