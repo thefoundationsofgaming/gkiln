@@ -1602,3 +1602,93 @@ uphill contact contracts compare resistance with the identical traction-only
 response, including unchanged gravity and residual slip. They do not establish
 a monotone multi-step normal-gravity incline trajectory. That retained impact
 limitation is separate open ground, not a rolling-resistance energy source.
+
+
+## Rest and sleep ruling
+
+December 10, 2026. Sleep is optional per-body physics.sleep, following the
+Physics behavior boundary rather than a project switch. Absent or false is the
+prior numerical path. True selects defaults; an object accepts enabled,
+linearThreshold, angularThreshold and seconds. Thresholds and the window must
+be finite positive numbers. Defaults are 0.01 world units per second, 0.001
+radians per second and 0.5 simulation seconds. Small positive thresholds admit
+collision roundoff; the sustained window avoids sleeping at a transient stop.
+Both fixed and varying steps accumulate supplied positive dt, never wall time
+or a frame counter. The same inputs and steps determine the same rest schedule.
+
+Earned rest, asleep status, contact history and work counters are weakly held
+runtime state, never authored node fields. Capture and recipes gain no fields.
+They carry the ordinary optional Physics policy through the existing copier.
+Newborn and loaded nodes start awake and must earn rest independently. A fresh
+play session also resets reused nodes. Pause and continuation keep runtime rest;
+saved projects deliberately do not resume earned sleep time.
+
+Rest is measured after final collision response, before rules: remaining Drift,
+spin and relative local pose travel must be below the thresholds continuously.
+Parent linear transforms convert relative speed to world units. Gravity alone
+does not disqualify rest: collision can remove its temporary kick and return a
+supported body to exactly the same position. Airborne acceleration or motion
+that exceeds the thresholds resets the window. Sleeping does not zero velocity
+or snap the pose. It holds the local pose exactly until a wake, then retains
+whatever Drift, spin or action the waking event supplied.
+
+Active servo steering, transform glides and pushing nonvelocity behaviors
+prevent sleep. An enabled servo conservatively remains active even at its mark
+until released; it never alternates steering with sleep. Drift and Bounce are
+velocities, not persistent force records: a nonzero speed above the threshold
+prevents rest, while collision-stopped velocity can settle. Push wakes even if
+its impulse is small or zero. Motor-enabled joints wake before force shares are
+computed. An awake dynamic joint endpoint prevents its partner sleeping; static
+world anchors are not awake bodies. This is pair propagation, not island sleep
+or island merging. Two mutually awake dynamic joint endpoints therefore cannot
+earn independent sleep while they remain attached.
+
+Sleep skips its own gravity kick, servo, linear behaviors, spin and glides.
+Joint forces and projections give the sleeping side no inverse-mass or inertia
+share unless a connected wake has already occurred. Tree traversal still visits
+children: a sleeping child is carried by its moving parent without sleeping the
+parent; a sleeping parent holds its local pose while awake children integrate
+normally. Reparenting wakes the child, with the existing tree coordinate rules.
+
+A sleeper remains collision geometry, including overlap and impact detection.
+A fresh moving contact wakes before correction, normal response, traction and
+rolling resistance. A new overlapping dynamic newborn also wakes it. Existing
+contacts propagate deliberate resumed velocity and active drives, not the
+cancelled gravity kick of quiet support. Moved, edited or removed persistent
+supports invalidate rest. Wakes preserve the legacy collision contract: normal
+response does not invent momentum transfer, and exact first touch has no
+penetration to share. The retained time-zero ground sweep can still discard
+residual tangential travel. Sleep does not silently rewrite that limitation.
+
+Rules keep their complete traversal and event semantics, including a sleeper's
+own overlap color changes, timers and impact events. Immediate wake-on-write
+commands are Push, Stop, Reverse, accepted move/rotate/scale actions, deliberate
+drop-through, servo retarget and parenting attachment. Joint motor actions take
+effect in the next movement pass and wake before motor torque or force. Direct
+code edits to local transform, behavior data (including velocity, spin, Physics
+and servo settings), or collision parts are detected at the next movement pass.
+For an immediate diagnostic/code wake use wakeBody(node, reason). No wake path
+clears motion, adds residual impulse or teleports. A later quiet window earns
+sleep again. Play panel editing is disabled, as with the existing controls.
+
+Both authoring doors share copySleep through copyBehavior. Physics exposes
+Sleep enabled, linear and angular thresholds and the rest window, using the
+same attachBehavior data as code. The play canvas has a fixed-pixel cyan Rest
+readout listing sleeping names, in the diagnostic color used by COM and joints.
+It is display-only, has no hit target and never authors a flag. It is a readout,
+not a draggable body gizmo. readSleepState(node) returns detached enabled,
+asleep, restSeconds and reason fields. readSleepWork(world) returns integrated
+and skipped movement visits for the last pass. The editor's gkilnRest.inspect()
+reads the actual preview into detached names, IDs, positions, Drift, spin,
+rest state and counters, without exposing mutable live nodes.
+
+The cost claim is precise: sleeping removes body integration, not all frame
+work. Ordered traversal, small change stamps, pursuit indexing, collision
+geometry and pair testing, joints and rules still have costs. Work counters
+count movement visits, not an invented total CPU saving. Island-wide sleep,
+sleep-aware broad phase and a separate work budget remain future improvements.
+
+Open ground: separate MOTOR kind, limit bounce, rotational sweep, per-part mass
+in joint translation, servo speed and strength actions, COM-relative servo
+targeting, island-wide sleep grouping and the retained incline impact boundary.
+Zero dependencies are added. Earlier entries remain historical.
