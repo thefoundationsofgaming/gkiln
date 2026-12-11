@@ -5,6 +5,7 @@
  * Runtime state lives outside project data and never survives Stop.
  */
 import { composeWorldTransform } from './transform.js';
+import { textPickBounds } from './text-ui.js';
 import { runtimeCameraView } from './play-camera.js';
 import { validVariableName, variableType, setVariable } from './variables.js';
 
@@ -40,8 +41,8 @@ export function copyTouchAction(action) {
 }
 
 /** Start a disposable input session. Browser access is injected for CI. */
-export function startInput(root,{getGamepads=()=>globalThis.navigator?.getGamepads?.()??[]}={}) {
-  const session={getGamepads,pad:emptyPad(),previous:emptyPad(),pending:[],events:[],pointers:new Map(),recent:null,steps:0};
+export function startInput(root,{getGamepads=()=>globalThis.navigator?.getGamepads?.()??[],textBounds}={}) {
+  const session={getGamepads,textBounds,sampledTouches:[],pad:emptyPad(),previous:emptyPad(),pending:[],events:[],pointers:new Map(),recent:null,steps:0};
   sessions.set(root,session);
   return ()=>{if(sessions.get(root)===session)sessions.delete(root);};
 }
@@ -56,14 +57,18 @@ export function touchWorldPosition(root,screen,width,height,view=runtimeCameraVi
 /** Full ancestor matrices match rendering, including shear and mirrored scale.
  * Every intersected shaped node is a target. A singular node cannot be hit.
  */
-export function hitTouchNodes(root,point) {
+export function hitTouchNodes(root,point,{textBounds,zoom=1}={}) {
   const hits=[];
   if (!point) return hits;
   function visit(node,parent) {
     const m=composeWorldTransform(parent,node.transform),[a,b,c,d,tx,ty]=m,det=a*d-b*c;
     if (Number.isFinite(det) && Math.abs(det)>1e-12) {
       const dx=point.x-tx,dy=point.y-ty,x=(d*dx-c*dy)/det,y=(a*dy-b*dx)/det,s=node.shape;
-      const inside=s?.kind==='circle'?x*x+y*y<=s.r*s.r:s?.kind==='rect'?Math.abs(x)<=s.w/2 && Math.abs(y)<=s.h/2:false;
+      const map=node.kind==='tilemap'?node.tilemap:null;
+      const bounds=s?.kind==='text'?textBounds?.(s,root,zoom):null;
+      const inside=map?x>=0 && y>=0 && x<=map.columns*map.tileWidth && y<=map.rows*map.tileHeight
+        :bounds?Math.abs(x-(bounds.x??0))<=bounds.w/2 && Math.abs(y-(bounds.y??0))<=bounds.h/2
+        :s?.kind==='circle'?x*x+y*y<=s.r*s.r:s?.kind==='rect'?Math.abs(x)<=s.w/2 && Math.abs(y)<=s.h/2:false;
       if(inside && node.id) hits.push(node.id);
     }
     for(const child of node.children??[])visit(child,m);
@@ -81,7 +86,7 @@ export function queueTouch(root,type,pointerId,screen,width=960,height=600,view)
   const old=s.pointers.get(pointerId);
   if(type==='begin' ? !!old : !old)return false;
   const world=touchWorldPosition(root,screen,width,height,view);
-  const event={type:type==='cancel'?'end':type,pointerId,screen:{...screen},world,targets:type==='begin'?hitTouchNodes(root,world):old.targets.slice(),cancelled:type==='cancel'};
+  const event={type:type==='cancel'?'end':type,pointerId,screen:{...screen},world,targets:type==='begin'?hitTouchNodes(root,world,{textBounds:s.textBounds,zoom:(view??runtimeCameraView(root,width,height)).zoom}):old.targets.slice(),cancelled:type==='cancel'};
   if(type==='end' || type==='cancel')s.pointers.delete(pointerId);else s.pointers.set(pointerId,event);
   s.pending.push(event);return true;
 }
@@ -97,7 +102,7 @@ export function sampleInput(root) {
   const p=pads.filter(p=>p?.connected && p.mapping==='standard').sort((a,b)=>a.index-b.index)[0];
   const next=p?{connected:true,index:p.index,id:String(p.id??''),buttons:Array.from({length:17},(_,i)=>({pressed:!!p.buttons?.[i]?.pressed,touched:!!p.buttons?.[i]?.touched,value:Number.isFinite(p.buttons?.[i]?.value)?p.buttons[i].value:0})),axes:Array.from({length:4},(_,i)=>Number.isFinite(p.axes?.[i])?Math.max(-1,Math.min(1,p.axes[i])):0)}:emptyPad();
   s.previous=s.pad.connected && next.connected && s.pad.index===next.index && s.pad.id===next.id?s.pad:emptyPad();
-  s.pad=next;s.events=s.pending;s.pending=[];
+  s.pad=next;s.events=s.pending;s.pending=[];s.sampledTouches=clone([...s.pointers.values()]);
   if(s.events.length)s.recent=s.events.at(-1);
   s.steps++;return readInput(root);
 }
@@ -105,7 +110,7 @@ export function sampleInput(root) {
 /** Detached raw sampled state. Per-touch records are intentionally code-only. */
 export function readInput(root) {
   const s=sessions.get(root);
-  return s?clone({gamepad:s.pad,touches:[...s.pointers.values()],activeCount:s.pointers.size,recent:s.recent,events:s.events,steps:s.steps}):{gamepad:emptyPad(),touches:[],activeCount:0,recent:null,events:[],steps:0};
+  return s?clone({gamepad:s.pad,touches:s.sampledTouches,activeCount:s.sampledTouches.length,recent:s.recent,events:s.events,steps:s.steps}):{gamepad:emptyPad(),touches:[],activeCount:0,recent:null,events:[],steps:0};
 }
 
 /** Code parity with Rules: all sibling rules see the same unconsumed edge list. */
@@ -133,6 +138,10 @@ export function copyTouchToVariables(root,space,xVariable,yVariable) {
  * Capture keeps drift/end delivery. Cleanup restores every changed style.
  */
 export function bindTouchInput(canvas,root,active) {
+  // Browser text metrics share the exact editor pick bounds. Headless callers
+  // may inject textBounds in startInput instead of depending on a DOM canvas.
+  const s=sessions.get(root),oldBounds=s?.textBounds,ctx=canvas.getContext?.('2d');
+  if(s && ctx)s.textBounds=(text,world,zoom)=>textPickBounds(ctx,text,world,zoom);
   const old={touchAction:canvas.style.touchAction,userSelect:canvas.style.userSelect};
   canvas.style.touchAction='none';canvas.style.userSelect='none';
   const listeners=[];
@@ -147,5 +156,5 @@ export function bindTouchInput(canvas,root,active) {
   }
   const prevent=e=>{if(active())e.preventDefault();};
   canvas.addEventListener('contextmenu',prevent);
-  return ()=>{for(const [name,fn] of listeners)canvas.removeEventListener(name,fn);canvas.removeEventListener('contextmenu',prevent);Object.assign(canvas.style,old);};
+  return ()=>{if(s)s.textBounds=oldBounds;for(const [name,fn] of listeners)canvas.removeEventListener(name,fn);canvas.removeEventListener('contextmenu',prevent);Object.assign(canvas.style,old);};
 }
