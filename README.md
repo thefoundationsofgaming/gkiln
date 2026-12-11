@@ -5407,3 +5407,10 @@ Free-floating docking, expanded undo/redo, expanded multi-select batch powers,
 new templates and a node-graph editing surface remain deferred. The baseline
 already contained history, shared group fields and sequence presets. Those
 capabilities are preserved rather than deleted or claimed as new work.
+
+### Reparent contract precision
+
+December 11, 2026. World transform preservation in the mapping above means
+world position under the existing reparent API contract. Local rotation and
+scale retain that API's existing values. This shell does not promise full
+world-pose invariance and does not change the engine reparent operation.
