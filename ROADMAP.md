@@ -438,3 +438,32 @@ migration is introduced.
 Remaining ground: a separate MOTOR kind, limit bounce, rotational sweep,
 per-part mass in joint translation, rest and sleep, rolling resistance,
 servo speed and strength actions, and local-space servo targets.
+
+
+## Parent-frame servo target milestone
+
+December 10, 2026. Position servos can now hold parent-local marks on moving
+assemblies. Optional targetSpace accepts world or local only. Missing means
+world with legacy arithmetic and field absence preserved. Local uses the full
+composed parent affine transform through composeWorldTransform, the COM path,
+recomputed every movement pass. Parentless local equals world without warning.
+
+Existing corrective speed and strength caps, torque-free node-origin steering,
+yield-brake-return, disable release, singular-parent warning, glide priority and
+final collision authority are unchanged. Parent carry is not capped: a caught
+local mark rides freely, while correction that cannot beat motion stays bounded
+best-effort, without a fast-parent special case. Rules preserve the stored space
+unless explicitly set; panel and code use the same API. The display-only editor
+crosshair recomposes local marks every draw. Captured and spawned data remain
+detached; space is not an ID and needs no remapping, including different birth
+parents and nested newborn frames.
+
+Headless fixed and varying-step tests cover analytic translation, rotation,
+scale, reflection, ancestry, parentless fallback, moving and rotating parents,
+caps, world parity, glides, collision, release, validation, rules, capture/spawn,
+replay and continuation. Mounted panel handlers and marker drawing share code
+contracts. No dependency or project migration is introduced.
+
+Remaining ground: a separate MOTOR kind, limit bounce, rotational sweep, per-part
+mass in joint translation, rest and sleep, rolling resistance, servo speed and
+strength actions, and COM-relative servo targeting.
