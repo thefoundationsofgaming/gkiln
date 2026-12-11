@@ -1,17 +1,4 @@
-import { frameRect } from './animation.js';
-import { drawText, drawUI } from './text-ui.js';
-import { drawingSurface } from './drawing.js';
-import { interpolateText } from './variables.js';
-import { advanceCamera, cameraView, playCameraSession, readPlaySettings, updateCamera, runtimeCameraView } from './play-camera.js';
-import { playCameraView, composeWorldTransform } from './transform.js';
-
-/**
- * gKILN walking skeleton, pre-canon. The founding scene model ruling
- * may reshape or replace this module. Nothing here is canon.
- * Build a Canvas 2D renderer using canvas pixels as coordinates.
- * Text uses a centered single-line template resolved fresh on each draw.
- * Shapes are centered: {kind:'rect', w, h, color} or {kind:'circle', r, color}.
- * @param {HTMLCanvasElement} canvas Drawing surface.
+import { drawTilemap } from './tilemap.js';
 import { frameRect } from './animation.js';
 import { drawText, drawUI } from './text-ui.js';
 import { drawingSurface } from './drawing.js';
