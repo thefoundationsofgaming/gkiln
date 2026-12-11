@@ -636,3 +636,37 @@ Mounted Physics and Rules tests execute real selector handlers.
 Open ground: a separate MOTOR kind, limit bounce, rotational sweep, per-part
 mass in joint translation and island-wide sleep grouping. Earlier entries remain
 historical.
+
+
+## Limit rebound delivered
+
+December 11, 2026. Hinge angular limits and slider axial stops gain optional
+limitBounce, a finite fraction from 0 to 1. Missing and zero keep exact legacy
+dead stops. Positive values clamp position as before and return the approaching
+relative speed away from the stop in the same movement pass. Inward motion is
+free. Equal bounds lock. Approach at or below 1e-8 stops dead, measured in
+radians/s for hinges and world units/s for sliders.
+
+The stop mode obeys vAfter=-e*vBefore and EAfter=e*e*EBefore<=EBefore. Without
+added work, |v_n|=e^n*|v_0|; settling by decay requires e<1. Bounce 1 preserves
+speed. Motors retain their pre-integration hard-stop gate: drive, impact,
+rebound and renewed drive can finish holding when that gate cancels the return.
+Continuous motor work is not claimed to settle by restitution alone. No extra
+anti-chatter rule or motor change is hidden in this feature.
+
+Joints panel and code share the validated field and blank-to-absence behavior.
+Captured recipes, spawned endpoints and project save/load retain it as plain
+data without remapping the fraction. There is no schema change or dependency.
+Distance joints, one-way platforms, COM pivots, anchor impact arms and collision
+impact clamps are untouched. Existing sleep thresholds and conservative joint
+wake propagation are unchanged: rebound is motion; settled world-anchored
+bodies can sleep, while motors and awake dynamic partners remain active.
+
+Deterministic headless acceptance covers fixed and varying steps, signed
+fractional reflection, elastic equality, geometric decay to numerical rest,
+threshold and locked limits, legacy parity, motor gating, sleep and wake,
+COM pivot response, atomic rejection, mounted panel parity, recipes, codec,
+replay and saved resumption. Tests run through ordinary CI discovery.
+
+Open ground: a separate MOTOR kind, rotational sweep, per-part mass in joint
+translation and island-wide sleep grouping. Earlier milestones remain historical.
