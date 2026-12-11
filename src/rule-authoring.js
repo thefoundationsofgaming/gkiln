@@ -95,7 +95,7 @@ export function listSequencePresets(root) {
   const catalog = root.sequencePresets ?? [];
   if (!Array.isArray(catalog)) throw new TypeError('Sequence presets must be a list.');
   const ids = new Set();
-  const kinds = ['changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn',
+  const kinds = ['setServoTarget', 'changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn',
     'setJointMotorSpeed', 'dropThroughOneWay', 'playSound', 'moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy',
     'cancelQueuedByLabel', 'setVariable', 'changeVariable', 'appendVariable'];
   return catalog.map(preset => {
@@ -172,6 +172,6 @@ export function expandSequenceActions(root, then) {
     const preset = catalog.find(entry => entry.id === action.presetId);
     return (preset?.actions ?? []).map(leaf => ({ ...leaf,
       // Motor leaves always address the firing actor, never preset node selectors.
-      ...(leaf.kind !== 'setJointMotorSpeed' && leaf.target === undefined && action.target !== undefined && { target: action.target }) }));
+      ...(!['setJointMotorSpeed','setServoTarget'].includes(leaf.kind) && leaf.target === undefined && action.target !== undefined && { target: action.target }) }));
   });
 }
