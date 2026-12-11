@@ -13,6 +13,9 @@ const runtime = new WeakMap();
  * Copy and validate one supported behavior record for code and inspector edits.
  * Optional boolean physics.traction couples spin and Drift at resolved contacts.
  * It is inert unless angularResponse is true; absence preserves legacy records.
+ * Optional physics.rollingResistance is false or a positive finite rolling
+ * deceleration in world units per second squared. It needs active traction;
+ * absence stays absent through capture, spawn and project round trips.
  * Optional physics.centerOfMass selects the computed pivot when angularResponse
  * is true. Gravity and the position servo translate that center without torque.
  * Optional physics.angularResponse opts into rotation; finite spin
@@ -28,9 +31,11 @@ export function copyBehavior(data) {
   const { kind, vx, vy, speed, turn, target, distance, amount } = data ?? {};
   // Collision owns impulses; movement alone integrates opted-in spin.
   if (kind === 'physics') {
-    const { mass = 1, bounce = 0, friction = 0, gravityScale, sensor, oneWay, angularResponse, traction, centerOfMass, spin, positionServo } = data;
+    const { mass = 1, bounce = 0, friction = 0, gravityScale, sensor, oneWay, angularResponse, traction, rollingResistance, centerOfMass, spin, positionServo } = data;
     const servo = copyPositionServo(positionServo);
     return servo !== null && (centerOfMass === undefined || typeof centerOfMass === 'boolean')
+      && (rollingResistance === undefined || rollingResistance === false
+        || (Number.isFinite(rollingResistance) && rollingResistance > 0))
       && (traction === undefined || typeof traction === 'boolean')
       && (angularResponse === undefined || typeof angularResponse === 'boolean')
       && (spin === undefined || Number.isFinite(spin))
@@ -44,6 +49,7 @@ export function copyBehavior(data) {
         ...(angularResponse !== undefined && { angularResponse }),
         ...(centerOfMass !== undefined && { centerOfMass }),
         ...(traction !== undefined && { traction }),
+        ...(rollingResistance !== undefined && { rollingResistance }),
         ...(positionServo !== undefined && { positionServo: servo }),
         ...(spin !== undefined && { spin }),
         ...(oneWay !== undefined && { oneWay }) } : null;
