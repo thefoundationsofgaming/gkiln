@@ -5700,3 +5700,148 @@ Catalogs, keys, grids and authored start settings are project data. Playback
 clocks and bindings are disposable runtime state. Renaming or deleting a clip
 does not rewrite rules using its former name: update those bindings explicitly.
 There is no visual scrubbing timeline or draggable playhead yet.
+
+
+## Creator guide: paint a reusable tile world
+
+December 11, 2026. Tilemaps turn repeated image cells into an editable world.
+They are primitives, not a platformer or RPG system. Start with any image whose
+tiles lie in an equal-cell grid, or draw that image in the built-in painter.
+
+### Paint a first level
+
+1. In Assets, use Import image or Draw image. For a simple sheet, put two square
+   tiles beside each other. They will be tile 0 and tile 1, counted from the
+   upper left across each row. Image assets remain ordinary project images.
+2. Use Scene > Add > Add Tilemap, or activate Tilemap in the Assets creation
+   palette. Select the map in the scene tree. The inspector moves, rotates,
+   scales and parents it like other nodes. Local cell 0,0 begins at the map's
+   upper-left origin, not at the center of its full rectangular extent.
+3. Open Tiles. Choose Tileset image. For two side-by-side frames, enter Tileset
+   grid columns 2 and rows 1. Source frames divide the image equally. Tile width
+   and Tile height set the destination cell size in local pixels; use 32 and 32
+   for a 32-pixel grid. Map columns and rows set the finite painting area.
+4. Choose Ground in Tile layer, select tile 0 in the palette, and choose brush.
+   Drag across a row in the viewport to paint a floor. Fast drags interpolate
+   integer cells instead of leaving skipped samples. A visible overlay follows
+   the actual transformed map. Each complete drag is one Undo step.
+5. Add tile layer, rename it Walls, choose tile 1, then rectangle. Press at one
+   corner and release at the other to fill the inclusive rectangle. The first
+   layer is drawn on the bottom. Layer up/down changes authored draw order.
+6. Erase writes empty cells. Flood replaces a connected four-neighbor region of
+   the same tile and stops at the map edges and unlike tiles. Eyedropper reads a
+   tile without changing the map. Select disables painting so ordinary viewport
+   selection is available. Painting is armed only while Tiles is visible and a
+   tilemap is selected. Use the scene tree to select a different node.
+7. Undo and Redo cover brush, erase, rectangle and flood through the normal
+   workspace history. A rectangle or flood is one step. Resizing retains cells
+   in the overlapping upper-left area and drops cells beyond the new bounds.
+   Undo can restore the old size and cells. Save or Export keeps authored data.
+
+Painting passes through the inverse camera and complete map transform, including
+parents. Rotation, nonuniform scale and reflection therefore pick the correct
+local cell. A collapsed transform has no unique inverse and cannot be painted;
+restore a nonzero scale. A pointer outside the map also does not paint.
+
+### Make tiles solid so a body can stand on them
+
+Choose Ground and check Solid layer, then enter 0 in Solid tile indices to make
+the floor tile solid. Choose Walls, check Solid layer and enter 1 for the wall
+tile. Comma-separated indices allow several solid tile pictures in one layer.
+A layer is not physical merely because its picture resembles a wall.
+
+Add a rectangle or circle, put it above the floor, and Attach Physics in its
+inspector. Expand Project physics and set Gravity Y to a positive value such
+as 90. Give the body dimensions appropriate to the tile size. Play runs a
+separate world: the body falls and resolves against the chosen solid cells.
+The map needs no Physics behavior. Its generated boxes are ordinary static
+geometry. Stop returns to the authored body position and unchanged tile data.
+
+The cost is literal: each solid cell makes one static rectangle. There is no
+merging or chunk system. Moving the map or any parent moves these boxes at the
+next collision read, just like moving existing static geometry. This is not a
+moving-platform system and does not sweep a fast animated wall or carry riders.
+Animation writes after collision, so its new transform is observed next pass.
+Resting/sleeping work can reduce dynamic response, but it does not remove the
+body count or all pair checks. Prefer sparse solids for large maps.
+
+### Change a tile from a rule
+
+With the map selected, open Tiles and choose its layer. The Tile rule controls
+can add setTile, fillTiles or readTile on world start or a tapped key. For a
+removable floor cell, choose Ground, setTile, key, KeyT, x 0, y 10 and index -1,
+then Add tile rule. During Play, T empties that cell and rebuilds map colliders
+for the next physics read. The picture and solid support change together.
+ReadTile writes an existing numeric project variable named in Tile read variable.
+A rule can target a map by identity even when it belongs to another node in code.
+The normal rules tree can compose these actions with other leaves in a sequence.
+There are no tile-changed events in this leg.
+
+Missing maps, layers and out-of-bounds cells fail once, consuming the event;
+they do not wait to become valid. Both fill endpoints must be in bounds or the
+whole rectangle fails without partial writes. A nonnegative index beyond the
+source grid is kept as data but draws nothing and is not solid. Empty is -1;
+other negative or fractional values reject. Fix mistakes explicitly rather than
+expecting clamping. Renaming a layer does not rewrite old literal rule bindings.
+
+### The same operations in code
+
+The full config is plain data. Image import/creation supplies the asset identity.
+One map references one image only. The grid uses the same equal-frame convention
+as sprite animation; no new asset kind is required.
+
+```js
+import { createTilemap, copyTilemap, setTilemap, getTile, setTile,
+  fillTiles, floodTiles, paintTiles } from './src/tilemap.js';
+const map = createTilemap('Workshop floor');
+map.id = 'workshop-floor';
+world.addChild(map);
+const config = copyTilemap(map.tilemap);
+config.assetId = tilesetImage.id;
+config.grid = {columns: 2, rows: 1};
+config.tileWidth = 32;
+config.tileHeight = 32;
+// Every layer owns columns * rows cells, row-major, with empty = -1.
+config.layers[0].name = 'Ground';
+config.layers[0].solid = true;
+config.layers[0].solidTiles = [0];
+setTilemap(map, config);
+fillTiles(map, 'Ground', 0, 10, 15, 10, 0);
+setTile(map, 'Ground', 0, 10, -1);
+const tile = getTile(map, 'Ground', 1, 10); // 0, or undefined for an invalid cell
+floodTiles(map, 'Ground', 0, 0, 1);
+paintTiles(map, 'Ground', 'erase', 1, 10, 0);
+const picked = paintTiles(map, 'Ground', 'eyedropper', 2, 10, 0);
+// setTilemap also authors layer insertion/removal/order, grid and dimensions.
+// When changing dimensions, provide each layer's correctly sized flat array.
+map.rules = [{id:'remove-support',
+  when:{kind:'key',code:'KeyT',label:'T',mode:'tapped'},
+  then:{kind:'setTile',map:map.id,layer:'Ground',x:1,y:10,index:-1}}];
+```
+
+The editor-state facade exposes setTilemap, paintTiles and getTile on attached
+nodes and uses the same validators. Brush, erase, rectangle, flood and picker
+are effects available to scripts, not tools locked behind panels. Direct raw
+array mutation bypasses cache invalidation: use the mutation APIs, or replace
+with setTilemap after preparing detached data.
+
+### Boundaries and tested scale
+
+Maps allow 1 to 256 columns and rows and 1 to 16 layers. Sparse 256 by 256 maps
+with two layers were tested for flood, serialization and camera culling. A
+separate 64-cell solid floor was tested for physics settlement and exact collider
+count. These are practical tested cases, not a dense-maximum or frame-rate claim.
+Large solid-heavy maps still make many bodies and can be slow.
+
+Layers store flat arrays of indices, with -1 for empty. There is no run-length
+encoding. Derived colliders are runtime cache data, not children saved in the
+project. Any accepted map edit regenerates that map's bodies, so contact identity
+can restart across edits. No multi-tileset maps, tile events, autotiling, chunks,
+collider merging or genre-specific tile behaviors ship. Templates may add genre
+meaning above the primitives later.
+
+Play in place, New tab and Fullscreen share tile rendering and camera culling.
+Culling affects drawing only, never simulation. Runtime tile changes are not
+saved back by Stop. Authored config and empty cells roundtrip through project
+export/import; old work migrates without invented maps. An older engine reader
+cannot be promised to understand newly authored node kinds.
