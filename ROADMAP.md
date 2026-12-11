@@ -401,3 +401,40 @@ Remaining ground: a separate MOTOR kind, limit bounce, rotational sweep,
 per-part mass in joints, center of mass, rest and sleep, rolling resistance,
 servo speed and strength actions and local-space servo targets. No dependency
 or project migration is introduced.
+
+
+## Computed center of mass milestone
+
+December 10, 2026. Optional physics.centerOfMass selects the computed mass
+pivot when angularResponse is also true. The opt-in follows existing physics
+features and preserves the numerical origin path and absent data for old
+projects. The distribution follows existing inertia: body mass at the visible
+base center plus each part's explicit mass or body-mass fallback at local X,Y.
+There is no area weighting. Zero distribution mass falls back to the origin.
+
+Spin now preserves that composed center while the transform origin orbits it.
+Inertia shifts each contribution by parallel axis, and impact, traction and
+hinge arms are measured from the active pivot. Uniform gravity remains
+torque-free as a consequence. The position servo keeps its world-origin target
+and torque-free Drift steering. Parent carry, behavior/glide order and final
+collision authority remain unchanged. Existing contact spin clamp is unchanged.
+
+COM hinges couple linear and angular anchor mobility, improving off-origin
+mass balance instead of relying on an origin near the pin. The regression door
+swings toward its true mass under gravity and settles after motor braking.
+Legacy doors can also settle under braking; this is not a claim of universal
+old pin jitter. Finite projection, contact conflicts, affine approximation and
+large steps remain boundaries. Free undamped bodies are not promised sleep.
+
+The actual inspector and code share the optional boolean and part masses.
+Both mass authoring and physics panels show local computed coordinates; the
+selected-body cyan crosshair is display-only. Computed COM and inertia never
+serialize, so capture and spawn require no new recipe field. Ordinary headless
+CI executes analytic mass/inertia, conservation, contacts, hinges, limits,
+motors, gravity, servo, parent carry, recipes, replay, fixed/varying steps,
+legacy inertness and mounted control/marker parity. No dependency or project
+migration is introduced.
+
+Remaining ground: a separate MOTOR kind, limit bounce, rotational sweep,
+per-part mass in joint translation, rest and sleep, rolling resistance,
+servo speed and strength actions, and local-space servo targets.
