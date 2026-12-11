@@ -57,7 +57,9 @@ test('speed thresholds and sustained quiet reset on resumed motion',()=>{
 });
 test('fresh moving contact wakes before correction and preserves impact events',()=>{
   const {w,n}=fixture();settle(w);assert.equal(asleep(n),true);
-  const mover=body('Mover',false);mover.transform.position.x=-20;mover.behaviors.drift.vx=120;w.addChild(mover);
+  // Keep the striker off the ground: the retained time-zero ground sweep
+  // discards residual tangential travel independently of sleep.
+  const mover=body('Mover',false);mover.transform.position.x=-20;mover.transform.position.y=-1;mover.behaviors.physics.gravityScale=0;mover.behaviors.drift.vx=120;w.addChild(mover);
   let hit=false;
   for(let i=0;i<15;i++){const pairs=step(w);if(pairs.collisionEdges.begins.some(p=>p.includes(n)&&p.includes(mover))){
     assert.equal(asleep(n),false);hit=true;break;}}
@@ -76,10 +78,10 @@ test('sleep leaves overlap color rules and timers running',()=>{
   for(let i=0;i<12;i++)runRules(w,step(w),false,undefined,1/60);
   assert.equal(n.shape.color,'#abcdef');assert.equal(asleep(n),true);
 });
-for(const action of [{kind:'push',vx:5,vy:0},{kind:'moveTo',x:20,y:0,seconds:0},{kind:'stop'},{kind:'reverse'}])test('rule motion write wakes immediately '+action.kind,()=>{
+for(const action of [{kind:'push',vx:5,vy:0},{kind:'moveTo',x:20,y:0,seconds:0,easing:'linear'},{kind:'stop'},{kind:'reverse'}])test('rule motion write wakes immediately '+action.kind,()=>{
   const {w,n}=fixture();settle(w);n.rules=[{id:'motion',when:{kind:'worldStart'},then:action}];
   runRules(w,[],true);assert.equal(asleep(n),false);
-  if(action.kind==='push'){assert.equal(n.behaviors.drift.vx,5);step(w);assert.ok(n.transform.position.x>0);}
+  if(action.kind==='push'){assert.equal(n.behaviors.drift.vx,5);update(w,1/60);assert.ok(n.transform.position.x>0);collectTouches(w,1/60);}
   if(action.kind==='moveTo')assert.equal(n.transform.position.x,20);
 });
 test('lossless manual wake retains every motion field and re-sleeps',()=>{
@@ -91,7 +93,7 @@ test('servo steering and glides prevent sleep until released and settled',()=>{
   const {w,n}=fixture();settle(w);setNodeServoTarget(n,setServoTargetAction({x:40,y:0},{on:true}));
   assert.equal(asleep(n),false);settle(w);assert.equal(asleep(n),false);
   setNodeServoTarget(n,setServoTargetAction({x:40,y:0},{on:false}));n.behaviors.drift.vx=0;settle(w);assert.equal(asleep(n),true);
-  assert.equal(startMove(n,{kind:'moveBy',dx:1,dy:0,seconds:1}),true);assert.equal(asleep(n),false);
+  assert.equal(startMove(n,{kind:'moveBy',dx:1,dy:0,seconds:1,easing:'linear'}),true);assert.equal(asleep(n),false);
   step(w,.25);assert.equal(asleep(n),false);settle(w);assert.equal(asleep(n),true);
 });
 test('active behaviors keep bodies awake',()=>{
@@ -203,9 +205,9 @@ test('production Physics panel and code share sleep settings and rejection',()=>
   const f=uiFixture(),n=f.activate('rect');f.state.attachBehavior(n,{kind:'physics'});f.api.refresh();
   let toggle=f.doc.querySelector('#inspector').all().find(e=>e.attrs?.['aria-label']==='Sleep enabled');
   assert.ok(toggle);toggle.checked=true;toggle.onchange();assert.deepEqual(n.behaviors.physics.sleep,SLEEP_DEFAULTS);
-  const linear=f.field('Sleep linear threshold');assert.ok(linear);linear.value='0.03';linear.emit('change');
+  const linear=f.field('Sleep linear threshold');assert.ok(linear);linear.value='0.03';linear.oninput();
   assert.equal(n.behaviors.physics.sleep.linearThreshold,.03);
-  const invalid=f.field('Sleep rest seconds');invalid.value='0';invalid.emit('change');assert.equal(n.behaviors.physics.sleep.seconds,.5);
+  const invalid=f.field('Sleep rest seconds');invalid.value='0';invalid.oninput();assert.equal(n.behaviors.physics.sleep.seconds,.5);
   const other=f.state.addNode('rect');f.state.attachBehavior(other,{kind:'physics',sleep:{...SLEEP_DEFAULTS,linearThreshold:.03}});
   assert.deepEqual(n.behaviors.physics,other.behaviors.physics);
 });
