@@ -32,16 +32,26 @@ const hasPair=(index,a,b)=>index.get(a)?.has(b) === true;
  * Static endpoints never bridge dynamic bodies. Missing policy still bridges.
  * @param {object} f Current runtime frame. @returns {Map} Dynamic adjacency.
  */
-function graph(f) {
-  const result=new Map();
-  function edge(a,b) {
-    if (!dynamic(a) || !dynamic(b) || a===b || !f.present.has(a) || !f.present.has(b)) return;
-    if (!result.has(a)) result.set(a,new Set());
-    if (!result.has(b)) result.set(b,new Set());
-    result.get(a).add(b);result.get(b).add(a);
+function graph(f,seeds=[],includeAwake=true) {
+  const joints=jointEdges(f.world,f.index),links=new Map();
+  for(const [a,b] of joints)if(dynamic(a)&&dynamic(b)&&a!==b)addPair(links,a,b);
+  // The contact index stores edges, not islands. Only components reached from
+  // awake members or explicit wakes need traversal. Dormant islands do not
+  // become frame-wide work just because decorative scene nodes were added.
+  const queue=[...seeds];
+  if(includeAwake){
+    for(const {node} of f.rows)if(!isSleeping(node))queue.push(node);
+    for(const [a,b] of joints)for(const n of [a,b])if(dynamic(n)&&!isSleeping(n))queue.push(n);
   }
-  for (const [a,b] of jointEdges(f.world,f.index)) edge(a,b);
-  for (const [a,b] of f.resting) edge(a,b);
+  const result=new Map(),seen=new Set(queue);
+  for(let i=0;i<queue.length;i++){
+    const node=queue[i];if(!dynamic(node)||!f.present.has(node))continue;
+    for(const index of [links,f.restingIndex])for(const next of index.get(node)??[]){
+      if(!dynamic(next)||!f.present.has(next))continue;
+      addPair(result,node,next);
+      if(!seen.has(next)){seen.add(next);queue.push(next);}
+    }
+  }
   return result;
 }
 function component(node,edges) {
@@ -94,7 +104,7 @@ export function readSleepState(node) {
 /** Lossless wake: never clear Drift, spin, glides or transform on this path. */
 export function wakeBody(node,reason='write') {
   const f=owners.get(node);
-  for (const member of f ? component(node,graph(f)) : [node]) wakeOne(member,reason);
+  for (const member of f ? component(node,graph(f,[node],false)) : [node]) wakeOne(member,reason);
 }
 export const isSleeping = node => states.get(node)?.asleep === true;
 
@@ -145,7 +155,7 @@ function driving(node,hasGlide) {
 export function beginSleepFrame(world,dt,hasGlide=()=>false) {
   const previous=frames.get(world), rows=[],present=new Set(),activeNodes=new Set();
   const f={world,rows,dt,integrated:0,skipped:0,contacts:[],activeNodes,
-    previous:previous?.contacts ?? [],resting:previous?.resting ?? [],present,index:new Map(),
+    previous:previous?.contacts ?? [],resting:previous?.resting ?? [],restingIndex:previous?.restingIndex ?? new Map(),present,index:new Map(),
     previousPairs:pairIndex(previous?.contacts ?? []),contactPairs:new Map(),
     previousSolid:pairIndex(previous?.finalSolid ?? []),finalSolid:[],finalSolidPairs:new Map()};
   // Collect write wakes until the existing traversal has indexed every peer.
@@ -171,7 +181,7 @@ export function beginSleepFrame(world,dt,hasGlide=()=>false) {
   visit(world,[1,0,0,1,0,0],null);
   // Batch boundary wakes so many driven members do not rebuild the graph
   // once per member. Each connected component is visited at most once here.
-  const boundaryEdges=graph(f),woken=new Set();
+  const boundaryEdges=graph(f,pending.map(([node])=>node)),woken=new Set();
   for(const [node,reason] of pending) {
     if(woken.has(node))continue;
     for(const member of component(node,boundaryEdges)){woken.add(member);wakeOne(member,reason);}
@@ -247,10 +257,12 @@ export function finishSleepFrame(world,finalContacts=[]) {
   // Only solid contacts still present at the end of two consecutive passes
   // qualify. A swept bounce that departs this pass is never a resting edge.
   const finalPairs=pairIndex(finalContacts);
-  f.resting=f.finalSolid.filter(([a,b])=>hasPair(f.previousSolid,a,b) && hasPair(finalPairs,a,b));
+  f.resting=f.finalSolid.filter(([a,b])=>dynamic(a) && dynamic(b)
+    && hasPair(f.previousSolid,a,b) && hasPair(finalPairs,a,b));
+  f.restingIndex=pairIndex(f.resting);
   const edges=reconcile(f),seen=new Set();
   for (const {node} of f.rows) {
-    if(seen.has(node))continue;
+    if(seen.has(node) || isSleeping(node))continue;
     const group=component(node,edges);group.forEach(n=>seen.add(n));
     const canSleep=group.every(n=>{
       const s=states.get(n);
