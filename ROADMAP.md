@@ -346,3 +346,27 @@ Remaining ground: a separate MOTOR kind, joint name selectors, limit bounce,
 rotational sweep, per-part mass in joints, center of mass, rest and sleep,
 rolling resistance, setServoTarget rules action and local-space servo targets.
 No dependency or project migration is introduced.
+
+
+## Servo target action milestone
+
+December 10, 2026. setServoTargetAction({x,y},{on}) makes the position servo
+rule-addressable. Rules and code share finite world X and Y plus a three-state
+on selector. Existing speed, strength, fields and property order survive in-place
+writes. Absent on preserves existing enabled state; first use on Physics creates
+enabled true, speed 120 and strength 360 unless explicitly off. Off without a
+servo is a harmless no-op. Off retains Drift and releases immediately. No Physics
+body warns once per firing by the motor precedent; immovable servo warnings
+remain solely the field own once-per-live-body responsibility, never doubled.
+
+The exact rule actor owns the servo. No other node selector is implied. Ordered
+rules run after movement, so target writes steer next pass. Capture and spawn
+carry detached plain-data action leaves. Fixed and varying-step headless tests
+cover caps, arrival, first-use defaults, release, order preservation, node scope,
+immovable warnings, validation, recipes, replay and legacy inertness. A mounted
+Rules test compares actual panel-built and code-built leaves and their firing.
+
+Remaining ground: servo speed and strength actions if wanted, a separate MOTOR
+kind, joint name selectors, limit bounce, rotational sweep, per-part mass in
+joints, center of mass, rest and sleep, rolling resistance and local-space servo
+targets. No dependency or project migration is introduced.
