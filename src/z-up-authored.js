@@ -79,16 +79,17 @@ export function toZUpMoveAction(value) {
   if (!accepted) throw new TypeError('Invalid old transform action.');
   if (accepted.kind === 'moveBy') {
     const {dx,dy,...rest}=accepted, v=toZUpVector({x:dx,y:dy});
-    return {...rest,dx:v.x,dy:v.y,dz:v.z};
+    return {...rest,dx:v.x,dz:v.z};
   }
   if (accepted.kind === 'moveTo') {
     const {x,y,...rest}=accepted;
-    return {...rest,...toZUpVector({x,y})};
+    // An absolute planar command never resets the dormant depth axis.
+    return {...rest,x,z:-y};
   }
   if (accepted.kind === 'scaleBy' || accepted.kind === 'scaleTo') {
     const {x,y,...rest}=accepted;
     // Relative scale factors and absolute scale both swap without reflection.
-    return {...rest,...toZUpScale({x,y})};
+    return {...rest,x,z:y};
   }
   return accepted;
 }
