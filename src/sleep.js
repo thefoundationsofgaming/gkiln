@@ -52,7 +52,13 @@ export function countSleepWork(world,node) {
 
 /** Small deterministic write stamp. Color, timers and rules are not motion. */
 function stamp(node) {
-  return JSON.stringify([node.transform,node.behaviors,node.collisionParts]);
+  const behaviors = node.behaviors, servo = behaviors?.physics?.positionServo;
+  if (!servo) return JSON.stringify([node.transform,behaviors,node.collisionParts]);
+  // Tuning is not motion. Exclude only these two caps from the wake signature;
+  // target, enabled, space, mass, Drift and every other write remain observable.
+  const {speed,strength,...motionServo} = servo;
+  return JSON.stringify([node.transform,{...behaviors,physics:{...behaviors.physics,
+    positionServo:motionServo}},node.collisionParts]);
 }
 function speed(node,parent) {
   let x=0,y=0;
