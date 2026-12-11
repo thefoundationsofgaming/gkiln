@@ -523,6 +523,14 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     panel.append(help, receipt); inspector.parentElement.insertBefore(panel, inspector);
   }
 
+  // Refresh computed diagnostics after accepted edits without remounting the
+  // focused input. Rebuild this list with the inspector, never with play data.
+  const massReadouts=[];
+  function massDiagnostic(element,node,suffix='') {
+    const update=()=>{ element.textContent=massCenterReadout(node)+suffix; };
+    massReadouts.push(update);update();
+  }
+  function syncMassReadouts() { for(const update of massReadouts)update(); }
   let focusedPreset = null;
   let sourceRuleId = null;
 
@@ -539,7 +547,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     title.textContent = 'Collision sub-shapes'; panel.append(title);
     const help = doc.createElement('p');
     const comReadout = doc.createElement('p');
-    comReadout.textContent = massCenterReadout(node); panel.append(comReadout);
+    massDiagnostic(comReadout,node); panel.append(comReadout);
     help.textContent = 'Local rectangles replace collision only. Empty uses the visible shape. Sensor part detects without response. One-way part exposes local top only, sides and below pass. Body one-way is the default until a part overrides it. Code: state.setCollisionParts(node, [{x:0,y:0,w:100,h:64,oneWay:true,layer:"Shield",mass:10}]); Omit layer or mass to inherit the body. Part mass weights contact correction and angular inertia; optional Center of mass also uses it for the computed pivot. Gravity stays torque-free; joint translation uses body mass. Unknown part names fail closed and warn above.';
     panel.append(help);
     const parts = node.collisionParts ?? [];
@@ -556,6 +564,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           next[index][key] = input.valueAsNumber;
           const ok = state.setCollisionParts(node,next);
           input.setCustomValidity(ok ? '' : 'Offsets must be finite; dimensions must be positive.');
+          if (ok) syncMassReadouts();
         };
         label.append(name,input); row.append(label);
       }
@@ -571,6 +580,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         else next[index].mass = mass.valueAsNumber;
         const ok = state.setCollisionParts(node,next);
         mass.setCustomValidity(ok ? '' : 'Mass must be positive and finite, or blank to inherit.');
+        if (ok) syncMassReadouts();
         if (ok) assetHooks.changed?.();
       };
       massLabel.append('Part mass (blank inherits body)',mass); row.append(massLabel);
@@ -637,6 +647,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
   }
 
   function refresh() {
+    massReadouts.length=0;
     renderPresetCatalog();
     renderAssets();
     renderVariables();
@@ -719,7 +730,11 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       if (type === 'number') input.step = 'any';
       input.value = value;
       // Update the model without replacing the focused field on every keystroke.
-      input.oninput = () => !playing && apply(type === 'number' ? input.valueAsNumber : input.value);
+      input.oninput = () => {
+        if (playing) return;
+        apply(type === 'number' ? input.valueAsNumber : input.value);
+        syncMassReadouts();
+      };
       wrapper.append(label, input);
       panel.append(wrapper);
     }
@@ -1014,7 +1029,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           refresh();
         };
         const comHelp = doc.createElement('p');
-        comHelp.textContent = massCenterReadout(node)+' Requires Angular response. Base mass at local zero plus each part mass at its X,Y center, no area weighting. Marker is display-only. Code: state.attachBehavior(node, {...node.behaviors.physics, angularResponse:true, centerOfMass:true}); Read: centerOfMass(node) from src/mass-properties.js.';
+        massDiagnostic(comHelp,node,' Requires Angular response. Base mass at local zero plus each part mass at its X,Y center, no area weighting. Marker is display-only. Code: state.attachBehavior(node, {...node.behaviors.physics, angularResponse:true, centerOfMass:true}); Read: centerOfMass(node) from src/mass-properties.js.');
         section.append(comHelp);
         // Traction uses the same validator as scripted authoring and codecs.
         const tractionLabel = doc.createElement('label'), traction = doc.createElement('input');
