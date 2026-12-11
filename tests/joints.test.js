@@ -857,7 +857,7 @@ for(const reason of ['missing','detached','kind','retired','destroy'])test('name
   if(reason==='missing')name='Missing';
   if(reason==='detached')actor=a;
   if(reason==='kind')options.jointKind='SLIDER';
-  if(reason==='retired'){w.children=w.children.filter(n=>n!==b);actor=angular(body('b'));w.addChild(actor);}
+  if(reason==='retired'){update(w,1/60);w.children=w.children.filter(n=>n!==b);actor=angular(body('b'));w.addChild(actor);}
   if(reason==='destroy')executeNodeAction(w,b,{kind:'destroy'});
   const messages=[],warn=console.warn;
   try{console.warn=m=>messages.push(m);for(let i=0;i<2;i++)
