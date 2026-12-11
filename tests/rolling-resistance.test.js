@@ -176,8 +176,12 @@ test('numerical mixed rolling residual dissipates slip but a pure slider retains
 });
 
 
-/** Tilted support exercises actual composed normals, not a horizontal proxy. */
-for (const schedule of [[1/60],[1/120,1/90,1/240]]) test('uphill support keeps gravity torque-free and rolling braking nonreversing '+schedule,()=>{
+/**
+ * Tilted support with downslope gravity isolates rolling deceleration from
+ * the legacy full-residual sweep correction and its impact torque. The next
+ * contract separately compares a normal-gravity impact against the old path.
+ */
+for (const schedule of [[1/60],[1/120,1/90,1/240]]) test('uphill under tangential gravity keeps rolling braking nonreversing '+schedule,()=>{
   const angle=-.2,t=[Math.cos(angle),Math.sin(angle)];
   const a=fixture(),b=fixture({rollingResistance:false});
   for(const f of [a,b]){
@@ -185,7 +189,7 @@ for (const schedule of [[1/60],[1/120,1/90,1/240]]) test('uphill support keeps g
     f.wheel.transform.position.x=2*Math.sin(angle);
     f.wheel.transform.position.y=2-2*Math.cos(angle);
     f.wheel.behaviors.drift.vx=2*t[0];f.wheel.behaviors.drift.vy=2*t[1];
-    f.root.gravity={x:0,y:.9};
+    f.root.gravity={x:-.2*t[0],y:-.2*t[1]};
   }
   let prior=2;
   for(let i=0;i<60;i++){
@@ -193,7 +197,8 @@ for (const schedule of [[1/60],[1/120,1/90,1/240]]) test('uphill support keeps g
     for(const f of [a,b]){
       const old={...f.wheel.behaviors.drift},angular=spin(f.wheel);
       update(f.root,dt);
-      near(f.wheel.behaviors.drift.vx,old.vx);near(f.wheel.behaviors.drift.vy,old.vy+.9*dt);
+      near(f.wheel.behaviors.drift.vx,old.vx+f.root.gravity.x*dt);
+      near(f.wheel.behaviors.drift.vy,old.vy+f.root.gravity.y*dt);
       near(spin(f.wheel),angular);collectTouches(f.root,dt);
     }
     const tangent=n=>n.behaviors.drift.vx*t[0]+n.behaviors.drift.vy*t[1];
@@ -208,3 +213,28 @@ test('explicit zero-spin stationary physics surface permits exact numerical rest
   floor.behaviors={physics:copyBehavior({kind:'physics',spin:0})};
   collectTouches(root,1/60);assert.equal(vx(wheel),0);assert.equal(spin(wheel),0);
 });
+
+test('incline normal impacts retain old torque while resistance itself adds no energy',()=>{
+  const angle=-.2,t=[Math.cos(angle),Math.sin(angle)];
+  const a=fixture(),b=fixture({rollingResistance:false});
+  for(const f of [a,b]){
+    f.floor.transform.rotation.z=angle;
+    f.wheel.transform.position.x=2*Math.sin(angle);
+    f.wheel.transform.position.y=2-2*Math.cos(angle);
+    f.wheel.behaviors.drift.vx=2*t[0];f.wheel.behaviors.drift.vy=2*t[1];
+    f.root.gravity={x:0,y:.9};update(f.root,1/60);
+    near(spin(f.wheel),2);collectTouches(f.root,1/60);
+  }
+  const tangent=n=>n.behaviors.drift.vx*t[0]+n.behaviors.drift.vy*t[1];
+  const kinetic=n=>n.behaviors.physics.mass*Math.hypot(n.behaviors.drift.vx,n.behaviors.drift.vy)**2/2
+    +momentOfInertia(n)*spin(n)**2/2;
+  // Normal gravity can trigger the existing sweep at time zero. That solver
+  // discards all residual travel, including tangent travel, and its correction
+  // contributes impact torque. Do not attribute that legacy kick to resistance
+  // or silently change collision authority in a rolling-resistance contract.
+  assert.ok(tangent(a.wheel)>=0 && tangent(a.wheel)<=tangent(b.wheel)+1e-8);
+  assert.ok(kinetic(a.wheel)<=kinetic(b.wheel)+1e-8);
+  near(tangent(a.wheel)-spin(a.wheel),tangent(b.wheel)-spin(b.wheel));
+  assert.ok(Math.abs(spin(a.wheel)-2)<=MAX_CONTACT_SPIN_CHANGE);
+});
+
