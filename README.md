@@ -4900,3 +4900,98 @@ Updated open ground: a separate MOTOR kind, limit bounce, rotational sweep,
 per-part mass in joint translation, servo speed and strength actions,
 COM-relative servo targeting, island-wide sleep grouping, sleep-aware broad
 phase and the retained incline impact boundary. Zero dependencies.
+
+
+## Tune the servo chase from rules
+
+December 10, 2026. Rules can change a position servo's speed and strength, not
+just its destination. In the Rules action picker choose **Set servo speed** or
+**Set servo strength**. Each has a **Servo speed write** or **Servo strength
+write** selector with **Leave unchanged** and **Set value**. Set value exposes
+the matching numeric field. Speed is world units per second; strength is world
+units per second squared. Help and a code sample sit beside the controls.
+Panel and code use the same builders, admission and runtime handlers.
+
+### Contract and persistence
+
+- The leaves are {kind:'setServoSpeed',value?} and
+  {kind:'setServoStrength',value?}. Omitted value means Leave unchanged, not zero.
+- Explicit values must be positive finite numbers, the same validation class as
+  the Physics panel. Zero, negative, nonnumeric and nonfinite inputs reject
+  before mutation, preserving the previous state.
+- The exact firing actor's existing positionServo is tuned in place, including
+  when off. Tuning never enables it or invents a target. Without a servo an
+  explicit write warns once per firing. Leave unchanged silently changes nothing.
+- Target, targetSpace, enabled state, Drift, servo identity and property order
+  survive. A faster cap closes a distant mark faster; weaker strength can yield
+  to a sufficient load. Strength is acceleration, not a spring constant.
+- Rules follow movement and collision. Tuning applies next movement pass, never
+  by mid-pass re-steering. Later rules in the same pass see the earlier write.
+- Parent carry is not capped. Local targets still use the full parent frame.
+  Torque-free steering, glide ownership and collision final authority stay as is.
+- Tuning alone never wakes a sleeping body, including on the following pass.
+  Active servos still prevent sleep; retarget still wakes.
+- Persistence exactly matches setServoTargetAction: Play runs a detached scene,
+  so Stop discards preview changes and preserves authored tuning. Explicitly
+  serializing a changed live scene retains its values for save/load and resumed
+  simulation. Saved rules retain their plain detached leaves, including in
+  existing sequences, presets and captures.
+- No new authored physics fields, recipe fields, schema change or dependencies.
+  Existing authored tuning remains the starting point. Unused support preserves
+  old project behavior.
+
+For distance d, strength a and step dt, k=a*dt and E=2*a*d. Desired approach speed
+is min(speed,E/(sqrt(E+k*k)+k)), or zero at the mark. Corrective world Drift moves
+toward that desired velocity vector by at most a*dt. Speed caps correction, not
+parent motion. Strength is not a mass-scaled force or stiffness coefficient.
+With a far target and sufficient strength, speed 10 then 40 gives 1 then 4 units
+of travel per 0.1 seconds. Against opposing acceleration 100, strength 20 loses
+8 units/s per 0.1 seconds from rest while strength 200 gains 10 units/s, until
+the speed cap or braking envelope binds. Those load examples use speed cap 1000.
+Existing Drift is retained when either dial changes.
+
+### Shared code API: slow approach and soften on proximity
+
+The example assumes an existing editor state and a lift with Physics and an
+enabled position servo. Author a sensor region named Final inch around the
+approach area to supply the proximity event. This uses an ordinary overlap rule,
+not a new distance condition or recipe field.
+
+```js
+import {
+  setServoSpeedAction, setServoStrengthAction,
+} from './src/servo-actions.js';
+
+// Slow the approach after two simulation seconds without changing the target.
+state.addRule(lift, {
+  id:'slow-approach', when:{kind:'after',seconds:2},
+  then:setServoSpeedAction(20),
+});
+// Entering the authored sensor softens the final inch, retaining current Drift.
+state.addRule(lift, {
+  id:'soft-arrival', when:{kind:'overlapBegins',name:'Final inch'},
+  then:{kind:'sequence',actions:[
+    setServoSpeedAction(8), setServoStrengthAction(40),
+  ]},
+});
+// These build deliberate Leave unchanged leaves for either dial.
+const leaveSpeed = setServoSpeedAction();
+const leaveStrength = setServoStrengthAction();
+```
+
+For direct runtime code, setNodeServoTuning(actor, action) from the same module
+accepts either validated leaf and revalidates before writing. Like
+setNodeServoTarget, it mutates the supplied live scene only; the caller chooses
+which scene is live. Saved rule creation should use state.addRule as above.
+
+### Proof and remaining ground
+
+Ordinary headless CI exercises fixed and varying-step closure rates, both dials,
+loads, Leave unchanged, invalid admission, off-then-enable, mid-chase target
+retention, rule order, sleep, target wake, persistence, replay, resumption,
+presets, capture and mounted production Rules controls. No timing or network
+service is needed by those deterministic tests.
+
+Open ground: a separate MOTOR kind, limit bounce, rotational sweep, per-part
+mass in joint translation, COM-relative servo targeting and island-wide sleep
+grouping. Earlier entries remain historical rather than being rewritten.
