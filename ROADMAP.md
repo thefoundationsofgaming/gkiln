@@ -759,3 +759,23 @@ supports; broad-phase and total-frame sleeping remain separate open ground.
 The retained incline impact limitation and other historical open items are not
 silently claimed solved. Zero dependencies are added. Earlier milestones stay
 historical.
+
+## Play loop camera milestone
+
+December 11, 2026. The camera leg extends the play loop phase with one authored
+project camera, per-axis follow catch-up and offsets, center bounds, zoom and
+deterministic seeded shake. Camera commands have matching rules and code doors,
+including timed eased zoom and move-to. View > Camera edits the shared config
+inside the existing inspector. No genre-specific behavior or new dock ships.
+
+Movement, collision, rules and camera now share the actual player fixed step;
+rendering observes the result. In-place, detached and fullscreen play share the
+camera module. Authored config roundtrips through the new project envelope;
+transient position, tweens, player zoom and shake remain disposable. Stop keeps
+the original workshop and its authored view. The dated camera canon states
+center-clamp, easing, initialization, migration and legacy-helper boundaries.
+
+The ordered 2D completion arc continues with text and UI, animation, tilemaps,
+player save data, gamepad and touch, then sharing. This milestone implements
+only camera. Multiple cameras, camera nodes and replay recording remain open.
+Zero dependencies and the completed shell layout/theme are preserved.
