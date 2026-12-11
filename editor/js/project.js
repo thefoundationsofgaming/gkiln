@@ -1,3 +1,4 @@
+import { copyText, copyUI, copyTextAction, TEXT_ACTIONS } from '../../src/text-ui.js';
 import { copyServoTargetAction, copyServoTuningAction } from '../../src/servo-actions.js';
 import { copyJoints, setJoints, copyJointMotorAction } from '../../src/joints.js';
 import { copyCollisionLayers, copyCollisionFilter } from '../../src/collision-layers.js';
@@ -30,11 +31,12 @@ export const WORKSPACE_KEY = 'gkiln.workspace';
 
 /** Copy supported rule fields so saved snapshots cannot alias editor state. */
 function copyRuleContents({ id, when, then, conditions, conditionMode: mode }) {
-  return { id, ...(mode !== undefined && { conditionMode: conditionMode(mode) }), ...(conditions !== undefined && { conditions: copyConditions(conditions) }), when: when.kind === 'key' ? { kind: when.kind, code: when.code, label: when.label, mode: when.mode }
+  return { id, ...(mode !== undefined && { conditionMode: conditionMode(mode) }), ...(conditions !== undefined && { conditions: copyConditions(conditions) }), when: when.kind === 'uiClick' ? {kind:'uiClick',id:when.id} : when.kind === 'key' ? { kind: when.kind, code: when.code, label: when.label, mode: when.mode }
     : ['overlapBegins', 'overlapEnds', 'collidesWith', 'separatesFrom'].includes(when.kind) ? { kind: when.kind, ...copyOverlapFilter(when) }
     : when.kind === 'touch' ? { kind: when.kind, target: when.target }
     : ['every', 'after'].includes(when.kind) ? { kind: when.kind, seconds: when.seconds } : { kind: when.kind },
     then: then.kind === 'sequence' ? { kind: 'sequence', actions: actionEntries(then).map(action => copyRule({ id, when, then: action }).then) }
+      : TEXT_ACTIONS.includes(then.kind) ? copyTextAction(then)
       : CAMERA_ACTIONS.includes(then.kind) ? copyCameraAction(then)
       : ['setServoSpeed','setServoStrength'].includes(then.kind) ? copyServoTuningAction(then)
       : then.kind === 'setServoTarget' ? copyServoTargetAction(then)
@@ -60,6 +62,7 @@ export function snapshotNode(node) {
     const { position, rotation, scale } = node.transform;
     return {
       name: node.name,
+      ...(node.kind === 'text' && {kind:'text'}),
       ...copyCollisionFilter(node),
       ...(node.collisionParts !== undefined && { collisionParts: copyCollisionParts(node.collisionParts) }),
       tags: copyTags(node.tags),
@@ -78,7 +81,7 @@ export function snapshotNode(node) {
 
 /** Serialize and validate the complete workspace. */
 export function serializeScene(sceneRoot, name = 'untitled') {
-  const project = { ...(sceneRoot.joints !== undefined && {joints:copyJoints(sceneRoot.joints)}), ...(sceneRoot.collisionLayers !== undefined && {collisionLayers:copyCollisionLayers(sceneRoot.collisionLayers)}), ...(sceneRoot.gravity !== undefined && { gravity:copyGravity(sceneRoot.gravity) }), kind: 'gkiln-project', schemaVersion: 13, variables: listVariables(sceneRoot), editorSettings: readEditorSettings(sceneRoot), playSettings: readPlaySettings(sceneRoot), camera: readCameraConfig(sceneRoot), sounds: listSounds(sceneRoot), assets: listAssets(sceneRoot), name, ...(sceneRoot.sequencePresets !== undefined && { sequencePresets: listSequencePresets(sceneRoot) }), world: snapshotNode(sceneRoot) };
+  const project = { ...(sceneRoot.joints !== undefined && {joints:copyJoints(sceneRoot.joints)}), ...(sceneRoot.collisionLayers !== undefined && {collisionLayers:copyCollisionLayers(sceneRoot.collisionLayers)}), ...(sceneRoot.gravity !== undefined && { gravity:copyGravity(sceneRoot.gravity) }), kind: 'gkiln-project', schemaVersion: 14, ui: copyUI(sceneRoot.ui), variables: listVariables(sceneRoot), editorSettings: readEditorSettings(sceneRoot), playSettings: readPlaySettings(sceneRoot), camera: readCameraConfig(sceneRoot), sounds: listSounds(sceneRoot), assets: listAssets(sceneRoot), name, ...(sceneRoot.sequencePresets !== undefined && { sequencePresets: listSequencePresets(sceneRoot) }), world: snapshotNode(sceneRoot) };
   // A removed target is equivalent to no target in the saved workspace.
   if (findCameraTarget(sceneRoot, sceneRoot.cameraTargetId)) project.cameraTargetId = sceneRoot.cameraTargetId;
   return validateProject(project);
@@ -86,7 +89,7 @@ export function serializeScene(sceneRoot, name = 'untitled') {
 
 /** Validate the envelope and all nodes before a caller can replace a world. */
 export function validateProject(project) {
-  const camera = readCameraConfig(project?.schemaVersion === 13 ? project : { playSettings:project?.playSettings, cameraTargetId:project?.cameraTargetId });
+  const camera = readCameraConfig(project?.schemaVersion >= 13 ? project : { playSettings:project?.playSettings, cameraTargetId:project?.cameraTargetId });
   const joints = copyJoints(project?.joints);
   copyCollisionLayers(project?.collisionLayers);
   copyGravity(project?.gravity);
@@ -95,7 +98,8 @@ export function validateProject(project) {
   const sequencePresets = listSequencePresets(project);
   const presetIds = new Set(sequencePresets.map(preset => preset.id));
   // Queueing is optional data. Migration preserves absent flags verbatim.
-  const hasEditorSettings = project.schemaVersion === 13 || project.schemaVersion === 12 || project.schemaVersion === 11;
+  const ui = copyUI(project?.schemaVersion === 14 ? project.ui : []);
+  const hasEditorSettings = project.schemaVersion === 14 || project.schemaVersion === 13 || project.schemaVersion === 12 || project.schemaVersion === 11;
   const editorSettings = readEditorSettings(hasEditorSettings ? project : {});
   const hasTypedVariables = hasEditorSettings || project.schemaVersion === 10;
   const hasTags = hasTypedVariables || project.schemaVersion === 9;
@@ -157,6 +161,9 @@ export function validateProject(project) {
     if (!object(node) || typeof node.name !== 'string' || !vector(node.position)
         || (node.rotation !== undefined && !vector(node.rotation))
         || (node.scale !== undefined && !vector(node.scale)) || !Array.isArray(node.children)) return false;
+    if (node.kind !== undefined && node.kind !== 'text') return false;
+    if (node.kind === 'text' && (node.shape?.kind !== 'text' || node.behaviors?.length || node.collisionParts?.length || node.assetId)) return false;
+    if (node.shape?.kind === 'text') copyText(node.shape);
     try { if (hasTags && !Array.isArray(node.tags)) return false; copyTags(node.tags); } catch { return false; }
     if (node.queueDepthLimit !== undefined && (!Number.isSafeInteger(node.queueDepthLimit) || node.queueDepthLimit < 0)) return false;
     try { copyCollisionFilter(node); copyCollisionParts(node.collisionParts); } catch { return false; }
@@ -206,10 +213,11 @@ export function validateProject(project) {
           && (code === '' ? label === '' : code !== 'Unidentified' && label.trim() !== '');
         if (['overlapBegins', 'overlapEnds', 'collidesWith', 'separatesFrom'].includes(when.kind) ? typeof (when.name ?? '') !== 'string'
           : ['every', 'after'].includes(when.kind) ? !positive(when.seconds)
+          : when.kind === 'uiClick' ? typeof when.id !== 'string' || !when.id
           : when.kind === 'key' ? !validKey : when.kind !== 'worldStart'
             && (when.kind !== 'touch' || typeof when.target !== 'string' || !when.target)) return false;
         if (then.kind === 'runPreset' && !presetIds.has(then.presetId)) return false;
-        if (![...CAMERA_ACTIONS, 'setServoSpeed', 'setServoStrength', 'setServoTarget', 'setJointMotorSpeed', 'runPreset', 'changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn', 'playSound', 'moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'cancelQueuedByLabel', 'dropThroughOneWay', 'setVariable', 'changeVariable', 'appendVariable'].includes(then.kind)) return false;
+        if (![...TEXT_ACTIONS, ...CAMERA_ACTIONS, 'setServoSpeed', 'setServoStrength', 'setServoTarget', 'setJointMotorSpeed', 'runPreset', 'changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn', 'playSound', 'moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'cancelQueuedByLabel', 'dropThroughOneWay', 'setVariable', 'changeVariable', 'appendVariable'].includes(then.kind)) return false;
         if (then.kind === 'changeColor' && (typeof then.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(then.color))) return false;
         if (then.kind === 'spawn' && (!hasAssets || !validNode(then.template, new Set())
             || ![then.x, then.y, then.cooldown].every(n => n === undefined || Number.isFinite(n))
@@ -217,6 +225,7 @@ export function validateProject(project) {
         if (then.kind === 'playSound' && (!hasSounds || typeof then.soundId !== 'string'
             || !then.soundId.trim() || (then.cooldown !== undefined
             && (!Number.isFinite(then.cooldown) || then.cooldown < 0)))) return false;
+        if (TEXT_ACTIONS.includes(then.kind)) copyTextAction(then);
         if (CAMERA_ACTIONS.includes(then.kind)) copyCameraAction(then);
         if (then.kind === 'setServoTarget') copyServoTargetAction(then);
         if (['setServoSpeed','setServoStrength'].includes(then.kind)) copyServoTuningAction(then);
@@ -259,9 +268,9 @@ export function validateProject(project) {
   if (!hasRules) {
     const upgrade = ({ id, ...node }) => ({ ...node, behaviors: legacy ? [] : node.behaviors,
       rules: [], children: node.children.map(upgrade) });
-    return { ...project, schemaVersion: 13, variables, editorSettings, playSettings, camera, sounds: [], assets: [], world: withTags(upgrade(project.world)) };
+    return { ...project, schemaVersion: 14, ui, variables, editorSettings, playSettings, camera, sounds: [], assets: [], world: withTags(upgrade(project.world)) };
   }
-  return { ...project, schemaVersion: 13, variables, editorSettings, playSettings, camera, sounds: listSounds(soundRoot), assets: hasAssets ? project.assets : [], world: withTags(project.world) };
+  return { ...project, schemaVersion: 14, ui, variables, editorSettings, playSettings, camera, sounds: listSounds(soundRoot), assets: hasAssets ? project.assets : [], world: withTags(project.world) };
 }
 
 /** Rebuild with a factory (name => Node), retaining engine prototypes. */
@@ -276,6 +285,7 @@ export function deserializeScene(json, nodeFactory) {
       if (data[key]) Object.assign(node.transform[key], data[key]);
     }
     if (data.id !== undefined) node.id = data.id;
+    if (data.kind === 'text') node.kind = 'text';
     if (data.rules.length) node.rules = data.rules.map(copyRule);
     if (data.assetId !== undefined) node.assetId = data.assetId;
     if (data.shape) node.shape = { ...data.shape };
@@ -288,6 +298,7 @@ export function deserializeScene(json, nodeFactory) {
     return node;
   }
   const root = decode(project.world);
+  if (project.ui.length) root.ui = copyUI(project.ui);
   if (project.joints !== undefined) setJoints(root,project.joints);
   if (project.collisionLayers !== undefined) root.collisionLayers = copyCollisionLayers(project.collisionLayers);
   if (project.gravity !== undefined) root.gravity = copyGravity(project.gravity);
