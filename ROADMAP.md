@@ -526,3 +526,36 @@ uphill contact contracts compare resistance with the identical traction-only
 response, including unchanged gravity and residual slip. They do not establish
 a monotone multi-step normal-gravity incline trajectory. That retained impact
 limitation is separate open ground, not a rolling-resistance energy source.
+
+
+## Rest and sleep milestone
+
+December 10, 2026. Optional physics.sleep adds a deterministic per-body rest
+window after final collision. Defaults are 0.01 world units/s, 0.001 rad/s and
+0.5 simulation seconds. Supplied dt accumulates for fixed and varying steps.
+Absent or false retains the old numerical path. Runtime sleep lives in weak
+maps, never authored data, projects or recipes; loaded and spawned bodies earn
+rest anew. Pause retains it. Capture needs no new recipe fields.
+
+Sleeping skips its own movement work but remains an obstacle and a complete
+rule actor. Gravity supported by collision can settle. Active servo, glides,
+pushing behaviors, motors and awake dynamic joint partners prevent rest.
+Contacts, support changes, joint forces, motion commands, parenting and servo
+retarget wake without resetting the supplied motion or snapping position.
+Parent carry and awake child traversal retain the existing tree contract.
+The dated canon specifies exact wake-on-write and conservative servo behavior.
+
+Physics panel and code share validation for enablement, thresholds and window.
+The cyan play readout lists sleeping names and is display-only. Detached
+readSleepState(node), readSleepWork(world) and gkilnRest.inspect() expose runtime
+proof without authoring sleep. Ordinary headless CI exercises schedules, actual
+integration-work reduction, contact and joint wakes, live rules, exact holds,
+servo release, parenting, codec/spawn, rejection and real panel handlers.
+Collision geometry/pair tests and rule traversal are not claimed free. The
+retained time-zero ground sweep limitation remains separate from sleep.
+
+Open ground: separate MOTOR kind, limit bounce, rotational sweep, per-part mass
+in joint translation, servo speed and strength actions, COM-relative servo
+targeting, island-wide sleep grouping, sleep-aware broad phase and the retained
+incline impact boundary. No dependencies are added. Earlier entries remain
+historical rather than being rewritten to describe this milestone.
