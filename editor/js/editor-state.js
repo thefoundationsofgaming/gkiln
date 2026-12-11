@@ -629,7 +629,7 @@ export function createEditorState() {
      */
     addRule(node, rule) {
       if (!contains(node) || !rule?.when || !rule.then) return false;
-      if (rule.then.kind === 'copyPositionToVariables' || SAVE_ACTIONS.includes(rule.then.kind) || TILE_ACTIONS.includes(rule.then.kind) || ANIMATION_ACTIONS.includes(rule.then.kind) || rule.when.kind === 'uiClick' || TEXT_ACTIONS.includes(rule.then.kind) || CAMERA_ACTIONS.includes(rule.then.kind) || rule.then.kind === 'sequence' || rule.then.kind === 'runPreset' || rule.then.target !== undefined) {
+      if (['gamepadButton','gamepadRelease','gamepadAxis','touchBegin','touchEnd'].includes(rule.when.kind) || rule.then.kind === 'copyTouchToVariables' || rule.then.kind === 'copyPositionToVariables' || SAVE_ACTIONS.includes(rule.then.kind) || TILE_ACTIONS.includes(rule.then.kind) || ANIMATION_ACTIONS.includes(rule.then.kind) || rule.when.kind === 'uiClick' || TEXT_ACTIONS.includes(rule.then.kind) || CAMERA_ACTIONS.includes(rule.then.kind) || rule.then.kind === 'sequence' || rule.then.kind === 'runPreset' || rule.then.target !== undefined) {
         if (rule.id !== undefined && (typeof rule.id !== 'string' || !rule.id)) return false;
         try {
           // Reuse complete import validation, including captured spawn templates.
