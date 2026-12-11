@@ -80,15 +80,15 @@ export function createRenderer2D(canvas) {
         readPlaySettings(root).cameraSmoothing);
     },
     /** Draw without advancing time, including while paused. */
-    drawPlay(root) {
-      if (root.camera) { this.draw(root, runtimeCameraView(root, canvas.width, canvas.height)); return; }
+    drawPlay(root, beforeUI) {
+      if (root.camera) { this.draw(root, runtimeCameraView(root, canvas.width, canvas.height), beforeUI); return; }
       const camera = playCameraSession(root), target = targetPoint(root);
       // Hard lock stays exact even before the first update or after target removal.
       const position = !target || readPlaySettings(root).cameraSmoothing === 0
         ? advanceCamera(camera.position, target, 0, 0) : camera.position;
-      this.draw(root, cameraView(position, target, canvas.width, canvas.height, camera.zoom));
+      this.draw(root, cameraView(position, target, canvas.width, canvas.height, camera.zoom), beforeUI);
     },
-    draw(root, view) {
+    draw(root, view, beforeUI) {
       // Clear in canvas coordinates before applying any node transforms.
       ctx.clearRect(0, 0, canvas.width, canvas.height);
       const assets = new Map((root.assets ?? []).map(asset => [asset.id, asset]));
@@ -98,6 +98,8 @@ export function createRenderer2D(canvas) {
       ctx.save();
       if (view) ctx.setTransform(view.zoom, 0, 0, view.zoom, view.x, view.y);
       try { drawNode(root, assets, root, [1,0,0,1,0,0], view?.zoom ?? 1); } finally { ctx.restore(); }
+      // Optional diagnostics run below UI, never above a creator button or label.
+      beforeUI?.(ctx);
       // UI is the last pass, with canvas coordinates restored.
       drawUI(ctx, root, canvas.width, canvas.height);
     },
