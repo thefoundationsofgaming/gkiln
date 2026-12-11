@@ -109,7 +109,7 @@ export function createEditorState() {
      * @param {Node} node Attached recipient. @param {Array|undefined} parts Boxes.
      * @returns {boolean} Whether the edit was accepted.
      */
-    setCollisionParts(node, parts) { return contains(node) && setCollisionParts(node, parts); },
+    setCollisionParts(node, parts) { return contains(node) && node.kind !== 'text' && setCollisionParts(node, parts); },
     /** Detached active world guides; never serialized or put in workspace history. */
     get snapGuides() { return structuredClone(snapGuides); },
     /**
@@ -508,7 +508,7 @@ export function createEditorState() {
       node.id = crypto.randomUUID();
       // Copy defaults so inspector edits cannot change future shapes.
       node.shape = { kind, ...defaults[kind] };
-      if (kind === 'text') setWorldText(node,{template:'Text'});
+      if (kind === 'text') setWorldText(node,{template:defaults.text.template});
       Object.assign(node.transform.position, { x, y });
       parent.addChild(node);
       const placement = snapNodePlacement(root, node, { x, y }, options);
