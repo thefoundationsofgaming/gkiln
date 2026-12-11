@@ -5,7 +5,8 @@ import { bindPlayZoom, mountPlaySettings } from './play-camera-controls.js';
 /**
  * Start the editor with the same renderer and clock as the walking skeleton.
  * Editing happens through the state API. The play clock only advances a copy.
- * Play frame order: 1. Movement. 2. Collision. 3. Rules and destroy sweep. 4. Render.
+ * Play frame order: 1. Movement. 2. Collision. 3. Rules and destroy sweep. 4. Camera. 5. Render.
+ * Every simulation pass shares the fixed 1/60 second step; drawing never advances it.
  * In-place pause gates the shared clock and clears only play input.
  * Edit frames only render the scene and selection overlay.
  */
@@ -122,7 +123,7 @@ document.addEventListener('keydown', event => {
 });
 
 // Tag changes participate in the existing save and undo transaction boundary.
-const mutations = new Set(['addCollisionLayer', 'renameCollisionLayer', 'removeCollisionLayer', 'setCollisionFilter', 'setGravity', 'setCollisionParts', 'setQueueDepthLimit', 'putSequencePreset', 'deleteSequencePreset', 'moveRule', 'moveCondition', 'moveAction', 'setRuleActions', 'pasteRules', 'renameSelection', 'paintTag', 'alignSelection', 'shiftSelection', 'editInspectorGroup', 'setEditorSettings', 'addTag', 'removeTag', 'addNode', 'moveNode', 'rotateNode', 'scaleNode', 'attachBehavior', 'detachBehavior', 'addRule', 'removeRule', 'renameNode', 'setShapeProperty', 'applyInspectorProperty', 'deleteNode', 'setCameraTarget', 'clearCameraTarget', 'setCameraSmoothing', 'setDefaultPlayZoom', 'createVariable', 'renameVariable', 'removeVariable', 'setVariableStart', 'setTextTemplate']);
+const mutations = new Set(['addCollisionLayer', 'renameCollisionLayer', 'removeCollisionLayer', 'setCollisionFilter', 'setGravity', 'setCollisionParts', 'setQueueDepthLimit', 'putSequencePreset', 'deleteSequencePreset', 'moveRule', 'moveCondition', 'moveAction', 'setRuleActions', 'pasteRules', 'renameSelection', 'paintTag', 'alignSelection', 'shiftSelection', 'editInspectorGroup', 'setEditorSettings', 'addTag', 'removeTag', 'addNode', 'moveNode', 'rotateNode', 'scaleNode', 'attachBehavior', 'detachBehavior', 'addRule', 'removeRule', 'renameNode', 'setShapeProperty', 'applyInspectorProperty', 'deleteNode', 'setCameraConfig', 'setCameraTarget', 'clearCameraTarget', 'setCameraSmoothing', 'setDefaultPlayZoom', 'createVariable', 'renameVariable', 'removeVariable', 'setVariableStart', 'setTextTemplate']);
 
 /** Save synchronously after successful edits so a refresh has no pending timer. */
 function autosave() {
@@ -482,6 +483,7 @@ playButton?.addEventListener('click', () => {
 });
 
 const loop = createLoop({
+  fixedStep: 1 / 60,
   update(dt) {
     if (!preview || audioPending) return;
     // Settle solids after movement, then let rules read the final contact snapshot.
