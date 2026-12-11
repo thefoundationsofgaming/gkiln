@@ -1,3 +1,4 @@
+import { TEXT_ACTIONS, executeTextAction } from '../text-ui.js';
 import { CAMERA_ACTIONS, executeCameraAction } from '../play-camera.js';
 import { wakeBody } from '../sleep.js';
 import { setNodeServoTarget, setNodeServoTuning } from '../servo-actions.js';
@@ -299,6 +300,7 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
       // Read the snapshot without consuming it so matching sibling rules also fire.
       let count = when.kind === 'key' && when.code ? (when.mode === 'held'
         ? Number(keys?.held.has(when.code) ?? false) : taps.get(when.code) ?? 0) : Number(Boolean(matches));
+      if (when.kind === 'uiClick') count = (keys?.uiClicks ?? []).filter(id=>id===when.id).length;
       let collisionEvents;
       if (when.kind === 'collidesWith' || when.kind === 'separatesFrom') {
         collisionEvents = (pairs.collisionEdges?.[when.kind === 'collidesWith' ? 'begins' : 'ends'] ?? [])
@@ -347,14 +349,15 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
         if (destroyed.has(actor)) break;
         // Transform actions already resolve targets and retain actor ownership.
         // Other leaves use the same exact-name and tag discipline here.
-        const recipients = CAMERA_ACTIONS.includes(step.kind) || ['setJointMotorSpeed','setServoTarget','setServoSpeed','setServoStrength'].includes(step.kind) || TARGETED_ACTIONS.includes(step.kind) ? [actor]
+        const recipients = TEXT_ACTIONS.includes(step.kind) || CAMERA_ACTIONS.includes(step.kind) || ['setJointMotorSpeed','setServoTarget','setServoSpeed','setServoStrength'].includes(step.kind) || TARGETED_ACTIONS.includes(step.kind) ? [actor]
           : resolveActionTargets(world, actor, step.target, destroyed);
         for (const node of recipients) {
         const then = step;
         if (destroyed.has(node)) continue;
         // Sleep pauses movement, not rule evaluation or same-value motion writes.
         if (['push','stop','reverse'].includes(then.kind)) wakeBody(node,'rule motion write');
-        if (CAMERA_ACTIONS.includes(then.kind)) executeCameraAction(world,then);
+        if (TEXT_ACTIONS.includes(then.kind)) executeTextAction(world,then);
+        else if (CAMERA_ACTIONS.includes(then.kind)) executeCameraAction(world,then);
         else if (['setServoSpeed','setServoStrength'].includes(then.kind)) setNodeServoTuning(actor,then);
         else if (then.kind === 'setServoTarget') setNodeServoTarget(actor,then);
         else if (then.kind === 'setJointMotorSpeed') setAttachedJointMotorSpeed(world,actor,then);
