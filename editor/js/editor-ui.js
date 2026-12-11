@@ -9,7 +9,7 @@ import { mountCreationPainter } from './creation-painter.js';
 import { actionEntries, pruneEmptyGroups, listSequencePresets } from '../../src/rule-authoring.js';
 import { scaleByError, queueActionError, readQueueState, cancelQueuedOnNode } from '../../src/systems/movement.js';
 import { TARGETED_ACTIONS } from '../../src/systems/action-targets.js';
-import { interpolateText } from '../../src/variables.js';
+import { interpolateText, listVariables } from '../../src/variables.js';
 import { listSounds } from '../../src/sounds.js';
 import { TOUCH_SPAWN_COOLDOWN } from '../../src/systems/rules.js';
 import { groupCenter, hitTest, marqueeNodes, parentDelta, transformGroup, screenToWorld, worldToScreen, zoomAt, worldToLattice, latticeToWorld } from './workspace-tools.js';
