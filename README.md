@@ -4376,3 +4376,59 @@ recipes, mounted production panel parity and deterministic snapshot replay.
 Still open: a separate MOTOR kind, joint name selectors, limit bounce,
 rotational sweep, per-part mass in joints, center of mass, rest and sleep,
 rolling resistance, setServoTarget rules action and local-space servo targets.
+
+
+## Rules can call a position servo to a mark
+
+December 10, 2026. A lift can answer a floor button, a gate can open to a mark,
+and a trigger can choose the next patrol point. Set servo target changes this
+node own world target without replacing its authored speed or strength.
+
+In the Rules panel, add a rule, choose a tapped key such as T, then choose
+Set servo target. Enter Servo target X world and Servo target Y world, and
+choose Servo on: Leave unchanged, On or Off. The same action is available in
+code through the shared builder:
+
+```js
+import { setServoTargetAction } from './src/servo-actions.js';
+state.addRule(node, {
+  when: {kind:'key',code:'KeyT',label:'t',mode:'tapped'},
+  then: setServoTargetAction({x:700,y:300})
+});
+// Explicit enable or release, retaining the required world target:
+setServoTargetAction({x:700,y:300},{on:true});
+setServoTargetAction({x:700,y:300},{on:false});
+```
+
+Both coordinates are required finite numbers in world transform units. The
+stored leaf is {kind:'setServoTarget',target:{x,y},on?}. This target is a world
+mark, not a node name or tag selector. Like the motor action, the exact firing
+actor owns the write. Other nodes remain untouched, including through presets.
+
+Absent on preserves an existing servo enabled state. True enables and false
+disables. First use on an existing Physics body creates enabled true, speed 120
+world units per second and strength 360 world units per second squared when on
+is absent or true. Explicit false without a servo is a harmless silent no-op,
+following Stop without a mover. With no Physics body, an enabling firing explains
+the impossible action once per firing using the motor warning precedent, rather
+than inventing physics. Singular-parent immovability remains the servo own
+once-per-live-body warning; this action never adds a duplicate warning.
+
+Existing records are mutated in place: only target and explicit enabled change.
+Speed, strength, other authored fields and object property order are preserved.
+Off releases immediately with Drift retained, exactly like the Physics toggle.
+No velocity reset or glide cancellation is implied. Rules still run after
+movement and collision, so steering reads the new target on the next movement
+pass. Glides outrank the servo and collision keeps final authority. The servo
+remains torque-free and uses its own speed and acceleration caps.
+
+Capture and spawn recipes carry these rules as detached plain data. The normal
+headless CI tests execute fixed and varying steps, caps and arrival, three-state
+enable, default creation, release, in-place order, next-pass timing, node scope,
+warning lifetime, finite validation, recipes, deterministic replay and legacy
+inertness. A mounted Rules test compares panel-built and code-built actions and
+their firing. No dependency or project migration is introduced.
+
+Open ground: servo speed and strength actions if wanted, a separate MOTOR kind,
+joint name selectors, limit bounce, rotational sweep, per-part mass in joints,
+center of mass, rest and sleep, rolling resistance and local-space servo targets.
