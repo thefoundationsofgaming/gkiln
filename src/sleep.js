@@ -73,8 +73,10 @@ function driving(node,hasGlide) {
  * temporary gravity kick that collision removes from a resting support pair.
  */
 export function beginSleepFrame(world,dt,hasGlide=()=>false) {
-  const previous=frames.get(world), rows=[];
+  const previous=frames.get(world), rows=[],present=new Set(),activeNodes=new Set();
   function visit(node,parent,owner) {
+    present.add(node);
+    if (driving(node,hasGlide)) activeNodes.add(node);
     const policy=copySleep(node.behaviors?.physics?.sleep);
     if (policy && policy.enabled) {
       let s=states.get(node);
@@ -90,11 +92,13 @@ export function beginSleepFrame(world,dt,hasGlide=()=>false) {
     for (const child of node.children) visit(child,matrix,node);
   }
   visit(world,[1,0,0,1,0,0],null);
-  const f={rows,dt,integrated:0,skipped:0,contacts:[],previous:previous?.contacts ?? []};
+  const f={rows,dt,integrated:0,skipped:0,contacts:[],activeNodes,previous:previous?.contacts ?? []};
   frames.set(world,f);
   const byNode=new Map(rows.map(r=>[r.node,r]));
   for (const [a,b] of f.previous) for (const [m,n] of [[a,b],[b,a]]) {
     const r=byNode.get(m), other=byNode.get(n);
+    // Removal or an instantaneous support edit invalidates a sleeping rest.
+    if (other && (!present.has(m) || previous?.poses?.get(m)!==JSON.stringify(m.transform))) wakeBody(n,'contact support changed');
     if (other && !isSleeping(m) && (r?.s.active || speed(m,r?.parent ?? [1,0,0,1,0,0])>other.s.policy.linearThreshold
       || Math.abs(m.behaviors?.physics?.spin ?? 0)>other.s.policy.angularThreshold)) wakeBody(n,'moving contact');
   }
@@ -109,10 +113,12 @@ export function touchSleep(world,a,b,velocity) {
   const f=frames.get(world); if (!f) return;
   const old=f.previous.some(([x,y])=>x===a&&y===b || x===b&&y===a);
   if (!f.contacts.some(([x,y])=>x===a&&y===b || x===b&&y===a)) f.contacts.push([a,b]);
-  if (!old) for (const [m,n] of [[a,b],[b,a]]) {
+  for (const [m,n] of [[a,b],[b,a]]) {
     if (!isSleeping(n) || isSleeping(m)) continue;
     const v=velocity?.get(m) ?? [0,0];
-    if (Math.hypot(...v)>0 || m.behaviors?.physics) wakeBody(n,'new contact');
+    const moving=Math.hypot(...v)>0;
+    if ((!old && (moving || m.behaviors?.physics)) || f.activeNodes.has(m)
+        || (!m.behaviors?.physics && moving)) wakeBody(n,old?'moving contact':'new contact');
   }
 }
 
@@ -150,4 +156,5 @@ export function finishSleepFrame(world) {
     }
     s.signature=stamp(node);
   }
+  f.poses=new Map(f.contacts.flatMap(pair=>pair.map(node=>[node,JSON.stringify(node.transform)])));
 }
