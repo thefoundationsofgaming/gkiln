@@ -117,7 +117,7 @@ export function mountCreationPainter(doc, state, hooks = {}) {
     if(node) {
       transaction.begin();
       // Keep unrelated node edits out of this painting transaction.
-      for(const selector of ['#tree','#inspector','#palette']) { const panel=doc.querySelector(selector); if(panel)panel.inert=true; }
+      for(const selector of ['#tree','#inspector','#palette','#asset-browser','#logic-content','#logic-project']) { const panel=doc.querySelector(selector); if(panel)panel.inert=true; }
     }
     fresh(drawing);status.textContent=node?'Paint on the selected scene drawing. Brush sizes use asset pixels.':'Edits remain a draft until saved.';
     mode.setAttribute('aria-pressed',String(!!node));mode.textContent=node?'End Paint':'Paint';
@@ -153,7 +153,7 @@ export function mountCreationPainter(doc, state, hooks = {}) {
     ++request;stroke=null;
     if(session){paint(session.drawing);session.end();session=null;}
     const wasScene=!!node;node=null;transaction.end();
-    if(wasScene)for(const selector of ['#tree','#inspector','#palette']) { const panel=doc.querySelector(selector); if(panel)panel.inert=false; }
+    if(wasScene)for(const selector of ['#tree','#inspector','#palette','#asset-browser','#logic-content','#logic-project']) { const panel=doc.querySelector(selector); if(panel)panel.inert=false; }
     mode?.setAttribute('aria-pressed','false');if(mode)mode.textContent='Paint';
     if(dialog.open)dialog.close();if(wasScene)hooks.refresh?.();
   }
