@@ -2052,3 +2052,83 @@ window-preserving joins, topology splits/rejoins, nonwaking rules and timers,
 static ground, deterministic replay and unchanged serialization. Earlier sleep
 threshold, window, wake, exception and child-ride assertions remain intact.
 Zero dependencies are added. Existing entries remain historical.
+
+## First-class project camera ruling
+
+December 11, 2026. The camera leg of the 2D completion arc belongs to the play
+loop. One camera is project-level data, never a genre-specific node or behavior.
+Future multiple cameras and camera nodes are separate work. Templates remain
+above the engine. The professional shell layout and theme are unchanged.
+
+The authored camera stores enabled, optional followTarget node identity,
+smoothingX and smoothingY, offsetX and offsetY, zoom, optional bounds with
+minX/maxX/minY/maxY, and shake defaults strength/duration/seed. Bounds may omit
+individual edges. All coordinates are world units. Bounds constrain the camera
+center, not the visible rectangle; viewport size is not part of project data.
+Zoom is finite from 0.25 through 4. Catch-up times and shake strength/duration
+are nonnegative. The seed is an unsigned integer. Reversed bounds reject.
+The shared setCameraConfig API validates complete candidates atomically; every
+visual field uses it. readCameraConfig returns detached normalized data.
+
+Only authored configuration is serialized. Project storage advances to schema
+13, with nonmutating migration from 12 and all earlier supported formats.
+Legacy target identity, catch-up and starting zoom become the new config.
+Export writes the new envelope honestly; no downgrade to an older reader is
+claimed. Import and export preserve authored camera values in both directions.
+Current center, player zoom, follow overrides, tween progress, shake time,
+shake offsets and generator state are weakly rooted disposable runtime data.
+A reopened project or fresh Play starts with authored settings, never mid-play.
+The old helper API remains available for legacy code without a project config.
+
+The actual in-place and detached play clocks now use a 1/60 second accumulator.
+Their fixed pass order is movement, collision, rules and destroy sweep, camera,
+then an observational render. Render frames may consume multiple fixed steps
+or none. A zero-time initialization pass delivers world-start events; it is
+not elapsed simulation time. Fractional time is retained. Pause discards paused
+wall time and rebases the clock. Embedders may still omit the loop fixedStep
+option for compatibility, but deterministic camera integration requires the
+same fixed-step schedule as movement and rules. No new replay recorder ships.
+
+Follow samples the target's fully composed world origin plus world-space offset.
+Each axis uses amount = 1 - exp(-dt / catchUpSeconds); zero means hard lock.
+Higher seconds are lazier. The exponential is applied once per fixed step,
+not once per paint. This removes render-rate dependence, not input-sampling or
+moving-target differences between different simulation schedules. World origin
+composition respects independent X and Y scales, rotation and all parents.
+A sleeping island changes no transform duty: sleeping children still ride
+parents and the camera reads those composed transforms without waking them.
+Missing or deleted targets hold the last center without throwing or retrying
+an earlier failed action. Bounds clamp after follow smoothing and move-to.
+Zoom scales around the actual camera center, never the unsmoothed target and
+never physics. Initial center is the fixed viewport center in world coordinates.
+
+The code executeCameraAction and visual rules palette share six leaf kinds:
+cameraFollow, cameraStopFollowing, cameraZoomTo, cameraMoveTo, cameraShake and
+cameraSetOffset. Follow takes a stable nodeId, not a name fanout. Successful
+follow, move, zoom and shake commands activate the disposable camera; stop and
+offset alone do not activate it. Stop-follow holds the current center. Move-to
+releases follow. Move and zoom durations are optional nonnegative seconds;
+zero applies immediately, and a newer tween replaces that channel. Easing is
+linear, easeIn, easeOut or easeInOut. Rule commands take effect before the
+camera pass of the same fixed step. Failed targets and failed conditions spend
+their event under the existing rule law; no camera retry queue is introduced.
+
+Shake defaults may be overridden per action. A deterministic unsigned LCG
+advances twice per active positive fixed step, never through Math.random.
+Amplitude decays linearly to zero over simulation seconds. Shake is a render
+offset after center bounds, so it may show beyond an edge without moving the
+bounded center, nodes or physics. A new shake replaces the old envelope and
+continues the session seed sequence. Pause freezes it. Stop discards it.
+
+View > Camera opens the existing inspector camera section. The node follow
+checkbox remains a shortcut to the same project config. Camera actions expose
+all their arguments in the existing rule editor. Code can set every field and
+execute every action. Authoring pan/zoom remains separate, and Stop returns to
+that exact authored view. In-place, new-tab and fullscreen use the same camera
+implementation. No shell rearrangement, dependency or genre knowledge is added.
+
+Ordinary CI executes per-axis follow, zero and lazy smoothing, offsets, each
+bound, center zoom, timed easing and moves, deterministic decaying shake,
+rule dispatch and spent failures, missing targets, inspector/code parity,
+project roundtrip and migration, runtime-only state, fixed-step render schedule
+independence and authored-view restoration. Historical entries stay intact.
