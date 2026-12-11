@@ -370,3 +370,34 @@ Remaining ground: servo speed and strength actions if wanted, a separate MOTOR
 kind, joint name selectors, limit bounce, rotational sweep, per-part mass in
 joints, center of mass, rest and sleep, rolling resistance and local-space servo
 targets. No dependency or project migration is introduced.
+
+
+## Joint name selector milestone
+
+December 10, 2026. Rules can drive one named joint on a multi-joint body instead
+of every attached motor of the selected kind. The existing joint name field
+and unique nonblank-name validator are reused. Names may now be absent or empty;
+nonblank names stay exact, case-sensitive and scene-unique. Unnamed joints stay
+individually editable by session-only list selection. The Rules motor name
+selector lists project names through the same jointMotorSpeedAction code API.
+
+The optional jointName narrows live actor attachment and still requires the
+chosen HINGE or SLIDER kind, protecting angular and linear units. No selector
+retains the bit-identical legacy all-matching-kind writes. Missing, detached,
+retired and wrong-kind names warn once per firing. Cap, destroy retirement,
+identity guards, next-movement timing and in-place motor fields are unchanged.
+setServoTargetAction remains a node-owned servo command, not a joint action.
+
+Capture carries plain names and selectors. Spawn keeps the existing
+newborn-root-id:recipe-index:original-name namespace, appending colons on
+collision with live or pending names. Unnamed records stay unnamed. Captured
+internal rule and sequence selectors follow the same remap; nested births own
+their later maps, while project presets remain shared. Headless CI exercises
+naming, duplicate rejection, named-only writes, absent-selector equivalence,
+liveness, kind mismatch, warnings, recipes, collision remapping, mounted panels,
+fixed and varying steps, replay and old-project inertness.
+
+Remaining ground: a separate MOTOR kind, limit bounce, rotational sweep,
+per-part mass in joints, center of mass, rest and sleep, rolling resistance,
+servo speed and strength actions and local-space servo targets. No dependency
+or project migration is introduced.
