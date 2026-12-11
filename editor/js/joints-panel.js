@@ -14,7 +14,7 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
   panel.setAttribute('aria-label','Joints');
   const title=doc.createElement('h2'); title.textContent='Joints'; panel.append(title);
   const help=doc.createElement('p');
-  help.textContent='Pick node attachments or one fixed world point. Offsets follow the full composed transform. Walls win constraint conflicts. Hinges alone carry torque; place a door origin at its hinge.';
+  help.textContent='Pick node attachments or one fixed world point. Offsets follow the full composed transform. Walls win constraint conflicts. Hinges alone carry torque. Enable Angular response and Center of mass for an offset-mass door; legacy origin-pivot doors work best near the pin.';
   panel.append(help); host.append(panel);
   // Session-only list indices keep multiple unnamed joints individually editable.
   let selected=-1,signature='';
@@ -100,7 +100,7 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
     }
     if(j.kind==='HINGE') {
       const note=doc.createElement('p');
-      note.textContent='Rigid point hinge. Blank angles mean free swing; equal bounds lock. Angles are degrees from the authored initial pose, not absolute rotation. Stops clamp outward spin and outrank the optional speed motor. Spin alone does not roll or translate. Enable angular response on a door and keep its origin near the hinge. Offset origins may wobble.';
+      note.textContent='Rigid point hinge. Blank angles mean free swing; equal bounds lock. Angles are degrees from the authored initial pose, not absolute rotation. Stops clamp outward spin and outrank the optional speed motor. Motor drive writes spin, not linear force. Enable Angular response and Center of mass to balance an offset door about its computed mass center. Without Center of mass, keep its origin near the hinge to reduce legacy wobble. Finite projection and collision conflicts can still leave pin error.';
       content.append(note);
       // All edits pass through setJoints in radians, including the toggle.
       select('Hinge motor',[['off','Off'],['on','On']],j.motorEnabled===true?'on':'off',v=>{
