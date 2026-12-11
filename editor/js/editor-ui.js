@@ -1,3 +1,4 @@
+import { centerOfMass } from '../../src/mass-properties.js';
 import { setServoTargetAction } from '../../src/servo-actions.js';
 import { jointMotorSpeedAction } from '../../src/joints.js';
 import { copyCollisionLayers, collisionLayerWarnings } from '../../src/collision-layers.js';
@@ -537,7 +538,9 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     const panel = doc.createElement('fieldset'), title = doc.createElement('legend');
     title.textContent = 'Collision sub-shapes'; panel.append(title);
     const help = doc.createElement('p');
-    help.textContent = 'Local rectangles replace collision only. Empty uses the visible shape. Sensor part detects without response. One-way part exposes local top only, sides and below pass. Body one-way is the default until a part overrides it. Code: state.setCollisionParts(node, [{x:0,y:0,w:100,h:64,oneWay:true,layer:"Shield",mass:10}]); Omit layer or mass to inherit the body. Part mass weights contact correction only, not gravity, joints or torque. Unknown part names fail closed and warn above.';
+    const comReadout = doc.createElement('p');
+    comReadout.textContent = massCenterReadout(node); panel.append(comReadout);
+    help.textContent = 'Local rectangles replace collision only. Empty uses the visible shape. Sensor part detects without response. One-way part exposes local top only, sides and below pass. Body one-way is the default until a part overrides it. Code: state.setCollisionParts(node, [{x:0,y:0,w:100,h:64,oneWay:true,layer:"Shield",mass:10}]); Omit layer or mass to inherit the body. Part mass weights contact correction and angular inertia; optional Center of mass also uses it for the computed pivot. Gravity stays torque-free; joint translation uses body mass. Unknown part names fail closed and warn above.';
     panel.append(help);
     const parts = node.collisionParts ?? [];
     parts.forEach((part,index) => {
@@ -1001,6 +1004,18 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         angular.onchange = () => {
           if (!playing) api.attachBehavior(node,{...node.behaviors[kind],angularResponse:angular.checked});
         };
+        // A boolean selects the pivot; computed coordinates are never authored.
+        const comLabel = doc.createElement('label'), com = doc.createElement('input');
+        com.type = 'checkbox'; com.checked = behavior.centerOfMass === true;
+        com.setAttribute('aria-label','Center of mass'); com.disabled = playing;
+        comLabel.append('Center of mass',com); section.append(comLabel);
+        com.onchange = () => {
+          if (!playing) api.attachBehavior(node,{...node.behaviors[kind],centerOfMass:com.checked});
+          refresh();
+        };
+        const comHelp = doc.createElement('p');
+        comHelp.textContent = massCenterReadout(node)+' Requires Angular response. Base mass at local zero plus each part mass at its X,Y center, no area weighting. Marker is display-only. Code: state.attachBehavior(node, {...node.behaviors.physics, angularResponse:true, centerOfMass:true}); Read: centerOfMass(node) from src/mass-properties.js.';
+        section.append(comHelp);
         // Traction uses the same validator as scripted authoring and codecs.
         const tractionLabel = doc.createElement('label'), traction = doc.createElement('input');
         traction.type = 'checkbox'; traction.checked = behavior.traction === true;
@@ -1009,12 +1024,12 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           if (!playing) api.attachBehavior(node,{...node.behaviors[kind],traction:traction.checked});
         };
         const tractionHelp = doc.createElement('p');
-        tractionHelp.textContent = 'Traction couples spin and Drift at solid contacts. Requires Angular response and friction. Code: state.attachBehavior(node, {kind:"physics", angularResponse:true, traction:true, friction:1, spin:1}); Origin arms determine rolling speed. Gravity is torque-free; hinges can apply torque.';
+        tractionHelp.textContent = 'Traction couples spin and Drift at solid contacts. Requires Angular response and friction. Code: state.attachBehavior(node, {kind:"physics", angularResponse:true, traction:true, friction:1, spin:1}); Active pivot arms determine rolling speed. Gravity is torque-free; hinges can apply torque.';
         section.append(tractionHelp);
         field('Spin (rad/s)', 'number', behavior.spin ?? 0, value =>
           api.attachBehavior(node,{...node.behaviors[kind],spin:value}),section);
         const angularHelp = doc.createElement('p');
-        angularHelp.textContent = 'Origin-based rotation, not center of mass. Opt in for spin and impact torque. Code: state.attachBehavior(node, {kind:"physics", angularResponse:true, spin:1}); Spin is radians per second; gravity applies no torque; hinges may apply torque.';
+        angularHelp.textContent = 'Origin-based by default; Center of mass opts into the computed pivot. Opt in for spin and impact torque. Code: state.attachBehavior(node, {kind:"physics", angularResponse:true, spin:1}); Spin is radians per second; gravity applies no torque; hinges may apply torque.';
         section.append(angularHelp);
         const wrapper = doc.createElement('label'), input = doc.createElement('input');
         input.type = 'checkbox'; input.checked = behavior.sensor === true;
@@ -1913,6 +1928,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         ctx.strokeRect(-box.w / 2 - 3, -box.h / 2 - 3, box.w + 6, box.h + 6);
       }
       ctx.restore();
+      if (row.node.behaviors?.physics) drawMassCenter(ctx,row.node,row.matrix,view);
       }
     },
   };
@@ -2030,4 +2046,29 @@ export function mountQueueInspector(doc, host, { getRoot, getSelectedId = () => 
   tick();
   return { refresh, inspect: () => snapshot ? JSON.parse(JSON.stringify(snapshot)) : null,
     dispose() { disposed = true; cancelFrame(frame); panel.remove(); } };
+}
+
+/**
+ * Shared diagnostic text for the mass authoring and angular physics panels.
+ * Reading coordinates neither enables physics nor writes phantom project data.
+ * @param {object} node Body. @returns {string} Local coordinates and mass basis.
+ */
+export function massCenterReadout(node) {
+  const c=centerOfMass(node);
+  return 'Computed COM local X '+c.x+', Y '+c.y+'; distribution mass '+c.mass+'.';
+}
+
+/**
+ * Selected-body crosshair in the house diagnostic color, with fixed pixel size.
+ * The full affine matrix composes the local COM through moving parents. Like
+ * the hinge wedge and servo target, this is display-only, not a draggable input.
+ * @param {object} ctx Canvas context. @param {object} node Selected body.
+ * @param {object} matrix Composed {a,b,c,d,e,f}. @param {object} view Camera.
+ */
+export function drawMassCenter(ctx,node,matrix,view) {
+  const c=centerOfMass(node),m=matrix;
+  const p=worldToScreen(view,{x:m.e+m.a*c.x+m.c*c.y,y:m.f+m.b*c.x+m.d*c.y});
+  ctx.save(); ctx.strokeStyle='#83f6ef'; ctx.lineWidth=2; ctx.beginPath();
+  ctx.moveTo(p.x-7,p.y); ctx.lineTo(p.x+7,p.y);
+  ctx.moveTo(p.x,p.y-7); ctx.lineTo(p.x,p.y+7); ctx.stroke(); ctx.restore();
 }
