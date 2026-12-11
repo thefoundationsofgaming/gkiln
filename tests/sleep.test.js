@@ -306,6 +306,9 @@ test('island overlap rules and timers do not wake settled members',()=>{
   const pairs=step(f.w);assert.ok(pairs.some(p=>p.includes(f.a)&&p.includes(f.b)));
   runRules(f.w,pairs,false,undefined,1/60);assert.equal(f.a.shape.color,'#abcdef');
   assert.deepEqual(flags(f),[true,true]);
+  f.a.rules=[{id:'island-timer',when:{kind:'every',seconds:.1},then:{kind:'changeColor',color:'#123456'}}];
+  for(let i=0;i<12;i++)runRules(f.w,step(f.w),false,undefined,1/60);
+  assert.equal(f.a.shape.color,'#123456');assert.deepEqual(flags(f),[true,true]);
 });
 test('island joining a younger member retains each personal window',()=>{
   const f=islandPair();f.w.joints=[];step(f.w,.3);
@@ -340,4 +343,39 @@ for(const schedule of [[1/60],[.013,.027,.009,.031]])test('island deterministic 
       history.push([flags(f),motion(f.a),motion(f.b),readSleepState(f.a),readSleepState(f.b)]);}
     return history;}
   assert.deepEqual(run(),run());
+});
+
+/** Graph boundaries use admitted solid support, never event-only overlap. */
+for(const part of [false,true])test('island sensor-only contact never bridges '+part,()=>{
+  const f=islandPair(false,true);
+  if(part)f.b.collisionParts=[{x:0,y:0,w:10,h:10,sensor:true}];
+  else f.b.behaviors.physics.sensor=true;
+  settle(f.w);assert.equal(asleep(f.a),true);assert.equal(asleep(f.b),false);
+  assert.ok(step(f.w).some(p=>p.includes(f.a)&&p.includes(f.b)));
+  wakeBody(f.b,'sensor event');assert.equal(asleep(f.a),true);
+});
+test('island transient bouncing contact can separate then qualify as support',()=>{
+  const f=islandPair(false,true);f.b.transform.position.x=30;
+  f.b.behaviors.physics.bounce=1;f.b.behaviors.drift.vx=-200;
+  step(f.w,.2);settle(f.w);assert.equal(asleep(f.a),true);
+  assert.ok(f.b.transform.position.x>20);
+  f.b.transform.position.x=10;f.b.behaviors.drift.vx=0;
+  settle(f.w);assert.equal(asleep(f.a),false,'persistent disabled support vetoes the rebuilt island');
+});
+test('island transitive chain sleeps and wakes across both joint edges',()=>{
+  const f=islandPair(),c=body('Island C');c.transform.position.x=40;f.w.addChild(c);
+  addJoint(f.w,{kind:'RIGID',a:{nodeId:f.b.id},b:{nodeId:c.id},distance:20});
+  c.behaviors.physics.angularResponse=true;c.behaviors.physics.spin=.1;
+  settle(f.w);assert.deepEqual([asleep(f.a),asleep(f.b),asleep(c)],[false,false,false]);
+  c.behaviors.physics.spin=0;settle(f.w);assert.deepEqual([asleep(f.a),asleep(f.b),asleep(c)],[true,true,true]);
+  const before=[motion(f.a),motion(f.b),motion(c)];wakeBody(f.a,'transitive wake');
+  assert.deepEqual([asleep(f.a),asleep(f.b),asleep(c)],[false,false,false]);
+  assert.deepEqual([motion(f.a),motion(f.b),motion(c)],before);
+});
+test('island transitive contact chain includes a non-enabled endpoint',()=>{
+  const f=islandPair(true,true),c=body('Contact C',false);c.transform.position.x=20;f.w.addChild(c);
+  settle(f.w);assert.deepEqual([asleep(f.a),asleep(f.b),asleep(c)],[false,false,false]);
+  c.behaviors.physics=copyBehavior({kind:'physics',sleep:true});settle(f.w);
+  assert.deepEqual([asleep(f.a),asleep(f.b),asleep(c)],[true,true,true]);
+  wakeBody(c,'contact chain');assert.deepEqual([asleep(f.a),asleep(f.b),asleep(c)],[false,false,false]);
 });
