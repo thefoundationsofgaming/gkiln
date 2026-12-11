@@ -2250,3 +2250,86 @@ rules containing its old name: such missing bindings fail losslessly at play.
 There is no visual scrubbing timeline or draggable playhead. That is future
 ground. No separate editor preview player ships; Play is the proof surface.
 In-place, detached and fullscreen players share the pass and primitives.
+
+
+## Tilemap primitives law
+
+December 11, 2026. The fourth leg of the ruled 2D completion arc adds tilemaps
+as ordinary scene nodes. A map has a transform and ordered children, can be
+parented and animated, and participates in ordinary node render order. The
+engine knows no platformer, RPG, terrain or other genre semantics. Templates
+may compose these primitives later, never put their genre systems in the engine.
+No autotiling wizard ships.
+
+A map references exactly one image asset. There is no tileset asset kind. Its
+source grid reuses the equal-cell, upper-left, row-major animation frame-grid
+contract. Source bounds may be fractional if image dimensions do not divide
+evenly. Map tileWidth and tileHeight are the uniform destination cell dimensions
+in local pixels. Grid columns and rows divide the source image; map columns and
+rows bound the destination. Multiple tilesets per map remain future ground.
+
+Each map has one or more uniquely named layers. Each layer stores a flat
+row-major cells array, with index y * columns + x. Empty is the integer -1.
+Nonnegative safe integer indices outside the source grid are retained losslessly
+but draw nothing and never generate collision. Other negative, fractional or
+nonfinite indices reject. There is no run-length encoding, merging or chunking.
+The explicit array format is deliberate and can be compacted by a future codec.
+Layer array order is draw order, first on the bottom. Empty cells are not nodes.
+
+The renderer draws cropped image regions in the map's composed transform space.
+It inverse-projects the camera rectangle to a local quad, bounds candidate cells
+and rejects cells outside that quad by separating axes. Touching the view edge
+without visible area is culled. Culling belongs only to rendering; simulation
+and collision do not depend on camera visibility. In-place, detached and
+fullscreen players use this same renderer and camera seam, not a tile pass.
+
+Collision is opt-in per layer. A solid layer names the tile indices that count
+as solid. Each matching in-grid cell creates one static rectangle aligned with
+the cell in the map's space. Non-solid layers never contribute bodies. Generation
+is deterministic, layer-major then row-major, on first load/use and on accepted
+tile/config writes. Derived bodies are weakly cached outside authored children,
+never serialized. An edit rebuilds that map's derived bodies; contact identity
+can therefore restart at an edit boundary. There are no tile-changed events.
+
+The boundary is honest: one static body per solid cell, no collider merging,
+no chunks. Existing static rectangles have no physics behavior and infinite
+response mass. Moving a map or ancestor moves its collider geometry at the next
+collision recomposition, including rotation, scale, reflection and shear. This
+is the existing static-body contract, not a swept moving-platform system; a
+static map does not acquire velocity, carry passengers or promise fast-motion
+collision. Animation writes after collision and is observed next collision
+pass. Sleeping reduces dynamic response at rest, not the real body count or all
+pair checks. Large solid-heavy maps can be expensive with the current pairwise
+solver. Sparse 256 by 256 maps with two layers and a 64-cell solid floor are
+separate tested boundaries, not a dense maximum or frame-rate guarantee.
+Allocation is capped at 256 cells per axis and 16 layers per map.
+
+The Tiles dock lives in the settled shell. It authors the image, source grid,
+destination tile size, map dimensions, layer names/order and solidity. Its tile
+palette and brush, erase, rectangle, flood and eyedropper tools paint in the
+viewport while a tilemap and Tiles are active. A visible transformed grid shows
+the actual cells. Pointer coordinates pass through the inverse editor camera
+and full composed map transform. Rotated or scaled maps pick their actual local
+cells. A collapsed or nonfinite transform cannot identify a unique cell, so
+painting does nothing with an explanation. Rectangle endpoints are inclusive.
+Flood is iterative, four-neighbor and bounded by map edges. One pointer drag is
+one existing workspace undo transaction; rectangle and flood are also one step.
+Cancellation commits completed cells as one undoable edit.
+
+Every visual field and tool effect has shared code API parity through
+copyTilemap, setTilemap, getTile, setTile, fillTiles, floodTiles and paintTiles,
+plus editor-state wrappers. Rules setTile, fillTiles and readTile use explicit
+map identity, a named layer and integer cell coordinates. Read writes an existing
+numeric variable. Missing maps, layers or out-of-bounds cells fail without a
+queued retry; the triggering event is consumed by the existing failed-condition
+rule. A rectangle with an invalid endpoint fails atomically, not partially.
+Changing solid tiles updates derived collision immediately for the next solver
+read. No tile events ship; they are named future ground.
+
+Project schema 16 adds the tilemap node kind. Migration from 15 adds no map fields
+to old nodes and does not mutate imports. Current authored round trips preserve
+all map data, source references and empty sentinels. No unsafe down-export to an
+older reader is claimed. Tilemaps have no playback clocks. Runtime tile writes
+are confined to the disposable Play tree; Stop leaves the authored workspace
+exactly unchanged. Zero dependencies, data ownership, fixed system order and
+the existing shell theme/layout remain law.
