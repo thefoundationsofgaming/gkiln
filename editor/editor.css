@@ -57,6 +57,7 @@ p { color: var(--muted); margin: var(--space-2) 0; }
 .menu-popover { position: absolute; top: 31px; left: 0; z-index: 30; display: flex; flex-direction: column; min-width: 224px; padding: var(--space-1); border: 1px solid var(--line); border-radius: var(--radius); background: var(--panel); box-shadow: 0 12px 28px #0008; }
 .menu-popover button { text-align: left; border-color: transparent; background: transparent; }
 .menu-popover hr { border: 0; border-top: 1px solid var(--line); margin: var(--space-1) 0; width: 100%; }
+.project-controls label { display: block; margin: 0; }
 .project-controls { display: flex; gap: var(--space-2); align-items: center; margin-left: auto; color: var(--muted); }
 #project-name { max-width: 220px; width: 18vw; background: transparent; padding: 3px 7px; }
 .toolbar { display: flex; flex-wrap: wrap; gap: var(--space-1); align-items: center; padding: 6px var(--space-3); background: var(--header); border-bottom: 1px solid var(--line); flex: none; }
@@ -65,7 +66,7 @@ p { color: var(--muted); margin: var(--space-2) 0; }
 .tool-group, .play-controls, #snap-controls { display: flex; align-items: center; gap: var(--space-1); }
 .play-controls { margin-left: auto; border-left: 1px solid var(--line); padding-left: var(--space-2); }
 #snap-controls { border-left: 1px solid var(--line); padding-left: var(--space-2); }
-#snap-controls input { width: 48px !important; padding: 4px; font: var(--font-mono); }
+#snap-controls input { width: 62px !important; padding: 4px; font: var(--font-mono); }
 #snap-controls select { max-width: 86px; padding: 4px; }
 #play-toggle { color: var(--accent); border: 1px solid var(--line); min-width: 52px; }
 #play-new-tab, #play-fullscreen { font-size: 11px; }
