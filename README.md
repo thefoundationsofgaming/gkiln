@@ -4819,3 +4819,84 @@ uphill contact contracts compare resistance with the identical traction-only
 response, including unchanged gravity and residual slip. They do not establish
 a monotone multi-step normal-gravity incline trajectory. That retained impact
 limitation is separate open ground, not a rolling-resistance energy source.
+
+
+## Rest and sleep
+
+December 10, 2026. Quiet bodies can stop integrating instead of paying the same
+movement cost as falling bodies forever. Opt in per Physics body. Missing sleep
+or false retains the old numerical path. The Physics panel exposes Sleep
+enabled, Sleep linear threshold, Sleep angular threshold and Sleep rest seconds.
+The same fields are available through code:
+
+```js
+state.attachBehavior(node, {
+  ...node.behaviors.physics,
+  sleep: {enabled:true,linearThreshold:0.01,angularThreshold:0.001,seconds:0.5}
+});
+// sleep:true is shorthand for those defaults; sleep:false disables the policy.
+```
+
+Speeds are world units/s and radians/s. All three numbers must be positive and
+finite. Small positive defaults admit contact roundoff, while a half-second of
+continuous rest filters transient stops. Actual simulation dt accumulates,
+including varying steps. No wall clock or frame count determines sleep.
+Gravity alone is not an active drive: post-collision remaining velocity and
+relative pose travel decide whether a supported body rests. Active servo,
+glides, pushing behaviors, motors and awake dynamic joint partners prevent
+sleep. Enabled servo remains active at its mark until explicitly released.
+Drift and Bounce can settle when collision has stopped their velocities.
+
+Sleep is weakly held runtime state, never authored or serialized. Saved projects
+and newborns begin awake and earn their own rest. Capture keeps the optional
+ordinary Physics policy, not a special recipe field. Pause and continuation
+retain the live rest window; save/load deliberately starts a new awake window.
+Same project and same steps reproduce the same sleep schedule.
+
+Sleeping skips its own gravity, behavior integration, spin, glides, servo and
+joint force share. It does not disappear: collision geometry, overlap and impact
+events, and all its own rules remain active. Color changes and timers still run.
+A sleeping child rides a moving parent; a sleeping parent does not pause awake
+children. A fresh moving contact wakes before response, including traction and
+rolling resistance. Persistent moving contacts, moved/removed supports, awake
+joint endpoints, motor forces, motion rule writes, spawn overlap, parenting and
+servo retarget wake it. Push, Stop, Reverse, accepted move/rotate/scale actions
+and drop-through wake immediately; direct transform/behavior/Physics edits are
+detected next movement. Play panel editing remains disabled. Wake never clears
+a supplied velocity or spin and never snaps position. Settling again earns sleep.
+
+Code diagnostics are detached and cannot author an asleep flag:
+
+```js
+import { readSleepState, readSleepWork, wakeBody } from './src/sleep.js';
+readSleepState(node); // {enabled, asleep, restSeconds, reason}
+readSleepWork(world); // {integrated, skipped} in the last movement pass
+wakeBody(node, 'code motion write'); // optional immediate wake, no motion reset
+// In the actual mounted editor, inspect the actual disposable Play world:
+gkilnRest.inspect(); // {playing, work, nodes}, including actual poses and motion
+```
+
+Play has a fixed-pixel cyan Rest readout listing sleeping names. Like diagnostic
+COM and joint overlays it is display-only, with no drag handler or authored
+state. The counters count actual movement visits, not elapsed CPU time. Scene
+traversal, change stamps, pursuit indexing, collision geometry/pair tests, joints
+and rules still cost work. Sleep is not a claim that the whole frame is free.
+Dynamic joint partners propagate wake pairwise, with no island merge; mutually
+awake dynamic endpoints cannot independently earn rest while attached.
+
+The existing collision contract still owns the final pose. Exact first touch
+can wake without any penetration correction. Normal response still does not
+invent general momentum transfer. The retained time-zero ground sweep can
+discard residual tangential travel, and the incline impact boundary documented
+above remains separate open ground, not a reason to change sleep's wake path.
+
+Ordinary headless CI executes fixed/varying rest schedules, threshold rejection,
+actual integration-work reduction, held pose, contact/joint/rule wakes, active
+logic, servo release, behavior drives, parent carry, spawn/capture, deterministic
+replay, pause continuation, awake load and real Physics panel handlers. Old
+projects and explicit-off controls exercise the unchanged numerical path.
+
+Updated open ground: a separate MOTOR kind, limit bounce, rotational sweep,
+per-part mass in joint translation, servo speed and strength actions,
+COM-relative servo targeting, island-wide sleep grouping, sleep-aware broad
+phase and the retained incline impact boundary. Zero dependencies.
