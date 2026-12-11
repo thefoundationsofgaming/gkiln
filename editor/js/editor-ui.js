@@ -1,6 +1,6 @@
 import { SLEEP_DEFAULTS } from '../../src/sleep.js';
 import { centerOfMass } from '../../src/mass-properties.js';
-import { setServoTargetAction } from '../../src/servo-actions.js';
+import { setServoTargetAction, setServoSpeedAction, setServoStrengthAction } from '../../src/servo-actions.js';
 import { jointMotorSpeedAction } from '../../src/joints.js';
 import { copyCollisionLayers, collisionLayerWarnings } from '../../src/collision-layers.js';
 import { mountCreationPainter } from './creation-painter.js';
@@ -1176,7 +1176,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       button.onclick = () => { if (!playing) { state[operation](); refresh(); } };
       section.append(button);
     }
-    const actions = [['setServoTarget', 'Set servo target'], ['changeColor', 'Change color'], ['destroy', 'Destroy'], ['dropThroughOneWay', 'Drop through one-way platforms'], ['setJointMotorSpeed', 'Set joint motor speed'], ['stop', 'Stop'],
+    const actions = [['setServoSpeed', 'Set servo speed'], ['setServoStrength', 'Set servo strength'], ['setServoTarget', 'Set servo target'], ['changeColor', 'Change color'], ['destroy', 'Destroy'], ['dropThroughOneWay', 'Drop through one-way platforms'], ['setJointMotorSpeed', 'Set joint motor speed'], ['stop', 'Stop'],
       ['reverse', 'Reverse'], ['push', 'Push'], ['spawn', 'Spawn'], ['moveBy', 'Move by'], ['moveTo', 'Move to'],
       ['rotateBy', 'Rotate by'], ['rotateTo', 'Rotate to'], ['scaleTo', 'Scale to'], ['scaleBy', 'Scale by'], ['cancelQueuedByLabel', 'Cancel queued by label'], ['runPreset', 'Run preset'],
       ['setVariable', 'Set variable'], ['changeVariable', 'Change variable'], ['appendVariable', 'Append to variable']];
@@ -1224,6 +1224,8 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     /** Render leaf action fields once for both legacy actions and ordered sequences. */
     function actionEditor(panel, rule, current, edit) {
       select(panel, 'Then', actions, rule.then.kind, kind => edit({ then: kind === 'spawn' ? api.makeSpawnAction(node)
+        : kind === 'setServoSpeed' ? setServoSpeedAction(120)
+        : kind === 'setServoStrength' ? setServoStrengthAction(360)
         : kind === 'setServoTarget' ? setServoTargetAction({x:700,y:300})
         : kind === 'setJointMotorSpeed' ? jointMotorSpeedAction(90)
         : kind === 'playSound' ? { kind, soundId: sounds[0]?.id ?? 'missing' }
@@ -1238,7 +1240,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         : kind === 'changeColor' ? { kind, color: node.shape?.color ?? '#000000' } : { kind } }));
       // Blank editor text removes the selector, preserving legacy owner behavior.
       // Keep a not-yet-filled selector kind in the control, not in project data.
-      if (rule.then && !['setJointMotorSpeed','setServoTarget'].includes(rule.then.kind)) {
+      if (rule.then && !['setJointMotorSpeed','setServoTarget','setServoSpeed','setServoStrength'].includes(rule.then.kind)) {
         let targetKind = rule.then.target?.kind ?? 'name';
         select(panel, 'Target matching', [['name', 'Exact node name'], ['tag', 'Node tag']], targetKind, kind => {
           targetKind = kind;
@@ -1249,6 +1251,29 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           const { target, ...then } = current().then;
           edit({ then: value === '' ? then : { ...then, target: { kind: targetKind, value } } });
         }, panel);
+      }
+      if (['setServoSpeed','setServoStrength'].includes(rule.then.kind)) {
+        // Both controls build the same validated leaf used by code and presets.
+        const speed = rule.then.kind === 'setServoSpeed';
+        const build = speed ? setServoSpeedAction : setServoStrengthAction;
+        const label = speed ? 'Servo speed' : 'Servo strength';
+        select(panel,label+' write',[['unchanged','Leave unchanged'],['set','Set value']],
+          rule.then.value === undefined ? 'unchanged' : 'set',value =>
+            edit({then:build(value === 'unchanged' ? undefined : speed ? 120 : 360)}));
+        if (rule.then.value !== undefined) field(label,'number',rule.then.value,value => {
+          if (!Number.isFinite(value) || value <= 0) return;
+          edit({then:build(value)});
+        },panel);
+        const help = doc.createElement('p');
+        help.textContent = 'Tunes this node own existing position servo, even when off. Positive finite '+
+          (speed ? 'world units per second.' : 'world units per second squared.')+
+          ' Leave unchanged writes nothing. Keeps target, target space, enabled state and Drift. No wake from tuning alone. Steering uses the new cap next movement pass. Play writes affect only the preview; Stop keeps authored tuning. A live serialized snapshot retains its tuning, like setServoTarget.';
+        panel.append(help);
+        const code = doc.createElement('pre');
+        const name = speed ? 'setServoSpeedAction' : 'setServoStrengthAction';
+        code.textContent = 'import { '+name+' } from "./src/servo-actions.js";\nstate.addRule(node, {when:{kind:"key",code:"KeyT",label:"t",mode:"tapped"}, then:'+name+'('+
+          (rule.then.value === undefined ? '' : rule.then.value)+')});';
+        panel.append(code);
       }
       if (rule.then.kind === 'setServoTarget') {
         // Coordinates belong to this actor, never the generic recipient selector.
