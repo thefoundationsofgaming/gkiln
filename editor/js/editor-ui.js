@@ -1004,13 +1004,20 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           refresh();
         };
         if (behavior.positionServo) {
-          for (const axis of ['x','y']) field('Servo target '+axis.toUpperCase()+' world', 'number', servo.target[axis], value =>
+          // A selector changes interpretation only, never silently converts coordinates.
+          select(section,'Servo target space',[['world','World'],['local','Local']],
+            servo.targetSpace ?? 'world',targetSpace => {
+              const accepted=api.attachBehavior(node,{...node.behaviors[kind],
+                positionServo:{...node.behaviors[kind].positionServo,targetSpace}});
+              refresh(); return accepted;
+            });
+          for (const axis of ['x','y']) field('Servo target '+axis.toUpperCase()+' '+(servo.targetSpace ?? 'world'), 'number', servo.target[axis], value =>
             api.attachBehavior(node,{...node.behaviors[kind],positionServo:{...node.behaviors[kind].positionServo,target:{...node.behaviors[kind].positionServo.target,[axis]:value}}}),section);
           for (const key of ['speed','strength']) field('Servo '+key,'number',servo[key],value =>
             api.attachBehavior(node,{...node.behaviors[kind],positionServo:{...node.behaviors[kind].positionServo,[key]:value}}),section);
         }
         const servoHelp = doc.createElement('p');
-        servoHelp.textContent = 'World target in transform units, speed in units per second (120), strength in units per second squared (360). A moving parent carries the child first; the servo fights back within its caps. Excess pushes yield then return. No torque. Position glides win. Code: state.attachBehavior(node, {...node.behaviors.physics, positionServo:{enabled:true,target:{x:300,y:200},speed:120,strength:360}}); The selected target marker is display-only, like hinge gizmos.';
+        servoHelp.textContent = 'Target in transform units: World is fixed; Local uses the full parent frame (rotation and scale included). Parentless Local equals World. Changing space reinterprets the same numbers. Speed in units per second (120), strength in units per second squared (360). A moving parent carries the child first; the servo corrects relative Drift within its caps. A fast parent is not clamped by servo speed. Excess pushes yield then return. No torque. Position glides win. Code: state.attachBehavior(node, {...node.behaviors.physics, positionServo:{enabled:true,target:{x:300,y:200},targetSpace:"local",speed:120,strength:360}}); The selected target marker is display-only, like hinge gizmos.';
         section.append(servoHelp);
         // Both authoring doors replace the same validated behavior atomically.
         const angularLabel = doc.createElement('label'), angular = doc.createElement('input');
@@ -1209,22 +1216,28 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         }, panel);
       }
       if (rule.then.kind === 'setServoTarget') {
-        // Target is a world mark, never the generic recipient selector above.
-        for (const axis of ['x','y']) field('Servo target '+axis.toUpperCase()+' world', 'number', rule.then.target[axis], value => {
+        // Coordinates belong to this actor, never the generic recipient selector.
+        select(panel,'Servo action target space',[['unchanged','Leave unchanged'],['world','World'],['local','Local']],
+          rule.then.targetSpace ?? 'unchanged',value => {
+            const leaf=current().then;
+            edit({then:setServoTargetAction(leaf.target,{on:leaf.on,
+              ...(value !== 'unchanged' && {targetSpace:value})})});
+          });
+        for (const axis of ['x','y']) field('Servo target '+axis.toUpperCase()+' '+(rule.then.targetSpace ?? 'unchanged space'), 'number', rule.then.target[axis], value => {
           if (!Number.isFinite(value)) return;
           const leaf = current().then;
-          edit({then:setServoTargetAction({...leaf.target,[axis]:value},{on:leaf.on})});
+          edit({then:setServoTargetAction({...leaf.target,[axis]:value},{on:leaf.on,targetSpace:leaf.targetSpace})});
         }, panel);
         select(panel, 'Servo on', [['unchanged','Leave unchanged'],['on','On'],['off','Off']],
           rule.then.on === undefined ? 'unchanged' : rule.then.on ? 'on' : 'off', value =>
             edit({then:setServoTargetAction(current().then.target,
-              value === 'unchanged' ? {} : {on:value === 'on'})}));
+              {targetSpace:current().then.targetSpace,...(value === 'unchanged' ? {} : {on:value === 'on'})})}));
         const help = doc.createElement('p');
-        help.textContent = 'Sets this node own world position servo target. Requires Physics. First use creates enabled true, speed 120 and strength 360 unless Off is selected, which is a harmless no-op without a servo. Unchanged preserves an existing enabled state. Existing speed and strength survive. Rules steer next movement pass. Off releases immediately with Drift retained. The servo owns immovable warnings.';
+        help.textContent = 'Sets this node own position servo target. World is fixed; Local composes through the full parent frame and parentless Local equals World. Leave unchanged preserves the existing space, defaulting to World on first use. Requires Physics. First use creates enabled true, speed 120 and strength 360 unless Off is selected, which is a harmless no-op without a servo. Unchanged preserves an existing enabled state. Existing speed, strength and omitted targetSpace survive. Rules steer next movement pass. Off releases immediately with Drift retained. The servo owns immovable warnings.';
         panel.append(help);
         const code = doc.createElement('pre');
         code.textContent = 'import { setServoTargetAction } from "./src/servo-actions.js";\nstate.addRule(node, {when:{kind:"key",code:"KeyT",label:"t",mode:"tapped"}, then:setServoTargetAction('
-          + JSON.stringify(rule.then.target) + ',' + JSON.stringify(rule.then.on === undefined ? {} : {on:rule.then.on}) + ')});';
+          + JSON.stringify(rule.then.target) + ',' + JSON.stringify({...(rule.then.on !== undefined && {on:rule.then.on}),...(rule.then.targetSpace !== undefined && {targetSpace:rule.then.targetSpace})}) + ')});';
         panel.append(code);
       }
       if (rule.then.kind === 'setJointMotorSpeed') {
