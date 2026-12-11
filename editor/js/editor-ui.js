@@ -1,3 +1,4 @@
+import { FONT_STACKS, ANCHORS, TEXT_ACTIONS, copyText, copyTextAction } from '../../src/text-ui.js';
 import { CAMERA_ACTIONS, CAMERA_EASINGS, copyCameraAction, readCameraConfig } from '../../src/play-camera.js';
 import { SLEEP_DEFAULTS } from '../../src/sleep.js';
 import { centerOfMass } from '../../src/mass-properties.js';
@@ -658,6 +659,59 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     panel.append(add); inspector.append(panel);
   }
 
+  let selectedUI = null;
+  /** Author only plain UI data. Selection shares the existing inspector, never
+   * the scene tree. All controls call the same model API available to scripts.
+   */
+  function renderUILayer() {
+    const host=doc.querySelector('#dock-ui');if(!host)return;
+    host.replaceChildren();
+    const button=(label,run)=>{const b=doc.createElement('button');b.type='button';b.textContent=label;b.disabled=playing;b.onclick=run;host.append(b);return b;};
+    for(const kind of ['label','panel','button']) button('Add UI '+kind,()=>{
+      const e=state.putUI({id:crypto.randomUUID(),kind,template:kind==='button'?'Button':'Label'});
+      if(e){state.selectNode(null);selectedUI=e.id;refresh();}
+    });
+    for(const e of state.root.ui??[]) {
+      button(e.name+' ('+e.kind+')',()=>{state.selectNode(null);selectedUI=e.id;refresh();});
+      button('Delete UI '+e.name,()=>{state.removeUI(e.id);if(selectedUI===e.id)selectedUI=null;refresh();});
+    }
+    const note=doc.createElement('p');note.textContent='Labels, panels and buttons. Images, sliders, text inputs and scrolling are future ground. UI stays in viewport pixels above the world.';host.append(note);
+  }
+  /** Build a labelled control using existing inspector styling and validators. */
+  function primitiveField(host,label,value,run,choices=null,type='text') {
+    const row=doc.createElement('label');row.append(label);
+    const input=doc.createElement(choices?'select':'input');
+    input.setAttribute('aria-label',label);input.disabled=playing;
+    if(choices) for(const key of choices){const option=doc.createElement('option');option.value=key;option.textContent=key;input.append(option);}
+    else {input.type=type;if(type==='number')input.step='any';}
+    input.value=value;row.append(input);host.append(row);
+    input.onchange=()=>{run(type==='number'?input.valueAsNumber:input.value);refresh();};
+  }
+  /** The full text field palette is identical for world nodes and screen labels. */
+  function textFields(host,text,write) {
+    const t=copyText(text),field=(label,key,choices=null,type='text')=>primitiveField(host,label,t[key],value=>write({[key]:value}),choices,type);
+    field('Content','template');field('Font family','fontFamily',Object.keys(FONT_STACKS));
+    field('Font weight','fontWeight',['normal','bold']);field('Font size','fontSize',null,'number');
+    field('Text color','color',null,'color');field('Text alignment','align',['left','center','right']);
+    field('Wrap width (0 means no wrap)','wrapWidth',null,'number');
+    primitiveField(host,'Screen size lock',String(t.screenSizeLock),value=>write({screenSizeLock:value==='true'}),['false','true']);
+  }
+  function renderUIInspector(e) {
+    const title=doc.createElement('h3');title.textContent='UI '+e.kind;inspector.append(title);
+    const write=patch=>state.putUI({...e,...patch});
+    primitiveField(inspector,'UI name',e.name,value=>write({name:value}));
+    primitiveField(inspector,'Anchor',e.anchor,value=>write({anchor:value}),ANCHORS);
+    for(const axis of ['x','y']) primitiveField(inspector,'Offset '+axis,e.offset[axis],value=>write({offset:{...e.offset,[axis]:value}}),null,'number');
+    for(const axis of ['w','h']) primitiveField(inspector,'UI size '+axis,e.size[axis],value=>write({size:{...e.size,[axis]:value}}),null,'number');
+    primitiveField(inspector,'Authored visibility',String(e.visible),value=>write({visible:value==='true'}),['false','true']);
+    if(e.kind!=='panel') textFields(inspector,e,write);
+    if(e.kind!=='label') {
+      primitiveField(inspector,'Fill',e.fill,value=>write({fill:value}),null,'color');
+      primitiveField(inspector,'Border color (blank means none)',e.borderColor,value=>write({borderColor:value}));
+      primitiveField(inspector,'Border thickness',e.borderThickness,value=>write({borderThickness:value}),null,'number');
+    }
+  }
+
   function refresh() {
     // Rebuild selected-node logic beside its project catalogs, not the inspector.
     doc.querySelector('#logic-content')?.replaceChildren();
@@ -667,6 +721,10 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     renderVariables();
     renderTree();
     inspector.replaceChildren();
+    if(state.selection) selectedUI=null;
+    renderUILayer();
+    const uiElement=(state.root.ui??[]).find(e=>e.id===selectedUI);
+    if(uiElement){renderUIInspector(uiElement);assetHooks.layoutInspector?.();return;}
     // Project physics stays available even with no selected node. These controls
     // use the same atomic state API as code, autosave and workspace history.
     const physicsPanel = doc.createElement('fieldset');
@@ -870,8 +928,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       }
     }
     if (!group && node.shape?.kind === 'text') {
-      field('Text template', 'text', node.shape.template, value => state.setTextTemplate(node, value));
-      field('Font size', 'number', node.shape.fontSize, value => state.setShapeProperty(node, 'fontSize', value));
+      textFields(inspector,node.shape,patch=>state.setWorldText(node,patch));
     }
     if (!group && node.shape?.kind !== 'text') select(inspector, 'Appearance', [['', 'Plain shape'], ...listAssets(state.root).map(asset => [asset.id, asset.name])],
       node.assetId ?? '', value => {
@@ -1212,7 +1269,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       button.onclick = () => { if (!playing) { state[operation](); refresh(); } };
       section.append(button);
     }
-    const actions = [['cameraFollow','Camera follow node'],['cameraStopFollowing','Camera stop following'],['cameraZoomTo','Camera zoom to'],['cameraMoveTo','Camera move to'],['cameraShake','Camera shake'],['cameraSetOffset','Camera set offset'],['setServoSpeed', 'Set servo speed'], ['setServoStrength', 'Set servo strength'], ['setServoTarget', 'Set servo target'], ['changeColor', 'Change color'], ['destroy', 'Destroy'], ['dropThroughOneWay', 'Drop through one-way platforms'], ['setJointMotorSpeed', 'Set joint motor speed'], ['stop', 'Stop'],
+    const actions = [['setText','Set text'],['setTextColor','Set text color'],['showUI','Show UI'],['hideUI','Hide UI'],['cameraFollow','Camera follow node'],['cameraStopFollowing','Camera stop following'],['cameraZoomTo','Camera zoom to'],['cameraMoveTo','Camera move to'],['cameraShake','Camera shake'],['cameraSetOffset','Camera set offset'],['setServoSpeed', 'Set servo speed'], ['setServoStrength', 'Set servo strength'], ['setServoTarget', 'Set servo target'], ['changeColor', 'Change color'], ['destroy', 'Destroy'], ['dropThroughOneWay', 'Drop through one-way platforms'], ['setJointMotorSpeed', 'Set joint motor speed'], ['stop', 'Stop'],
       ['reverse', 'Reverse'], ['push', 'Push'], ['spawn', 'Spawn'], ['moveBy', 'Move by'], ['moveTo', 'Move to'],
       ['rotateBy', 'Rotate by'], ['rotateTo', 'Rotate to'], ['scaleTo', 'Scale to'], ['scaleBy', 'Scale by'], ['cancelQueuedByLabel', 'Cancel queued by label'], ['runPreset', 'Run preset'],
       ['setVariable', 'Set variable'], ['changeVariable', 'Change variable'], ['appendVariable', 'Append to variable']];
@@ -1259,7 +1316,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
 
     /** Render leaf action fields once for both legacy actions and ordered sequences. */
     function actionEditor(panel, rule, current, edit) {
-      select(panel, 'Then', actions, rule.then.kind, kind => edit({ then: kind === 'cameraFollow' ? copyCameraAction({kind,nodeId:node.id})
+      select(panel, 'Then', actions, rule.then.kind, kind => edit({ then: TEXT_ACTIONS.includes(kind) ? copyTextAction({kind,id:state.root.ui?.[0]?.id ?? node.id,layer:state.root.ui?.length?'ui':'world',value:'',color:'#ffffff'}) : kind === 'cameraFollow' ? copyCameraAction({kind,nodeId:node.id})
         : CAMERA_ACTIONS.includes(kind) ? copyCameraAction({kind})
         : kind === 'spawn' ? api.makeSpawnAction(node)
         : kind === 'setServoSpeed' ? setServoSpeedAction(120)
@@ -1278,7 +1335,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         : kind === 'changeColor' ? { kind, color: node.shape?.color ?? '#000000' } : { kind } }));
       // Blank editor text removes the selector, preserving legacy owner behavior.
       // Keep a not-yet-filled selector kind in the control, not in project data.
-      if (rule.then && !CAMERA_ACTIONS.includes(rule.then.kind) && !['setJointMotorSpeed','setServoTarget','setServoSpeed','setServoStrength'].includes(rule.then.kind)) {
+      if (rule.then && !TEXT_ACTIONS.includes(rule.then.kind) && !CAMERA_ACTIONS.includes(rule.then.kind) && !['setJointMotorSpeed','setServoTarget','setServoSpeed','setServoStrength'].includes(rule.then.kind)) {
         let targetKind = rule.then.target?.kind ?? 'name';
         select(panel, 'Target matching', [['name', 'Exact node name'], ['tag', 'Node tag']], targetKind, kind => {
           targetKind = kind;
@@ -1289,6 +1346,20 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           const { target, ...then } = current().then;
           edit({ then: value === '' ? then : { ...then, target: { kind: targetKind, value } } });
         }, panel);
+      }
+      if(TEXT_ACTIONS.includes(rule.then.kind)) {
+        const change=patch=>{try{return edit({then:copyTextAction({...current().then,...patch})});}catch{return false;}};
+        select(panel,'Text layer',[['world','World text'],['ui','Screen UI']],rule.then.layer,value=>change({layer:value}));
+        field('Text or UI identity','text',rule.then.id,value=>change({id:value}),panel);
+        if(rule.then.kind==='setText') {
+          select(panel,'Text source',[['literal','Literal'],['variable','String variable']],rule.then.variable===undefined?'literal':'variable',value=>{
+            const {variable,value:old,...a}=current().then;
+            return edit({then:value==='literal'?{...a,value:''}:{...a,variable:listVariables(state.root).find(e=>e.type==='string')?.name??'missing'}});
+          });
+          if(rule.then.variable!==undefined) select(panel,'String variable',listVariables(state.root).filter(e=>e.type==='string').map(e=>[e.name,e.name]),rule.then.variable,value=>change({variable:value}));
+          else field('Literal text','text',rule.then.value,value=>change({value}),panel);
+        }
+        if(rule.then.kind==='setTextColor') field('Text color','color',rule.then.color,value=>change({color:value}),panel);
       }
       if (CAMERA_ACTIONS.includes(rule.then.kind)) {
         // Camera leaves address one project channel, not a fanout of node owners.
@@ -1624,12 +1695,13 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         }
         return accepted;
       };
-      select(panel, 'When', [['collidesWith', 'Collides with'], ['separatesFrom', 'Separates from'], ['overlapBegins', 'Overlap begins'], ['overlapEnds', 'Overlap ends'], ['touch', 'Touches'], ['worldStart', 'When the world starts'], ['key', 'Key press'],
+      select(panel, 'When', [['uiClick','UI button clicked'],['collidesWith', 'Collides with'], ['separatesFrom', 'Separates from'], ['overlapBegins', 'Overlap begins'], ['overlapEnds', 'Overlap ends'], ['touch', 'Touches'], ['worldStart', 'When the world starts'], ['key', 'Key press'],
         ['every', 'Every N seconds'], ['after', 'Once after N seconds']], rule.when.kind,
-        kind => edit({ when: ['overlapBegins', 'overlapEnds', 'collidesWith', 'separatesFrom'].includes(kind) ? { kind, name: '' }
+        kind => edit({ when: kind === 'uiClick' ? {kind,id:state.root.ui?.find(e=>e.kind==='button')?.id??'missing'} : ['overlapBegins', 'overlapEnds', 'collidesWith', 'separatesFrom'].includes(kind) ? { kind, name: '' }
           : kind === 'touch' ? { kind, target: 'anything' }
           : kind === 'key' ? { kind, mode: 'held', code: '', label: '' }
           : ['every', 'after'].includes(kind) ? { kind, seconds: 2 } : { kind } }));
+      if(rule.when.kind==='uiClick') select(panel,'UI button',(state.root.ui??[]).filter(e=>e.kind==='button').map(e=>[e.id,e.name]),rule.when.id,id=>edit({when:{kind:'uiClick',id}}));
       if (['every', 'after'].includes(rule.when.kind)) {
         field('Interval seconds', 'number', rule.when.seconds,
           seconds => edit({ when: { ...current().when, seconds } }), panel);
