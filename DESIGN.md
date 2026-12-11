@@ -1907,3 +1907,61 @@ next movement capture reconstructs the same deterministic collision input.
 Open ground: separate MOTOR kind, per-part mass in joint translation,
 island-wide sleep grouping and linear sweep generalization for combined
 translation and rotation. Earlier entries remain historical.
+
+
+## Professional editor shell teardown ruling
+
+December 11, 2026. The owner approved a full teardown of the editor shell toward
+free docks, not a reskin of the old four-panel layout. Ease of use and real
+drag-first authoring remain the test. The visual ruling is very professional:
+Unity's quiet dark restraint is the base, Godot informs the separate scene tree
+and project filesystem story, and Unreal informs tabbed density only where it
+earns its space. The gKILN wordmark stays in the house chrome. No borrowed engine
+code, external UI framework or dependency is introduced.
+
+The shell is menu bar, real-action toolbar, scene tree at left, viewport at
+center, collapsible inspector at right, Assets/Rules/Console tabs in the bottom
+dock, and a selection/coordinates/play-state status bar at the bottom edge.
+Rules is the logic home. Existing when-then lists, recursive conditions,
+ordered actions, project variables, sequence presets and live queues move
+there. Node graphs have no working editor in the preceding implementation;
+space for that future door is not a nonfunctional graph tab.
+
+This pass ships edge-resizable docks with pointer and keyboard separators,
+not free-floating drag-and-redock panels. Tree folds, inline rename, drag
+reparenting and editor visibility are shell affordances. Reparenting calls the
+same world-preserving state.reparentSelection path as viewport Alt-drag, inside
+the existing workspace transaction. Tree and viewport selection use the same
+node references. Visibility and dock geometry are ephemeral editor preferences:
+no hidden flags or layout fields enter the scene, exported project or Play.
+A read-only scene projection hides editor rows' geometry without engine edits.
+
+The theme is deep graphite surfaces and restrained kiln-fire amber for active
+work. Theme tokens are centralized in editor/editor.css: base, panel, header,
+raised, line, ink, muted, accent, hover, selected; space-1 through space-4;
+font-ui, font-mono, radius; and the three dock dimensions. Existing gap and pad
+names are aliases. Chrome/content contrast, focus, hover, active and selected
+states use these shared tokens. There are no decorative gradients.
+
+The mapping law is nothing lost. Every preceding control, field, drag path,
+shortcut, contextual explanation and authored diagnostic keeps a named home.
+The complete old-to-new capability map is appended to README under the same
+date. Existing panel builders and state methods remain the source of behavior;
+the shell wraps or relocates their actual controls instead of recreating a
+second authoring implementation. Menus dispatch only to working operations.
+Console collects existing editor reports and clip errors in a bounded session
+list; it adds no engine logging machinery.
+
+Engine files and the workspace/project codec are untouched. The browser
+workspace format, all-or-nothing import/export, autosave transaction boundary,
+disposable in-place and detached Play, Pause and Stop safety remain intact.
+Preview surface listeners are rebound when Open, New or history replaces the
+mounted canvas. Painting locks follow controls into their separated docks.
+No new engine export or event hook is needed.
+
+Free-floating docking is deferred. Undo/redo, group editing and sequence
+presets already existed at the approved starting commit and are preserved,
+not expanded by this work. The requested next powers, including expanded
+undo/redo, multi-select batch workflows and templates, are not implemented
+here. Historical entries remain historical; this ruling supersedes their
+fixed four-panel arrangement without rewriting them.
