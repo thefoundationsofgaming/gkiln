@@ -1,3 +1,4 @@
+import { drawText, drawUI } from './text-ui.js';
 import { drawingSurface } from './drawing.js';
 import { interpolateText } from './variables.js';
 import { advanceCamera, cameraView, playCameraSession, readPlaySettings, updateCamera, runtimeCameraView } from './play-camera.js';
@@ -18,7 +19,7 @@ export function createRenderer2D(canvas) {
 
   // Decoded browser objects are a render cache, never project data.
   const images = new Map();
-  function drawNode(node, assets, root, parent = [1, 0, 0, 1, 0, 0]) {
+  function drawNode(node, assets, root, parent = [1, 0, 0, 1, 0, 0], zoom = 1) {
     const shape = node.shape;
     // Save and restore so a node's local canvas state cannot leak to siblings.
     ctx.save();
@@ -47,11 +48,7 @@ export function createRenderer2D(canvas) {
     } else if (shape) {
       ctx.fillStyle = shape.color;
       if (shape.kind === 'text') {
-        ctx.font = shape.fontSize + 'px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.textBaseline = 'middle';
-        // Only the computed string reaches Canvas. Templates stay untouched.
-        ctx.fillText(interpolateText(shape.template, root), 0, 0);
+        drawText(ctx, shape, root, zoom);
       } else if (shape.kind === 'rect') {
         ctx.fillRect(-shape.w / 2, -shape.h / 2, shape.w, shape.h);
       } else if (shape.kind === 'circle') {
@@ -61,7 +58,7 @@ export function createRenderer2D(canvas) {
         ctx.fill();
       }
     }
-    for (const child of node.children) drawNode(child, assets, root, world);
+    for (const child of node.children) drawNode(child, assets, root, world, zoom);
     ctx.restore();
   }
 
@@ -100,7 +97,9 @@ export function createRenderer2D(canvas) {
       // The editor may supply a view; play and other callers use identity.
       ctx.save();
       if (view) ctx.setTransform(view.zoom, 0, 0, view.zoom, view.x, view.y);
-      try { drawNode(root, assets, root); } finally { ctx.restore(); }
+      try { drawNode(root, assets, root, [1,0,0,1,0,0], view?.zoom ?? 1); } finally { ctx.restore(); }
+      // UI is the last pass, with canvas coordinates restored.
+      drawUI(ctx, root, canvas.width, canvas.height);
     },
   };
 }
