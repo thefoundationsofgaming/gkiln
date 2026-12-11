@@ -1,4 +1,4 @@
-import { playCameraSession, readPlaySettings, setPlayZoom } from '../../src/play-camera.js';
+import { playCameraSession, readPlaySettings, setPlayZoom, readCameraConfig } from '../../src/play-camera.js';
 
 /**
  * Browser adapters for the shared play camera API. Inputs touch only the
@@ -67,5 +67,82 @@ export function mountPlaySettings(host, state) {
   help.textContent = 'Higher catch-up is lazier. Play zoom: wheel or + and -. Stop restores the project starting zoom.';
   fieldset.append(help);
   host.append(fieldset);
+  if (host.ownerDocument) mountCameraInspector(fieldset,state);
   return fieldset;
+}
+
+/**
+ * Project camera inspector, inside the existing Play camera group. View > Camera
+ * opens this same group rather than creating a new dock or editing a scene node.
+ * Every field writes through state.setCameraConfig, the public authoring API;
+ * invalid candidates are rejected atomically and the accepted values are redrawn.
+ * @param {HTMLElement} host Existing inspector fieldset.
+ * @param {object} state Editor model with root and setCameraConfig.
+ * @returns {HTMLDetailsElement} Camera selection section.
+ */
+export function mountCameraInspector(host,state) {
+  const doc=host.ownerDocument;
+  const section=doc.createElement('details'); section.id='camera-inspector';
+  const summary=doc.createElement('summary'); summary.textContent='Camera configuration';
+  const body=doc.createElement('div');
+  const status=doc.createElement('p'); status.setAttribute('role','status');
+  section.append(summary,body,status); host.append(section);
+  function render() {
+    body.replaceChildren();
+    const c=readCameraConfig(state.root);
+    function write(patch) {
+      try { state.setCameraConfig(patch); status.textContent='Camera settings saved.'; }
+      catch(error) { status.textContent=error.message; }
+      render();
+    }
+    function input(key,title,value,type='number',apply=null) {
+      const label=doc.createElement('label'); label.textContent=title;
+      const control=doc.createElement('input'); control.id='camera-'+key; control.type=type;
+      if(type==='checkbox') control.checked=value;
+      else {control.value=value;control.step='any';}
+      label.htmlFor=control.id;
+      control.addEventListener('change',()=> {
+        const value=type==='checkbox' ? control.checked : control.value==='' ? null : Number(control.value);
+        if(apply) apply(value); else write({[key]:value});
+      });
+      label.append(control); body.append(label); return control;
+    }
+    input('enabled','Enable runtime camera',c.enabled,'checkbox');
+    const label=doc.createElement('label'); label.textContent='Follow target';
+    const target=doc.createElement('select'); target.id='camera-followTarget'; label.htmlFor=target.id;
+    const choices=[['','None'],...state.listNodes().map(({node})=>[node.id,node.name])];
+    if(c.followTarget && !choices.some(([id])=>id===c.followTarget)) choices.push([c.followTarget,'Missing target']);
+    for(const [id,name] of choices) {
+      const option=doc.createElement('option');option.value=id;option.textContent=name;target.append(option);
+    }
+    target.value=c.followTarget ?? '';
+    target.addEventListener('change',()=>write({followTarget:target.value || null}));
+    label.append(target);body.append(label);
+    for(const [key,title] of [['smoothingX','Follow catch-up X seconds'],['smoothingY','Follow catch-up Y seconds'],
+      ['offsetX','Follow offset X'],['offsetY','Follow offset Y'],['zoom','Authored camera zoom']]) input(key,title,c[key]);
+    for(const key of ['minX','maxX','minY','maxY']) input(key,'Center bound '+key+' (blank is unlimited)',c.bounds?.[key] ?? '',
+      'number',value=> {
+        const bounds={...readCameraConfig(state.root).bounds};
+        if(value===null) delete bounds[key]; else bounds[key]=value;
+        write({bounds:Object.keys(bounds).length ? bounds : null});
+      });
+    for(const key of ['strength','duration','seed']) input('shake-'+key,'Shake '+key,c.shake[key],'number',value=>
+      write({shake:{...readCameraConfig(state.root).shake,[key]:value}}));
+    const help=doc.createElement('p');
+    help.textContent='Catch-up 0 locks on. Higher seconds follow lazily on each fixed simulation step. Bounds clamp the world-space center. Runtime moves, zoom and shake reset on Stop.';
+    body.append(help);
+  }
+  render();
+  // Hidden command is a real focus/open action used by the existing menu router.
+  doc.querySelector('#camera-select')?.remove();
+  const command=doc.createElement('button');command.id='camera-select';command.type='button';command.hidden=true;
+  command.textContent='Select project camera';
+  command.addEventListener('click',()=> {
+    render();section.open=true;
+    const toggle=doc.querySelector('[data-dock-toggle="inspector-dock"]');
+    if(toggle?.getAttribute('aria-pressed')==='false') toggle.click();
+    for(let parent=section.parentElement;parent;parent=parent.parentElement) if(parent.tagName==='DETAILS') parent.open=true;
+    section.scrollIntoView({block:'nearest'});body.querySelector('input')?.focus();
+  });
+  host.append(command);return section;
 }
