@@ -15,7 +15,7 @@ import { serializeScene, deserializeScene, validateProject, copyRule } from '../
 import { createEditorState } from '../editor/js/editor-state.js';
 import { runRules } from '../src/systems/rules.js';
 import { createKeyState, reduceKey, consumeTaps } from '../src/key-state.js';
-import { update } from '../src/systems/movement.js';
+import { update, copyBehavior } from '../src/systems/movement.js';
 import { collectTouches } from '../src/systems/collision.js';
 import { setCameraConfig, updateCamera, runtimeCameraView } from '../src/play-camera.js';
 import { createRenderer2D } from '../src/renderer2d.js';
@@ -162,4 +162,38 @@ test('animation after movement wins transform and camera observes it',()=>{
 test('animation source never requests wake or wall-clock time',()=>{
  const source=readFileSync(new URL('../src/animation.js',import.meta.url),'utf8');
  assert.ok(!/wakeBody\(|Date\.|performance\.|Math.random\(/.test(source));
+});
+
+
+test('sprite authored grid and start settings survive project roundtrip detached',()=>{
+ const {root,node}=fixture();const a=importAsset(root,'Sheet','data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZioAAAAASUVORK5CYII=');assignAsset(root,node,a.id);
+ setSprite(node,{columns:3,rows:2,frame:4,fps:7.5,loop:false,playing:true});
+ const project=serializeScene(root), restored=deserializeScene(project,n=>new Node(n));
+ assert.deepEqual(restored.children[0].sprite,node.sprite);assert.notEqual(restored.children[0].sprite,node.sprite);
+ assert.deepEqual(serializeScene(restored),project);
+});
+test('actual renderer crops the shared frame without advancing simulation',()=>{
+ const {root,node}=fixture(), calls=[];
+ const a=importAsset(root,'Sheet','data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZioAAAAASUVORK5CYII=');assignAsset(root,node,a.id);
+ setSprite(node,{columns:2,rows:2,frame:3,fps:12,loop:true,playing:true});
+ const ctx={save(){},restore(){},translate(){},rotate(){},scale(){},clearRect(){},drawImage(image,...bounds){calls.push(bounds);}};
+ const canvas={width:80,height:80,getContext:()=>ctx,ownerDocument:{createElement:()=>({complete:true,naturalWidth:64,naturalHeight:64})}};
+ const renderer=createRenderer2D(canvas);renderer.draw(root);renderer.draw(root);
+ assert.deepEqual(calls[0].slice(0,4),[32,32,32,32]);assert.deepEqual(calls[1],calls[0]);assert.equal(node.sprite.frame,3);
+});
+test('disposable animation and frame progress cannot alter authored Stop restoration',()=>{
+ const {root,node}=fixture();const a=importAsset(root,'Sheet','data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZioAAAAASUVORK5CYII=');assignAsset(root,node,a.id);
+ setSprite(node,{columns:2,rows:1,frame:0,fps:12,loop:true,playing:true});
+ const before=serializeScene(root), preview=deserializeScene(before,n=>new Node(n));
+ playAnimation(preview,preview.children[0],'Bounce');steps(preview,15);
+ assert.notEqual(preview.children[0].transform.position.y,node.transform.position.y);assert.equal(preview.children[0].sprite.frame,1);
+ assert.deepEqual(serializeScene(root),before);assert.equal(animationState(node),null);assert.equal(node.sprite.frame,0);
+});
+test('animation transform writes alone never wake an already sleeping body',()=>{
+ const {root,node}=fixture();node.shape={kind:'rect',w:10,h:10,color:'#ffffff'};
+ node.behaviors={physics:copyBehavior({kind:'physics',sleep:true}),drift:{kind:'drift',vx:0,vy:0}};
+ for(let i=0;i<120;i++){update(root,1/60);collectTouches(root,1/60);}
+ assert.equal(readSleepState(node).asleep,true);
+ playAnimation(root,node,'Bounce');steps(root,15);assert.equal(readSleepState(node).asleep,true);
+ near(node.transform.position.y,12.5);
 });
