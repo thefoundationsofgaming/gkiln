@@ -94,7 +94,7 @@ test('button events fan out once per rule and failed targets/conditions spend th
   const {s,n,w}=fixture();
   s.addRule(n,rule('append',{kind:'appendVariable',variable:'caption',value:'I'}));
   s.addRule(n,rule('missing',{kind:'setText',layer:'ui',id:'future',value:'late'}));
-  s.addRule(n,rule('gate',{kind:'hideUI',layer:'ui',id:'label'},[{kind:'equals',variable:'caption',value:'never'}]));
+  s.addRule(n,rule('gate',{kind:'hideUI',layer:'ui',id:'label'},[{kind:'isExactly',variable:'caption',value:'never'}]));
   let keys=input();runRules(w,[],true,keys);keys=consumeTaps(keys);
   assert.equal(getVariable(w,'caption'),'II');
   s.putUI(makeUI('label',{id:'future',template:'authored'}));
@@ -165,4 +165,92 @@ test('UI click and text leaves serialize inside sequences without narrowing fiel
   const r=rule('sequence',{kind:'sequence',actions:[a,{kind:'hideUI',layer:'ui',id:'button'}]});
   assert.equal(s.addRule(n,r),true);assert.deepEqual(copyRule(r),r);
   assert.deepEqual(serializeScene(deserializeScene(serializeScene(w),make)),serializeScene(w));
+});
+
+class Matrix {
+  constructor(a = 1, b = 0, c = 0, d = 1, e = 0, f = 0) { Object.assign(this, { a, b, c, d, e, f }); }
+  multiply(m) { return new Matrix(this.a*m.a + this.c*m.b, this.b*m.a + this.d*m.b,
+    this.a*m.c + this.c*m.d, this.b*m.c + this.d*m.d,
+    this.a*m.e + this.c*m.f + this.e, this.b*m.e + this.d*m.f + this.f); }
+  translate(x, y) { return this.multiply(new Matrix(1, 0, 0, 1, x, y)); }
+  rotate(degrees) { const r = degrees*Math.PI/180, c = Math.cos(r), s = Math.sin(r); return this.multiply(new Matrix(c, s, -s, c)); }
+  scale(x, y) { return this.multiply(new Matrix(x, 0, 0, y)); }
+  inverse() { const k = this.a*this.d-this.b*this.c; return new Matrix(this.d/k, -this.b/k, -this.c/k, this.a/k,
+    (this.c*this.f-this.d*this.e)/k, (this.b*this.e-this.a*this.f)/k); }
+  transformPoint({ x, y }) { return { x: this.a*x+this.c*y+this.e, y: this.b*x+this.d*y+this.f }; }
+}
+globalThis.DOMMatrix = Matrix;
+
+/** Only DOM boundaries are faked. Model operations and event handlers are real. */
+class Element {
+  constructor(tag = 'div') { this.tagName = tag; this.children = []; this.style = {}; this.dataset = {}; this.events = {}; this.attrs = {}; }
+  append(...nodes) { for (const node of nodes) { if (typeof node === 'object') { node.parentElement = this; } this.children.push(node); } }
+  replaceChildren(...nodes) { this.children = []; this._text = ''; this.append(...nodes); }
+  set textContent(value) { this._text = String(value); this.children = []; }
+  get textContent() { return (this._text ?? '') + this.children.map(n => typeof n === 'string' ? n : n.textContent).join(''); }
+  setAttribute(key, value) { this.attrs[key] = value; }
+  getAttribute(key) { return this.attrs[key]; }
+  get valueAsNumber() { return this.value === '' ? NaN : Number(this.value); }
+  addEventListener(type, fn) { (this.events[type] ??= []).push(fn); }
+  emit(type, event = {}) { const e = { button: 0, pointerId: 1, detail: 0, target: this, preventDefault() {}, ...event }; for (const fn of this.events[type] ?? []) fn(e); }
+  all() { return this.children.filter(n => typeof n === 'object').flatMap(n => [n, ...n.all()]); }
+  matches(selector) { return selector[0] === '#' ? this.id === selector.slice(1)
+    : selector === '[data-tool]' ? !!this.dataset.tool : selector === '[data-shape]' ? !!this.dataset.shape
+    : selector === '.toolbar' ? this.className === 'toolbar' : selector === this.tagName; }
+  querySelector(selector) { return this.all().find(n => n.matches(selector)) ?? null; }
+  querySelectorAll(selector) { return this.all().filter(n => n.matches(selector)); }
+  closest(selector) { if (selector.includes('[data-tool]') && this.dataset.tool) return this; return this.matches(selector) ? this : null; }
+  insertBefore(node, before) { node.parentElement = this; this.children.splice(this.children.indexOf(before), 0, node); }
+  remove() { if (this.parentElement) this.parentElement.children = this.parentElement.children.filter(n => n !== this); }
+  focus() {}
+  setPointerCapture() {}
+  getBoundingClientRect() { return { left: 0, top: 0, width: this.width, height: this.height }; }
+  getContext() { return { save() {}, restore() {}, measureText: () => ({ width: 48 }) }; }
+}
+
+/** Build just the shell required by the production UI, with no network or clock. */
+function uiFixture(view = { x: 0, y: 0, zoom: 1 }, errors = [], hooks = {}) {
+  const doc = new Element(), shell = new Element(); doc.append(shell);
+  doc.createElement = tag => new Element(tag);
+  for (const id of ['viewport', 'tree', 'inspector', 'palette', 'tool-status', 'help', 'asset-list', 'dock-ui', 'tab-ui']) { const e = new Element(); e.id = id; shell.append(e); }
+  const toolbar = new Element(); toolbar.className = 'toolbar'; shell.append(toolbar);
+  for (const tool of ['select', 'move', 'rotate', 'scale']) { const button = new Element('button'); button.dataset.tool = tool; toolbar.append(button); }
+  const canvas = doc.querySelector('#viewport'); canvas.width = 806; canvas.height = 606;
+  const state = createEditorState();
+  // Older grid and group tests isolate the square quantizer from new magnets.
+  state.setEditorSettings({ nodeSnapThreshold: 0 });
+  const api = createEditorUI(doc, state, { view, error: message => errors.push(message), ...hooks });
+  const palette = doc.querySelector('#palette');
+  const choose = tool => doc.emit('click', { target: toolbar.all().find(n => n.dataset.tool === tool) });
+  const pointer = (target, type, x, y) => target.emit(type, { clientX: x, clientY: y });
+  const drop = (kind, x, y) => { const button = new Element('button'); button.dataset.shape = kind;
+    palette.emit('pointerdown', { target: button }); pointer(doc, 'pointerup', x, y); return state.selection; };
+  const activate = kind => { const button = new Element('button'); button.dataset.shape = kind; palette.emit('click', { target: button, detail: 0 }); return state.selection; };
+  const field = label => doc.querySelector('#inspector').all().find(n => n.tagName === 'label' && n.textContent === label)?.children.find(n => n.tagName === 'input');
+  return { state, doc, canvas, api, choose, pointer, drop, activate, field };
+}
+
+
+/** Mounted controls, not lookalike setters, prove inspector/code parity. */
+test('mounted UI dock creates all primitives and full inspector fields use code parity',()=>{
+  const {state,doc,api}=uiFixture();
+  const click=label=>{const b=doc.all().find(e=>e.tagName==='button'&&e.textContent===label);assert.ok(b,label);b.onclick();};
+  const edit=(label,value)=>{const input=doc.querySelector('#inspector').all().find(e=>e.attrs?.['aria-label']===label);assert.ok(input,label);input.value=String(value);input.onchange();};
+  click('Add UI label');
+  const id=state.root.ui[0].id;
+  for(const [label,value] of [['UI name','Counter'],['Anchor','bottom-right'],['Offset x',-20],['Offset y',9],['UI size w',220],['UI size h',70],['Authored visibility','false'],['Content','Score: {score}'],['Font family','serif'],['Font weight','bold'],['Font size',19],['Text color','#123456'],['Text alignment','center'],['Wrap width (0 means no wrap)',100],['Screen size lock','true']]) edit(label,value);
+  assert.deepEqual(state.root.ui[0],makeUI('label',{id,name:'Counter',anchor:'bottom-right',offset:{x:-20,y:9},size:{w:220,h:70},visible:false,template:'Score: {score}',fontFamily:'serif',fontWeight:'bold',fontSize:19,color:'#123456',align:'center',wrapWidth:100,screenSizeLock:true}));
+  click('Add UI panel');edit('Fill','#654321');edit('Border color (blank means none)','#abcdef');edit('Border thickness',3);
+  assert.equal(state.root.ui[1].borderThickness,3);
+  click('Add UI button');assert.equal(state.root.ui[2].kind,'button');
+  const world=state.addNode('text');state.selectNode(world);api.refresh();
+  edit('Content','World sign');edit('Font family','monospace');edit('Wrap width (0 means no wrap)',60);
+  assert.equal(world.shape.template,'World sign');assert.equal(world.shape.fontFamily,'monospace');assert.equal(world.shape.wrapWidth,60);
+});
+test('mounted UI drag changes only anchored screen offsets and shares gesture boundaries',()=>{
+  let begins=0,ends=0;const {state,doc,canvas,api,pointer}=uiFixture(undefined,[],{beginGesture(){begins++;},endGesture(){ends++;}});
+  state.putUI(makeUI('panel',{offset:{x:20,y:30}}));api.refresh();
+  doc.querySelector('#tab-ui').setAttribute('aria-selected','true');
+  pointer(canvas,'pointerdown',30,40);pointer(doc,'pointermove',55,80);pointer(doc,'pointerup',55,80);
+  assert.deepEqual(state.root.ui[0].offset,{x:45,y:70});assert.equal(begins,1);assert.equal(ends,1);assert.equal(state.root.children.length,0);
 });
