@@ -190,7 +190,7 @@ function applyGravity(world,dt) {
   const gravity = copyGravity(world.gravity);
   if (!gravity || !(dt > 0) || !Number.isFinite(dt) || (!gravity.x && !gravity.y)) return;
   function visit(node,parent) {
-    const physics = node.behaviors?.physics;
+    const physics = node.kind === 'text' || node.shape?.kind === 'text' ? null : node.behaviors?.physics;
     const scale = physics?.gravityScale ?? 1;
     const [a,b,c,d] = parent, det = a*d-b*c;
     if (!isSleeping(node) && physics?.kind === 'physics' && scale && det) {
