@@ -807,3 +807,28 @@ ruling in DESIGN for exact timing, looping and concurrent-write boundaries.
 
 The ruled sequence continues with tilemaps, player save data, gamepad and touch,
 then sharing. Those remain future work, not claims of this milestone.
+
+
+## Creator milestone: reusable tile worlds
+
+December 11, 2026. The fourth leg after camera, text/UI and animation adds
+ordinary transformable tilemap nodes. Creators reuse one image frame grid,
+paint ordered named layers in the Tiles dock and viewport, and opt chosen
+layers and tile indices into static collision. Brush, erase, inclusive rectangle,
+bounded flood and eyedropper share code APIs and the existing undo transactions.
+Tile reads, writes and rectangle fills are available to rules and scripts.
+
+The new project envelope migrates old work without inventing maps. Rendering
+culls camera-visible cells only, while simulation retains the full map. Runtime
+writes stay in the disposable Play copy; Stop preserves authored data. This is
+genre-neutral level-layout infrastructure, not built-in platformer tiles,
+RPG terrain, autotiling or template behavior. The settled shell is extended by
+one dock tab and creation option, not redesigned.
+
+One tileset per map, no tile events, flat sentinel arrays and one unmerged static
+rectangle per solid cell are deliberate boundaries. Sparse maps up to 256 by 256
+and a separate 64-cell solid floor are tested, not dense-maximum performance.
+The current pairwise solver still pays for body counts despite resting islands.
+The dated DESIGN ruling records transform, culling, static-motion and migration
+semantics. The completion arc continues with player save data, gamepad and touch,
+then sharing. Those legs remain future work.
