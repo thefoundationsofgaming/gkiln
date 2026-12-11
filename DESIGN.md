@@ -1848,3 +1848,62 @@ use that same optional field. Old projects retain their prior numerical path.
 
 Open ground: a separate MOTOR kind, rotational sweep, per-part mass in joint
 translation and island-wide sleep grouping. Earlier rulings remain historical.
+
+
+## Rotational sweep ruling
+
+December 11, 2026. Optional per-body physics.rotationalSweep is a boolean.
+Absent and false retain the previous numerical collision path and absent data.
+Nonbooleans reject at the shared copyBehavior boundary, including editor and
+project validation. No project schema migration, rule action or dependency.
+The Physics panel Rotational sweep checkbox writes the same code field.
+Captured recipes carry the plain boolean without identity remapping.
+
+Frame order remains movement, collision, rules, render. Movement snapshots
+composed collider geometry before joint forces, servo steering, spin and glides.
+Before this addition collision already swept translation using start-pose
+orientation, then recovered discrete endpoint overlaps. It did not cover the
+rotational arc. The earlier description of an entirely endpoint-only solver
+is not accurate for this code. This addition does NOT sweep translation:
+existing linear coverage is unchanged. Combined translation/rotation coverage
+and cap-limited missed features remain open, not an analytic continuous solver.
+
+Weak single-pass local angle snapshots include the ancestor path and unwrapped
+turns. Intermediate transforms use composeWorldTransform through that same
+path, preserving nonuniform scale, reflection and shear. Each sampled body
+keeps its endpoint active world pivot: origin normally, computed COM only with
+angularResponse and centerOfMass. No translational interpolation is added.
+Collision may truncate contributing ancestor rotation as well as local spin.
+
+The interval is at most two degrees before refinement by atan2(smallest positive
+composed collider half-axis, farthest pivot extent). Absolute local angle travel
+summed over ancestors determines a reproducible count, capped at 64 intervals.
+The pair takes the larger enabled endpoint count. Zero travel has zero samples.
+At the first hitting interval sixteen deterministic bisections refine contact.
+The cap bounds coarse samples, not a promise against arbitrarily thin walls or
+extreme multi-turn aliasing. Both stationary and enabled sleeping bodies have
+no own arc; ordinary parent changes still use existing sleep wake policy.
+
+Admitted obstacle/body pairs share the same pose tests. The earliest sampled
+solid contact truncates the arc, discards residual angular travel and supplies
+contact-pose geometry, arms and inertia to collision response. Normal angular
+approach supplies a restitution impulse through the existing 20 rad/s maximum
+spin-change clamp. Existing Drift bounce/stop, friction and traction retain
+their paths. Collision has final authority after joint projection; no joint
+limits, motor law or one-way face admission is rewritten.
+
+A swept catch is a contact and uses touchSleep before response. Ordinary
+overlap and collision edge events use the existing whole-pair deduplication.
+Sensor and one-way observation sample the realized arc after solid truncation,
+without clamping sensor crossings. A sensor beyond a blocking wall is not
+reported. The existing endpoint touching history remains endpoint geometry.
+
+Authored spin, rotation glides and hinge motor rotation share this mechanism.
+The positionServo is torque-free and does not itself rotate a body; its
+translation can coexist with swept spin. No new angular servo is implied.
+Pause keeps the scene; snapshot/codec reload earns runtime state anew. The
+next movement capture reconstructs the same deterministic collision input.
+
+Open ground: separate MOTOR kind, per-part mass in joint translation,
+island-wide sleep grouping and linear sweep generalization for combined
+translation and rotation. Earlier entries remain historical.
