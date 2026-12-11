@@ -1509,6 +1509,8 @@ test('hinge motor rotation sweeps after motor forces and joint projection',()=>{
   addJoint(w,{kind:'HINGE',name:'Motor',a:{x:0,y:0},b:{nodeId:a.id,x:0,y:0},motorEnabled:true,motorSpeed:720,motorStrength:10000});
   const pairs=step(w,0.25);assert.ok(a.transform.rotation.z>1 && a.transform.rotation.z<Math.PI/2);
   assert.equal(pairs.collisionEdges.begins.length,1);
+  const stopped=a.transform.rotation.z;
+  for(let i=0;i<12;i++){step(w,0.25);near(a.transform.rotation.z,stopped,1e-5);}
 });
 for(const oneWay of [false,true]) test('one-way face policy is unchanged by angular sampling '+oneWay,()=>{
   const {a,b,w}=arcScene();b.behaviors={physics:copyBehavior({kind:'physics',oneWay})};
@@ -1550,4 +1552,21 @@ test('mounted rotational sweep toggle agrees with shared code authoring',()=>{
   const expected=createEditorState(),other=expected.addNode('rect');
   expected.attachBehavior(other,{kind:'physics',mass:1,bounce:0,friction:0,gravityScale:1,rotationalSweep:true});
   assert.deepEqual(node.behaviors,other.behaviors);
+});
+
+test('rotational catches dispatch normal collision rules at the contact pose',()=>{
+  const {a,w}=arcScene();a.rules=[{id:'catch',when:{kind:'collidesWith'},then:{kind:'changeColor',color:'#12ab34'}}];
+  const pairs=step(w,0.25);runRules(w,pairs,true,undefined,0.25);
+  assert.equal(a.shape.color,'#12ab34');assert.ok(a.transform.rotation.z<Math.PI/2);
+});
+test('rotation-only opt-in does not replace existing straight-line sweep',()=>{
+  const {a,b,w}=arcScene();a.behaviors.physics.spin=0;setCollisionParts(a,[part()]);
+  a.behaviors.drift={kind:'drift',vx:100,vy:0};b.transform.position.x=5;b.transform.position.y=0;b.shape={kind:'rect',w:0.2,h:100,color:'#ffffff'};
+  step(w,0.25);near(a.transform.position.x,3.9);near(a.behaviors.drift.vx,0);
+});
+test('collision filters still suppress every rotational pose',()=>{
+  const {a,b,w}=arcScene();addCollisionLayer(w,'Spinner');addCollisionLayer(w,'Wall');
+  setCollisionFilter(a,{collisionLayer:'Spinner',collidesWithLayers:['Spinner']});
+  setCollisionFilter(b,{collisionLayer:'Wall',collidesWithLayers:['Wall']});
+  const pairs=step(w,0.25);near(a.transform.rotation.z,Math.PI);assert.equal(pairs.collisionEdges.begins.length,0);
 });
