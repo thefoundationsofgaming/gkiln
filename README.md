@@ -5600,3 +5600,103 @@ state.addRule(sign, {
 ```
 
 Code can use copyTextAction and executeTextAction from src/text-ui.js for the same leaf actions, or showUI(root,id,boolean) for a runtime visibility override. putUI/removeUI and setWorldText are exported there as well as on editor state. Invalid edits reject atomically. Project import/export retains text nodes, the UI array and authored visibility; older projects receive an empty UI layer. Runtime visibility is never saved. In-place, new-tab and fullscreen play use the same implementation. Stop discards the play copy, including text writes and button-driven variables, and returns to the authored workshop.
+
+
+## Author motion with animations
+
+December 11, 2026. gKILN now gives creators animation primitives: ease one
+property with a tween, author reusable clips, or cycle equal sprite cells.
+These are not genre systems. The engine does not know what a walk or a cutscene
+is. The Animations workshop tab fits beside Assets, Rules, Console and UI.
+
+### Ease a node to a place
+
+Select a node in the scene tree, open Animations and use Sync selection. In
+Animation rule choose tween, enter a key code such as KeyB, choose y, target
+value 200, seconds 1 and ease-in-out-quad. Add the animation key rule. Press Play
+and B. The selected node eases its local y toward 200 over one simulation second.
+The Rules tab retains the authored rule for inspection and deletion. For both
+coordinates, use a reusable clip with x and y tracks.
+
+The same operation in code is:
+
+   js
+import { tween } from './src/animation.js';
+tween(node, 'y', 200, 1, 'ease-in-out-quad');
+   
+
+### Loop a sprite sheet
+
+Import or paint an image in Assets, assign it to a node and select that node.
+Open Animations, Sync selection and Add frame grid. Set columns and rows to the
+equal-cell layout of the image, frame to the starting cell, and fps to the
+rate desired. Enable loop and playing. Press Play. Cells count from zero, left
+to right then top to bottom. A four-cell strip is columns 4, rows 1, frame 0.
+Its frame player needs no clip. FPS zero holds the starting frame; disabling
+loop holds the final cell. No built-in walk-cycle wizard is involved.
+
+   js
+import { setSprite } from './src/animation.js';
+setSprite(imageNode, { columns:4, rows:1, frame:0, fps:8,
+  loop:true, playing:true });
+   
+
+### Build a bounce clip
+
+In Animations, Add clip and name it Bounce. Enable Loop clip. Choose y as the
+new track property and Add track. Add three keys. Set their times to 0, 1 and 2
+seconds and values to 200, 100 and 200. Set the easing after the first two keys
+to ease-in-out-quad. The last key's easing has no following segment.
+Select a render-only node, Sync selection and add a playAnimation key rule
+using KeyB while Bounce is the selected clip. In Play, B starts the bounce.
+Pressing B again replaces that node's current named clip and starts at zero.
+A stopAnimation rule holds the current pose. Editor Stop instead discards the
+whole preview and restores authored state.
+
+   js
+import { setClips, playAnimation, stopAnimation } from './src/animation.js';
+setClips(world, [{name:'Bounce',loop:true,tracks:[{property:'y',keys:[
+  {time:0,value:200,easing:'ease-in-out-quad'},
+  {time:1,value:100,easing:'ease-in-out-quad'},
+  {time:2,value:200,easing:'linear'}
+]}]}]);
+playAnimation(world, node, 'Bounce');
+// Later, hold the current pose without returning to the first key.
+stopAnimation(node);
+   
+
+### Timing and ownership to know
+
+Keys use seconds, but the simulation samples at fixed 1/60 second boundaries.
+A key between boundaries is not snapped: the next step evaluates the curve at
+its own time. FPS uses the same step clock. No elapsed time is earned while
+paused. Duration is the greatest last-key time. Short tracks hold to that end;
+a loop then wraps to zero. Before a first key the first value holds. Empty
+tracks do nothing and one-key tracks hold. Match endpoints for a seamless loop.
+
+Available properties are x, y, rotation in radians, scaleX, scaleY, frame and
+color. Color keys require six-digit RGB hex, such as #ff8844. Opacity is not
+available. Frame indices are integers, with fractional interpolation floored.
+Available easing names are linear, ease-in-quad, ease-out-quad,
+ease-in-out-quad, ease-in-cubic, ease-out-cubic, ease-in-out-cubic and step.
+The earlier key chooses the following segment's easing. Step holds until the
+next key is reached. Invalid or duplicate key times reject the edit.
+
+Each node has one named clip slot and one transient tween slot. A new named
+clip replaces the named slot; a new tween replaces the tween slot. The simple
+frame player writes first, then the named clip, then the tween. A concurrent
+tween wins that property until its final write, after which a bound named
+clip can write it again on the next step. Stop animation stops both slots.
+Missing nodes, properties or clips fail without queuing a later retry.
+
+Animation runs after physics and rules and before camera. Animating a dynamic
+body's transform fights physics, so begin with render-only nodes, children or
+a kinematic feel. The engine leaves this choice to the creator. Animation
+does not explicitly wake sleeping islands; resulting contacts are observed
+through the ordinary next collision pass. Fast authored motion is not swept
+collision. All players use the same animation pass.
+
+Catalogs, keys, grids and authored start settings are project data. Playback
+clocks and bindings are disposable runtime state. Renaming or deleting a clip
+does not rewrite rules using its former name: update those bindings explicitly.
+There is no visual scrubbing timeline or draggable playhead yet.
