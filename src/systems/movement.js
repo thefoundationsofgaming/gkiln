@@ -116,7 +116,7 @@ const servoWarnings = new WeakSet();
  * @param {number} dt Positive finite step, in seconds.
  */
 function steerPosition(node,parent,dt) {
-  const physics = node.behaviors?.physics, servo = physics?.positionServo;
+  const physics = node.kind === 'text' || node.shape?.kind === 'text' ? null : node.behaviors?.physics, servo = physics?.positionServo;
   if (!servo?.enabled) return;
   const [a,b,c,d,px,py] = parent, det = a*d-b*c;
   if (!det) {
@@ -264,7 +264,7 @@ export function update(world, dt) {
     }
     // Fixed order: linear behaviors, spin, authored transform glides.
     // Rotation glides retain final movement authority over their channel.
-    const physics = node.behaviors?.physics;
+    const physics = node.kind === 'text' || node.shape?.kind === 'text' ? null : node.behaviors?.physics;
     if (physics?.angularResponse === true && Number.isFinite(physics.spin) && physics.spin) {
       const angle = node.transform.rotation.z + physics.spin * dt;
       if (Number.isFinite(angle)) rotateAboutMassCenter(node,angle);
