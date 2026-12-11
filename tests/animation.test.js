@@ -123,7 +123,7 @@ test('failed missing clip or target consumes key event without deferred retry',(
 });
 test('runtime clips do not enter authored catalog or snapshots and migration roundtrips',()=>{
  const {root,node}=fixture();const before=serializeScene(root);const old=structuredClone(before);old.schemaVersion=14;delete old.clips;
- const original=JSON.stringify(old), migrated=validateProject(old);assert.equal(migrated.schemaVersion,16);assert.deepEqual(migrated.clips,[]);assert.equal(JSON.stringify(old),original);
+ const original=JSON.stringify(old), migrated=validateProject(old);assert.equal(migrated.schemaVersion,17);assert.deepEqual(migrated.clips,[]);assert.equal(JSON.stringify(old),original);
  const restored=deserializeScene(before,n=>new Node(n));assert.deepEqual(serializeScene(restored),before);
  playAnimation(root,node,'Bounce');tween(node,'x',20,1);steps(root,15);
  assert.deepEqual(serializeScene(root).clips,before.clips);
