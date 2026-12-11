@@ -900,3 +900,172 @@ test('named actions cannot bypass the shared joint cap',()=>{
   assert.equal(w.joints.filter(j=>j.motorSpeed!==undefined).length,1);
   assert.throws(()=>hinge(w,{name:'Overflow'}),/64/);
 });
+
+
+/**
+ * Limit rebound acceptance uses production projection and movement, not a toy
+ * integrator. A narrow free interval makes every explicit step one impact so
+ * geometric decay and the numerical rest bound can be measured without waiting
+ * exponentially longer for each crossing. Wide intervals exercise real travel.
+ * Fixed and varying schedules are deterministic inputs, never wall-clock time.
+ */
+import { LIMIT_BOUNCE_THRESHOLD } from '../src/joints.js';
+import { readSleepState } from '../src/sleep.js';
+import { mountJointsPanel } from '../editor/js/joints-panel.js';
+import { angularPivot } from '../src/mass-properties.js';
+import { composeWorldTransform } from '../src/transform.js';
+const bounceSchedules=[[1/60],[1/240,1/30,1/90,1/60]];
+function reboundFixture(kind,e,extra={}) {
+  const b=angular(body('b'),0),w=world(b);
+  b.behaviors.physics.gravityScale=0;
+  b.behaviors.drift={kind:'drift',vx:0,vy:0};
+  const j=addJoint(w,{kind,a:{x:0,y:0},b:{nodeId:'b'},
+    ...(kind==='HINGE'?{minAngle:-30,maxAngle:30}:{minTravel:-1,maxTravel:1}),
+    ...(e!==undefined&&{limitBounce:e}),...extra});
+  return {w,b,j};
+}
+function reboundSpeed(f,value) {
+  if(value!==undefined){if(f.j.kind==='HINGE')f.b.behaviors.physics.spin=value;else f.b.behaviors.drift.vx=value;}
+  return f.j.kind==='HINGE'?f.b.behaviors.physics.spin:f.b.behaviors.drift.vx;
+}
+function reboundPosition(f,value) {
+  if(value!==undefined){if(f.j.kind==='HINGE')f.b.transform.rotation.z=value;else f.b.transform.position.x=value;}
+  return f.j.kind==='HINGE'?hingeAngles(f.w,f.j).angle:f.b.transform.position.x;
+}
+const reboundStep=(f,dt)=>{update(f.w,dt);collectTouches(f.w,dt);};
+for(const kind of ['HINGE','SLIDER'])for(const schedule of bounceSchedules) {
+  for(const side of [-1,1])test(kind+' same-pass rebound 8 becomes -2 at fraction .25 '+side+' '+schedule,()=>{
+    const f=reboundFixture(kind,.25),bound=kind==='HINGE'?Math.PI/6:1;
+    reboundPosition(f,side*(bound-.001));reboundSpeed(f,side*8);
+    reboundStep(f,schedule[0]);near(reboundPosition(f),side*bound,1e-12);near(reboundSpeed(f),-side*2,1e-12);
+    for(let i=0;i<120;i++){reboundStep(f,schedule[i%schedule.length]);assert.ok(Math.abs(reboundPosition(f))<=bound+1e-12);}
+  });
+  test(kind+' geometric .5 decay and exact rest within 31 impacts '+schedule,()=>{
+    const tiny=1e-12,f=reboundFixture(kind,.5,kind==='HINGE'?{minAngle:0,maxAngle:tiny*180/Math.PI}:{minTravel:0,maxTravel:tiny});
+    reboundPosition(f,tiny/2);reboundSpeed(f,8);
+    for(let i=1;i<=31;i++){
+      reboundStep(f,schedule[(i-1)%schedule.length]);
+      const expected=i<=30?8*.5**i:0;
+      near(Math.abs(reboundSpeed(f)),expected,1e-14);
+      assert.ok(reboundPosition(f)>=-1e-20&&reboundPosition(f)<=tiny+1e-20);
+    }
+    assert.equal(reboundSpeed(f),0);
+  });
+  test(kind+' bounce one speed equality and no gain '+schedule,()=>{
+    const f=reboundFixture(kind,1,kind==='HINGE'?{minAngle:0,maxAngle:1e-10}:{minTravel:0,maxTravel:1e-12});
+    reboundSpeed(f,8);
+    for(let i=0;i<100;i++){reboundStep(f,schedule[i%schedule.length]);assert.equal(Math.abs(reboundSpeed(f)),8);}
+  });
+  test(kind+' zero and absent retain exact legacy data and numerical path '+schedule,()=>{
+    const a=reboundFixture(kind),b=reboundFixture(kind,0);reboundSpeed(a,8);reboundSpeed(b,8);
+    for(let i=0;i<150;i++){
+      reboundStep(a,schedule[i%schedule.length]);reboundStep(b,schedule[i%schedule.length]);
+      assert.deepEqual(a.b.transform,b.b.transform);assert.deepEqual(a.b.behaviors,b.b.behaviors);
+      const copy=structuredClone(serializeScene(b.w));delete copy.world.joints[0].limitBounce;
+      assert.deepEqual(serializeScene(a.w),copy);
+    }
+    assert.equal(Object.hasOwn(a.j,'limitBounce'),false);
+  });
+  test(kind+' motor arrival rebounds then legacy stop gate holds '+schedule,()=>{
+    const f=reboundFixture(kind,.5,{motorEnabled:true,motorSpeed:kind==='HINGE'?180:3,motorStrength:kind==='HINGE'?360:6});
+    let reflected=false;
+    for(let i=0;i<1200;i++){
+      reboundStep(f,schedule[i%schedule.length]);
+      if(reboundSpeed(f)<0)reflected=true;
+    }
+    assert.equal(reflected,true);near(reboundPosition(f),kind==='HINGE'?Math.PI/6:1,1e-12);near(reboundSpeed(f),0,1e-12);
+    for(let i=0;i<120;i++){reboundStep(f,schedule[i%schedule.length]);assert.equal(reboundSpeed(f),0);}
+  });
+  test(kind+' replay and saved resumption are identical '+schedule,()=>{
+    function trace(){const f=reboundFixture(kind,.65);reboundSpeed(f,8);const out=[];
+      for(let i=0;i<120;i++){reboundStep(f,schedule[i%schedule.length]);out.push(JSON.stringify(serializeScene(f.w)));}return out;}
+    assert.deepEqual(trace(),trace());
+    const f=reboundFixture(kind,.65);reboundSpeed(f,8);reboundStep(f,schedule[0]);
+    const w=deserializeScene(serializeScene(f.w),n=>new Node(n));
+    for(let i=0;i<120;i++){const dt=schedule[i%schedule.length];reboundStep(f,dt);update(w,dt);collectTouches(w,dt);assert.deepEqual(serializeScene(f.w),serializeScene(w));}
+  });
+  test(kind+' rebound stays awake then sleeps after settling '+schedule,()=>{
+    const f=reboundFixture(kind,.5,kind==='HINGE'?{minAngle:0,maxAngle:1e-10}:{minTravel:0,maxTravel:1e-12});
+    f.b.behaviors.physics.sleep=true;reboundSpeed(f,8);
+    for(let i=0;i<31;i++){
+      reboundStep(f,schedule[i%schedule.length]);
+      if(Math.abs(reboundSpeed(f))>.01)assert.equal(readSleepState(f.b).asleep,false);
+    }
+    for(let i=0;i<180;i++)reboundStep(f,schedule[i%schedule.length]);
+    assert.equal(reboundSpeed(f),0);assert.equal(readSleepState(f.b).asleep,true);
+  });
+}
+for(const kind of ['HINGE','SLIDER']) {
+  for(const speed of [0,1e-12,1e-8])test(kind+' at threshold stops dead '+speed,()=>{
+    const f=reboundFixture(kind,1);reboundPosition(f,kind==='HINGE'?Math.PI/6:1);reboundSpeed(f,speed);
+    solveDistanceJoints(f.w,1/60);assert.equal(reboundSpeed(f),0);
+  });
+  test(kind+' equal bounds lock rather than reflect repeatedly',()=>{
+    const f=reboundFixture(kind,1,kind==='HINGE'?{minAngle:0,maxAngle:0}:{minTravel:0,maxTravel:0});
+    reboundSpeed(f,8);reboundStep(f,1/60);assert.equal(reboundSpeed(f),0);near(reboundPosition(f),0);
+  });
+  for(const bad of [-1,1.01,NaN,Infinity,-Infinity,'0.5',null,true])test(kind+' rejects limit bounce atomically '+String(bad),()=>{
+    const f=reboundFixture(kind,.5),before=serializeScene(f.w),list=f.w.joints;
+    assert.throws(()=>setJoints(f.w,[{...f.j,limitBounce:bad}]));assert.equal(f.w.joints,list);
+    assert.deepEqual(serializeScene(f.w),before);
+    const data=structuredClone(before);data.world.joints[0].limitBounce=bad;assert.throws(()=>validateProject(data));
+  });
+  test(kind+' bounced awake endpoint wakes jointed sleeper under unchanged propagation',()=>{
+    const f=reboundFixture(kind,.5);f.b.behaviors.physics.sleep=true;
+    for(let i=0;i<60;i++)reboundStep(f,1/60);assert.equal(readSleepState(f.b).asleep,true);
+    const a=angular(body('awake',20,0),1);f.w.addChild(a);
+    addJoint(f.w,{kind,a:{nodeId:'awake'},b:{nodeId:'b'},limitBounce:.5});
+    update(f.w,1/60);assert.equal(readSleepState(f.b).asleep,false);
+  });
+  test(kind+' recipe capture remaps only endpoints and preserves bounce plain data',()=>{
+    const s=createEditorState(),a=s.addNode('rect'),b=s.addNode('rect',{},a);
+    s.attachBehavior(a,{kind:'physics',angularResponse:true});s.attachBehavior(b,{kind:'physics',angularResponse:true});
+    s.addJoint({kind,a:{nodeId:a.id},b:{nodeId:b.id},limitBounce:.37});
+    const action=s.makeSpawnAction(a);assert.equal(action.template.jointRecipes[0].limitBounce,.37);
+    a.rules=[{id:'birth',when:{kind:'worldStart'},then:action}];runRules(s.root,[],true);
+    const born=s.root.children.at(-1),recipe=s.root.joints.at(-1);
+    assert.equal(recipe.limitBounce,.37);assert.notEqual(recipe.a.nodeId,a.id);assert.equal(recipe.a.nodeId,born.id);
+    const data=serializeScene(s.root);assert.deepEqual(serializeScene(deserializeScene(data,n=>new Node(n))),data);
+  });
+}
+test('COM hinge uses active pivot while returning 8 rad/s as -2 rad/s',()=>{
+  const f=reboundFixture('HINGE',.25);f.b.collisionParts=[{x:20,y:0,w:10,h:10,mass:1}];
+  f.b.behaviors.physics.centerOfMass=true;
+  const pivot=angularPivot(f.b,composeWorldTransform([1,0,0,1,0,0],f.b.transform));
+  // Anchor at COM isolates limit restitution from anchor torque. A second
+  // offset-pin case below ensures the coupled solver still keeps finite arms.
+  setJoints(f.w,[{...f.j,a:{x:pivot[0],y:pivot[1]},b:{nodeId:'b',x:pivot[0],y:pivot[1]}}]);f.j=f.w.joints[0];
+  reboundPosition(f,Math.PI/6-.001);reboundSpeed(f,8);reboundStep(f,1/60);
+  near(reboundSpeed(f),-2,1e-9);near(hingeAngles(f.w,f.j).angle,Math.PI/6,1e-12);
+  const p=jointPoints(f.w,f.j);near(p.a.x,p.b.x,1e-9);near(p.a.y,p.b.y,1e-9);
+  setJoints(f.w,[{...f.j,b:{nodeId:'b',x:0,y:0}}]);f.j=f.w.joints[0];
+  for(let i=0;i<120;i++){reboundStep(f,1/120);assert.ok(Number.isFinite(reboundSpeed(f)));assert.ok(Math.abs(hingeAngles(f.w,f.j).angle)<=Math.PI/6+1e-9);}
+});
+
+/** Minimal DOM only: every edit below invokes the actual mounted panel handler. */
+class BounceElement {
+  constructor(tag='div'){this.tagName=tag;this.children=[];this.events={};this.style={};}
+  append(...nodes){for(const n of nodes){n.parentElement=this;this.children.push(n);}}
+  replaceChildren(...nodes){this.children=[];this._text='';this.append(...nodes);}
+  set textContent(v){this._text=String(v);this.children=[];}
+  get textContent(){return (this._text??'')+this.children.map(n=>n.textContent).join('');}
+  setAttribute(){}
+  addEventListener(type,fn){this.events[type]=fn;}
+  all(){return this.children.flatMap(n=>[n,...n.all()]);}
+  querySelector(s){return this.all().find(n=>s[0]==='#'?n.id===s.slice(1):n.tagName===s)??null;}
+  remove(){if(this.parentElement)this.parentElement.children=this.parentElement.children.filter(n=>n!==this);}
+}
+for(const kind of ['HINGE','SLIDER'])test(kind+' mounted bounce panel agrees with code and blank restores absence',()=>{
+  const s=createEditorState(),n=s.addNode('rect');s.attachBehavior(n,{kind:'physics',angularResponse:true});
+  s.addJoint({kind,a:{x:0,y:0},b:{nodeId:n.id}});
+  const host=new BounceElement(),doc={createElement:tag=>new BounceElement(tag)},errors=[];
+  mountJointsPanel(doc,host,s,{active:()=>true,changed(){},report:e=>errors.push(e),view:{x:0,y:0,zoom:1}});
+  // Selecting the joint is a real select event, just as in the browser.
+  const chooser=host.all().find(e=>e.tagName==='select');chooser.value='0';chooser.events.change();
+  const field=()=>host.all().find(e=>e.tagName==='label'&&e.textContent.startsWith('Limit bounce fraction')).children.find(e=>e.tagName==='input');
+  let input=field();input.value='.42';input.events.change();assert.equal(s.root.joints[0].limitBounce,.42);
+  const f=reboundFixture(kind,.42);assert.equal(f.j.limitBounce,s.root.joints[0].limitBounce);
+  assert.ok(host.textContent.includes('"limitBounce": 0.42'));
+  input=field();input.value='2';input.events.change();assert.equal(s.root.joints[0].limitBounce,.42);assert.equal(errors.length,1);
+  input=field();input.value='';input.events.change();assert.equal(Object.hasOwn(s.root.joints[0],'limitBounce'),false);
+});
