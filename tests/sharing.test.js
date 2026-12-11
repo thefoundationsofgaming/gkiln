@@ -43,6 +43,9 @@ const decode = hash => Uint8Array.from(atob(hash.replaceAll('-','+').replaceAll(
 /** Minimal semantic DOM, with events dispatched through real EventTarget. */
 class Element extends EventTarget {
   constructor(doc) { super(); this.doc = doc; this.hidden = false; this.disabled = false; this.textContent = ''; this.files = []; this.value = ''; }
+  addEventListener(type, listener, options) {
+    super.addEventListener(type, event => { this.pending = listener(event); }, options);
+  }
   setAttribute(name, value) { this[name] = value; }
   after(element) { this.doc.command = element; }
   append() {}
@@ -50,7 +53,7 @@ class Element extends EventTarget {
   focus() { this.focused = true; }
   showModal() { this.open = true; }
   close() { this.open = false; }
-  click() { if (!this.disabled) this.dispatchEvent(new Event('click', { cancelable: true })); }
+  click() { if (!this.disabled) this.dispatchEvent(new Event('click', { cancelable: true })); return this.pending; }
   querySelector(selector) { return this.doc.querySelector(selector); }
   set innerHTML(value) { this.markup = value; for (const match of value.matchAll(/id="([^"]+)"/g)) this.doc.querySelector('#' + match[1]); }
   async requestFullscreen() { this.doc.fullscreenElement = this; this.doc.dispatchEvent(new Event('fullscreenchange')); }
@@ -63,11 +66,11 @@ class Document extends EventTarget {
   async exitFullscreen() { this.fullscreenElement = null; this.dispatchEvent(new Event('fullscreenchange')); }
 }
 /** Controllable scheduler executes the same callbacks the browser clock runs. */
-function playerFixture({ audioUnlock = async () => {} } = {}) {
+function playerFixture({ audioUnlock = async () => {}, browserStorage = false } = {}) {
   const doc = new Document(), win = new EventTarget(), storage = new MemoryStorage(); win.location = { hash: '' };
   const stats = { clocks: 0, input: 0, disposed: 0, camera: [], sounds: [], audioStops: 0 };
   let callbacks, active = false;
-  const player = mountPlayer({ doc, win, storage,
+  const player = mountPlayer({ doc, win, ...(browserStorage ? {} : { storage }),
     audio: { unlock: audioUnlock, stop() { stats.audioStops++; }, schedule: event => stats.sounds.push(event) },
     rendererFactory: () => ({ updatePlay(root, dt) { stats.camera.push(dt); }, drawPlay() {} }),
     loopFactory(options) { callbacks = options; stats.clocks++; return { start() { active = true; }, stop() { active = false; } }; },
@@ -231,7 +234,7 @@ test('share dialog file and clipboard actions produce valid complete project and
   const dispose = mountShareDialog(doc, { getText: () => data.text, download: () => { downloaded = data.text; }, editorURL: 'https://example.org/gkiln/editor/', clipboard: { async writeText(text) { copied = text; } } });
   doc.command.click(); assert.equal(doc.created.find(e => e.open)?.open, true);
   doc.querySelector('#share-file').click(); assert.deepEqual(readSharedProject(downloaded), data.project);
-  doc.querySelector('#share-link').click(); await new Promise(resolve => setTimeout(resolve, 30));
+  await doc.querySelector('#share-link').click();
   assert.ok(copied); assert.deepEqual(await unpackProject(new URL(copied).hash), data.project);
   doc.querySelector('#share-close').click(); dispose();
 });
@@ -251,4 +254,21 @@ test('all three play surfaces import the shared step and file export delegates u
   const player = readFileSync(new URL('../player/player.js', import.meta.url), 'utf8');
   for (const source of [editor, preview, player]) { assert.match(source, /import \{ stepPlay \}/); assert.match(source, /stepPlay\(/); }
   assert.match(editor, /querySelector\('#project-export'\)\?\.click\(\)/);
+});
+
+/** A denied browser getter must be caught by the existing save adapter, not mount. */
+test('blocked browser localStorage does not prevent loading or playing a game', async () => {
+  const descriptor = Object.getOwnPropertyDescriptor(globalThis, 'localStorage');
+  Object.defineProperty(globalThis, 'localStorage', { configurable: true, get() { throw new Error('Storage denied'); } });
+  let f;
+  try {
+    f = playerFixture({ browserStorage: true }); await f.file(); await f.start();
+    assert.doesNotThrow(() => f.tick(0));
+    assert.equal(f.player.inspect().variables[0].value, 7);
+    assert.match(f.doc.querySelector('#status').textContent, /Storage denied/);
+  } finally {
+    f?.player.dispose();
+    if (descriptor) Object.defineProperty(globalThis, 'localStorage', descriptor);
+    else delete globalThis.localStorage;
+  }
 });
