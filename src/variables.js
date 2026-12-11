@@ -17,9 +17,9 @@ export function variableType(root, name) {
   return entry ? entry.type ?? 'number' : undefined;
 }
 
-/** Accept only finite numbers or literal strings, including empty text. */
+/** Accept finite numbers, literal strings and booleans without coercion. */
 function validValue(type, value) {
-  return type === 'string' ? typeof value === 'string' : type === 'number' && Number.isFinite(value);
+  return type === 'string' || type === 'boolean' ? typeof value === type : type === 'number' && Number.isFinite(value);
 }
 
 /** Known names reject shape mismatches clearly; missing names still fail closed. */
@@ -41,13 +41,13 @@ export function listVariables(root) {
 
 /**
  * Create a typed project definition. Omitted types preserve number behavior.
- * Type is fixed at creation; strings default to empty text, numbers to zero.
+ * Type is fixed at creation; strings default to empty text, booleans to false, numbers to zero.
  * @param {object} root Project root. @param {string} name Unique legal name.
- * @param {number|string} [start] Literal starting value, never coerced.
- * @param {string} [type='number'] Number or string. @returns {boolean} Accepted.
+ * @param {number|string|boolean} [start] Literal starting value, never coerced.
+ * @param {string} [type='number'] Number, string or boolean. @returns {boolean} Accepted.
  */
 export function createVariable(root, name, start, type = 'number') {
-  if (start === undefined) start = type === 'string' ? '' : 0;
+  if (start === undefined) start = type === 'string' ? '' : type === 'boolean' ? false : 0;
   if (!validVariableName(name) || !validValue(type, start) || root.variables?.some(v => v.name === name)) return false;
   (root.variables ??= []).push({ name, type, start });
   return true;
