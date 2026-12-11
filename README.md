@@ -5154,3 +5154,77 @@ and wake, COM, atomic validation, real mounted panel parity and recipe roundtrip
 
 Open ground: a separate MOTOR kind, rotational sweep, per-part mass in joint
 translation and island-wide sleep grouping. Earlier entries are historical.
+
+
+## Rotational sweep for fast spinners
+
+December 11, 2026. A fast spinning part can cross a thin wall between endpoint
+poses without either pose overlapping. Opt-in physics.rotationalSweep gives
+collision sampled intermediate orientations in that movement pass. In the
+Physics panel, enable Angular response, set Spin (rad/s), add collision parts
+as needed, and check Rotational sweep. Off or absent keeps prior behavior.
+
+```js
+// Same validated authoring boundary used by the Physics checkbox.
+state.attachBehavior(arm, {
+  kind:'physics', mass:1, bounce:0, friction:0,
+  angularResponse:true, spin:4*Math.PI, rotationalSweep:true,
+});
+state.setCollisionParts(arm, [{x:10,y:0,w:2,h:2}]);
+// A 4 by 0.2 wall centered at (0,10) catches this offset part
+// during one 0.25-second pass. With sweep false, both endpoints are clear.
+```
+
+The field must be boolean. It remains absent when absent in old projects.
+Save/load, captured recipes and spawned bodies retain it as plain data without
+identity remapping. No rule action, project schema migration or dependency.
+
+### Sampling and collision authority
+
+Movement still writes first; collision reads next, then rules and render. The
+existing solver already sweeps straight-line translation at a fixed start
+orientation and then resolves discrete overlaps. Rotational sweep adds an arc
+test, not a replacement for those mechanics. Weak single-pass snapshots retain
+unwrapped local angles across the complete ancestor path, so full turns do not
+collapse to a shortest-angle guess. Every sample uses the same composed parent
+transform as rendering, including reflected and nonuniformly scaled parents.
+
+Intervals are at most two degrees before refinement by the smallest positive
+collider half-axis relative to the farthest pivot extent. Count is deterministic
+from summed absolute angle travel and that body's geometry, with a hard cap of
+64 coarse intervals per pair. Two enabled bodies use the larger count. Sixteen
+bisections refine the first sampled hitting interval. This is bounded sampled
+coverage, not exact continuous arc intersection: the cap can miss arbitrarily
+thin geometry or extreme multi-turn motion.
+
+Samples hold the endpoint active pivot fixed. Origin is the default; enabling
+centerOfMass with angularResponse preserves the computed world COM while the
+origin orbits. Parent-path rotation may also be clamped when it drives a caught
+body. Collision keeps final authority after joints. The earliest sampled solid
+contact clamps the arc there and discards residual angular travel. Contact-pose
+arms and inertia supply a normal restitution impulse through the existing
+20 rad/s spin-change clamp, with existing Drift stop/bounce and friction paths.
+A motor pressing inward from contact stays blocked on subsequent passes.
+
+Ordinary collision events and contact wakes are retained. Sensors observe the
+same realized arc without clamping; a sensor beyond a solid blocker is not
+crossed. One-way admission, layers, joints and motor limits keep their policies.
+Sleeping bodies have no own arc. A moving spinner can catch and wake a sleeping
+partner. Authored spin, rotation glides and hinge motor rotation share sampling.
+PositionServo itself remains torque-free and translational; it can coexist
+with spin but is not a new angular servo.
+
+### Translation boundary and open ground
+
+Translation is NOT swept by this addition. Existing linear sweeps are unchanged.
+This is not a guarantee for combined translation and rotation, and does not
+close every translation-tunneling case. Generalized linear sweep and combined
+motion remain separate open ground, alongside a separate MOTOR kind, per-part
+mass in joint translation and island-wide sleep grouping. Earlier roadmap and
+README entries remain historical.
+
+Deterministic ordinary CI contracts exercise a 4*pi rad/s spinner, a 0.2-unit
+wall, one-pass catches at fixed and varying steps, disabled tunneling, count
+and cap, earliest contact, sensor paths, COM and parent composition, motor
+barriers, glide rotation, servo coexistence, sleep wake, shared panel authoring,
+validation, recipes, replay, resumption and unchanged old-project behavior.
