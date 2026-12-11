@@ -1,3 +1,4 @@
+import { TILE_ACTIONS, executeTileAction, copyTilemap } from '../tilemap.js';
 import { copySprite, ANIMATION_ACTIONS, executeAnimationAction } from '../animation.js';
 import { TEXT_ACTIONS, executeTextAction } from '../text-ui.js';
 import { CAMERA_ACTIONS, executeCameraAction } from '../play-camera.js';
@@ -235,6 +236,7 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
     function build(data) {
       const node = new Node(data.name);
       node.id = fresh.get(data);
+      if (data.kind === 'tilemap') {node.kind='tilemap';node.tilemap=copyTilemap(data.tilemap);}
       node.tags = copyTags(data.tags);
       // Spawn preserves authored admission settings just like project decode.
       if (data.queueDepthLimit !== undefined) node.queueDepthLimit = data.queueDepthLimit;
@@ -251,6 +253,7 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
       // Remap only this recipe's internal joint references. Nested spawn templates
       // own their own namespaces and must not be traversed at this birth.
       for (const rule of node.rules) for (const action of actionEntries(rule.then)) {
+        if (TILE_ACTIONS.includes(action.kind) && ids.has(action.map)) action.map=ids.get(action.map);
         if (action.kind === 'setJointMotorSpeed' && jointNames.has(action.jointName))
           action.jointName = jointNames.get(action.jointName);
       }
@@ -358,7 +361,8 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
         if (destroyed.has(node)) continue;
         // Sleep pauses movement, not rule evaluation or same-value motion writes.
         if (['push','stop','reverse'].includes(then.kind)) wakeBody(node,'rule motion write');
-        if (ANIMATION_ACTIONS.includes(then.kind)) executeAnimationAction(world,node,then);
+        if (TILE_ACTIONS.includes(then.kind)) executeTileAction(world,then,(name,value)=>setVariable(world,name,value));
+        else if (ANIMATION_ACTIONS.includes(then.kind)) executeAnimationAction(world,node,then);
         else if (TEXT_ACTIONS.includes(then.kind)) executeTextAction(world,then);
         else if (CAMERA_ACTIONS.includes(then.kind)) executeCameraAction(world,then);
         else if (['setServoSpeed','setServoStrength'].includes(then.kind)) setNodeServoTuning(actor,then);
