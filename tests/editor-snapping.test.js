@@ -128,7 +128,7 @@ for (const schema of [8, 9, 10]) test('old project gains defaults without snappi
   if (schema < 10) old.variables.forEach(v => delete v.type);
   if (schema < 9) { delete old.world.tags; delete old.world.children[0].tags; }
   const original = JSON.stringify(old), next = validateProject(old);
-  assert.equal(JSON.stringify(old), original); assert.equal(next.schemaVersion, 13);
+  assert.equal(JSON.stringify(old), original); assert.equal(next.schemaVersion, 14);
   assert.deepEqual(next.editorSettings, defaults);
   assert.deepEqual(next.world.children[0].position, { x: 13, y: -27, z: 0 });
   assert.deepEqual(next.world.children[0].rotation, old.world.children[0].rotation);
