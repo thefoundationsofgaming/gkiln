@@ -47,7 +47,7 @@ muteButton?.addEventListener('click', () => {
 });
 let audioPending = false;
 let projectName = 'untitled';
-let state, ui, renderer, ctx, bindings;
+let state, ui, renderer, ctx, bindings, surface;
 let preview = null;
 let queueInspector;
 let jointPanel;
@@ -178,6 +178,15 @@ function mount(world) {
   });
   mountPlaySettings(document.querySelector('.details'), editing);
   const canvas = document.querySelector('#viewport');
+  // Open, New and history replace main. Rebind preview keys to its real canvas.
+  surface = canvas;
+  surface?.addEventListener('keydown', event => {
+    if (!preview || event.code !== 'Space') return;
+    // Space belongs to the preview control only while the surface has focus.
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    if (!event.repeat) togglePause();
+  }, { capture: true, signal: bindings.signal });
   renderer = createRenderer2D(canvas);
   ctx = canvas.getContext('2d');
   const scopedDocument = {
@@ -405,7 +414,6 @@ function armKeys(world, setInput) {
 }
 
 let disarmZoom;
-const surface = document.querySelector('#viewport');
 const pauseButton = document.createElement('button');
 pauseButton.type = 'button';
 pauseButton.id = 'play-pause';
@@ -425,13 +433,7 @@ function togglePause() {
   report(paused ? 'Preview paused.' : 'Playing a preview.');
 }
 pauseButton.addEventListener('click', togglePause);
-surface?.addEventListener('keydown', event => {
-  if (!preview || event.code !== 'Space') return;
-  // Space belongs to the preview control only while the surface has focus.
-  event.preventDefault();
-  event.stopImmediatePropagation();
-  if (!event.repeat) togglePause();
-}, { capture: true });
+
 
 playButton?.addEventListener('click', () => {
   ui?.painter?.stop();
