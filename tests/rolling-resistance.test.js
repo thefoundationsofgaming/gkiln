@@ -198,7 +198,7 @@ for (const schedule of [[1/60],[1/120,1/90,1/240]]) test('uphill support keeps g
     }
     const tangent=n=>n.behaviors.drift.vx*t[0]+n.behaviors.drift.vy*t[1];
     const speed=tangent(a.wheel);
-    assert.ok(speed>=-1e-8 && speed<=prior+1e-7);assert.ok(spin(a.wheel)>=-1e-8);
+    assert.ok(speed>=-1e-8 && speed<=prior+1e-7,JSON.stringify({i,speed,prior,spin:spin(a.wheel),state:state(a.wheel)}));assert.ok(spin(a.wheel)>=-1e-8);
     assert.ok(speed<=tangent(b.wheel)+1e-7);prior=speed;
   }
   assert.ok(prior<1.8);
