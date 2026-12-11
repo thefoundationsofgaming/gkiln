@@ -7,6 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Node } from '../src/node.js';
+import { importAsset, assignAsset } from '../src/assets.js';
 import { EASINGS, ANIMATION_PROPERTIES, copyClips, setClips, listClips, clipDuration,
  sampleTrack, copySprite, setSprite, frameRect, playAnimation, stopAnimation,
  tween, updateAnimations, animationState, copyAnimationAction, executeAnimationAction } from '../src/animation.js';
@@ -131,7 +132,9 @@ test('runtime clips do not enter authored catalog or snapshots and migration rou
  assert.deepEqual(serializeScene(root).clips,before.clips);assert.deepEqual(serializeScene(deserializeScene(before,n=>new Node(n))),before);
 });
 test('editor code parity covers every catalog key and sprite field',()=>{
- const s=createEditorState(), n=s.addNode('rect');n.assetId='sheet';
+ const s=createEditorState(), n=s.addNode('rect');
+ const image=importAsset(s.root,'Sheet','data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aZioAAAAASUVORK5CYII=');
+ assignAsset(s.root,n,image.id);
  const c=[clip('Authored',true,ANIMATION_PROPERTIES.map(property=>({property,keys:[key(0,property==='color'?'#123456':0,'ease-in-cubic')]})))];
  assert.equal(s.setClips(c),true);assert.deepEqual(s.listClips(),c);
  const sprite={columns:2,rows:3,frame:4,fps:7.5,loop:false,playing:false};assert.equal(s.setSprite(n,sprite),true);assert.deepEqual(n.sprite,sprite);
