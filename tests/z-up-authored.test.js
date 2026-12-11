@@ -83,18 +83,29 @@ test('typed Z servo action keeps absence distinct from explicit false', () => {
     {...out,on:false,targetSpace:'world',targetAnchor:'origin'});
   out.target.x=0; assert.equal(old.target.x,8);
 });
-const metadata={seconds:2,easing:'linear',queued:true,label:'rise',loop:true,target:{kind:'name',name:'y'}};
+const metadata={seconds:2,easing:'linear',queued:true,label:'rise',loop:true,target:{kind:'name',value:'y'}};
 for (const [old,expected] of [
-  [{kind:'moveBy',dx:3,dy:4},{kind:'moveBy',dx:3,dy:0,dz:-4}],
-  [{kind:'moveTo',x:3,y:4},{kind:'moveTo',x:3,y:0,z:-4}],
-  [{kind:'scaleTo',x:-3,y:0},{kind:'scaleTo',x:-3,y:1,z:0}],
-  [{kind:'scaleBy',x:3,y:2},{kind:'scaleBy',x:3,y:1,z:2}],
+  [{kind:'moveBy',dx:3,dy:4},{kind:'moveBy',dx:3,dz:-4}],
+  [{kind:'moveTo',x:3,y:4},{kind:'moveTo',x:3,z:-4}],
+  [{kind:'scaleTo',x:-3,y:0},{kind:'scaleTo',x:-3,z:0}],
+  [{kind:'scaleBy',x:3,y:2},{kind:'scaleBy',x:3,z:2}],
 ]) test('typed Z '+old.kind+' transports only its typed axes', () => {
   // Obtain a valid selector from the old contract; no string/name heuristic.
-  const source=frozen({...old,...metadata,target:undefined});
+  const source=frozen({...old,...metadata});
   const accepted=copyMoveAction(source), out=toZUpMoveAction(source);
   assert.deepEqual(out,{...expected,seconds:accepted.seconds,easing:accepted.easing,
-    queued:true,label:'rise',loop:true});
+    queued:true,label:'rise',loop:true,target:{kind:'name',value:'y'}});
+});
+test('typed Z absolute planar commands never overwrite transported dormant depth', () => {
+  const old=frozen({position:{x:1,y:2,z:91},scale:{x:2,y:3,z:7}});
+  const out=toZUpTransform(old);
+  for (const [kind,field,x,y] of [['moveTo','position',9,8],['scaleTo','scale',4,-3]]) {
+    const leaf=toZUpMoveAction({kind,x,y,seconds:0,easing:'linear'});
+    assert.equal(Object.hasOwn(leaf,'y'),false);
+    // Model only the authored endpoint assignment, not a runtime integration.
+    out[field].x=leaf.x; out[field].z=leaf.z;
+  }
+  assert.equal(out.position.y,91); assert.equal(out.scale.y,7);
 });
 for (const old of [
   {kind:'rotateBy',degrees:-65,seconds:2,easing:'linear'},
