@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Node, reparentNode } from '../src/node.js';
 import { update, copyBehavior, startMove } from '../src/systems/movement.js';
-import { collectTouches } from '../src/systems/collision.js';
+import { collectTouches, resetOverlaps } from '../src/systems/collision.js';
 import { runRules } from '../src/systems/rules.js';
 import { addJoint } from '../src/joints.js';
 import { setNodeServoTarget, setServoTargetAction } from '../src/servo-actions.js';
@@ -210,4 +210,46 @@ test('production Physics panel and code share sleep settings and rejection',()=>
   const invalid=f.field('Sleep rest seconds');invalid.value='0';invalid.oninput();assert.equal(n.behaviors.physics.sleep.seconds,.5);
   const other=f.state.addNode('rect');f.state.attachBehavior(other,{kind:'physics',sleep:{...SLEEP_DEFAULTS,linearThreshold:.03}});
   assert.deepEqual(n.behaviors.physics,other.behaviors.physics);
+});
+
+/** Contacts remain live even when one participant has no integration work. */
+for(const kind of ['remove','edit','glide'])test('persistent support wakes on '+kind,()=>{
+  const {w,n,floor}=fixture();settle(w);assert.equal(asleep(n),true);
+  if(kind==='remove')w.children.splice(w.children.indexOf(floor),1);
+  if(kind==='edit')floor.transform.position.y+=20;
+  if(kind==='glide')startMove(floor,{kind:'moveBy',dx:1,dy:0,seconds:1,easing:'linear'});
+  step(w);assert.equal(asleep(n),false);
+  if(kind!=='glide')assert.ok(n.transform.position.y>0);
+});
+test('fresh play on reused nodes discards earned rest',()=>{
+  const {w,n}=fixture();settle(w);assert.equal(asleep(n),true);resetOverlaps(w);assert.equal(asleep(n),false);
+  step(w,.25);assert.equal(asleep(n),false);step(w,.25);assert.equal(asleep(n),true);
+});
+for(const write of ['velocity','position','spin','physics'])test('direct code '+write+' write wakes next movement without clearing it',()=>{
+  const {w,n}=fixture();settle(w);
+  if(write==='velocity')n.behaviors.drift.vx=7;
+  if(write==='position')n.transform.position.x=20;
+  if(write==='spin'){n.behaviors.physics.angularResponse=true;n.behaviors.physics.spin=.2;}
+  if(write==='physics')n.behaviors.physics.mass=3;
+  update(w,1/60);assert.equal(asleep(n),false);
+  if(write==='velocity')assert.equal(n.behaviors.drift.vx,7);
+  if(write==='position')assert.equal(n.transform.position.x,20);
+  if(write==='spin')assert.equal(n.behaviors.physics.spin,.2);
+});
+test('spawned overlap begins awake and wakes sleeping recipient before response',()=>{
+  const {w,n}=fixture();settle(w);const s=createEditorState(),source=s.addNode('rect');source.shape.w=source.shape.h=10;
+  s.attachBehavior(source,{kind:'physics',sleep:true});const action=s.makeSpawnAction(source);action.x=-8;action.y=0;
+  const owner=new Node('Owner');w.addChild(owner);owner.rules=[{id:'birth',when:{kind:'worldStart'},then:action}];
+  runRules(w,[],true);const born=w.children.at(-1);assert.equal(asleep(born),false);
+  step(w);assert.equal(asleep(n),false);assert.ok(n.transform.position.x>0);
+});
+for(const traction of [false,true])test('rolling or traction mover contact wakes before friction response '+traction,()=>{
+  const {w,n}=fixture();n.behaviors.physics.angularResponse=true;n.behaviors.physics.traction=true;n.behaviors.physics.friction=1;settle(w);
+  const mover=body('Roller',false);mover.transform.position.x=-11;mover.transform.position.y=-1;
+  Object.assign(mover.behaviors.physics,{gravityScale:0,angularResponse:true,traction,rollingResistance:12,spin:1,friction:1});
+  mover.behaviors.drift.vx=20;w.addChild(mover);step(w,.1);assert.equal(asleep(n),false);
+  assert.ok(n.transform.position.x>0);assert.ok(Number.isFinite(n.behaviors.physics.spin ?? 0));
+});
+for(const value of [null,0,1,'true',[],{enabled:1},{enabled:null}])test('sleep rejects malformed enablement '+JSON.stringify(value),()=>{
+  assert.equal(copyBehavior({kind:'physics',sleep:value}),null);
 });
