@@ -1048,6 +1048,24 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         const tractionHelp = doc.createElement('p');
         tractionHelp.textContent = 'Traction couples spin and Drift at solid contacts. Requires Angular response and friction. Code: state.attachBehavior(node, {kind:"physics", angularResponse:true, traction:true, friction:1, spin:1}); Active pivot arms determine rolling speed. Gravity is torque-free; hinges can apply torque.';
         section.append(tractionHelp);
+
+        /** Rolling resistance is optional plain physics data, never a rule action. */
+        const rollingLabel = doc.createElement('label'), rolling = doc.createElement('input');
+        rolling.type = 'checkbox'; rolling.checked = behavior.rollingResistance > 0;
+        rollingLabel.append('Rolling resistance',rolling); section.append(rollingLabel);
+        rolling.onchange = () => {
+          // Read current siblings: changing traction must not reset the coefficient.
+          if (!playing && api.attachBehavior(node,{...node.behaviors[kind],
+            rollingResistance:rolling.checked ? 12 : false})) refresh();
+        };
+        if (behavior.rollingResistance > 0) field('Rolling deceleration','number',
+          behavior.rollingResistance,value=>api.attachBehavior(node,{...node.behaviors[kind],
+            rollingResistance:value}),section);
+        const rollingHelp = doc.createElement('p');
+        rollingHelp.textContent = 'Needs active Traction, Angular response and nonzero friction at a solid contact. Resists matched rolling, not sliding. Deceleration is world units per second squared; default 12 gently stops a 60 units/s roll in 5 seconds. Larger stops faster; capped at rest without reversal. Code: state.attachBehavior(node, {...node.behaviors.physics, rollingResistance:12}); False or absent is off. No new rules action.';
+        section.append(rollingHelp);
+
+
         field('Spin (rad/s)', 'number', behavior.spin ?? 0, value =>
           api.attachBehavior(node,{...node.behaviors[kind],spin:value}),section);
         const angularHelp = doc.createElement('p');
