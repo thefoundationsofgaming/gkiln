@@ -511,3 +511,18 @@ Pure sliding keeps the old response. An isolated owned roll on a stationary
 surface reaches actual zero Drift and spin without a position snap or sleep
 flag. Fixed and varying-step exact-rest and continued-hold contracts execute
 in ordinary CI. The dated canon contains the precise impulse and tolerance.
+
+
+## December 10, 2026: incline impact boundary
+
+Rolling resistance is dissipative relative to the identical traction-only
+contact. This does not promise monotone speed for the entire collision solver
+on an incline. Existing time-zero sweeps can discard residual tangential travel
+and feed that correction into impact torque. A tilted wheel under normal
+gravity can therefore receive an existing impact spin kick even while the
+added rolling brake removes energy. Gravity remains unchanged and torque-free;
+impact response and its spin clamp remain unchanged. Fixed and varying-step
+uphill contact contracts compare resistance with the identical traction-only
+response, including unchanged gravity and residual slip. They do not establish
+a monotone multi-step normal-gravity incline trajectory. That retained impact
+limitation is separate open ground, not a rolling-resistance energy source.
