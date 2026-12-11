@@ -1,3 +1,4 @@
+import { CAMERA_ACTIONS, CAMERA_EASINGS, copyCameraAction, readCameraConfig } from '../../src/play-camera.js';
 import { SLEEP_DEFAULTS } from '../../src/sleep.js';
 import { centerOfMass } from '../../src/mass-properties.js';
 import { setServoTargetAction, setServoSpeedAction, setServoStrengthAction } from '../../src/servo-actions.js';
@@ -759,7 +760,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     const followLabel = doc.createElement('label');
     const follow = doc.createElement('input');
     follow.type = 'checkbox';
-    follow.checked = state.root.cameraTargetId === node.id;
+    follow.checked = readCameraConfig(state.root).enabled && readCameraConfig(state.root).followTarget === node.id;
     follow.onchange = () => {
       if (playing) return;
       if (follow.checked) state.setCameraTarget(node.id);
@@ -1211,7 +1212,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       button.onclick = () => { if (!playing) { state[operation](); refresh(); } };
       section.append(button);
     }
-    const actions = [['setServoSpeed', 'Set servo speed'], ['setServoStrength', 'Set servo strength'], ['setServoTarget', 'Set servo target'], ['changeColor', 'Change color'], ['destroy', 'Destroy'], ['dropThroughOneWay', 'Drop through one-way platforms'], ['setJointMotorSpeed', 'Set joint motor speed'], ['stop', 'Stop'],
+    const actions = [['cameraFollow','Camera follow node'],['cameraStopFollowing','Camera stop following'],['cameraZoomTo','Camera zoom to'],['cameraMoveTo','Camera move to'],['cameraShake','Camera shake'],['cameraSetOffset','Camera set offset'],['setServoSpeed', 'Set servo speed'], ['setServoStrength', 'Set servo strength'], ['setServoTarget', 'Set servo target'], ['changeColor', 'Change color'], ['destroy', 'Destroy'], ['dropThroughOneWay', 'Drop through one-way platforms'], ['setJointMotorSpeed', 'Set joint motor speed'], ['stop', 'Stop'],
       ['reverse', 'Reverse'], ['push', 'Push'], ['spawn', 'Spawn'], ['moveBy', 'Move by'], ['moveTo', 'Move to'],
       ['rotateBy', 'Rotate by'], ['rotateTo', 'Rotate to'], ['scaleTo', 'Scale to'], ['scaleBy', 'Scale by'], ['cancelQueuedByLabel', 'Cancel queued by label'], ['runPreset', 'Run preset'],
       ['setVariable', 'Set variable'], ['changeVariable', 'Change variable'], ['appendVariable', 'Append to variable']];
@@ -1258,7 +1259,9 @@ export function createEditorUI(doc, state, assetHooks = {}) {
 
     /** Render leaf action fields once for both legacy actions and ordered sequences. */
     function actionEditor(panel, rule, current, edit) {
-      select(panel, 'Then', actions, rule.then.kind, kind => edit({ then: kind === 'spawn' ? api.makeSpawnAction(node)
+      select(panel, 'Then', actions, rule.then.kind, kind => edit({ then: kind === 'cameraFollow' ? copyCameraAction({kind,nodeId:node.id})
+        : CAMERA_ACTIONS.includes(kind) ? copyCameraAction({kind})
+        : kind === 'spawn' ? api.makeSpawnAction(node)
         : kind === 'setServoSpeed' ? setServoSpeedAction(120)
         : kind === 'setServoStrength' ? setServoStrengthAction(360)
         : kind === 'setServoTarget' ? setServoTargetAction({x:700,y:300})
@@ -1275,7 +1278,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         : kind === 'changeColor' ? { kind, color: node.shape?.color ?? '#000000' } : { kind } }));
       // Blank editor text removes the selector, preserving legacy owner behavior.
       // Keep a not-yet-filled selector kind in the control, not in project data.
-      if (rule.then && !['setJointMotorSpeed','setServoTarget','setServoSpeed','setServoStrength'].includes(rule.then.kind)) {
+      if (rule.then && !CAMERA_ACTIONS.includes(rule.then.kind) && !['setJointMotorSpeed','setServoTarget','setServoSpeed','setServoStrength'].includes(rule.then.kind)) {
         let targetKind = rule.then.target?.kind ?? 'name';
         select(panel, 'Target matching', [['name', 'Exact node name'], ['tag', 'Node tag']], targetKind, kind => {
           targetKind = kind;
@@ -1286,6 +1289,40 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           const { target, ...then } = current().then;
           edit({ then: value === '' ? then : { ...then, target: { kind: targetKind, value } } });
         }, panel);
+      }
+      if (CAMERA_ACTIONS.includes(rule.then.kind)) {
+        // Camera leaves address one project channel, not a fanout of node owners.
+        const change=patch=> {
+          try { return edit({then:copyCameraAction({...current().then,...patch})}); }
+          catch { return false; }
+        };
+        const kind=rule.then.kind;
+        if(kind==='cameraFollow') select(panel,'Camera follow node',
+          api.listNodes().map(({node})=>[node.id,node.name]),rule.then.nodeId,nodeId=>change({nodeId}));
+        if(['cameraZoomTo','cameraMoveTo'].includes(kind)) {
+          field('Camera duration seconds','number',rule.then.duration ?? 0,duration=>change({duration}),panel);
+          select(panel,'Camera easing',CAMERA_EASINGS.map(value=>[value,value]),rule.then.easing ?? 'linear',easing=>change({easing}));
+        }
+        if(kind==='cameraZoomTo') field('Camera zoom','number',rule.then.zoom,zoom=>change({zoom}),panel);
+        if(['cameraMoveTo','cameraSetOffset'].includes(kind)) for(const axis of ['x','y']) {
+          field('Camera '+(kind==='cameraSetOffset' ? 'offset ' : 'point ')+axis.toUpperCase(),
+            'number',rule.then[axis],value=>change({[axis]:value}),panel);
+        }
+        if(kind==='cameraShake') for(const key of ['strength','duration']) {
+          // Empty optional values retain the authored camera shake defaults.
+          select(panel,'Shake '+key+' source',[['authored','Authored setting'],['override','Override']],
+            rule.then[key]===undefined ? 'authored' : 'override',value=> {
+              const action={...current().then};
+              if(value==='authored') delete action[key]; else action[key]=readCameraConfig(api.root).shake[key];
+              edit({then:copyCameraAction(action)});
+            });
+          if(rule.then[key]!==undefined) field('Camera shake '+key,'number',rule.then[key],value=>change({[key]:value}),panel);
+        }
+        const help=doc.createElement('p');
+        help.textContent='Camera actions change the disposable play camera, never the authored view. Missing follow targets spend this event without retrying. Move to releases follow. Zoom pivots on the camera center.';
+        const code=doc.createElement('pre');
+        code.textContent='executeCameraAction(world, '+JSON.stringify(rule.then)+');';
+        panel.append(help,code);
       }
       if (['setServoSpeed','setServoStrength'].includes(rule.then.kind)) {
         // Both controls build the same validated leaf used by code and presets.
@@ -2200,4 +2237,4 @@ export function drawMassCenter(ctx,node,matrix,view) {
   ctx.save(); ctx.strokeStyle='#83f6ef'; ctx.lineWidth=2; ctx.beginPath();
   ctx.moveTo(p.x-7,p.y); ctx.lineTo(p.x+7,p.y);
   ctx.moveTo(p.x,p.y-7); ctx.lineTo(p.x,p.y+7); ctx.stroke(); ctx.restore();
-}
+          }
