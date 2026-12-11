@@ -1,3 +1,4 @@
+import { connectSleep, isSleeping } from './sleep.js';
 import { angularPivot, rotateAboutMassCenter, usesMassCenter } from './mass-properties.js';
 import { composeWorldTransform } from './transform.js';
 import { momentOfInertia, applyContactSpin } from './systems/collision.js';
@@ -275,6 +276,7 @@ function local(row,x,y) {
 
 /** Physics mass belongs to the whole node. Singular parents are immovable. */
 function mass(row) {
+  if (isSleeping(row.node)) return Infinity;
   const p = row.node?.behaviors?.physics;
   const value = p?.mass ?? 1;
   return p?.kind === 'physics' && Number.isFinite(value) && value > 0 && local(row,0,0) ? value : Infinity;
@@ -348,6 +350,8 @@ export function applyJointForces(world,dt) {
   if (!world.joints?.length || !(dt > 0) || !Number.isFinite(dt)) return;
   const {map,active} = live(world);
   for (const j of active) {
+    // Bindings already reject retired identities. Wake before computing shares.
+    connectSleep(attachment(j.a,map)?.node,attachment(j.b,map)?.node,j.motorEnabled === true);
     if (j.kind === 'HINGE' && j.motorEnabled === true) {
       driveHinge(world,j,dt);
       continue;
