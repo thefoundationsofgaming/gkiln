@@ -189,6 +189,8 @@ export function collisionShape(node, m) {
  * @returns {object[]} Geometry in stable authored part order.
  */
 export function collisionShapes(node,m) {
+  // Render-only nodes never enter broad phase, even after direct data edits.
+  if (node.kind === 'text' || node.shape?.kind === 'text') return [];
   const parts = copyCollisionParts(node.collisionParts);
   if (!parts?.length) return node.shape?.kind === 'rect' || node.shape?.kind === 'circle'
     ? [collisionShape(node,m)] : [];
@@ -721,7 +723,7 @@ function localVector(parent,x,y) {
   const [a,b,c,d] = parent, determinant = a*d-b*c;
   return determinant ? [(d*x-c*y)/determinant,(a*y-b*x)/determinant] : null;
 }
-const body = entry => entry.node.behaviors?.physics?.kind === 'physics'
+const body = entry => entry.node.kind !== 'text' && entry.node.shape?.kind !== 'text' && entry.node.behaviors?.physics?.kind === 'physics'
   && localVector(entry.parent,0,0) ? entry.node.behaviors.physics : null;
 
 /** Sleeping geometry stays present, but only awake sides accept response. */
