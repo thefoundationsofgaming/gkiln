@@ -23,6 +23,7 @@
   </main>
   <script type="module">
     import { updateAnimations } from '../src/animation.js';
+    import { preparePlayerData } from '../src/player-data.js';
     import { bindUIInput } from '../src/text-ui.js';
     import { bindPlayZoom } from './js/play-camera-controls.js';
     import { Node } from '../src/node.js?b=2026-12-07';
@@ -102,6 +103,7 @@
         let keys = createKeyState();
         const loop = createLoop({
       fixedStep: 1 / 60,
+          beforeUpdate() { preparePlayerData(world,{report:message=>{status.textContent=message;console.error(message);}}); },
           update(dt) {
             movePreview(world, dt);
             // Use a snapshot of post-movement contacts, just like editor play.
