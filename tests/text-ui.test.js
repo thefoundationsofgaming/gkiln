@@ -192,7 +192,7 @@ class Element {
   getAttribute(key) { return this.attrs[key]; }
   get valueAsNumber() { return this.value === '' ? NaN : Number(this.value); }
   addEventListener(type, fn) { (this.events[type] ??= []).push(fn); }
-  emit(type, event = {}) { const e = { button: 0, pointerId: 1, detail: 0, target: this, preventDefault() {}, ...event }; for (const fn of this.events[type] ?? []) fn(e); }
+  emit(type, event = {}) { let stopped=false; const e = { button: 0, pointerId: 1, detail: 0, target: this, preventDefault() {}, stopImmediatePropagation(){stopped=true;}, ...event }; for (const fn of this.events[type] ?? []) {fn(e);if(stopped)break;} }
   all() { return this.children.filter(n => typeof n === 'object').flatMap(n => [n, ...n.all()]); }
   matches(selector) { return selector[0] === '#' ? this.id === selector.slice(1)
     : selector === '[data-tool]' ? !!this.dataset.tool : selector === '[data-shape]' ? !!this.dataset.shape
