@@ -306,7 +306,7 @@ export function deserializeScene(json, nodeFactory) {
   // Missing or stale ids leave older projects and deleted targets unfollowed.
   setCameraTarget(root, project.cameraTargetId);
   // Preserve default-only live trees while exporting one complete authored config.
-  if (JSON.stringify(project.camera) !== JSON.stringify(readCameraConfig(root))) root.camera = readCameraConfig(project);
+  if (JSON.stringify(project.camera) !== JSON.stringify(readCameraConfig({}))) root.camera = readCameraConfig(project);
   if (project.assets.length) root.assets = listAssets(project);
   if (project.sounds.length) root.sounds = listSounds(project);
   return root;
