@@ -439,7 +439,7 @@ export function startMove(node, definition, owner = node) {
     return true;
   }
   // Immediate requests do not replace a glide or change position or velocity.
-  if (action.kind === 'dropThroughOneWay') return beginOneWayPass(node);
+  if (action.kind === 'dropThroughOneWay') { wakeBody(node,'drop through'); return beginOneWayPass(node); }
   const vector = node.transform[channel];
   const axes = channel === 'rotation' ? ['z'] : ['x', 'y'];
   const from = axes.map(axis => vector[axis]);
@@ -451,6 +451,7 @@ export function startMove(node, definition, owner = node) {
       : action.kind === 'scaleBy' ? [vector.x * action.x, vector.y * action.y]
       : [action.x, action.y];
   if (![...from, ...to].every(Number.isFinite)) return false;
+  wakeBody(node,'transform action');
   delete channels[channel];
   if (action.seconds === 0 && !action.loop) axes.forEach((axis, i) => { vector[axis] = to[i]; });
   else channels[channel] = { segmentId: nextSegmentId++, axes, from, to, seconds: action.seconds,
