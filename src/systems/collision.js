@@ -659,7 +659,10 @@ function respondTraction(a,b,hit,velocity,dt) {
  * L = sum(1/m), H = sum(c*c/I). Linear impulse P = -d/L and rolling
  * couple impulse Q = d/H give dvA = t*P/mA, dvB = -t*P/mB,
  * domegaA = cA*Q/IA, domegaB = -cB*Q/IB. Thus du = -d and dz = d:
- * rolling slows but tangential contact slip u+z is unchanged. A single ordinary
+ * rolling slows but tangential contact slip u+z is unchanged outside the
+ * numerical settling band. When both modes are at most 1e-8 units/second and
+ * rho*dt covers both, finish du=-u and dz=-z together, reducing residual slip
+ * to zero. Pure sliding still fails the pre-existing-match gate. A single ordinary
  * traction impulse would instead CREATE slip while braking a no-slip wheel.
  * Each relative kinetic-mode energy decreases since abs(d) <= abs(u),abs(z).
  * Equal opposite linear impulses conserve pair linear momentum for two dynamic
@@ -722,10 +725,14 @@ function respondRollingTraction(a,b,hit,velocity,dt) {
     // Exact rest for an isolated, node-owned roll on a stationary surface.
     // Measured displacement has roundoff; do not preserve it as endless Drift.
     // Never erase appreciable normal motion, parent carry or surface drive.
-    if (settling && !other.inverseMass && other.p?.spin === undefined
+    if (settling && !other.inverseMass && (other.p?.spin ?? 0) === 0
         && velocity.get(other.entry.node).every(value=>value === 0)
         && Math.hypot(a*vx+c*vy,b*vx+d*vy) <= 1e-8
-        && Math.abs(spin*e.c) <= 1e-8) { vx = 0; vy = 0; spin = 0; }
+        && Math.abs(spin*e.c) <= 1e-8) {
+      delta[0] = -(a*(old?.vx ?? 0)+c*(old?.vy ?? 0));
+      delta[1] = -(b*(old?.vx ?? 0)+d*(old?.vy ?? 0));
+      vx = 0; vy = 0; spin = 0;
+    }
     if (![vx,vy,spin].every(Number.isFinite)) return;
     changes.push({e,delta,vx,vy,spin});
   }
