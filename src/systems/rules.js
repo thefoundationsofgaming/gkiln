@@ -217,10 +217,15 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
     }
     // Local captured keys are resolved only through this birth's allocation map.
     const names = new Set([...(world.joints ?? []),...pending.flatMap(p => p.joints)].map(j => j.name));
+    // Preserve the established root-id:index:name namespace and colon collision rule.
+    // Empty names stay empty, so spawning never makes an unnamed joint addressable.
+    const jointNames = new Map();
     const joints = recipes.map((j,index) => {
+      if (!j.name?.trim()) return {...j,a:{...j.a,nodeId:ids.get(j.a.nodeId)},b:{...j.b,nodeId:ids.get(j.b.nodeId)}};
       let name = fresh.get(then.template)+':'+index+':'+j.name;
       while (names.has(name)) name += ':';
       names.add(name);
+      jointNames.set(j.name,name);
       return {...j,name,a:{...j.a,nodeId:ids.get(j.a.nodeId)},b:{...j.b,nodeId:ids.get(j.b.nodeId)}};
     });
     function build(data) {
@@ -238,6 +243,12 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
       // Detach nested plain data so each birth owns its servo target, too.
       node.behaviors = Object.fromEntries(data.behaviors.map(b => [b.kind, { ...JSON.parse(JSON.stringify(b)), ...(ids.has(b.target) && { target: ids.get(b.target) }) }]));
       node.rules = JSON.parse(JSON.stringify(data.rules));
+      // Remap only this recipe's internal joint references. Nested spawn templates
+      // own their own namespaces and must not be traversed at this birth.
+      for (const rule of node.rules) for (const action of actionEntries(rule.then)) {
+        if (action.kind === 'setJointMotorSpeed' && jointNames.has(action.jointName))
+          action.jointName = jointNames.get(action.jointName);
+      }
       for (const { when } of node.rules) if (ids.has(when.target)) when.target = ids.get(when.target);
       for (const child of data.children) node.addChild(build(child));
       return node;
