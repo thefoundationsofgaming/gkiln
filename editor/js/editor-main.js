@@ -434,7 +434,6 @@ playButton?.addEventListener('click', () => {
       disarmKeys = armKeys(preview, update => { keys = update(keys); });
       disarmZoom = bindPlayZoom(surface, preview, () => loop.isPaused());
       firstPlayFrame = true;
-      rollingProofSeconds = 0; rollingProofFrames.length = 0;
       // Resume in the click gesture. Hold the first simulation frame until ready.
       audioPending = true;
       audio.unlock().catch(error => report('Audio unavailable: ' + error.message))
@@ -461,32 +460,6 @@ playButton?.addEventListener('click', () => {
   report(playing ? 'Playing a preview.' : 'Editing the original world.');
 });
 
-
-/**
- * Temporary acceptance observer. Reads only the actual disposable preview after
- * rules. Samples use play seconds and real body state, not a separate simulation.
- * Removed after the panel-authored coast and absent-field contrast are checked.
- */
-let rollingProofSeconds = 0;
-const rollingProofFrames = [];
-function observeRollingPreview(dt) {
-  rollingProofSeconds += dt;
-  const nodes = [];
-  function visit(n) {
-    if (n.behaviors?.physics) nodes.push({name:n.name,x:n.transform.position.x,
-      y:n.transform.position.y,angle:n.transform.rotation.z,
-      vx:n.behaviors.drift?.vx ?? 0,vy:n.behaviors.drift?.vy ?? 0,
-      spin:n.behaviors.physics.spin ?? 0,rollingResistance:n.behaviors.physics.rollingResistance});
-    for (const child of n.children) visit(child);
-  }
-  visit(preview);
-  if (rollingProofFrames.length < 3600) rollingProofFrames.push({t:rollingProofSeconds,dt,nodes});
-}
-globalThis.gkilnRollingProof = Object.freeze({inspect() {
-  return {playing:!!preview,frames:structuredClone(rollingProofFrames),
-    project:preview ? serializeScene(preview) : null};
-}});
-
 const loop = createLoop({
   update(dt) {
     if (!preview || audioPending) return;
@@ -497,7 +470,6 @@ const loop = createLoop({
     keys = consumeTaps(keys);
     firstPlayFrame = false;
     renderer.updatePlay(preview, dt);
-    observeRollingPreview(dt);
   },
   draw() {
     // Draw the overlay last so selection is legible above every shape.
