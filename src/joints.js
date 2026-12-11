@@ -18,6 +18,27 @@ export const JOINT_CORRECTION = 0.8;
 export const DEFAULT_MOTOR_STRENGTH = 2*Math.PI;
 /** Slider acceleration uses world units per second squared, without angle conversion. */
 export const DEFAULT_SLIDER_MOTOR_STRENGTH = 360;
+/** Approach speeds at or below this band stop instead of reflecting.
+ * Units follow the constrained coordinate: radians/s for hinges, world units/s
+ * for sliders. This is numerical settling, not sleep or a saved solver flag.
+ */
+export const LIMIT_BOUNCE_THRESHOLD = 1e-8;
+
+/**
+ * Return the extra cancellation needed for restitution at a projected stop.
+ * For a free constrained mode vAfter=-e*vBefore, so |vAfter|<=|vBefore|
+ * and EAfter=e*e*EBefore<=EBefore for 0<=e<=1. External motors and loads
+ * can add work between impacts; decay is not a promise about powered systems.
+ * Locked equal bounds have no free direction in which to rebound.
+ * @param {object} j Validated hinge or slider. @param {number} speed Approach.
+ * @param {boolean} locked Whether both bounds lock the coordinate.
+ * @returns {number} Additional relative velocity cancellation, or exact zero.
+ */
+function stopRebound(j,speed,locked) {
+  return j.limitBounce > 0 && !locked && Math.abs(speed) > LIMIT_BOUNCE_THRESHOLD
+    ? speed*j.limitBounce : 0;
+}
+
 const bindings = new WeakMap();
 const identity = [1,0,0,1,0,0];
 const finite = n => Number.isFinite(n) && n >= 0;
@@ -51,6 +72,10 @@ export function copyJoints(value) {
     if (!a.nodeId && !b.nodeId) throw new TypeError('A joint needs at least one node endpoint.');
     const stiffness = j.stiffness ?? 30, damping = j.damping ?? 6;
     if (!finite(stiffness) || !finite(damping)) throw new TypeError('Joint stiffness and damping must be finite and nonnegative.');
+    if ((j.kind === 'HINGE' || j.kind === 'SLIDER') && j.limitBounce !== undefined
+        && !(Number.isFinite(j.limitBounce) && j.limitBounce >= 0 && j.limitBounce <= 1)) {
+      throw new TypeError('Joint limitBounce must be a finite fraction from 0 to 1.');
+    }
     if (j.kind === 'HINGE') {
       const {minAngle,maxAngle,referenceAngle,motorEnabled,motorSpeed,motorStrength} = j;
       if ((motorEnabled !== undefined && typeof motorEnabled !== 'boolean')
@@ -66,6 +91,7 @@ export function copyJoints(value) {
       return {...(j.name !== undefined && {name:j.name}),kind:j.kind,a,b,
         ...(minAngle !== undefined && {minAngle}), ...(maxAngle !== undefined && {maxAngle}),
         ...(referenceAngle !== undefined && {referenceAngle}),
+        ...(j.limitBounce !== undefined && {limitBounce:j.limitBounce}),
         ...(motorEnabled !== undefined && {motorEnabled}),
         ...(motorSpeed !== undefined && {motorSpeed}),
         ...(motorStrength !== undefined && {motorStrength})};
@@ -90,6 +116,7 @@ export function copyJoints(value) {
       }
       return {...(j.name !== undefined && {name:j.name}),kind:j.kind,mode,a,b,axis:{x:axis.x,y:axis.y},
         ...(minTravel !== undefined && {minTravel}), ...(maxTravel !== undefined && {maxTravel}),
+        ...(j.limitBounce !== undefined && {limitBounce:j.limitBounce}),
         ...(motorEnabled !== undefined && {motorEnabled}),
         ...(motorSpeed !== undefined && {motorSpeed}),
         ...(motorStrength !== undefined && {motorStrength}),
@@ -448,7 +475,8 @@ function driveSlider(world,j,dt) {
  * Project one slider visit, recomposing after each authored constraint. Rigid
  * transverse error uses the distance solver's 80 percent correction; springs
  * keep their transverse freedom. Stops clamp signed B-minus-A world travel in
- * the same eight-iteration pass, with inverse-mass sharing and no restitution.
+ * the same eight-iteration pass, with inverse-mass sharing. Optional limitBounce
+ * reflects approach only; absent and zero preserve dead stops exactly.
  * Only outward axial Drift is removed at a stop; inward motion remains free.
  * Collision follows this pass and can leave residual error at either constraint.
  * @param {object} world Live root. @param {object} j Validated slider record.
@@ -469,8 +497,11 @@ function projectSlider(world,j) {
   const av=velocity(a,map), bv=velocity(b,map), vx=bv[0]-av[0], vy=bv[1]-av[1];
   const perpendicular=j.mode === 'RIGID' ? vx*nx+vy*ny : 0;
   const along=vx*axis.x+vy*axis.y;
-  const outward=(travel <= (j.minTravel ?? -Infinity) && along < 0)
+  let outward=(travel <= (j.minTravel ?? -Infinity) && along < 0)
     || (travel >= (j.maxTravel ?? Infinity) && along > 0) ? along : 0;
+  // Keep the old arithmetic path exactly when absent or zero.
+  // Projection changes position and velocity now, never a deferred impulse.
+  if (j.limitBounce > 0) outward+=stopRebound(j,outward,j.minTravel === j.maxTravel);
   const kx=nx*perpendicular+axis.x*outward, ky=ny*perpendicular+axis.y*outward;
   if (wa) kick(a,kx*wa,ky*wa);
   if (wb) kick(b,-kx*wb,-ky*wb);
@@ -530,10 +561,12 @@ function inverseMoment(row) {
 /**
  * Clamp relative turn from the authored pose, with inverse-inertia sharing.
  * Equal bounds deliberately lock. Only outward relative spin is cancelled; a
- * static endpoint absorbs the whole reaction. Stops outrank motors; no restitution.
+ * static endpoint absorbs the whole reaction. Optional limitBounce reflects
+ * approach during projection, with inverse-inertia sharing. Pre-motor gating
+ * remains a dead stop. Equal bounds lock, even with authored restitution.
  * @param {object} world Live root. @param {object} j Validated radians record.
  */
-function limitHinge(world,j) {
+function limitHinge(world,j,rebound=true) {
   if (j.minAngle === undefined && j.maxAngle === undefined) return;
   const map=entries(world),a=attachment(j.a,map),b=attachment(j.b,map);
   const ia=inverseMoment(a),ib=inverseMoment(b),scale=Math.max(ia,ib);
@@ -549,9 +582,12 @@ function limitHinge(world,j) {
     const r=map.get(n.id),p=n.behaviors?.physics;
     return sum+(p?.angularResponse === true ? (p.spin ?? 0)*turnSign(r) : 0);
   },0);
-  const outward=spin(b)-spin(a);
+  let outward=spin(b)-spin(a);
   if ((angle <= (j.minAngle ?? -Infinity) && outward < 0)
       || (angle >= (j.maxAngle ?? Infinity) && outward > 0)) {
+    // Motor gating calls with rebound=false: new motor work at an existing
+    // stop is held as before. Only projection reflects arriving approach speed.
+    if (rebound && j.limitBounce > 0) outward+=stopRebound(j,outward,j.minAngle === j.maxAngle);
     if (wa) a.node.behaviors.physics.spin=(a.node.behaviors.physics.spin ?? 0)+outward*wa*turnSign(a);
     if (wb) b.node.behaviors.physics.spin=(b.node.behaviors.physics.spin ?? 0)-outward*wb*turnSign(b);
   }
@@ -585,7 +621,7 @@ function driveHinge(world,j,dt) {
   if (wb) b.node.behaviors.physics.spin=(b.node.behaviors.physics.spin ?? 0)+change*wb*turnSign(b);
   // Cancel outward drive before integration too, avoiding repeated bound overshoot.
   // Post-movement stops still run after anchor torque; collision remains last.
-  limitHinge(world,j);
+  limitHinge(world,j,false);
 }
 
 /**
