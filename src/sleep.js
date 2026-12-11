@@ -7,7 +7,65 @@ import { composeWorldTransform } from './transform.js';
  * Boolean true is shorthand; false and absence preserve the old numerical path.
  */
 export const SLEEP_DEFAULTS = Object.freeze({enabled:true,linearThreshold:0.01,angularThreshold:0.001,seconds:0.5});
-const states = new WeakMap(), frames = new WeakMap();
+const states = new WeakMap(), frames = new WeakMap(), owners = new WeakMap();
+let jointEdges = () => [];
+
+/**
+ * Install the joint solver's identity-aware reader without a module cycle.
+ * The reader uses the movement pass index, never a second scene traversal.
+ * It must return current live endpoint objects and motor gates, not saved IDs.
+ * @param {Function} reader Runtime-only joint edge reader.
+ */
+export function registerSleepJoints(reader) { jointEdges=reader; }
+const dynamic = node => node?.behaviors?.physics?.kind === 'physics';
+const samePair = (pair,a,b) => pair[0]===a && pair[1]===b || pair[0]===b && pair[1]===a;
+
+/**
+ * Rebuild adjacency from today's joints and the latest admitted resting
+ * contacts. No island ID is stored on a node. Insertion order is deterministic.
+ * Static endpoints never bridge dynamic bodies. Missing policy still bridges.
+ * @param {object} f Current runtime frame. @returns {Map} Dynamic adjacency.
+ */
+function graph(f) {
+  const result=new Map();
+  function edge(a,b) {
+    if (!dynamic(a) || !dynamic(b) || a===b || !f.present.has(a) || !f.present.has(b)) return;
+    if (!result.has(a)) result.set(a,new Set());
+    if (!result.has(b)) result.set(b,new Set());
+    result.get(a).add(b);result.get(b).add(a);
+  }
+  for (const [a,b] of jointEdges(f.world,f.index)) edge(a,b);
+  for (const [a,b] of f.resting) edge(a,b);
+  return result;
+}
+function component(node,edges) {
+  const found=new Set([node]),queue=[node];
+  for (let i=0;i<queue.length;i++) for (const next of edges.get(queue[i]) ?? []) {
+    if (!found.has(next)) {found.add(next);queue.push(next);}
+  }
+  return queue;
+}
+function wakeOne(node,reason,reset=true) {
+  const s=states.get(node);
+  if (s) {s.asleep=false;if(reset)s.rest=0;s.reason=reason;s.woken=true;}
+}
+
+/**
+ * Membership can split or merge without discarding earned personal windows.
+ * Mixed awake/sleep groups become wholly awake before any response shares.
+ * Only explicit wakes reset all members; waiting for a peer retains rest.
+ */
+function reconcile(f) {
+  const edges=graph(f),seen=new Set();
+  for (const node of edges.keys()) {
+    if (seen.has(node)) continue;
+    const group=component(node,edges);group.forEach(n=>seen.add(n));
+    if (group.some(n=>!isSleeping(n))) for (const n of group) {
+      if (isSleeping(n)) wakeOne(n,'island awaiting rest',false);
+    }
+  }
+  return edges;
+}
 
 /** Validate authoring data atomically and retain optional absence exactly. */
 export function copySleep(value) {
@@ -29,15 +87,15 @@ export function readSleepState(node) {
 
 /** Lossless wake: never clear Drift, spin, glides or transform on this path. */
 export function wakeBody(node,reason='write') {
-  const s=states.get(node);
-  if (s) { s.asleep=false; s.rest=0; s.reason=reason; s.woken=true; }
+  const f=owners.get(node);
+  for (const member of f ? component(node,graph(f)) : [node]) wakeOne(member,reason);
 }
 export const isSleeping = node => states.get(node)?.asleep === true;
 
 /** Fresh play on a reused root has the same awake start as project loading. */
 export function resetSleep(world) {
   frames.delete(world);
-  function visit(node){states.delete(node);node.children.forEach(visit);}
+  function visit(node){states.delete(node);owners.delete(node);node.children.forEach(visit);}
   visit(world);
 }
 
@@ -80,26 +138,31 @@ function driving(node,hasGlide) {
  */
 export function beginSleepFrame(world,dt,hasGlide=()=>false) {
   const previous=frames.get(world), rows=[],present=new Set(),activeNodes=new Set();
+  const f={world,rows,dt,integrated:0,skipped:0,contacts:[],activeNodes,
+    previous:previous?.contacts ?? [],resting:previous?.resting ?? [],present,index:new Map()};
+  // Collect write wakes until the existing traversal has indexed every peer.
+  // This adds no second scene walk and never integrates a partly awake island.
+  const pending=[];frames.set(world,f);
   function visit(node,parent,owner) {
-    present.add(node);
+    present.add(node);f.index.set(node.id,node);owners.set(node,f);
     if (driving(node,hasGlide)) activeNodes.add(node);
     const policy=copySleep(node.behaviors?.physics?.sleep);
     if (policy && policy.enabled) {
       let s=states.get(node);
       if (!s) {s={asleep:false,rest:0,reason:'new',woken:false};states.set(node,s);}
       const signature=stamp(node);
-      if (s.signature !== undefined && (signature!==s.signature || s.parent!==owner)) wakeBody(node,'motion or parenting write');
+      if (s.signature !== undefined && (signature!==s.signature || s.parent!==owner)) pending.push([node,'motion or parenting write']);
       s.parent=owner; s.start={...node.transform.position}; s.angle=node.transform.rotation.z;
       s.policy=policy; s.active=driving(node,hasGlide); s.woken=false;
-      if (s.active) wakeBody(node,'active drive');
+      if (s.active) pending.push([node,'active drive']);
       rows.push({node,parent,s});
     } else { states.delete(node); }
     const matrix=composeWorldTransform(parent,node.transform);
     for (const child of node.children) visit(child,matrix,node);
   }
   visit(world,[1,0,0,1,0,0],null);
-  const f={rows,dt,integrated:0,skipped:0,contacts:[],activeNodes,previous:previous?.contacts ?? []};
-  frames.set(world,f);
+  for(const [node,reason] of pending)wakeBody(node,reason);
+  reconcile(f);
   const byNode=new Map(rows.map(r=>[r.node,r]));
   for (const [a,b] of f.previous) for (const [m,n] of [[a,b],[b,a]]) {
     const r=byNode.get(m), other=byNode.get(n);
@@ -129,15 +192,16 @@ export function touchSleep(world,a,b,velocity) {
 }
 
 /**
- * Live joint endpoint identities are supplied by the joint solver, not IDs.
- * An awake dynamic endpoint or enabled motor prevents its partner sleeping.
- * Static world anchors do not count as awake bodies. No island merge is used.
+ * Called before joint force shares, after all current endpoints are indexed.
+ * Awake peers inside an island no longer veto each other's personal windows.
+ * Motors still veto the whole island, including a world-anchored motor.
  */
 export function connectSleep(a,b,motor=false) {
-  for (const [m,n] of [[a,b],[b,a]]) {
-    if (motor || m?.behaviors?.physics && !isSleeping(m)) {
-      const s=states.get(n); if(s) {s.active=true;wakeBody(n,'awake joint or motor');}
-    }
+  const f=owners.get(a) ?? owners.get(b);
+  if (f) reconcile(f);
+  if (motor) for (const n of [a,b]) {
+    const s=states.get(n);if(s)s.active=true;
+    wakeBody(n,'joint motor');
   }
 }
 
@@ -147,7 +211,7 @@ export function connectSleep(a,b,motor=false) {
  * flag. Relative local travel excludes parent carry, while speed uses the full
  * parent linear transform. No pose snap and no hidden residual impulse exist.
  */
-export function finishSleepFrame(world) {
+export function finishSleepFrame(world,finalContacts=[]) {
   const f=frames.get(world); if (!f) return;
   for (const {node,parent,s} of f.rows) {
     const p=node.transform.position, dx=p.x-s.start.x,dy=p.y-s.start.y;
@@ -158,9 +222,27 @@ export function finishSleepFrame(world) {
         && Math.abs(node.behaviors?.physics?.spin ?? 0)<s.policy.angularThreshold
         && travel<s.policy.linearThreshold && angular<s.policy.angularThreshold;
       s.rest=quiet?s.rest+f.dt:0;
-      if (s.rest+1e-12>=s.policy.seconds) {s.asleep=true;s.reason='settled';}
+      s.qualified=quiet;
     }
     s.signature=stamp(node);
+  }
+  // Only solid contacts still present at the end of two consecutive passes
+  // qualify. A swept bounce that departs this pass is never a resting edge.
+  f.resting=f.contacts.filter(([a,b])=>f.previous.some(pair=>samePair(pair,a,b))
+    && finalContacts.some(pair=>samePair(pair,a,b))
+    && !a.behaviors?.physics?.sensor && !b.behaviors?.physics?.sensor);
+  const edges=reconcile(f),seen=new Set();
+  for (const {node} of f.rows) {
+    if(seen.has(node))continue;
+    const group=component(node,edges);group.forEach(n=>seen.add(n));
+    const canSleep=group.every(n=>{
+      const s=states.get(n);
+      return s && (isSleeping(n) || s.qualified && s.rest+1e-12>=s.policy.seconds);
+    });
+    for(const n of group) {
+      const s=states.get(n);if(!s)continue;
+      s.asleep=!!canSleep;if(canSleep)s.reason='island settled';
+    }
   }
   f.poses=new Map(f.contacts.flatMap(pair=>pair.map(node=>[node,JSON.stringify(node.transform)])));
 }
