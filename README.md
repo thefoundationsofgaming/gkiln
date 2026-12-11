@@ -6005,3 +6005,115 @@ slots are browser runtime state, never serialized into the project or export.
 The existing root identity and rule recipes are authored data, not player saves.
 The shell layout/theme, system pass order and zero-dependency law are unchanged.
 Gamepad and touch are next in the ruled completion arc, then sharing.
+
+
+## Play with a controller or a finger
+
+December 11, 2026. gKILN now has two more input doors in the existing Rules
+dock. These are building blocks, not a built-in player controller. No virtual
+joystick or d-pad is placed on a phone. There is no synthesized tap gesture.
+
+### A controller button can start a jump
+
+Select the node your game moves. In Rules, add a rule and choose Gamepad button
+under When. Choose 0 A in Gamepad button, then choose Push and set the velocity
+your game needs, for example X 0 and Y -240. That recipe can be a jump in a
+game with downward gravity. The engine does not know what a jump is; grounding
+conditions and the meaning of that motion belong to your game. Gamepad release
+is a separate trigger for a sampled down-to-up crossing. Holding the button
+does not repeatedly fire the press recipe.
+
+Connect a standard-mapping controller and interact with the page if the browser
+has not exposed it yet. The lowest browser index among connected standard pads
+is the one used. Buttons show friendly standard names but save their indices.
+The Console dock displays the connected pad, buttons and axes during Play.
+Disconnect is safe; reconnect resumes against a neutral sample. There is no
+multi-pad support in this leg and browsers may reorder device indices.
+
+### A stick threshold can start walking
+
+Add Gamepad axis, choose 0 Left stick X, Positive and a threshold of 0.5. Choose
+Push with the motion your game uses for walking right. A separate Negative
+trigger on the same axis can start leftward motion. Axis events are crossings,
+not held-motion updates: returning to center does not automatically stop a
+previous Push. Compose stopping or continuous proportional movement in code
+from raw sampled axes when that is the behavior your game needs. This keeps
+the engine free of hidden walking semantics. The threshold is the dead zone.
+There is no hysteresis, so a drifting stick that crosses back and forth fires
+again on each outward crossing.
+
+### Make a node touchable on a phone
+
+Select a rectangle or circle, add Touch begin, and choose that node in Touch
+target. Choose any ordinary action, such as Change color. Its hit area follows
+the complete parent chain, rotation and scale. Text uses its measured editor
+pick rectangle; a tilemap uses its grid rectangle. A node without geometry
+has no hit area. Choose Screen instead when the whole play surface should
+receive begin events. Touch end is separate. It belongs to the nodes hit at
+begin even when a finger has drifted elsewhere before release. Cancel also
+ends the touch. Multiple fingers have separate identities and fire separately.
+There is no automatic tap or swipe interpretation.
+
+### Copy a finger position into variables
+
+Create two numeric variables, such as touchX and touchY. On Touch begin, choose
+Copy touch position to variables. Choose World units or Canvas pixels and the
+two destinations. Screen means canvas pixels after browser layout scaling,
+not browser client coordinates. World means the position through the active
+Play camera, not the selected node's parent-local coordinates. Both values
+copy together. The simple action reads the most recent sampled touch. For
+per-finger data use code. If the camera cannot produce a finite world position,
+a world copy consumes that event and writes neither destination. A failed
+condition or missing numeric destination likewise does not create a retry.
+
+UI buttons already work on touch. Existing UI button clicked rules need no
+changes: pointer down and up on the same visible button produce one event,
+not an extra compatibility click. During Play the canvas prevents browser
+scroll, zoom and selection; normal browser touch behavior stays on the editor
+chrome. Stop restores authored state and the canvas's earlier styles. In-place,
+New tab and Fullscreen Play share these input primitives.
+
+### The same input doors in code
+
+The module src/input.js contains the exact APIs used by the editor. A host
+starts a disposable input session, attaches its play canvas and samples once
+in the existing loop's beforeUpdate hook. Do not poll again inside individual
+rules. All siblings should see the same input snapshot.
+
+```js
+import { startInput, bindTouchInput, sampleInput, readInput,
+  inputTriggerEvents, copyTouchToVariables } from './src/input.js';
+
+const stopInput = startInput(world);
+const disarmTouch = bindTouchInput(canvas, world, () => playing);
+// In the existing fixed-step loop: beforeUpdate() { sampleInput(world); }
+// Then run the usual movement, collision and rules passes in their order.
+const state = readInput(world);
+const connected = state.gamepad.connected;
+const leftX = state.gamepad.axes[0];
+const buttonA = state.gamepad.buttons[0]; // pressed, touched, value when connected
+const fingers = state.activeCount;
+const perFinger = state.touches; // pointerId, screen, world, begin targets
+const pressed = inputTriggerEvents(world, {kind:'gamepadButton', button:0});
+const released = inputTriggerEvents(world, {kind:'gamepadRelease', button:0});
+const axis = inputTriggerEvents(world,
+  {kind:'gamepadAxis', axis:0, threshold:0.5, direction:1});
+const began = inputTriggerEvents(world, {kind:'touchBegin', target:'screen'});
+const ended = inputTriggerEvents(world, {kind:'touchEnd', target:'screen'});
+copyTouchToVariables(world, 'world', 'touchX', 'touchY');
+// On Stop: disarmTouch(); stopInput();
+```
+
+readInput returns detached sampled data, including recent touch and per-step
+events. queueTouch, touchWorldPosition and hitTouchNodes expose the same
+coordinate and hit-testing primitives to code hosts. Headless text hit tests
+can inject textBounds metrics in startInput; browser binding uses Canvas font
+metrics. copyInputTrigger and copyTouchAction validate the same authored data
+as Rules. A recipe can use gamepadButton, gamepadRelease, gamepadAxis,
+touchBegin or touchEnd and copyTouchToVariables without a visual-only feature.
+
+Sampling is deterministic for identical snapshots and schedules. Keyboard taps
+and pointer begin/end edges are buffered between updates. A Gamepad API poll
+is only a snapshot: a physical press and release entirely between polls cannot
+be recovered. Physical controller hardware and real touchscreen/browser gesture
+behavior still deserve testing on the devices a creator intends to support.
