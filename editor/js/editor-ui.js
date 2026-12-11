@@ -250,7 +250,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     toggle.disabled = spacing.disabled = rotationStep.disabled = playing;
     const label = tool[0].toUpperCase() + tool.slice(1);
     status.textContent = label + ' | ' + (state.selectionNodes.length > 1 ? state.selectionNodes.length + ' selected' : state.selection ? state.selection.name || '(unnamed)' : 'No selection');
-    help.textContent = playing ? 'Stop the preview to edit.' : tools[tool] + ' Drag shapes in from Palette. Arrow keys nudge; Delete removes.';
+    help.textContent = playing ? 'Stop the preview to edit.' : tools[tool] + ' Drag shapes in from Assets. Arrow keys nudge; Delete removes.';
   }
   // Delegate through the mount scope so a new project removes old listeners.
   doc.addEventListener('click', e => {
@@ -275,7 +275,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       return parent.translate(position.x, position.y).rotate(rotation.z * 180 / Math.PI).scale(scale.x, scale.y);
     }
     const matrices = new Map([[state.root, local(new DOMMatrix(), state.root)]]);
-    return state.listNodes().map(row => {
+    const rows = state.listNodes().map(row => {
       const parent = matrices.get(row.parent);
       const matrix = local(parent, row.node);
       matrices.set(row.node, matrix);
@@ -289,9 +289,13 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       }
       return { ...row, parent, matrix, bounds };
     });
+    // The visibility mask is editor presentation only, never scene data.
+    return assetHooks.visible ? rows.filter(row => assetHooks.visible(row.node)) : rows;
   }
   function renderTree() {
     refreshTools();
+    // The shell shares these exact node references with viewport selection.
+    if (assetHooks.renderTree) { assetHooks.renderTree(); return; }
     tree.replaceChildren();
     for (const { node, depth } of state.listNodes()) {
       const row = doc.createElement('li');
@@ -461,7 +465,10 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     type.onchange = () => { start.type = type.value === 'string' ? 'text' : 'number'; start.value = type.value === 'string' ? '' : '0'; };
     button(panel, 'Add variable', () => state.createVariable(name.value,
       type.value === 'string' ? start.value : start.valueAsNumber, type.value));
-    inspector.parentElement.insertBefore(panel, inspector);
+    // Project logic has its own bottom dock; legacy embedders retain their host.
+    const logicProject = doc.querySelector('#logic-project');
+    if (logicProject) logicProject.append(panel);
+    else inspector.parentElement.insertBefore(panel, inspector);
     panel.disabled = playing;
   }
 
@@ -521,7 +528,10 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       if (!result.deleted) throw new Error(result.reason);
     });
     const help = doc.createElement('p'); help.textContent = 'Edit actions in a source rule below, then Create or Update. Load makes an explicit inline editing copy. Run preset rules keep shared identity. Referenced deletion and nesting are blocked.';
-    panel.append(help, receipt); inspector.parentElement.insertBefore(panel, inspector);
+    panel.append(help, receipt); // Project logic has its own bottom dock; legacy embedders retain their host.
+    const logicProject = doc.querySelector('#logic-project');
+    if (logicProject) logicProject.append(panel);
+    else inspector.parentElement.insertBefore(panel, inspector);
   }
 
   // Refresh computed diagnostics after accepted edits without remounting the
@@ -648,6 +658,8 @@ export function createEditorUI(doc, state, assetHooks = {}) {
   }
 
   function refresh() {
+    // Rebuild selected-node logic beside its project catalogs, not the inspector.
+    doc.querySelector('#logic-content')?.replaceChildren();
     massReadouts.length=0;
     renderPresetCatalog();
     renderAssets();
@@ -698,7 +710,10 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     layerHelp.textContent = 'Mutual permission is required. Empty means all. Unknown names interact with nothing. Code: state.addCollisionLayer(name); state.renameCollisionLayer(from,to); state.removeCollisionLayer(name); state.setCollisionFilter(node, {collisionLayer:"Default",collidesWithLayers:[]});';
     layerPanel.append(layerHelp); inspector.append(physicsPanel,layerPanel);
     const node = state.selection;
-    if (!node) { const note = doc.createElement('p'); note.textContent = 'Select a shape to edit it.'; inspector.append(note); return; }
+    if (!node) { const note = doc.createElement('p'); note.textContent = 'Select a shape to edit it.'; inspector.append(note);
+      const logic = doc.querySelector('#logic-content');
+      if (logic) { const hint = doc.createElement('p'); hint.textContent = 'Select a node to author its rules.'; logic.append(hint); }
+      assetHooks.layoutInspector?.(); return; }
     // Walls and sensors have the same body-level filter door as physics bodies.
     if (node.shape && ['rect','circle'].includes(node.shape.kind)) {
       const panel = doc.createElement('fieldset'), title = doc.createElement('legend');
@@ -873,6 +888,8 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       });
       renderRules(node, field);
     }
+    // Wrap the existing controls intact so their handlers and focus survive.
+    assetHooks.layoutInspector?.();
   }
   /**
    * Adapt the existing single-node logic panels to one atomic group API call.
@@ -1735,7 +1752,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       when: { kind: 'touch', target: 'anything' },
       then: { kind: 'changeColor', color: node.shape?.color ?? '#000000' },
     }));
-    inspector.append(section);
+    (doc.querySelector('#logic-content') ?? inspector).append(section);
   }
 
   palette.addEventListener('pointerdown', e => {
@@ -1974,7 +1991,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       playing = value;
       drag = null;
       // The canvas stays visible, but its pointer and keyboard handlers ignore play.
-      for (const panel of [tree, inspector, palette]) panel.inert = value;
+      for (const panel of [tree, inspector, palette, doc.querySelector('#logic-content'), doc.querySelector('#logic-project'), assetImport?.parentElement].filter(Boolean)) panel.inert = value;
       doc.querySelector('#variables-panel').disabled = value;
       if (!value) refresh();
       else refreshTools();
