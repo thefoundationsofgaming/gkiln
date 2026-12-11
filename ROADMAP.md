@@ -858,3 +858,25 @@ Play on one origin share saves; other origins, browsers and devices do not.
 The detailed dated save law in DESIGN defines root identity, drift and failures.
 Gamepad and touch come next in the ordered arc, then sharing. Templates may
 compose genre meaning above these primitives later, never inside the engine.
+
+
+## Creator milestone: gamepad and touch primitives
+
+December 11, 2026. The sixth ruled 2D leg opens standard controllers and touch
+pointers through the existing Rules picker and code APIs. One connected
+lowest-browser-index standard pad supplies button, release and directional
+axis crossings. Per-pointer touch begin/end targets the screen or a fully
+transformed node; creators copy recent canvas-pixel or camera-mapped world
+coordinates into ordinary numeric variables. Existing UI buttons now use
+Pointer Events so phone players need no new button recipes. The Console dock
+has a passive connected-pad readout; no new dock or theme is introduced.
+
+This is input infrastructure, not virtual controls or genre semantics. There
+is no synthesized tap, joystick widget, d-pad overlay, hysteresis or multi-pad
+policy. The threshold itself is the axis dead zone and drift can re-fire.
+Gamepads are snapshots sampled once before each fixed update; physical edges
+wholly between polls are unknowable. Touch edges are buffered, end retains
+begin targets, and degenerate world mappings fail closed. Stop discards runtime
+input and keeps authored work. Old projects migrate without new bindings.
+The dated input ruling in DESIGN records spaces, lifecycle and code parity.
+Sharing follows this milestone; templates remain above these primitives.
