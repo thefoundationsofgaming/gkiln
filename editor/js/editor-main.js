@@ -501,7 +501,7 @@ const loop = createLoop({
   draw() {
     // Draw the overlay last so selection is legible above every shape.
     if (preview) {
-      renderer.drawPlay(preview);
+      renderer.drawPlay(preview, () => {
       // Fixed-pixel diagnostic in the same cyan as the COM/joint overlays.
       // This has no hit target and cannot change runtime or authored state.
       const asleep=[];
@@ -510,6 +510,7 @@ const loop = createLoop({
       ctx.save();ctx.font='12px monospace';ctx.fillStyle='#83f6ef';
       ctx.fillText('Rest: '+asleep.length+' asleep'+(asleep.length ? ' ('+asleep.join(', ')+')':''),12,20);
       ctx.restore();
+      });
     }
     // Visibility is a read-only editor render projection. Play sees the original.
     else renderer.draw(shell.visibleScene(state.root), view);
