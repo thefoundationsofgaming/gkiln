@@ -190,14 +190,22 @@ export function hitUIButton(root,x,y,width,height) {
  * Gate before hit testing: stopped/paused players never enqueue events.
  */
 export function bindUIInput(canvas,root,active,publish) {
-  const click=event=>{
-    if(!active()) return;
-    const r=canvas.getBoundingClientRect();if(!r.width || !r.height) return;
-    const id=hitUIButton(root,(event.clientX-r.left)*canvas.width/r.width,(event.clientY-r.top)*canvas.height/r.height,canvas.width,canvas.height);
-    if(id) publish(state=>({...state,uiClicks:[...(state.uiClicks??[]),id]}));
+  const starts=new Map();
+  const hit=event=>{
+    const r=canvas.getBoundingClientRect();if(!r.width || !r.height)return null;
+    return hitUIButton(root,(event.clientX-r.left)*canvas.width/r.width,(event.clientY-r.top)*canvas.height/r.height,canvas.width,canvas.height);
   };
-  canvas.addEventListener('click',click);
-  return ()=>canvas.removeEventListener('click',click);
+  // Pointer Events unify mouse, pen and touch. Do not also listen to click,
+  // because the browser's compatibility click would fire the same rule twice.
+  const down=event=>{if(active())starts.set(event.pointerId,hit(event));};
+  const up=event=>{
+    const id=starts.get(event.pointerId);starts.delete(event.pointerId);
+    if(active() && id && id===hit(event))publish(state=>({...state,uiClicks:[...(state.uiClicks??[]),id]}));
+  };
+  const cancel=event=>starts.delete(event.pointerId);
+  canvas.addEventListener('pointerdown',down);canvas.addEventListener('pointerup',up);
+  canvas.addEventListener('pointercancel',cancel);canvas.addEventListener('lostpointercapture',cancel);
+  return ()=>{starts.clear();canvas.removeEventListener('pointerdown',down);canvas.removeEventListener('pointerup',up);canvas.removeEventListener('pointercancel',cancel);canvas.removeEventListener('lostpointercapture',cancel);};
 }
 
 /** Read-only editor pick bounds share the browser font and wrapping algorithm.
