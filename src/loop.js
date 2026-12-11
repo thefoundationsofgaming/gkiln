@@ -2,21 +2,24 @@
  * gKILN walking skeleton, pre-canon. The founding scene model ruling
  * may reshape or replace this module. Nothing here is canon.
  * Schedule one update followed by one draw per animation frame.
- * Variable delta is provisional; fixed versus variable timestep is open.
+ * Optional fixedStep drives every simulation pass with the same dt.
+ * The editor uses 1/60 second. Legacy embedders may omit it. Unspent fractional
+ * time stays in the accumulator; pause rebases wall time and keeps the remainder.
  * @param {{update:Function,draw:Function,requestFrame?:Function,cancelFrame?:Function}} options Callbacks and optional headless scheduler.
  * @returns {{start:Function,stop:Function,pause:Function,resume:Function,isPaused:Function}} Idempotent lifecycle controls for the current run. Pause holds both passes
  * and discards wall time; the first resumed frame has zero delta.
  */
-export function createLoop({ update, draw,
+export function createLoop({ update, draw, fixedStep = 0,
   requestFrame = callback => requestAnimationFrame(callback),
   cancelFrame = handle => cancelAnimationFrame(handle),
 }) {
+  if (!Number.isFinite(fixedStep) || fixedStep < 0) throw new TypeError('Invalid fixed step.');
   let active = null;
   return {
     start() {
       if (active) return;
       // Each start has its own state so a stale callback cannot restart it.
-      const run = { paused: false, previous: undefined, handle: undefined };
+      const run = { paused: false, previous: undefined, handle: undefined, accumulator: 0 };
       active = run;
       function frame(now) {
         if (active !== run) return;
@@ -28,7 +31,15 @@ export function createLoop({ update, draw,
         // The first frame establishes a clock; guard against clock reversal.
         const dt = run.previous === undefined ? 0 : Math.max(0, (now - run.previous) / 1000);
         run.previous = now;
-        update(dt);
+        if (fixedStep) {
+          // Zero initializes world-start rules without inventing elapsed time.
+          if (run.previous === now && dt === 0) update(0);
+          run.accumulator += dt;
+          while (run.accumulator + 1e-12 >= fixedStep && active === run && !run.paused) {
+            update(fixedStep);
+            run.accumulator -= fixedStep;
+          }
+        } else update(dt);
         if (active !== run) return;
         if (!run.paused) draw(dt);
         if (active === run) run.handle = requestFrame(frame);
