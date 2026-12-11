@@ -1,3 +1,4 @@
+import { wakeBody } from './sleep.js';
 /**
  * Rule-addressable position servo settings. This module changes plain
  * authored data only; the movement system remains the sole steering authority.
@@ -68,6 +69,7 @@ export function setNodeServoTarget(actor,action) {
     physics.positionServo.target = accepted.target;
     if (accepted.on !== undefined) physics.positionServo.enabled = accepted.on;
   }
+  wakeBody(actor,'servo retarget');
   // Space is plain data, not a node ID. Preserve absence and existing key order.
   if (accepted.targetSpace !== undefined) physics.positionServo.targetSpace = accepted.targetSpace;
   return true;
