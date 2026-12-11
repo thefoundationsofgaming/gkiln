@@ -626,7 +626,7 @@ export function collectTouches(world, dt = 0) {
   Object.defineProperty(pairs,'collisionEdges',{value:collisionEdges});
   impacts.delete(world);
   finishOneWayPasses(world,entries,admits);
-  if (dt > 0) finishSleepFrame(world);
+  if (dt > 0) finishSleepFrame(world,pairs);
   rotationFrames.delete(world);
   return pairs;
 }
