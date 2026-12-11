@@ -1,3 +1,4 @@
+import { SAVE_ACTIONS, copySaveAction } from '../../src/player-data.js';
 import { FONT_STACKS, ANCHORS, TEXT_ACTIONS, copyText, copyTextAction, textPickBounds, uiRect } from '../../src/text-ui.js';
 import { CAMERA_ACTIONS, CAMERA_EASINGS, copyCameraAction, readCameraConfig } from '../../src/play-camera.js';
 import { SLEEP_DEFAULTS } from '../../src/sleep.js';
@@ -411,7 +412,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     title.textContent = 'Variables';
     panel.append(title);
     const hint = doc.createElement('p');
-    hint.textContent = 'Numbers and strings. Type is fixed at creation. Names are case-sensitive, nonempty, with no outer spaces, braces or line breaks.';
+    hint.textContent = 'Numbers, strings and booleans. Type is fixed at creation. Names are case-sensitive, nonempty, with no outer spaces, braces or line breaks.';
     panel.append(hint);
     function input(parent, label, type, value) {
       const wrapper = doc.createElement('label'), control = doc.createElement('input');
@@ -444,9 +445,10 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       const label = doc.createElement('p');
       label.textContent = 'Type: ' + type + ' (fixed)';
       row.append(label);
-      const start = input(row, 'Starting value', type === 'string' ? 'text' : 'number', entry.start);
+      const start = input(row, 'Starting value', type === 'boolean' ? 'checkbox' : type === 'string' ? 'text' : 'number', entry.start);
+      if (type === 'boolean') start.checked = entry.start;
       start.onchange = () => {
-        if (!playing && state.setVariableStart(entry.name, type === 'string' ? start.value : start.valueAsNumber)) refresh();
+        if (!playing && state.setVariableStart(entry.name, type === 'boolean' ? start.checked : type === 'string' ? start.value : start.valueAsNumber)) refresh();
         else start.value = entry.start;
       };
       button(row, 'Remove variable', () => state.removeVariable(entry.name));
@@ -455,15 +457,15 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     const name = input(panel, 'New variable name', 'text', '');
     // Changing the creation draft type resets its literal, never an existing definition.
     const wrapper = doc.createElement('label'), type = doc.createElement('select');
-    for (const value of ['number', 'string']) {
+    for (const value of ['number', 'string', 'boolean']) {
       const option = doc.createElement('option'); option.value = value; option.textContent = value;
       type.append(option);
     }
     wrapper.append('New variable type', type); panel.append(wrapper);
     const start = input(panel, 'New variable starting value', 'number', 0);
-    type.onchange = () => { start.type = type.value === 'string' ? 'text' : 'number'; start.value = type.value === 'string' ? '' : '0'; };
+    type.onchange = () => { start.type = type.value === 'boolean' ? 'checkbox' : type.value === 'string' ? 'text' : 'number'; start.checked = false; start.value = type.value === 'string' ? '' : '0'; };
     button(panel, 'Add variable', () => state.createVariable(name.value,
-      type.value === 'string' ? start.value : start.valueAsNumber, type.value));
+      type.value === 'boolean' ? start.checked : type.value === 'string' ? start.value : start.valueAsNumber, type.value));
     // Project logic has its own bottom dock; legacy embedders retain their host.
     const logicProject = doc.querySelector('#logic-project');
     if (logicProject) logicProject.append(panel);
@@ -1287,14 +1289,14 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       button.onclick = () => { if (!playing) { state[operation](); refresh(); } };
       section.append(button);
     }
-    const actions = [['setText','Set text'],['setTextColor','Set text color'],['showUI','Show UI'],['hideUI','Hide UI'],['cameraFollow','Camera follow node'],['cameraStopFollowing','Camera stop following'],['cameraZoomTo','Camera zoom to'],['cameraMoveTo','Camera move to'],['cameraShake','Camera shake'],['cameraSetOffset','Camera set offset'],['setServoSpeed', 'Set servo speed'], ['setServoStrength', 'Set servo strength'], ['setServoTarget', 'Set servo target'], ['changeColor', 'Change color'], ['destroy', 'Destroy'], ['dropThroughOneWay', 'Drop through one-way platforms'], ['setJointMotorSpeed', 'Set joint motor speed'], ['stop', 'Stop'],
+    const actions = [['saveToSlot','Save to slot'],['loadFromSlot','Load from slot'],['clearSlot','Clear slot'],['setText','Set text'],['setTextColor','Set text color'],['showUI','Show UI'],['hideUI','Hide UI'],['cameraFollow','Camera follow node'],['cameraStopFollowing','Camera stop following'],['cameraZoomTo','Camera zoom to'],['cameraMoveTo','Camera move to'],['cameraShake','Camera shake'],['cameraSetOffset','Camera set offset'],['setServoSpeed', 'Set servo speed'], ['setServoStrength', 'Set servo strength'], ['setServoTarget', 'Set servo target'], ['changeColor', 'Change color'], ['destroy', 'Destroy'], ['dropThroughOneWay', 'Drop through one-way platforms'], ['setJointMotorSpeed', 'Set joint motor speed'], ['stop', 'Stop'],
       ['reverse', 'Reverse'], ['push', 'Push'], ['spawn', 'Spawn'], ['moveBy', 'Move by'], ['moveTo', 'Move to'],
       ['rotateBy', 'Rotate by'], ['rotateTo', 'Rotate to'], ['scaleTo', 'Scale to'], ['scaleBy', 'Scale by'], ['cancelQueuedByLabel', 'Cancel queued by label'], ['runPreset', 'Run preset'],
       ['setVariable', 'Set variable'], ['changeVariable', 'Change variable'], ['appendVariable', 'Append to variable']];
     // Numeric-only actions never offer string targets. A rejected edit restores the UI.
     const definitions = api.listVariables();
     const typeOf = name => definitions.find(v => v.name === name)?.type ?? 'number';
-    const literal = name => typeOf(name) === 'string' ? '' : 0;
+    const literal = name => typeOf(name) === 'string' ? '' : typeOf(name) === 'boolean' ? false : 0;
     const firstVariable = kind => definitions.find(v => kind !== 'changeVariable' || (v.type ?? 'number') === 'number')?.name ?? 'missing';
     const defaultCondition = variable => ({ kind: typeOf(variable) === 'string' ? 'isExactly' : 'exactly', variable, value: literal(variable) });
     const sounds = listSounds(api.root);
@@ -1334,7 +1336,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
 
     /** Render leaf action fields once for both legacy actions and ordered sequences. */
     function actionEditor(panel, rule, current, edit) {
-      select(panel, 'Then', actions, rule.then.kind, kind => edit({ then: TEXT_ACTIONS.includes(kind) ? copyTextAction({kind,id:state.root.ui?.[0]?.id ?? node.id,layer:state.root.ui?.length?'ui':'world',value:'',color:'#ffffff'}) : kind === 'cameraFollow' ? copyCameraAction({kind,nodeId:node.id})
+      select(panel, 'Then', actions, rule.then.kind, kind => edit({ then: SAVE_ACTIONS.includes(kind) ? copySaveAction({kind,slot:'main'}) : TEXT_ACTIONS.includes(kind) ? copyTextAction({kind,id:state.root.ui?.[0]?.id ?? node.id,layer:state.root.ui?.length?'ui':'world',value:'',color:'#ffffff'}) : kind === 'cameraFollow' ? copyCameraAction({kind,nodeId:node.id})
         : CAMERA_ACTIONS.includes(kind) ? copyCameraAction({kind})
         : kind === 'spawn' ? api.makeSpawnAction(node)
         : kind === 'setServoSpeed' ? setServoSpeedAction(120)
@@ -1353,7 +1355,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         : kind === 'changeColor' ? { kind, color: node.shape?.color ?? '#000000' } : { kind } }));
       // Blank editor text removes the selector, preserving legacy owner behavior.
       // Keep a not-yet-filled selector kind in the control, not in project data.
-      if (rule.then && !TEXT_ACTIONS.includes(rule.then.kind) && !CAMERA_ACTIONS.includes(rule.then.kind) && !['setJointMotorSpeed','setServoTarget','setServoSpeed','setServoStrength'].includes(rule.then.kind)) {
+      if (rule.then && !SAVE_ACTIONS.includes(rule.then.kind) && !TEXT_ACTIONS.includes(rule.then.kind) && !CAMERA_ACTIONS.includes(rule.then.kind) && !['setJointMotorSpeed','setServoTarget','setServoSpeed','setServoStrength'].includes(rule.then.kind)) {
         let targetKind = rule.then.target?.kind ?? 'name';
         select(panel, 'Target matching', [['name', 'Exact node name'], ['tag', 'Node tag']], targetKind, kind => {
           targetKind = kind;
@@ -1364,6 +1366,14 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           const { target, ...then } = current().then;
           edit({ then: value === '' ? then : { ...then, target: { kind: targetKind, value } } });
         }, panel);
+      }
+      if (SAVE_ACTIONS.includes(rule.then.kind)) {
+        // Resolve only at firing time; authoring retains the source variable name.
+        const change=patch=>edit({then:copySaveAction({...current().then,...patch})});
+        select(panel,'Slot name source',[['literal','Literal'],['variable','String variable']],rule.then.slotVariable===undefined?'literal':'variable',value=>
+          edit({then:value==='literal'?{kind:rule.then.kind,slot:'main'}:{kind:rule.then.kind,slotVariable:definitions.find(v=>v.type==='string')?.name??'missing'}}));
+        if(rule.then.slotVariable===undefined) field('Slot name','text',rule.then.slot,value=>change({slot:value}),panel);
+        else select(panel,'Slot string variable',definitions.filter(v=>v.type==='string').map(v=>[v.name,v.name]),rule.then.slotVariable,value=>change({slotVariable:value}));
       }
       if(TEXT_ACTIONS.includes(rule.then.kind)) {
         const change=patch=>{try{return edit({then:copyTextAction({...current().then,...patch})});}catch{return false;}};
@@ -1513,7 +1523,8 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         select(panel, 'Variable', variableChoices(rule.then.variable, rule.then.kind === 'changeVariable'), rule.then.variable,
           variable => edit({ then: { ...current().then, variable, value: literal(variable) } }));
         const text = typeOf(rule.then.variable) === 'string';
-        field(rule.then.kind === 'appendVariable' ? 'Append template' : text ? 'Text literal' : 'Number', text || rule.then.kind === 'appendVariable' ? 'text' : 'number', rule.then.value, value => edit({ then: { ...current().then, value } }), panel);
+        if (typeOf(rule.then.variable) === 'boolean') select(panel,'Boolean literal',[['true','true'],['false','false']],String(rule.then.value),value=>edit({then:{...current().then,value:value==='true'}}));
+        else field(rule.then.kind === 'appendVariable' ? 'Append template' : text ? 'Text literal' : 'Number', text || rule.then.kind === 'appendVariable' ? 'text' : 'number', rule.then.value, value => edit({ then: { ...current().then, value } }), panel);
       }
       if (rule.then.kind === 'changeColor') field('Color', 'color', rule.then.color,
         color => edit({ then: { ...current().then, kind: 'changeColor', color } }), panel);
