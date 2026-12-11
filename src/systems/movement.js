@@ -64,8 +64,8 @@ export function copyBehavior(data) {
 
 
 /**
- * Validate and detach an optional position servo. Targets are world coordinates,
- * measured in the same world units as transforms, not parent-local coordinates.
+ * Validate and detach an optional position servo. Absent targetSpace is world.
+ * Local coordinates use the parent frame, including its full rotation and scale.
  * Speed is world units per second; strength is world units per second squared.
  * Absence stays absent. Both authoring doors reject invalid data atomically.
  * @param {object|undefined} value Plain authored settings.
@@ -74,12 +74,14 @@ export function copyBehavior(data) {
 export function copyPositionServo(value) {
   if (value === undefined) return undefined;
   if (!value || typeof value !== 'object') return null;
-  const { enabled = false, target, speed = 120, strength = 360 } = value;
-  if (typeof enabled !== 'boolean' || !target
+  const { enabled = false, target, speed = 120, strength = 360, targetSpace } = value;
+  if ((targetSpace !== undefined && !['world','local'].includes(targetSpace))
+      || typeof enabled !== 'boolean' || !target
       || ![target.x,target.y].every(Number.isFinite)
       || !Number.isFinite(speed) || speed <= 0
       || !Number.isFinite(strength) || strength <= 0) return null;
-  return { enabled, target: { x:target.x,y:target.y }, speed, strength };
+  return { enabled, target: { x:target.x,y:target.y }, speed, strength,
+    ...(targetSpace !== undefined && {targetSpace}) };
 }
 
 const servoWarnings = new WeakSet();
@@ -108,8 +110,14 @@ function steerPosition(node,parent,dt) {
   }
   if (glides.get(node)?.position) return;
   const p = node.transform.position;
-  const dx = servo.target.x-(a*p.x+c*p.y+px);
-  const dy = servo.target.y-(b*p.x+d*p.y+py);
+  // The parent matrix is composed by composeWorldTransform after parent motion,
+  // the same full affine path used by COM. Identity makes parentless local world.
+  // Resolve every pass; never cache a moving mark or change legacy arithmetic.
+  const target = servo.targetSpace === 'local'
+    ? {x:a*servo.target.x+c*servo.target.y+px,y:b*servo.target.x+d*servo.target.y+py}
+    : servo.target;
+  const dx = target.x-(a*p.x+c*p.y+px);
+  const dy = target.y-(b*p.x+d*p.y+py);
   const distance = Math.hypot(dx,dy), kick = servo.strength*dt;
   const drift = node.behaviors.drift ?? {kind:'drift',vx:0,vy:0};
   const vx = a*drift.vx+c*drift.vy, vy = b*drift.vx+d*drift.vy;
