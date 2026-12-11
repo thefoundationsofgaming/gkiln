@@ -7,7 +7,7 @@ import { moveRule, moveCondition, moveAction, actionEntries, listSequencePresets
 import { readEditorSettings, setEditorSettings, snapPosition, snapRotation, nodeBounds, snapNodePlacement } from './workspace-tools.js';
 import { copyActionTarget, TARGETED_ACTIONS } from '../../src/systems/action-targets.js';
 import { listVariables, createVariable, renameVariable, removeVariable, setVariableStart, getVariable, setVariable, changeVariable, appendVariable, copyConditions, variableAction, conditionMode, copyOverlapFilter, variableType, validateVariableRule } from '../../src/variables.js';
-import { setCameraSmoothing, setDefaultPlayZoom } from '../../src/play-camera.js';
+import { setCameraConfig, readCameraConfig, setCameraSmoothing, setDefaultPlayZoom } from '../../src/play-camera.js';
 import { composeWorldTransform, setCameraTarget, clearCameraTarget } from '../../src/transform.js';
 import { copyRule, snapshotNode, serializeScene, validateProject } from './project.js';
 import { playSoundAction, spawnAction } from '../../src/systems/rules.js';
@@ -719,7 +719,13 @@ export function createEditorState() {
       return true;
     },
     /** Set project catch-up seconds through the shared camera API. */
-    setCameraSmoothing(seconds) { return setCameraSmoothing(root, seconds); },
+    setCameraConfig(patch) { return setCameraConfig(root,patch); },
+    readCameraConfig() { return readCameraConfig(root); },
+    setCameraSmoothing(seconds) {
+      const changed=setCameraSmoothing(root,seconds);
+      if(root.camera) return setCameraConfig(root,{smoothingX:seconds,smoothingY:seconds}) || changed;
+      return changed;
+    },
     /** Set the selected node cap with the same validation as runtime code. */
     setQueueDepthLimit(node, limit) {
       if (!contains(node)) return false;
@@ -741,9 +747,17 @@ export function createEditorState() {
     /** Set project starting zoom through the shared camera API. */
     setDefaultPlayZoom(zoom) { return setDefaultPlayZoom(root, zoom); },
     /** Mark a live node as the sole play target by id. */
-    setCameraTarget(id) { return setCameraTarget(root, id); },
+    setCameraTarget(id) {
+      const changed=setCameraTarget(root,id);
+      if(root.cameraTargetId===id) return setCameraConfig(root,{enabled:true,followTarget:id}) || changed;
+      return changed;
+    },
     /** Clear the current play target, optionally matching a supplied id. */
-    clearCameraTarget(id) { return clearCameraTarget(root, id); },
+    clearCameraTarget(id) {
+      const changed=clearCameraTarget(root,id);
+      if(root.camera && (id===undefined || root.camera.followTarget===id)) return setCameraConfig(root,{followTarget:null}) || changed;
+      return changed;
+    },
     /** Detach a subtree and clear selection if it was inside that subtree. */
     deleteNode(node) {
       const row = listNodes().find(entry => entry.node === node);
