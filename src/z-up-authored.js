@@ -1,0 +1,165 @@
+/**
+ * Typed authored-payload transport for the pending Z core migration.
+ *
+ * These are building blocks, not a project migrator. They accept the old
+ * authoring contract and return detached candidate Z-up payloads. Only the
+ * future codec boundary may call them, once, after old-schema validation.
+ * Do not pass their output back through old validators or call them twice.
+ * No schema is advertised here and no runtime imports this module.
+ *
+ * World vectors rotate by (x,y,z) -> (x,z,-y). Nonnegative lengths, durations,
+ * scale magnitudes, easing names, identities and screen pixels do not rotate.
+ * Planar angles stay scalar: their positive axis moves from old +Z to new +Y.
+ * Live glides, sleep observations, COM caches and solver state are not authored
+ * payloads. They must be rebuilt by the matching runtime, not copied here.
+ */
+import { toZUpVector, toZUpScale, toZUpBounds } from './z-up-basis.js';
+import { copyClips, copyAnimationAction } from './animation.js';
+import { readCameraConfig, copyCameraAction } from './play-camera.js';
+import { copyBehavior, copyGravity, copyMoveAction } from './systems/movement.js';
+import { copyServoTargetAction } from './servo-actions.js';
+import { copyJoints } from './joints.js';
+
+/** Transport an old gravity vector, keeping an absent world field absent.
+ * @param {object|undefined} value Old authored gravity.
+ * @returns {object|undefined} Detached Z-up acceleration.
+ */
+export function toZUpGravity(value) {
+  const accepted = copyGravity(value);
+  return accepted === undefined ? undefined : toZUpVector(accepted);
+}
+
+/** Transport one old transform without treating scale as a displacement.
+ * @param {object} value Old position and optional rotation/scale records.
+ * @returns {object} Detached transform with the same optional field presence.
+ */
+export function toZUpTransform(value) {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) {
+    throw new TypeError('Expected an authored transform.');
+  }
+  // Angular vectors identify the transported axes. The runtime still needs
+  // the corresponding planar affine composition, not a new Euler solver.
+  return { position:toZUpVector(value.position),
+    ...(value.rotation !== undefined && {rotation:toZUpVector(value.rotation)}),
+    ...(value.scale !== undefined && {scale:toZUpScale(value.scale)}) };
+}
+
+/** Transport one validated behavior. Scalar physics tuning stays scalar.
+ * @param {object} value Old behavior record.
+ * @returns {object} Detached candidate behavior or a validation error.
+ */
+export function toZUpBehavior(value) {
+  const accepted = copyBehavior(value);
+  if (!accepted) throw new TypeError('Invalid old behavior.');
+  if (accepted.kind === 'drift' || accepted.kind === 'bounce') {
+    const v=toZUpVector({x:accepted.vx,y:accepted.vy});
+    return {kind:accepted.kind,vx:v.x,vy:v.y,vz:v.z};
+  }
+  if (accepted.kind === 'physics' && accepted.positionServo !== undefined) {
+    accepted.positionServo.target=toZUpVector(accepted.positionServo.target);
+  }
+  return accepted;
+}
+
+/** Transport a servo target without interpreting its coordinate as a selector.
+ * @param {object} value Old setServoTarget leaf.
+ * @returns {object} Detached candidate leaf, with optional tuning preserved.
+ */
+export function toZUpServoAction(value) {
+  const accepted=copyServoTargetAction(value);
+  return {...accepted,target:toZUpVector(accepted.target)};
+}
+
+/** Transport a transform-queue leaf. Metadata and target selectors are inert.
+ * @param {object} value Old movement, rotation, scale or queue command.
+ * @returns {object} Detached candidate leaf.
+ */
+export function toZUpMoveAction(value) {
+  const accepted=copyMoveAction(value);
+  if (!accepted) throw new TypeError('Invalid old transform action.');
+  if (accepted.kind === 'moveBy') {
+    const {dx,dy,...rest}=accepted, v=toZUpVector({x:dx,y:dy});
+    return {...rest,dx:v.x,dy:v.y,dz:v.z};
+  }
+  if (accepted.kind === 'moveTo') {
+    const {x,y,...rest}=accepted;
+    return {...rest,...toZUpVector({x,y})};
+  }
+  if (accepted.kind === 'scaleBy' || accepted.kind === 'scaleTo') {
+    const {x,y,...rest}=accepted;
+    // Relative scale factors and absolute scale both swap without reflection.
+    return {...rest,...toZUpScale({x,y})};
+  }
+  return accepted;
+}
+
+/** Transport ordered joint data, including local recipes and world endpoints.
+ * @param {object[]|undefined} value Old authored joints or joint recipes.
+ * @returns {object[]|undefined} Detached candidate list, retaining absence.
+ */
+export function toZUpJoints(value) {
+  const accepted=copyJoints(value);
+  // Transport the axis as well as endpoints. Slider travel and motor speed
+  // remain signed distances along that axis, so their bounds do not reverse.
+  return accepted?.map(j => ({...j,
+    a:{...(j.a.nodeId !== undefined && {nodeId:j.a.nodeId}),...toZUpVector(j.a)},
+    b:{...(j.b.nodeId !== undefined && {nodeId:j.b.nodeId}),...toZUpVector(j.b)},
+    ...(j.axis !== undefined && {axis:toZUpVector(j.axis)})}));
+}
+
+/** Return the migrated channel/value pair. Rotation remains a planar scalar.
+ * @param {string} property Old animation channel.
+ * @param {number|string} value Old channel value.
+ * @returns {object} Candidate channel/value pair.
+ */
+function channel(property,value) {
+  return property === 'y' ? {property:'z',value:-value}
+    : {property:property === 'scaleY' ? 'scaleZ' : property,value};
+}
+
+/** Transport every vertical key, keeping time, order and all eight easings.
+ * @param {object[]|undefined} value Old animation catalog.
+ * @returns {object[]} Detached candidate catalog. Input is never mutated.
+ */
+export function toZUpClips(value) {
+  return copyClips(value).map(clip => ({...clip,tracks:clip.tracks.map(track => ({
+    property:channel(track.property,0).property,
+    keys:track.keys.map(key => ({...key,value:channel(track.property,key.value).value}))
+  }))}));
+}
+
+/** Transport a tween endpoint. Clip names and stop commands do not rotate.
+ * The rule walker must preserve a leaf's separately validated target selector.
+ * @param {object} value Old animation leaf, without rule-envelope metadata.
+ * @returns {object} Detached candidate leaf.
+ */
+export function toZUpAnimationAction(value) {
+  const accepted=copyAnimationAction(value);
+  return accepted.kind === 'tween' ? {...accepted,...channel(accepted.property,accepted.value)} : accepted;
+}
+
+/** Transport camera tuning, reversing world-height bounds but not time constants.
+ * This does not compute a view or reinterpret screen-space touch/UI fields.
+ * @param {object} value Old project or root containing camera/play settings.
+ * @returns {object} Detached candidate configuration at zero pitch.
+ */
+export function toZUpCameraConfig(value) {
+  const c=readCameraConfig(value);
+  return {enabled:c.enabled,followTarget:c.followTarget,
+    smoothingX:c.smoothingX,smoothingY:0,smoothingZ:c.smoothingY,
+    offsetX:c.offsetX,offsetY:0,offsetZ:-c.offsetY,
+    zoom:c.zoom,bounds:toZUpBounds(c.bounds),shake:{...c.shake},pitch:0};
+}
+
+/** Transport authored camera moves and offsets, not raw screen coordinates.
+ * @param {object} value Old camera leaf without rule-envelope metadata.
+ * @returns {object} Detached candidate leaf.
+ */
+export function toZUpCameraAction(value) {
+  const accepted=copyCameraAction(value);
+  if (accepted.kind === 'cameraMoveTo' || accepted.kind === 'cameraSetOffset') {
+    const {x,y,...rest}=accepted;
+    return {...rest,...toZUpVector({x,y})};
+  }
+  return accepted;
+}
