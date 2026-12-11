@@ -1965,3 +1965,90 @@ not expanded by this work. The requested next powers, including expanded
 undo/redo, multi-select batch workflows and templates, are not implemented
 here. Historical entries remain historical; this ruling supersedes their
 fixed four-panel arrangement without rewriting them.
+
+
+## Island-wide sleep grouping ruling
+
+December 11, 2026. This ruling supersedes the historical pair-only sleep
+boundary above. Enabled live joints between dynamic Physics bodies and resting
+solid dynamic contacts connect sleep islands transitively. Static bodies and
+world anchors are never members and never bridge unrelated bodies. A body on
+static ground retains the solo sleep path. Grouping is automatic runtime
+behavior; the Physics sleep controls and editor shell do not gain fields.
+
+One island, one sleep. Every dynamic member must opt into physics.sleep, meet
+its own unchanged linear and angular thresholds, and concurrently have held
+those criteria for its own sustained window before the island sleeps. One
+restless or non-enabled member keeps all members awake. The default thresholds
+remain 0.01 world units per second and 0.001 radians per second, held for 0.5
+simulation seconds. Positive supplied dt, not wall time, earns rest. A motor
+vetoes the entire connected group even at zero commanded speed. Dynamic joint
+partners are included transitively rather than independently vetoing one
+another forever. An awake partner without sleep enabled still blocks the group.
+
+Any existing wake on a member ripples instantly and losslessly through its
+current island. Explicit writes, retargets, attachment, support invalidation and
+admitted contact wakes share this path. No wake clears Drift, spin, glides or
+pose. Existing direct-code write detection remains at the next movement pass;
+immediate commands and wakeBody remain immediate. Mere overlap observation,
+color changes and timers that did not wake a body before do not wake an island.
+Sleeping geometry, overlap and impact reporting, rules, child traversal and the
+sleeping-child parent-ride rule are unchanged. Sleep still removes a body's
+integration, not its obstacle or event duties. Joint shares exclude a sleeper
+unless the relevant wake has already occurred before response.
+
+Membership is recomputed deterministically whenever grouping or waking needs
+it, using current live joint identities and the latest collision support
+snapshot. No island identifier is authored. Edges, indexes, earned windows and
+asleep flags remain weakly rooted runtime state and are never serialized,
+captured into recipes or exported. Loaded bodies start awake. Retired joint
+identities cannot silently bind a later object that reused an identifier.
+
+### Contact churn and sustained windows
+
+A resting contact edge requires an admitted solid contact at the final pose in
+two consecutive collision passes. The solid response gate, including part
+sensors, collision admission and one-way policy, decides eligibility. An
+impact event alone, a swept hit that has bounced away, or a sensor-only overlap
+is not a resting edge. Intermittent bouncing that loses final contact does not
+retain an edge across the gap. It can qualify later if final solid contact
+persists across consecutive passes; even then every member must independently
+satisfy its sustained rest criteria. No new collision detector is invented.
+The contact graph cannot know about a contact the existing detector missed.
+
+The window belongs to each body, not to an island generation. Adding or removing
+an edge does not reset everyone's earned quiet time. A sleeper merged with an
+unqualified member becomes awake without losing its earned personal window;
+it cannot put the new member to sleep early. Explicit wake events still reset
+all reached members, as required by the wake law. A split leaves independent
+components. A wake itself does not sever joints; contact movement may later
+split their contact graph. Components can re-form and re-sleep once every
+current member qualifies. No permanent awake latch or topology cooldown exists.
+
+Before movement, support history is the most recently completed collision
+snapshot. Collision then refreshes final supports for the next grouping pass.
+Thus a disappearing edge can conservatively propagate a wake during that
+pass before its absence is known. This is lossless and cannot admit premature
+sleep. New contacts wake through existing event gates before response shares.
+
+### Cost and proof boundary
+
+The existing movement traversal supplies the identity index and awake dynamic
+seed set; grouping adds no second scene walk. Graph traversal starts only at
+awake dynamic members or explicit wakes and visits their reachable dynamic
+neighbors. Fully dormant unrelated components are not traversed. Joint edge
+indexing reads the existing bounded joint list. Contact bookkeeping is linear
+in contacts already reported by collision, including sleeping supports; it is
+not zero work on sleeping scenes. Pair indexes avoid quadratic history joins,
+and boundary write wakes share one graph traversal per component. An explicit
+wake must visit its reached members to honor instant propagation. Decorative
+scene size does not enlarge island traversal. Existing scene traversal, change
+stamps, collision pair testing, joints and rules retain their separate costs;
+there is no claim that total frame cost is awake-only or that broad phase sleeps.
+
+Ordinary CI executes joint and contact rest/wake tests, restless and non-enabled
+vetoes, motors, transitive chains, sensor-only overlap, bouncing separation,
+window-preserving joins, topology splits/rejoins, nonwaking rules and timers,
+static ground, deterministic replay and unchanged serialization. Earlier sleep
+threshold, window, wake, exception and child-ride assertions remain intact.
+Zero dependencies are added. Existing entries remain historical.
