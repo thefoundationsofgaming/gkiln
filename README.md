@@ -5086,3 +5086,71 @@ const leave = setServoTargetAction({x:300,y:200});
 // Anchor-only tuning uses the same mark and enabled state and does not wake.
 const origin = setServoTargetAction({x:300,y:200},{targetAnchor:'origin'});
 ```
+
+
+## Limit bounce for doors, trapdoors and piston kickback
+
+December 11, 2026. Joint stops can now return momentum instead of always eating
+it. Author limitBounce on a HINGE or SLIDER as a fraction from 0 through 1.
+Use a little rebound for a swinging door slap, a trapdoor at its angular stop,
+or a piston kicking back at its rail endpoint. Missing or zero is exactly the
+old dead stop; distance joints and one-way platforms are not changed.
+
+On arrival, projection clamps the angle or travel at the existing bound and
+returns the constrained approach velocity away from it in the same movement
+pass: vAfter=-e*vBefore. Only outward velocity reflects. Inward travel is free.
+Equal minimum and maximum lock the coordinate, even with positive bounce.
+Validation rejects negative, nonfinite, nonnumeric or above-one fractions
+atomically, before installing joint data. There is no schema change and no new
+dependency. Old project arithmetic and absent-field serialization are retained.
+
+A free stop mode cannot gain energy: |vAfter|<=|vBefore| and
+EAfter=e*e*EBefore<=EBefore. Repeated unforced impacts decay geometrically as
+|v_n|=e^n*|v_0| for e<1. Approach magnitude at or below 1e-8 stops dead, in
+radians/s for hinge spin or world units/s for slider Drift. Bounce 1 conserves
+speed; it does not promise settling. A motor keeps its old pre-integration
+stop gate: drive, hit, rebound, drive back, then hold when outward drive is
+cancelled at the bound. Continuous motor input can supply energy, so rebound
+alone does not guarantee decay under power. No hidden anti-chatter rule is added.
+
+Movement still runs forces, gravity, parent-first servo steering, behaviors,
+spin, glides and projection before collision. Collision keeps final authority,
+so incompatible solid geometry can leave joint error. Limit bounce changes
+neither COM pivots nor impact arms nor the existing collision or hinge-anchor
+impact clamps. It is joint-side stop restitution, not a contact-material edit.
+Sleep rules also stay intact: rebound is motion, settled world-anchored bodies
+can sleep, and an awake joint partner wakes its sleeping neighbor. Motors and
+awake dynamic partners retain their conservative no-sleep behavior.
+
+In the Joints panel, hinges and sliders show Limit bounce fraction (blank dead
+stop), with range, units, threshold, lock and motor help. Blank removes the
+field. The generated code sample and real panel handler share setJoints
+validation. Code authors use the same field, with no extra rule action:
+
+```js
+import { addJoint, setJoints } from './src/joints.js';
+
+addJoint(world, {
+  kind: 'HINGE', name: 'Door pin',
+  a: {x:100,y:100}, b: {nodeId:door.id,x:0,y:0},
+  minAngle: -60, maxAngle: 60, limitBounce: 0.35
+});
+addJoint(world, {
+  kind: 'SLIDER', name: 'Piston rail',
+  a: {x:200,y:100}, b: {nodeId:piston.id,x:0,y:0},
+  axis: {x:1,y:0}, minTravel: 0, maxTravel: 120, limitBounce: 0.25
+});
+// addJoint and panel hinge angles are degrees. setJoints and saved angles are
+// radians. The dimensionless bounce fraction is unchanged at every boundary.
+setJoints(world, world.joints.map(j => ({...j,limitBounce:0.4})));
+```
+
+Captured internal joint recipes keep this field as plain detached data. Spawn
+remaps endpoints only; no bounce remap or runtime impulse state is serialized.
+Project save/load, deterministic replay and saved resumption use the same data.
+Headless CI exercises fixed and varying steps, 8-to-minus-2 reflection at .25,
+elastic speed equality, geometric decay and numerical rest, motor gates, sleep
+and wake, COM, atomic validation, real mounted panel parity and recipe roundtrip.
+
+Open ground: a separate MOTOR kind, rotational sweep, per-part mass in joint
+translation and island-wide sleep grouping. Earlier entries are historical.
