@@ -1,3 +1,4 @@
+import { angularPivot, rotateAboutMassCenter, usesMassCenter } from './mass-properties.js';
 import { composeWorldTransform } from './transform.js';
 import { momentOfInertia, applyContactSpin } from './systems/collision.js';
 
@@ -399,6 +400,7 @@ export function solveDistanceJoints(world,dt) {
   // One clamp per hinge endpoint per step, not one twenty-unit kick per iteration.
   for (const [joint,kicks] of impulses) {
     const map=entries(world), a=attachment(joint.a,map), b=attachment(joint.b,map);
+    if (usesMassCenter(a.node) || usesMassCenter(b.node)) continue;
     if (mass(a) !== Infinity) applyContactSpin(a,kicks[0]);
     if (mass(b) !== Infinity) applyContactSpin(b,kicks[1]);
   }
@@ -537,8 +539,8 @@ function limitHinge(world,j) {
   const target=Math.max(j.minAngle ?? -Infinity,Math.min(j.maxAngle ?? Infinity,angle));
   const error=angle-target;
   if (!Number.isFinite(error)) return;
-  if (wa) a.node.transform.rotation.z += error*wa*turnSign(a);
-  if (wb) b.node.transform.rotation.z -= error*wb*turnSign(b);
+  if (wa) rotateAboutMassCenter(a.node,a.node.transform.rotation.z+error*wa*turnSign(a));
+  if (wb) rotateAboutMassCenter(b.node,b.node.transform.rotation.z-error*wb*turnSign(b));
   const spin=row=>[...row.ancestors,row.node].filter(Boolean).reduce((sum,n)=>{
     const r=map.get(n.id),p=n.behaviors?.physics;
     return sum+(p?.angularResponse === true ? (p.spin ?? 0)*turnSign(r) : 0);
@@ -595,6 +597,9 @@ function projectHinge(world,j,dt,impulses) {
   if (jointWarning(j,world)) return;
   limitHinge(world,j);
   const map=entries(world),a=attachment(j.a,map),b=attachment(j.b,map);
+  if (usesMassCenter(a.node) || usesMassCenter(b.node)) {
+    projectMassHinge(world,j,dt,impulses); return;
+  }
   const [wa,wb]=weights(a,b),dx=(b.x-a.x)*JOINT_CORRECTION,dy=(b.y-a.y)*JOINT_CORRECTION;
   if (![dx,dy].every(Number.isFinite)) return;
   const sums=impulses.get(j) ?? [0,0];
@@ -616,6 +621,71 @@ function projectHinge(world,j,dt,impulses) {
   const av=at(a),bv=at(b),vx=bv[0]-av[0],vy=bv[1]-av[1];
   if (wa) kick(a,vx*wa,vy*wa);
   if (wb) kick(b,-vx*wb,-vy*wb);
+}
+
+
+/**
+ * COM hinges couple linear and angular anchor mobility in a 2 by 2 effective
+ * mass solve. Reusing translation-only projection would cancel the pin speed
+ * without its angular reaction, feeding the old far-origin wobble. Eight fixed
+ * visits still remove 80 percent of positional error; collision remains last.
+ * Position corrections rotate about C, while velocity impulses use cross(r,J)
+ * with r = world pin minus active pivot. Whole-node mass still owns translation.
+ * The accumulated velocity spin kick is clamped once to twenty radians/s per
+ * endpoint per step, including repeated visits. No saved solver fields exist.
+ * @param {object} world Root. @param {object} j Hinge. @param {number} dt Seconds.
+ * @param {Map} impulses Per-step sums and already-applied bounded spin changes.
+ */
+function projectMassHinge(world,j,dt,impulses) {
+  const rows = () => {
+    const map=entries(world);
+    return {map,ends:[attachment(j.a,map),attachment(j.b,map)].map(row=>{
+      const pivot=row.node ? angularPivot(row.node,row.matrix) : [row.x,row.y];
+      return {row,r:[row.x-pivot[0],row.y-pivot[1]],im:1/mass(row),ii:inverseMoment(row)};
+    })};
+  };
+  const cross=(r,x,y)=>r[0]*y-r[1]*x;
+  const solve=(ends,x,y)=>{
+    let xx=0,xy=0,yy=0;
+    for (const e of ends) {
+      xx+=e.im+e.ii*e.r[1]*e.r[1];
+      xy-=e.ii*e.r[0]*e.r[1];
+      yy+=e.im+e.ii*e.r[0]*e.r[0];
+    }
+    const det=xx*yy-xy*xy;
+    if (!(det > 0) || !Number.isFinite(det)) return null;
+    const result=[(yy*x-xy*y)/det,(xx*y-xy*x)/det];
+    return result.every(Number.isFinite) ? result : null;
+  };
+  let {ends}=rows();
+  const correction=solve(ends,(ends[1].row.x-ends[0].row.x)*JOINT_CORRECTION,
+    (ends[1].row.y-ends[0].row.y)*JOINT_CORRECTION);
+  if (correction) for (const [i,e] of ends.entries()) {
+    const sign=i ? -1 : 1, x=correction[0]*sign,y=correction[1]*sign;
+    if (e.im) shift(e.row,x*e.im,y*e.im);
+    if (e.ii) rotateAboutMassCenter(e.row.node,e.row.node.transform.rotation.z+
+      cross(e.r,x,y)*e.ii*turnSign(e.row));
+  }
+  // Recompose after projection: arms must follow the actual new pin positions.
+  const current=rows(),map=current.map; ends=current.ends;
+  const speeds=ends.map(e=>{
+    const v=velocity(e.row,map),p=e.row.node?.behaviors?.physics;
+    const spin=p?.angularResponse === true ? (p.spin ?? 0)*turnSign(e.row) : 0;
+    return [v[0]-spin*e.r[1],v[1]+spin*e.r[0]];
+  });
+  const impulse=solve(ends,speeds[1][0]-speeds[0][0],speeds[1][1]-speeds[0][1]);
+  if (!impulse) return;
+  const sums=impulses.get(j) ?? [0,0,0,0];
+  for (const [i,e] of ends.entries()) {
+    const sign=i ? -1 : 1,x=impulse[0]*sign,y=impulse[1]*sign;
+    if (e.im) kick(e.row,x*e.im,y*e.im);
+    if (!e.ii) continue;
+    sums[i]+=cross(e.r,x,y)*e.ii*turnSign(e.row);
+    const bounded=Math.max(-20,Math.min(20,sums[i]));
+    const p=e.row.node.behaviors.physics,spin=(p.spin ?? 0)+bounded-sums[i+2];
+    if (Number.isFinite(spin)) { p.spin=spin; sums[i+2]=bounded; }
+  }
+  impulses.set(j,sums);
 }
 
 /**
