@@ -27,7 +27,7 @@ test('project round trip preserves the ordered scene and transforms', () => {
 
 test('validates the current project schema', () => {
   const project = serializeScene(make('Scene'));
-  assert.equal(project.schemaVersion, 15);
+  assert.equal(project.schemaVersion, 16);
   assert.deepEqual(validateProject(project), project);
 });
 
@@ -63,7 +63,7 @@ test('schema 1 imports and upgrades without inventing behaviors', () => {
   const legacy = { kind: 'gkiln-project', schemaVersion: 1, name: 'Workshop', world };
   const upgraded = validateProject(legacy);
   assert.equal(legacy.schemaVersion, 1);
-  assert.deepEqual(upgraded, { ...legacy, schemaVersion: 15, clips: [], ui: [], camera: {enabled:false,followTarget:null,smoothingX:0,smoothingY:0,offsetX:0,offsetY:0,zoom:1,bounds:null,shake:{strength:8,duration:0.3,seed:1}}, editorSettings: { snapEnabled: true, gridSize: 10, rotationStep: 15, gridType: 'square', nodeSnapThreshold: 6 }, variables: [], playSettings: { cameraSmoothing: 0, defaultPlayZoom: 1 }, sounds: [], assets: [],
+  assert.deepEqual(upgraded, { ...legacy, schemaVersion: 16, clips: [], ui: [], camera: {enabled:false,followTarget:null,smoothingX:0,smoothingY:0,offsetX:0,offsetY:0,zoom:1,bounds:null,shake:{strength:8,duration:0.3,seed:1}}, editorSettings: { snapEnabled: true, gridSize: 10, rotationStep: 15, gridType: 'square', nodeSnapThreshold: 6 }, variables: [], playSettings: { cameraSmoothing: 0, defaultPlayZoom: 1 }, sounds: [], assets: [],
     world: { ...world, tags: [], behaviors: [], rules: [], children: [{ ...child, tags: [], behaviors: [], rules: [] }] } });
   const restored = deserializeScene(JSON.stringify(legacy), make);
   assert.equal(restored.children[0].name, child.name);
@@ -98,7 +98,7 @@ test('older movement projects upgrade with behaviors and no rules', () => {
     behaviors: [{ kind: 'drift', vx: 4, vy: -1 }] };
   const original = { kind: 'gkiln-project', schemaVersion: 2, name: 'Workshop', world };
   const upgraded = validateProject(original);
-  assert.equal(upgraded.schemaVersion, 15);
+  assert.equal(upgraded.schemaVersion, 16);
   assert.deepEqual(upgraded.world, { ...world, tags: [], rules: [] });
   assert.equal(original.world.rules, undefined);
 });
@@ -183,7 +183,7 @@ test('legacy asset projects acquire an empty sound library', () => {
   const { sounds, ...old } = serializeScene(make('Scene'));
   old.schemaVersion = 4;
   const upgraded = validateProject(old);
-  assert.equal(upgraded.schemaVersion, 15);
+  assert.equal(upgraded.schemaVersion, 16);
   assert.deepEqual(upgraded.sounds, []);
   assert.deepEqual(upgraded.world, old.world);
   assert.equal(old.schemaVersion, 4);
