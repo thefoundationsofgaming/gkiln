@@ -1391,7 +1391,6 @@ test('angular templates obey the global birth cap with detached spin records',()
 import { rotationalSampleCount, ROTATIONAL_SWEEP_CAP, ROTATIONAL_SWEEP_STEP } from '../src/systems/collision.js';
 import { angularPivot } from '../src/mass-properties.js';
 import { readSleepState } from '../src/sleep.js';
-import { addJoint } from '../src/joints.js';
 function arcScene(...args) {
   const flag=args.length?args[0]:true;
   const a=box(),b=box(0,10,4,0.2);
