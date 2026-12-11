@@ -470,8 +470,6 @@ const loop = createLoop({
     keys = consumeTaps(keys);
     firstPlayFrame = false;
     renderer.updatePlay(preview, dt);
-    // Temporary DOM bridge lets isolated inspection realms read real preview data.
-    document.documentElement.dataset.gkilnServoProof=JSON.stringify(window.__gkilnServoProof());
   },
   draw() {
     // Draw the overlay last so selection is legible above every shape.
@@ -508,22 +506,3 @@ globalThis.gkilnChoreography = Object.freeze({ inspect() {
   visit(preview ?? state.root);
   return { playing: !!preview, paused: loop.isPaused(), selected: queueInspector.inspect(), queues };
 } });
-
-
-/**
- * Temporary read-only local servo acceptance observer. It samples the actual
- * disposable preview, never advances time or edits either tree. Removed after
- * panel-authored live proof; no project data or persistent instrumentation.
- * @returns {object} Play status and detached node origins, Drift and servo fields.
- */
-window.__gkilnServoProof = () => {
-  const rows=[];
-  function visit(node,parentName) {
-    rows.push({name:node.name,parentName,position:{...node.transform.position},
-      rotation:node.transform.rotation.z,drift:node.behaviors?.drift && {...node.behaviors.drift},
-      servo:node.behaviors?.physics?.positionServo && structuredClone(node.behaviors.physics.positionServo)});
-    for (const child of node.children) visit(child,node.name);
-  }
-  if (preview) visit(preview,null);
-  return {playing:!!preview,paused:loop.isPaused(),rows};
-};
