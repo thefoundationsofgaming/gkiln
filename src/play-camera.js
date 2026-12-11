@@ -91,3 +91,214 @@ export function cameraView(position, target, width, height, zoom) {
   return { zoom, x: target ? width / 2 - position.x + target.x * (1 - zoom) : width / 2 * (1 - zoom),
     y: target ? height / 2 - position.y + target.y * (1 - zoom) : height / 2 * (1 - zoom) };
 }
+
+/**
+ * First-class authored camera contract. Coordinates and bounds are world-space
+ * center coordinates, not viewport edges. Per-axis composed transforms locate
+ * targets; camera zoom never participates in physics or node transforms.
+ * Runtime integration belongs after rules, once per fixed simulation step.
+ * @param {object} root Scene or project envelope. @returns {object} Detached config.
+ */
+export function readCameraConfig(root) {
+  const legacy = readPlaySettings(root);
+  const source = root.camera ?? { enabled: !!root.cameraTargetId,
+    followTarget: root.cameraTargetId ?? null, smoothingX: legacy.cameraSmoothing,
+    smoothingY: legacy.cameraSmoothing, zoom: legacy.defaultPlayZoom };
+  if (!source || typeof source !== 'object' || Array.isArray(source)) throw new TypeError('Invalid camera configuration.');
+  const c = { enabled: false, followTarget: null, smoothingX: 0, smoothingY: 0,
+    offsetX: 0, offsetY: 0, zoom: 1, bounds: null,
+    shake: { strength: 8, duration: 0.3, seed: 1 }, ...source };
+  if (typeof c.enabled !== 'boolean' || !(c.followTarget === null
+      || typeof c.followTarget === 'string' && c.followTarget.length > 0)) throw new TypeError('Invalid camera target.');
+  for (const key of ['smoothingX','smoothingY','offsetX','offsetY','zoom']) {
+    if (!Number.isFinite(c[key]) || (['smoothingX','smoothingY'].includes(key) && c[key] < 0)) throw new TypeError('Invalid camera '+key); 
+  }
+  if (c.zoom < MIN_PLAY_ZOOM || c.zoom > MAX_PLAY_ZOOM) throw new RangeError('Camera zoom must be between 0.25 and 4.');
+  let bounds = null;
+  if (c.bounds !== null) {
+    if (!c.bounds || typeof c.bounds !== 'object' || Array.isArray(c.bounds)) throw new TypeError('Invalid camera bounds.');
+    bounds = {};
+    for (const k of ['minX','maxX','minY','maxY']) if (c.bounds[k] !== undefined) {
+      if (!Number.isFinite(c.bounds[k])) throw new TypeError('Invalid camera bound.');
+      bounds[k] = c.bounds[k];
+    }
+    if (bounds.minX > bounds.maxX || bounds.minY > bounds.maxY) throw new RangeError('Camera bounds must be ordered.');
+  }
+  const shake = { strength: 8, duration: 0.3, seed: 1, ...c.shake };
+  if (!c.shake || typeof c.shake !== 'object' || !Number.isFinite(shake.strength) || shake.strength < 0
+      || !Number.isFinite(shake.duration) || shake.duration < 0 || !Number.isInteger(shake.seed)
+      || shake.seed < 0 || shake.seed > 4294967295) throw new TypeError('Invalid camera shake settings.');
+  return { enabled:c.enabled, followTarget:c.followTarget, smoothingX:c.smoothingX, smoothingY:c.smoothingY,
+    offsetX:c.offsetX, offsetY:c.offsetY, zoom:c.zoom, bounds, shake };
+}
+
+/** Atomically edit any visual field through one shared data API.
+ * @param {object} root Authored world. @param {object} patch Config field changes.
+ * Nested bounds and shake are complete replacements. Live actions never call this.
+ * @returns {boolean} Whether authored data changed.
+ */
+export function setCameraConfig(root, patch) {
+  const before = readCameraConfig(root);
+  const after = readCameraConfig({camera:{...before,...patch}});
+  if (root.camera && JSON.stringify(before) === JSON.stringify(after)) return false;
+  root.camera = after;
+  return true;
+}
+
+/** Resolve the target with full affine X/Y scale and parent composition.
+ * @param {object} root Scene. @param {string|null} id Stable identity.
+ * @returns {object|null} World origin, or null after deletion or stale reference.
+ */
+function cameraTargetPoint(root, id) {
+  function visit(node, m) {
+    const { position:p, rotation:r, scale:s } = node.transform;
+    const c=Math.cos(r.z), v=Math.sin(r.z), [a,b,d,e,x,y]=m;
+    const world=[(a*c+d*v)*s.x,(b*c+e*v)*s.x,(d*c-a*v)*s.y,(e*c-b*v)*s.y,
+      a*p.x+d*p.y+x,b*p.x+e*p.y+y];
+    if (id && node.id === id) return {x:world[4],y:world[5]};
+    for (const child of node.children) { const found=visit(child,world); if (found) return found; }
+    return null;
+  }
+  return visit(root,[1,0,0,1,0,0]);
+}
+
+const cameras = new WeakMap();
+/** Obtain runtime-only state. Width/height establish the authored fixed center.
+ * @param {object} root Disposable scene. @param {number} width Canvas width.
+ * @param {number} height Canvas height. @returns {object} Mutable runtime session.
+ */
+export function runtimeCamera(root, width=960, height=600) {
+  if (!cameras.has(root)) {
+    const config=readCameraConfig(root);
+    cameras.set(root,{enabled:config.enabled,followTarget:config.followTarget,
+      position:{x:width/2,y:height/2},zoom:config.zoom,offsetX:config.offsetX,offsetY:config.offsetY,
+      seed:config.shake.seed,shake:null,shakeOffset:{x:0,y:0},move:null,zoomMove:null});
+  }
+  return cameras.get(root);
+}
+
+export const CAMERA_ACTIONS = Object.freeze(['cameraFollow','cameraStopFollowing','cameraZoomTo',
+  'cameraMoveTo','cameraShake','cameraSetOffset']);
+export const CAMERA_EASINGS = Object.freeze(['linear','easeIn','easeOut','easeInOut']);
+/** Validate and detach a rule action before accepting an editor/code write.
+ * @param {object} action Camera leaf. @returns {object} Serializable leaf.
+ */
+export function copyCameraAction(action) {
+  if (!action || !CAMERA_ACTIONS.includes(action.kind)) throw new TypeError('Invalid camera action.');
+  const a={kind:action.kind};
+  const number=(key,fallback) => {
+    const n=action[key] ?? fallback;
+    if (!Number.isFinite(n)) throw new TypeError('Invalid camera '+key);
+    a[key]=n;
+  };
+  if (a.kind==='cameraFollow') {
+    if (typeof action.nodeId!=='string' || !action.nodeId) throw new TypeError('Choose a camera target.');
+    a.nodeId=action.nodeId;
+  }
+  if (['cameraZoomTo','cameraMoveTo'].includes(a.kind)) {
+    number('duration',0);
+    if (a.duration<0) throw new RangeError('Camera duration must be nonnegative.');
+    a.easing=action.easing ?? 'linear';
+    if (!CAMERA_EASINGS.includes(a.easing)) throw new TypeError('Invalid camera easing.');
+  }
+  if (a.kind==='cameraZoomTo') {
+    number('zoom',1);
+    if (a.zoom<MIN_PLAY_ZOOM || a.zoom>MAX_PLAY_ZOOM) throw new RangeError('Invalid camera zoom.');
+  }
+  if (['cameraMoveTo','cameraSetOffset'].includes(a.kind)) {number('x',0);number('y',0);}
+  if (a.kind==='cameraShake') {
+    // Omitted values use the authored settings at firing, not at editing time.
+    for (const key of ['strength','duration']) if (action[key]!==undefined) {
+      number(key,0); if(a[key]<0) throw new RangeError('Invalid camera shake.');
+    }
+  }
+  return a;
+}
+
+/** Execute one camera command on a disposable scene. Missing targets return false
+ * and do not enqueue retries: the rules pass has already spent the event.
+ * Move-to releases follow; zoom does not. New tweens replace the same channel.
+ * @param {object} root Play scene. @param {object} action Shared rule/code leaf.
+ * @returns {boolean} Whether the command could execute.
+ */
+export function executeCameraAction(root, action) {
+  const a=copyCameraAction(action), s=runtimeCamera(root), c=readCameraConfig(root);
+  if (a.kind==='cameraFollow') {
+    if (!cameraTargetPoint(root,a.nodeId)) return false;
+    s.followTarget=a.nodeId; s.move=null;
+  } else if (a.kind==='cameraStopFollowing') s.followTarget=null;
+  else if(a.kind==='cameraSetOffset') {s.offsetX=a.x;s.offsetY=a.y;}
+  else if(a.kind==='cameraShake') s.shake={strength:a.strength ?? c.shake.strength,
+    duration:a.duration ?? c.shake.duration,time:0};
+  else if(a.kind==='cameraZoomTo') {
+    s.zoomMove={from:s.zoom,to:a.zoom,time:0,duration:a.duration,easing:a.easing};
+    if(!a.duration) {s.zoom=a.zoom;s.zoomMove=null;}
+  } else if(a.kind==='cameraMoveTo') {
+    s.followTarget=null;
+    s.move={from:{...s.position},to:{x:a.x,y:a.y},time:0,duration:a.duration,easing:a.easing};
+    if(!a.duration) {s.position={x:a.x,y:a.y};s.move=null;}
+  }
+  return true;
+}
+
+/** Easing is evaluated from elapsed simulation time, never accumulated fractions. */
+function cameraEase(t, kind) {
+  return kind==='easeIn' ? t*t : kind==='easeOut' ? t*(2-t)
+    : kind==='easeInOut' ? t*t*(3-2*t) : t;
+}
+/** Advance after movement, collision and rules on their same fixed dt. Draw is
+ * strictly observational. Bounds clamp the center after smoothing and moves;
+ * shake is a render offset and cannot move the simulation center or physics.
+ * @param {object} root Disposable world. @param {number} dt Fixed seconds.
+ * @param {number} width View width. @param {number} height View height.
+ * @returns {object} Runtime state for inspection and tests.
+ */
+export function updateCamera(root, dt, width=960, height=600) {
+  const c=readCameraConfig(root),s=runtimeCamera(root,width,height);
+  if(!Number.isFinite(dt) || dt<0) throw new TypeError('Invalid camera step.');
+  if(!s.enabled) return s;
+  if(s.move) {
+    const m=s.move; m.time=Math.min(m.duration,m.time+dt);
+    const t=cameraEase(m.duration ? m.time/m.duration : 1,m.easing);
+    s.position={x:m.from.x+(m.to.x-m.from.x)*t,y:m.from.y+(m.to.y-m.from.y)*t};
+    if(m.time>=m.duration) s.move=null;
+  } else {
+    const p=cameraTargetPoint(root,s.followTarget);
+    if(p) for(const [axis,tau,offset] of [['x',c.smoothingX,s.offsetX],['y',c.smoothingY,s.offsetY]]) {
+      const amount=tau===0 ? 1 : -Math.expm1(-dt/tau);
+      s.position[axis]+=(p[axis]+offset-s.position[axis])*amount;
+    }
+  }
+  if(s.zoomMove) {
+    const m=s.zoomMove; m.time=Math.min(m.duration,m.time+dt);
+    s.zoom=m.from+(m.to-m.from)*cameraEase(m.duration ? m.time/m.duration : 1,m.easing);
+    if(m.time>=m.duration) s.zoomMove=null;
+  }
+  for(const [axis,lo,hi] of [['x','minX','maxX'],['y','minY','maxY']]) {
+    if(c.bounds?.[lo]!==undefined) s.position[axis]=Math.max(c.bounds[lo],s.position[axis]);
+    if(c.bounds?.[hi]!==undefined) s.position[axis]=Math.min(c.bounds[hi],s.position[axis]);
+  }
+  s.shakeOffset={x:0,y:0};
+  if(s.shake && dt>0) {
+    const q=s.shake;q.time=Math.min(q.duration,q.time+dt);
+    const strength=q.duration ? q.strength*(1-q.time/q.duration) : 0;
+    for(const axis of ['x','y']) {
+      // Unsigned LCG uses exactly two samples per active fixed step.
+      s.seed=(Math.imul(1664525,s.seed)+1013904223)>>>0;
+      s.shakeOffset[axis]=(s.seed/4294967296*2-1)*strength;
+    }
+    if(q.time>=q.duration) s.shake=null;
+  }
+  return s;
+}
+/** Center-pivot runtime view, independent of the target's unsmoothed origin.
+ * Disabled cameras preserve the authored fixed view. Resize changes only the
+ * screen center, never the world center, target, zoom or simulation history.
+ * @param {object} root Play scene. @param {number} width Pixels.
+ * @param {number} height Pixels. @returns {object} Renderer view.
+ */
+export function runtimeCameraView(root,width,height) {
+  const s=runtimeCamera(root,width,height);
+  return s.enabled ? {zoom:s.zoom,x:width/2-(s.position.x+s.shakeOffset.x)*s.zoom,
+    y:height/2-(s.position.y+s.shakeOffset.y)*s.zoom} : {zoom:1,x:0,y:0};
+}
