@@ -461,16 +461,22 @@ playButton?.addEventListener('click', () => {
   report(playing ? 'Playing a preview.' : 'Editing the original world.');
 });
 
+/** Temporary acceptance probe, removed after the real preview proof. */
+let sweepProof={frames:0,stopAfter:1,last:null};
 const loop = createLoop({
   update(dt) {
     if (!preview || audioPending) return;
     // Settle solids after movement, then let rules read the final contact snapshot.
     movePreview(preview, dt);
     const pairs = collectTouches(preview, dt);
+    sweepProof.frames++;
+    sweepProof.last={dt,pairs:pairs.map(p=>p.map(n=>n.id)),
+      begins:pairs.collisionEdges.begins.map(p=>({ids:p.map(n=>n.id),speed:p.impactSpeed ?? null}))};
     runRules(preview, pairs, firstPlayFrame, keys, dt, audio.schedule);
     keys = consumeTaps(keys);
     firstPlayFrame = false;
     renderer.updatePlay(preview, dt);
+    if (sweepProof.frames>=sweepProof.stopAfter) loop.pause();
   },
   draw() {
     // Draw the overlay last so selection is legible above every shape.
@@ -526,3 +532,10 @@ globalThis.gkilnRest=Object.freeze({inspect(){
   visit(preview ?? state.root);
   return {playing:!!preview,work:readSleepWork(preview ?? state.root),nodes};
 }});
+
+/** Read the actual mounted editor closure, never a separately simulated scene. */
+globalThis.gkilnSweepProof=Object.freeze({
+  reset(stopAfter=1){sweepProof={frames:0,stopAfter,last:null};},
+  inspect(){return {frames:sweepProof.frames,last:sweepProof.last,paused:loop.isPaused(),playing:!!preview,
+    scene:serializeScene(preview ?? state.root)};}
+});
