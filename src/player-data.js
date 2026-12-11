@@ -1,4 +1,4 @@
-import { listVariables, getVariable, setVariable, variableType, validVariableName } from './variables.js';
+import { listVariables, getVariable, setVariable, variableType, validVariableName, restoreCapturedVariables } from './variables.js';
 
 /**
  * Browser-local player memory, deliberately separate from authored project data.
@@ -99,7 +99,8 @@ export function saveToSlot(root, slot) {
 
 /**
  * Restore the complete saved set as atomic frame writes. Newer definitions keep
- * their current values. Removed definitions stay removed; saved names that still
+ * their current values. Removed definitions stay removed, but their captured
+ * runtime values remain readable through getVariable. Saved names that still
  * exist must keep their type or the entire load fails without a partial write.
  * No definition, transform, spawned node or UI state is restored.
  * @param {object} root Play root. @param {string|{variable:string}} slot Name source.
@@ -119,9 +120,9 @@ export function loadFromSlot(root, slot) {
       seen.add(entry.name);
       const type=variableType(root,entry.name);
       if (type && type!==entry.type) throw new Error('Saved variable type changed: '+entry.name);
-      if (type) writes.push(entry);
+      writes.push(entry);
     }
-    for (const entry of writes) setVariable(root,entry.name,entry.value);
+    restoreCapturedVariables(root,writes);
     return true;
   } catch(error) {return failure(sessions.get(root),'load',error);}
 }
