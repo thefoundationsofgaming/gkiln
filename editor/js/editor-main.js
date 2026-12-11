@@ -1,3 +1,4 @@
+import { bindUIInput } from '../../src/text-ui.js';
 import { createShellSession, mountShell } from './editor-shell.js';
 import { readSleepState, readSleepWork } from '../../src/sleep.js';
 import { mountJointsPanel } from './joints-panel.js';
@@ -54,6 +55,7 @@ let queueInspector;
 let jointPanel;
 let keys = createKeyState();
 let disarmKeys;
+let disarmUI;
 let firstPlayFrame = false;
 let playRevision = 0;
 // The camera belongs to the editor session, never the serialized project.
@@ -123,7 +125,7 @@ document.addEventListener('keydown', event => {
 });
 
 // Tag changes participate in the existing save and undo transaction boundary.
-const mutations = new Set(['addCollisionLayer', 'renameCollisionLayer', 'removeCollisionLayer', 'setCollisionFilter', 'setGravity', 'setCollisionParts', 'setQueueDepthLimit', 'putSequencePreset', 'deleteSequencePreset', 'moveRule', 'moveCondition', 'moveAction', 'setRuleActions', 'pasteRules', 'renameSelection', 'paintTag', 'alignSelection', 'shiftSelection', 'editInspectorGroup', 'setEditorSettings', 'addTag', 'removeTag', 'addNode', 'moveNode', 'rotateNode', 'scaleNode', 'attachBehavior', 'detachBehavior', 'addRule', 'removeRule', 'renameNode', 'setShapeProperty', 'applyInspectorProperty', 'deleteNode', 'setCameraConfig', 'setCameraTarget', 'clearCameraTarget', 'setCameraSmoothing', 'setDefaultPlayZoom', 'createVariable', 'renameVariable', 'removeVariable', 'setVariableStart', 'setTextTemplate']);
+const mutations = new Set(['putUI','removeUI','setWorldText','addCollisionLayer', 'renameCollisionLayer', 'removeCollisionLayer', 'setCollisionFilter', 'setGravity', 'setCollisionParts', 'setQueueDepthLimit', 'putSequencePreset', 'deleteSequencePreset', 'moveRule', 'moveCondition', 'moveAction', 'setRuleActions', 'pasteRules', 'renameSelection', 'paintTag', 'alignSelection', 'shiftSelection', 'editInspectorGroup', 'setEditorSettings', 'addTag', 'removeTag', 'addNode', 'moveNode', 'rotateNode', 'scaleNode', 'attachBehavior', 'detachBehavior', 'addRule', 'removeRule', 'renameNode', 'setShapeProperty', 'applyInspectorProperty', 'deleteNode', 'setCameraConfig', 'setCameraTarget', 'clearCameraTarget', 'setCameraSmoothing', 'setDefaultPlayZoom', 'createVariable', 'renameVariable', 'removeVariable', 'setVariableStart', 'setTextTemplate']);
 
 /** Save synchronously after successful edits so a refresh has no pending timer. */
 function autosave() {
@@ -443,6 +445,7 @@ playButton?.addEventListener('click', () => {
     disarmZoom?.();
     disarmZoom = undefined;
     disarmKeys?.();
+    disarmUI?.();
     disarmKeys = undefined;
     preview = null;
     // Restore editing draws even when Stop was pressed from pause.
@@ -453,6 +456,7 @@ playButton?.addEventListener('click', () => {
     try {
       // The detached copy is the safety boundary. Systems never see state.root.
       preview = deserializeScene(snapshotForPlay(), makeNode);
+      disarmUI = bindUIInput(surface,preview,()=>!!preview && !loop.isPaused() && !audioPending,update=>{keys=update(keys);});
       disarmKeys = armKeys(preview, update => { keys = update(keys); });
       disarmZoom = bindPlayZoom(surface, preview, () => loop.isPaused());
       firstPlayFrame = true;
