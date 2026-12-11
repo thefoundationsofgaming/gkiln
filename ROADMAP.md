@@ -733,3 +733,29 @@ later work. Existing undo/redo, group editing and sequence presets are retained
 without expanding them. Node graphs remain a future editor surface, not a
 stub offered as a working feature. Earlier roadmap milestones are append-only
 history rather than descriptions of the new shell.
+
+
+## Island-wide sleep grouping milestone
+
+December 11, 2026. The physics rest and sleep work now groups dynamic bodies
+through live joints and sustained final solid contacts. One island sleeps only
+when every member enables sleep and earns its own unchanged quiet window. A
+non-enabled, restless or motor-driven member blocks the group. Any existing
+member wake reaches the full connected island without clearing motion. Static
+ground remains outside islands, and sleeping children still ride parents.
+
+Personal windows survive membership churn. Final solid support must persist
+across consecutive collision passes; swept departures and sensor-only overlap
+do not become support edges. Splits and later joins can settle again, without
+saved island state or new editor fields. Collision events, obstacle duty, rules
+and child traversal remain live. Serialization and project data are unchanged.
+
+CI adds production-path rest, wake, motor, non-enabled, topology, transitive,
+sensor, bounce, rule, replay and persistence coverage without weakening the
+existing sleep assertions. Group traversal is seeded from awake dynamic members
+or explicit wakes and their reachable neighbors, reusing the movement index.
+Contact bookkeeping still follows the collision snapshot, including sleeping
+supports; broad-phase and total-frame sleeping remain separate open ground.
+The retained incline impact limitation and other historical open items are not
+silently claimed solved. Zero dependencies are added. Earlier milestones stay
+historical.
