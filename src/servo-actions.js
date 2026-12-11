@@ -1,7 +1,7 @@
 /**
- * Rule-addressable world position servo settings. This module changes plain
+ * Rule-addressable position servo settings. This module changes plain
  * authored data only; the movement system remains the sole steering authority.
- * No recipient selector is supported: target is a world coordinate, not a node.
+ * No recipient selector is supported: target is a coordinate, not a node reference.
  */
 
 /**
@@ -19,27 +19,33 @@ export function copyServoTargetAction(action) {
   if (action.on !== undefined && typeof action.on !== 'boolean') {
     throw new TypeError('Position servo action requires optional boolean on.');
   }
+  if (action.targetSpace !== undefined && !['world','local'].includes(action.targetSpace)) {
+    throw new TypeError('Position servo action requires world or local targetSpace.');
+  }
   return {kind:'setServoTarget',target:{x:action.target.x,y:action.target.y},
-    ...(action.on !== undefined && {on:action.on})};
+    ...(action.on !== undefined && {on:action.on}),
+    ...(action.targetSpace !== undefined && {targetSpace:action.targetSpace})};
 }
 
 /**
- * Build the same leaf as the Rules panel. Coordinates use world transform units.
+ * Build the same leaf as the Rules panel. Local coordinates use the parent frame.
+ * Omitted targetSpace preserves an existing space; first use defaults to world.
  * Omitted on preserves an existing enabled state; first use opts in, like motors.
- * @param {{x:number,y:number}} target Required finite world coordinates.
- * @param {{on?:boolean}} [options] True enables, false releases, absent preserves.
+ * @param {{x:number,y:number}} target Required finite target coordinates.
+ * @param {{on?:boolean,targetSpace?:'world'|'local'}} [options] Explicit overrides only.
  * @returns {object} Detached serializable rule action.
  */
-export function setServoTargetAction(target,{on} = {}) {
+export function setServoTargetAction(target,{on,targetSpace} = {}) {
   return copyServoTargetAction({kind:'setServoTarget',target,
-    ...(on !== undefined && {on})});
+    ...(on !== undefined && {on}),
+    ...(targetSpace !== undefined && {targetSpace})});
 }
 
 /**
  * Write only the firing actor's own physics servo. Rules run after movement, so
  * steering begins next pass. Disabling never erases Drift or cancels a glide.
  * Existing records and property order survive: only target and explicit enabled
- * change. Missing servo plus off is a silent no-op, like stop on no mover.
+ * and targetSpace change. Missing servo plus off is a silent no-op, like stop on no mover.
  * Missing physics cannot drive: follow the motor's once-per-firing explanation.
  * Singular parent transforms are left to movement's once-per-live-body warning;
  * this action must not add a second warning for the same impossibility.
@@ -62,5 +68,7 @@ export function setNodeServoTarget(actor,action) {
     physics.positionServo.target = accepted.target;
     if (accepted.on !== undefined) physics.positionServo.enabled = accepted.on;
   }
+  // Space is plain data, not a node ID. Preserve absence and existing key order.
+  if (accepted.targetSpace !== undefined) physics.positionServo.targetSpace = accepted.targetSpace;
   return true;
 }
