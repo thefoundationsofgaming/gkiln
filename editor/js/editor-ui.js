@@ -2237,4 +2237,4 @@ export function drawMassCenter(ctx,node,matrix,view) {
   ctx.save(); ctx.strokeStyle='#83f6ef'; ctx.lineWidth=2; ctx.beginPath();
   ctx.moveTo(p.x-7,p.y); ctx.lineTo(p.x+7,p.y);
   ctx.moveTo(p.x,p.y-7); ctx.lineTo(p.x,p.y+7); ctx.stroke(); ctx.restore();
-          }
+}
