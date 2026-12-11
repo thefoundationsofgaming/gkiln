@@ -359,8 +359,11 @@ test('island transient bouncing contact can separate then qualify as support',()
   f.b.behaviors.physics.bounce=1;f.b.behaviors.drift.vx=-200;
   step(f.w,.2);settle(f.w);assert.equal(asleep(f.a),true);
   assert.ok(f.b.transform.position.x>20);
-  f.b.transform.position.x=10;f.b.behaviors.drift.vx=0;
-  settle(f.w);assert.equal(asleep(f.a),false,'persistent disabled support vetoes the rebuilt island');
+  // The impact correction moved A. Rebuild contact relative to its real pose,
+  // not the fixture origin, and prove that the intended support actually exists.
+  f.b.transform.position.x=f.a.transform.position.x+10;f.b.behaviors.drift.vx=0;
+  settle(f.w);assert.ok(step(f.w).some(p=>p.includes(f.a)&&p.includes(f.b)));
+  assert.equal(asleep(f.a),false,'persistent disabled support vetoes the rebuilt island');
 });
 test('island transitive chain sleeps and wakes across both joint edges',()=>{
   const f=islandPair(),c=body('Island C');c.transform.position.x=40;f.w.addChild(c);
