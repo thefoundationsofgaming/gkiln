@@ -1289,7 +1289,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       button.onclick = () => { if (!playing) { state[operation](); refresh(); } };
       section.append(button);
     }
-    const actions = [['saveToSlot','Save to slot'],['loadFromSlot','Load from slot'],['clearSlot','Clear slot'],['setText','Set text'],['setTextColor','Set text color'],['showUI','Show UI'],['hideUI','Hide UI'],['cameraFollow','Camera follow node'],['cameraStopFollowing','Camera stop following'],['cameraZoomTo','Camera zoom to'],['cameraMoveTo','Camera move to'],['cameraShake','Camera shake'],['cameraSetOffset','Camera set offset'],['setServoSpeed', 'Set servo speed'], ['setServoStrength', 'Set servo strength'], ['setServoTarget', 'Set servo target'], ['changeColor', 'Change color'], ['destroy', 'Destroy'], ['dropThroughOneWay', 'Drop through one-way platforms'], ['setJointMotorSpeed', 'Set joint motor speed'], ['stop', 'Stop'],
+    const actions = [['copyPositionToVariables','Copy position to variables'],['saveToSlot','Save to slot'],['loadFromSlot','Load from slot'],['clearSlot','Clear slot'],['setText','Set text'],['setTextColor','Set text color'],['showUI','Show UI'],['hideUI','Hide UI'],['cameraFollow','Camera follow node'],['cameraStopFollowing','Camera stop following'],['cameraZoomTo','Camera zoom to'],['cameraMoveTo','Camera move to'],['cameraShake','Camera shake'],['cameraSetOffset','Camera set offset'],['setServoSpeed', 'Set servo speed'], ['setServoStrength', 'Set servo strength'], ['setServoTarget', 'Set servo target'], ['changeColor', 'Change color'], ['destroy', 'Destroy'], ['dropThroughOneWay', 'Drop through one-way platforms'], ['setJointMotorSpeed', 'Set joint motor speed'], ['stop', 'Stop'],
       ['reverse', 'Reverse'], ['push', 'Push'], ['spawn', 'Spawn'], ['moveBy', 'Move by'], ['moveTo', 'Move to'],
       ['rotateBy', 'Rotate by'], ['rotateTo', 'Rotate to'], ['scaleTo', 'Scale to'], ['scaleBy', 'Scale by'], ['cancelQueuedByLabel', 'Cancel queued by label'], ['runPreset', 'Run preset'],
       ['setVariable', 'Set variable'], ['changeVariable', 'Change variable'], ['appendVariable', 'Append to variable']];
@@ -1336,7 +1336,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
 
     /** Render leaf action fields once for both legacy actions and ordered sequences. */
     function actionEditor(panel, rule, current, edit) {
-      select(panel, 'Then', actions, rule.then.kind, kind => edit({ then: SAVE_ACTIONS.includes(kind) ? copySaveAction({kind,slot:'main'}) : TEXT_ACTIONS.includes(kind) ? copyTextAction({kind,id:state.root.ui?.[0]?.id ?? node.id,layer:state.root.ui?.length?'ui':'world',value:'',color:'#ffffff'}) : kind === 'cameraFollow' ? copyCameraAction({kind,nodeId:node.id})
+      select(panel, 'Then', actions, rule.then.kind, kind => edit({ then: kind==='copyPositionToVariables'?{kind,nodeId:node.id,xVariable:definitions.filter(v=>(v.type??'number')==='number')[0]?.name??'savedX',yVariable:definitions.filter(v=>(v.type??'number')==='number')[1]?.name??'savedY'}: SAVE_ACTIONS.includes(kind) ? copySaveAction({kind,slot:'main'}) : TEXT_ACTIONS.includes(kind) ? copyTextAction({kind,id:state.root.ui?.[0]?.id ?? node.id,layer:state.root.ui?.length?'ui':'world',value:'',color:'#ffffff'}) : kind === 'cameraFollow' ? copyCameraAction({kind,nodeId:node.id})
         : CAMERA_ACTIONS.includes(kind) ? copyCameraAction({kind})
         : kind === 'spawn' ? api.makeSpawnAction(node)
         : kind === 'setServoSpeed' ? setServoSpeedAction(120)
@@ -1355,7 +1355,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         : kind === 'changeColor' ? { kind, color: node.shape?.color ?? '#000000' } : { kind } }));
       // Blank editor text removes the selector, preserving legacy owner behavior.
       // Keep a not-yet-filled selector kind in the control, not in project data.
-      if (rule.then && !SAVE_ACTIONS.includes(rule.then.kind) && !TEXT_ACTIONS.includes(rule.then.kind) && !CAMERA_ACTIONS.includes(rule.then.kind) && !['setJointMotorSpeed','setServoTarget','setServoSpeed','setServoStrength'].includes(rule.then.kind)) {
+      if (rule.then && rule.then.kind !== 'copyPositionToVariables' && !SAVE_ACTIONS.includes(rule.then.kind) && !TEXT_ACTIONS.includes(rule.then.kind) && !CAMERA_ACTIONS.includes(rule.then.kind) && !['setJointMotorSpeed','setServoTarget','setServoSpeed','setServoStrength'].includes(rule.then.kind)) {
         let targetKind = rule.then.target?.kind ?? 'name';
         select(panel, 'Target matching', [['name', 'Exact node name'], ['tag', 'Node tag']], targetKind, kind => {
           targetKind = kind;
@@ -1366,6 +1366,13 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           const { target, ...then } = current().then;
           edit({ then: value === '' ? then : { ...then, target: { kind: targetKind, value } } });
         }, panel);
+      }
+      if (rule.then.kind==='copyPositionToVariables') {
+        const numbers=definitions.filter(v=>(v.type??'number')==='number').map(v=>[v.name,v.name]);
+        const change=patch=>edit({then:{...current().then,...patch}});
+        select(panel,'Position source node',api.listNodes().map(({node})=>[node.id,node.name]),rule.then.nodeId,nodeId=>change({nodeId}));
+        select(panel,'X destination variable',numbers,rule.then.xVariable,xVariable=>change({xVariable}));
+        select(panel,'Y destination variable',numbers,rule.then.yVariable,yVariable=>change({yVariable}));
       }
       if (SAVE_ACTIONS.includes(rule.then.kind)) {
         // Resolve only at firing time; authoring retains the source variable name.
