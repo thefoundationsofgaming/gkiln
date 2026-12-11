@@ -1,4 +1,4 @@
-import { copyServoTargetAction } from '../../src/servo-actions.js';
+import { copyServoTargetAction, copyServoTuningAction } from '../../src/servo-actions.js';
 import { copyJoints, setJoints, copyJointMotorAction } from '../../src/joints.js';
 import { copyCollisionLayers, copyCollisionFilter } from '../../src/collision-layers.js';
 import { copyGravity } from '../../src/systems/movement.js';
@@ -35,6 +35,7 @@ function copyRuleContents({ id, when, then, conditions, conditionMode: mode }) {
     : when.kind === 'touch' ? { kind: when.kind, target: when.target }
     : ['every', 'after'].includes(when.kind) ? { kind: when.kind, seconds: when.seconds } : { kind: when.kind },
     then: then.kind === 'sequence' ? { kind: 'sequence', actions: actionEntries(then).map(action => copyRule({ id, when, then: action }).then) }
+      : ['setServoSpeed','setServoStrength'].includes(then.kind) ? copyServoTuningAction(then)
       : then.kind === 'setServoTarget' ? copyServoTargetAction(then)
       : then.kind === 'setJointMotorSpeed' ? copyJointMotorAction(then)
       : ['moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'cancelQueuedByLabel', 'dropThroughOneWay'].includes(then.kind) ? copyMoveAction(then)
@@ -190,7 +191,7 @@ export function validateProject(project) {
         copyConditions(rule.conditions);
         for (const then of actionEntries(rule.then)) {
         if (!object(then)) return false;
-        try { if (then.kind !== 'setServoTarget') copyActionTarget(then.target);
+        try { if (!['setServoTarget','setServoSpeed','setServoStrength'].includes(then.kind)) copyActionTarget(then.target);
           // Spawn parents share target validation without adding absent legacy fields.
           if (then.kind === 'spawn') spawnAction(then.template, then);
           copyConditions(rule.conditions); conditionMode(rule.conditionMode);
@@ -206,7 +207,7 @@ export function validateProject(project) {
           : when.kind === 'key' ? !validKey : when.kind !== 'worldStart'
             && (when.kind !== 'touch' || typeof when.target !== 'string' || !when.target)) return false;
         if (then.kind === 'runPreset' && !presetIds.has(then.presetId)) return false;
-        if (!['setServoTarget', 'setJointMotorSpeed', 'runPreset', 'changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn', 'playSound', 'moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'cancelQueuedByLabel', 'dropThroughOneWay', 'setVariable', 'changeVariable', 'appendVariable'].includes(then.kind)) return false;
+        if (!['setServoSpeed', 'setServoStrength', 'setServoTarget', 'setJointMotorSpeed', 'runPreset', 'changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn', 'playSound', 'moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'cancelQueuedByLabel', 'dropThroughOneWay', 'setVariable', 'changeVariable', 'appendVariable'].includes(then.kind)) return false;
         if (then.kind === 'changeColor' && (typeof then.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(then.color))) return false;
         if (then.kind === 'spawn' && (!hasAssets || !validNode(then.template, new Set())
             || ![then.x, then.y, then.cooldown].every(n => n === undefined || Number.isFinite(n))
@@ -215,6 +216,7 @@ export function validateProject(project) {
             || !then.soundId.trim() || (then.cooldown !== undefined
             && (!Number.isFinite(then.cooldown) || then.cooldown < 0)))) return false;
         if (then.kind === 'setServoTarget') copyServoTargetAction(then);
+        if (['setServoSpeed','setServoStrength'].includes(then.kind)) copyServoTuningAction(then);
         if (then.kind === 'setJointMotorSpeed') copyJointMotorAction(then);
         if (then.kind === 'scaleBy' && scaleByError(then)) throw new Error(scaleByError(then));
         if ((['moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'cancelQueuedByLabel', 'dropThroughOneWay'].includes(then.kind)) && !copyMoveAction(then)) return false;
