@@ -47,7 +47,7 @@ function component(node,edges) {
 }
 function wakeOne(node,reason,reset=true) {
   const s=states.get(node);
-  if (s) {s.asleep=false;if(reset)s.rest=0;s.reason=reason;s.woken=true;}
+  if (s) {s.asleep=false;if(reset){s.rest=0;s.woken=true;}s.reason=reason;}
 }
 
 /**
@@ -162,6 +162,9 @@ export function beginSleepFrame(world,dt,hasGlide=()=>false) {
   }
   visit(world,[1,0,0,1,0,0],null);
   for(const [node,reason] of pending)wakeBody(node,reason);
+  // A detected boundary write resets earned rest but this supplied dt still
+  // counts when its resulting motion is quiet, matching the solo contract.
+  for(const {s} of rows)s.woken=false;
   reconcile(f);
   const byNode=new Map(rows.map(r=>[r.node,r]));
   for (const [a,b] of f.previous) for (const [m,n] of [[a,b],[b,a]]) {
@@ -197,8 +200,6 @@ export function touchSleep(world,a,b,velocity) {
  * Motors still veto the whole island, including a world-anchored motor.
  */
 export function connectSleep(a,b,motor=false) {
-  const f=owners.get(a) ?? owners.get(b);
-  if (f) reconcile(f);
   if (motor) for (const n of [a,b]) {
     const s=states.get(n);if(s)s.active=true;
     wakeBody(n,'joint motor');
