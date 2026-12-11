@@ -2333,3 +2333,97 @@ older reader is claimed. Tilemaps have no playback clocks. Runtime tile writes
 are confined to the disposable Play tree; Stop leaves the authored workspace
 exactly unchanged. Zero dependencies, data ownership, fixed system order and
 the existing shell theme/layout remain law.
+
+
+## Player save data law
+
+December 11, 2026. The fifth leg of the ruled 2D completion arc is player
+save data. Camera, text/UI, animation and tilemaps precede it; gamepad/touch
+and sharing follow. Historical rulings remain intact.
+
+### Variables, full stop
+
+A slot captures every current project variable by value: finite numbers,
+strings and booleans. An empty variable catalog writes an empty valid slot.
+Save is variables, full stop. It does not capture node transforms, spawned
+nodes, runtime UI, animation clocks, physics or a world snapshot. World capture
+is named future ground. The engine supplies no save points, checkpoints,
+inventory persistence or progress trackers. Creators compose those from these
+primitives and variables. Genre templates may ship above the engine, never in it.
+
+saveToSlot writes the current values, loadFromSlot applies a captured variable
+set, and clearSlot deletes one slot. A name is literal text, including empty
+text, or the current value of a string variable. The variable source is resolved
+at the moment of each action, never late-bound. Slot names are case-sensitive.
+Two saves to one slot in one frame are ordered synchronous writes: last wins.
+A subsequent load in that frame sees the accepted earlier save. Clear of a
+missing slot succeeds quietly. Missing or corrupt loads fail without mutation;
+quota, security and disabled-storage failures fail the action without crashing
+the frame. Diagnostics explain the failure in the Console dock. Failed actions
+consume their triggering event under the existing failed-condition rule, with
+no hidden retry. No new trigger ships. A save-loaded event is future ground.
+
+Load validates the whole slot before any variable write. Every saved name is
+applied to the runtime value map. Newer variables absent from that slot retain
+their current values. Removed authored definitions are not re-created, but their
+captured values remain readable through getVariable for that play session.
+A subsequent save captures the currently declared project variables, not removed
+definitions. If a saved name still has a definition of another type, the load
+fails atomically rather than coercing. Loading does not edit starting values.
+Stop still discards Play and restores the authored world exactly; it neither
+clears nor rolls back saves. Later rules observe earlier loaded values through
+the normal ordered reads, and other systems react on their following passes.
+
+### Identity, origin and storage boundary
+
+Storage keys are gkiln.player. followed by encodeURIComponent of the scene
+root's existing id, a colon, then encodeURIComponent of the resolved slot name.
+That root identity is the project namespace, not its display name, URL or schema.
+The editor assigns a UUID to a new root or a legacy root lacking id. It retains
+the existing optional root id field through workspace/project serialization and
+persists the workspace before Play can write a slot. Mere page loading does not
+overwrite an old compact workspace. Renaming a project or editing its variables
+keeps its identity. File New gives a new identity. Copies retaining the same root
+id intentionally represent the same project and share slots on one origin.
+Code-only worlds must supply a stable project root id, not a new UUID per launch.
+Distinct root identities cannot read or clear each other's namespace.
+
+Values are plain JSON, with a variables list of name, type and value records.
+There is no cloud, account, network, encryption or portable save bundle. Saves
+live in that browser profile on that machine for that origin. Clearing browser
+data clears them. An exported .gkiln file carries its project identity and
+recipes, but no player slots; opening it elsewhere carries no saves. Play in
+place, New tab and Fullscreen on the Pages site share one origin and one save
+space. Different browsers, profiles, devices and origins do not share it.
+
+preparePlayerData snapshots storage outside each simulation update, including
+zero-time initialization. loadFromSlot applies only that prepared input inside
+the deterministic rules pass. Scripts use the same prepare/save/load/clear APIs;
+createLoop's beforeUpdate hook provides the external-input seam. Same-frame
+accepted saves and clears update the prepared cache in authored order. Identical
+input snapshots and action schedules give identical results. Cross-tab changes
+are external input at the next preparation, not an invented simulation event.
+
+### Authoring and explicit position copying
+
+The Rules dock authors all three actions with literal or string-variable slot
+sources. The Play menu reports the project's slot count and offers Clear player
+data. It follows the shell's native confirm pattern, is deliberately undo-free,
+and never changes workspace history. No new dock or save browser ships.
+
+The general-purpose copyPositionToVariables action copies an explicitly named
+node's local x and y into two distinct existing numeric variables, atomically.
+Its code API has the same name. A creator can sequence that action before Save
+to slot to retain a place as ordinary numbers. It does not persist a transform,
+parent, body or node. Loading those numbers does not automatically move anything;
+creators apply them explicitly in their own game logic. This bridge exists because
+the earlier literal-only variable actions could not honestly claim to sample a
+moving node. There is no built-in player, checkpoint or position restoration rule.
+
+### No schema bump
+
+Project schema stays at 16. Player slots are runtime browser state, never authored
+project data and never serialized into a workspace snapshot or .gkiln export.
+Rule recipes and the already-supported root identity remain ordinary project data.
+There is no save-data migration field to hunt for. System pass order, zero
+dependencies, full visual/code parity and the settled shell/theme remain law.
