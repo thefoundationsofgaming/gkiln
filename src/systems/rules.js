@@ -1,3 +1,4 @@
+import { SAVE_ACTIONS, executeSaveAction } from '../player-data.js';
 import { TILE_ACTIONS, executeTileAction, copyTilemap } from '../tilemap.js';
 import { copySprite, ANIMATION_ACTIONS, executeAnimationAction } from '../animation.js';
 import { TEXT_ACTIONS, executeTextAction } from '../text-ui.js';
@@ -354,14 +355,16 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
         if (destroyed.has(actor)) break;
         // Transform actions already resolve targets and retain actor ownership.
         // Other leaves use the same exact-name and tag discipline here.
-        const recipients = TEXT_ACTIONS.includes(step.kind) || CAMERA_ACTIONS.includes(step.kind) || ['setJointMotorSpeed','setServoTarget','setServoSpeed','setServoStrength'].includes(step.kind) || TARGETED_ACTIONS.includes(step.kind) ? [actor]
+        const recipients = SAVE_ACTIONS.includes(step.kind) || TEXT_ACTIONS.includes(step.kind) || CAMERA_ACTIONS.includes(step.kind) || ['setJointMotorSpeed','setServoTarget','setServoSpeed','setServoStrength'].includes(step.kind) || TARGETED_ACTIONS.includes(step.kind) ? [actor]
           : resolveActionTargets(world, actor, step.target, destroyed);
         for (const node of recipients) {
         const then = step;
         if (destroyed.has(node)) continue;
         // Sleep pauses movement, not rule evaluation or same-value motion writes.
         if (['push','stop','reverse'].includes(then.kind)) wakeBody(node,'rule motion write');
-        if (TILE_ACTIONS.includes(then.kind)) executeTileAction(world,then,(name,value)=>setVariable(world,name,value));
+        // Save primitives are global leaves, once per consumed event, never per target.
+        if (SAVE_ACTIONS.includes(then.kind)) executeSaveAction(world,then);
+        else if (TILE_ACTIONS.includes(then.kind)) executeTileAction(world,then,(name,value)=>setVariable(world,name,value));
         else if (ANIMATION_ACTIONS.includes(then.kind)) executeAnimationAction(world,node,then);
         else if (TEXT_ACTIONS.includes(then.kind)) executeTextAction(world,then);
         else if (CAMERA_ACTIONS.includes(then.kind)) executeCameraAction(world,then);
