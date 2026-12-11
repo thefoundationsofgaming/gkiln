@@ -168,10 +168,13 @@ export function validateProject(project) {
     if (!object(node) || typeof node.name !== 'string' || !vector(node.position)
         || (node.rotation !== undefined && !vector(node.rotation))
         || (node.scale !== undefined && !vector(node.scale)) || !Array.isArray(node.children)) return false;
-    if (node.kind !== undefined && node.kind !== 'text') return false;
     if (node.kind === 'text' && (node.shape?.kind !== 'text' || node.behaviors?.length || node.collisionParts?.length || node.assetId)) return false;
     if (node.kind !== undefined && !['text','tilemap'].includes(node.kind)) return false;
-    if (node.kind === 'tilemap') { if (project.schemaVersion !== 16) return false; copyTilemap(node.tilemap); }
+    if (node.kind === 'tilemap') {
+      if (project.schemaVersion !== 16) return false;
+      const map=copyTilemap(node.tilemap);
+      if (map.assetId && !assetIds.has(map.assetId)) return false;
+    }
     if (node.sprite !== undefined) { copySprite(node.sprite); if (!node.assetId) throw new TypeError('Frame grid needs an image.'); }
     if (node.shape?.kind === 'text') copyText(node.shape);
     try { if (hasTags && !Array.isArray(node.tags)) return false; copyTags(node.tags); } catch { return false; }
