@@ -518,7 +518,9 @@ test('mounted named motor selector preserves name across all edits and matches c
   assert.deepEqual(node.rules[0].then,jointMotorSpeedAction(-45,{jointKind:'HINGE',jointName:'Door'}));
   const copy=deserializeScene(serializeScene(visual.state.root),make),actor=copy.children[0];
   actor.rules=[{...actor.rules[0],then:jointMotorSpeedAction(-45,{jointKind:'HINGE',jointName:'Door'})}];
-  for(const w of [visual.state.root,copy])runRules(w,[],false,{held:new Set(),taps:[node.rules[0].when.code]});
+  for(const actor of [node,copy.children[0]])actor.rules[0].when={kind:'worldStart'};
+  for(const w of [visual.state.root,copy])runRules(w,[],true);
+  close(visual.state.root.joints[0].motorSpeed,-Math.PI/4);
   assert.deepEqual(visual.state.root.joints,copy.joints);
   assert.equal(visual.state.root.joints[1].motorSpeed,undefined);
   assert.equal(all().some(n=>n.tagName==='pre'&&n.textContent.includes('"jointName":"Door"')),true);
@@ -526,6 +528,7 @@ test('mounted named motor selector preserves name across all edits and matches c
   assert.deepEqual(errors,[]);
 });
 test('joint panel keeps multiple unnamed records individually selectable and rejects duplicate names',()=>{
+  class JointElement extends Element {set innerHTML(value){assert.equal(value,'');this.replaceChildren();}}
   const doc=new JointElement(),host=new JointElement();doc.createElement=tag=>new JointElement(tag);
   const state=createEditorState(),node=state.addNode('rect'),errors=[];
   mountJointsPanel(doc,host,state,{active:()=>true,changed:()=>{},report:e=>errors.push(e),view:{x:0,y:0,zoom:1}});
