@@ -96,7 +96,7 @@ test('old project migration adds defaults without mutating sounds or input', () 
   delete old.playSettings;
   const before = JSON.stringify(old);
   const next = validateProject(old);
-  assert.equal(next.schemaVersion, 15);
+  assert.equal(next.schemaVersion, 16);
   assert.deepEqual(next.playSettings, { cameraSmoothing: 0, defaultPlayZoom: 1 });
   assert.equal(JSON.stringify(old), before);
   assert.deepEqual(next.sounds, old.sounds);
@@ -358,12 +358,12 @@ test('all camera action leaves survive editor authoring and project roundtrip',(
 test('camera config roundtrip and schema twelve migration are detached and honest',()=> {
   const {root}=cameraFixture({smoothingX:1,smoothingY:2,offsetX:3,offsetY:4,zoom:2,
     bounds:{minX:-100,maxY:200},shake:{strength:5,duration:0.7,seed:99}});
-  const saved=serializeScene(root);assert.equal(saved.schemaVersion, 15);
+  const saved=serializeScene(root);assert.equal(saved.schemaVersion, 16);
   const restored=deserializeScene(saved,name=>new Node(name));
   assert.deepEqual(readCameraConfig(restored),readCameraConfig(root));
   const old={...saved,schemaVersion:12,playSettings:{cameraSmoothing:1.5,defaultPlayZoom:2},cameraTargetId:'wanderer'};
   delete old.camera;const before=JSON.stringify(old),up=validateProject(old);
-  assert.equal(up.schemaVersion, 15);assert.equal(up.camera.followTarget,'wanderer');
+  assert.equal(up.schemaVersion, 16);assert.equal(up.camera.followTarget,'wanderer');
   assert.equal(up.camera.smoothingX,1.5);assert.equal(up.camera.smoothingY,1.5);assert.equal(up.camera.zoom,2);
   assert.equal(JSON.stringify(old),before);
   assert.deepEqual(serializeScene(deserializeScene(up,name=>new Node(name))).camera,up.camera);
