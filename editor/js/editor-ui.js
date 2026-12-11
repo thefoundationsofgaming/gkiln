@@ -1,4 +1,4 @@
-import { FONT_STACKS, ANCHORS, TEXT_ACTIONS, copyText, copyTextAction } from '../../src/text-ui.js';
+import { FONT_STACKS, ANCHORS, TEXT_ACTIONS, copyText, copyTextAction, textPickBounds, uiRect } from '../../src/text-ui.js';
 import { CAMERA_ACTIONS, CAMERA_EASINGS, copyCameraAction, readCameraConfig } from '../../src/play-camera.js';
 import { SLEEP_DEFAULTS } from '../../src/sleep.js';
 import { centerOfMass } from '../../src/mass-properties.js';
@@ -284,10 +284,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       let bounds;
       if (row.node.shape?.kind === 'text') {
         const ctx = canvas.getContext('2d'), shape = row.node.shape;
-        ctx.save();
-        ctx.font = shape.fontSize + 'px sans-serif';
-        bounds = { w: Math.max(12, ctx.measureText(interpolateText(shape.template, state.root)).width), h: shape.fontSize * 1.2 };
-        ctx.restore();
+        bounds = textPickBounds(ctx,shape,state.root,view.zoom);
       }
       return { ...row, parent, matrix, bounds };
     });
@@ -663,6 +660,27 @@ export function createEditorUI(doc, state, assetHooks = {}) {
   /** Author only plain UI data. Selection shares the existing inspector, never
    * the scene tree. All controls call the same model API available to scripts.
    */
+  // Screen UI gestures reuse the shell's transaction hooks. They are active
+  // only in its own dock, so screen elements never steal ordinary scene picks.
+  let uiDrag=null;
+  const uiPoint=event=>{const r=canvas.getBoundingClientRect();return {x:(event.clientX-r.left)*canvas.width/r.width,y:(event.clientY-r.top)*canvas.height/r.height};};
+  canvas.addEventListener('pointerdown',event=>{
+    if(playing || assetHooks.active?.()===false || doc.querySelector('#tab-ui')?.getAttribute('aria-selected')!=='true') return;
+    const p=uiPoint(event);
+    const element=[...(state.root.ui??[])].reverse().find(e=>{const r=uiRect(e,canvas.width,canvas.height);return e.visible && p.x>=r.x && p.x<=r.x+r.w && p.y>=r.y && p.y<=r.y+r.h;});
+    if(!element) return;
+    event.preventDefault();event.stopImmediatePropagation?.();
+    state.selectNode(null);selectedUI=element.id;uiDrag={element,p};
+    canvas.setPointerCapture?.(event.pointerId);assetHooks.beginGesture?.();refresh();
+  },true);
+  doc.addEventListener('pointermove',event=>{
+    if(!uiDrag || playing)return;
+    const p=uiPoint(event),{element,p:start}=uiDrag;
+    state.putUI({...element,offset:{x:element.offset.x+p.x-start.x,y:element.offset.y+p.y-start.y}});
+    event.stopImmediatePropagation?.();
+  },true);
+  const endUIDrag=event=>{if(!uiDrag)return;uiDrag=null;event.stopImmediatePropagation?.();assetHooks.endGesture?.();refresh();};
+  doc.addEventListener('pointerup',endUIDrag,true);doc.addEventListener('pointercancel',endUIDrag,true);
   function renderUILayer() {
     const host=doc.querySelector('#dock-ui');if(!host)return;
     host.replaceChildren();
@@ -2163,7 +2181,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         ctx.stroke();
       } else {
         const box = row.bounds ?? s;
-        ctx.strokeRect(-box.w / 2 - 3, -box.h / 2 - 3, box.w + 6, box.h + 6);
+        ctx.strokeRect((box.cx ?? 0)-box.w / 2 - 3, (box.cy ?? 0)-box.h / 2 - 3, box.w + 6, box.h + 6);
       }
       ctx.restore();
       if (row.node.behaviors?.physics) drawMassCenter(ctx,row.node,row.matrix,view);
