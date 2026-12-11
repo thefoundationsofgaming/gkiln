@@ -170,7 +170,7 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
     const next=JSON.stringify([nodes().map(n=>[n.id,n.name]),state.root.joints]);
     if(next!==signature)render();
     if(!active())return;
-    drawServoTarget(ctx,state.selection,view);
+    drawServoTarget(ctx,state.selection,view,state.root);
     const j=state.root.joints?.[selected], p=j&&jointPoints(state.root,j);if(!p)return;
     const point=p=>({x:view.x+p.x*view.zoom,y:view.y+p.y*view.zoom});
     const a=point(p.a),b=point(p.b);
@@ -232,17 +232,23 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
  * hinge wedges it has no pointer handler: edit through Physics fields or code.
  * @param {CanvasRenderingContext2D} ctx Overlay context.
  * @param {object|null} node Selected authored node. @param {object} view Camera.
+ * @param {object} [root=node] Scene root; omitted treats the node as parentless.
  */
-export function drawServoTarget(ctx,node,view) {
+export function drawServoTarget(ctx,node,view,root=node) {
   const servo = node?.behaviors?.physics?.positionServo;
   if (!servo?.enabled) return;
   let target=servo.target;
   if (servo.targetSpace === 'local') {
     // The coordinate frame is the parent, not the selected body or its COM.
-    const ancestors=[];
-    for (let p=node.parent;p;p=p.parent) ancestors.unshift(p);
+    // Nodes store children only. Find the parent frame from the actual tree,
+    // never a nonexistent parent pointer or an authored node ID.
     let m=[1,0,0,1,0,0];
-    for (const p of ancestors) m=composeWorldTransform(m,p.transform);
+    function find(current,parent) {
+      if (current === node) {m=parent;return true;}
+      const world=composeWorldTransform(parent,current.transform);
+      return current.children.some(child=>find(child,world));
+    }
+    find(root,m);
     target={x:m[0]*target.x+m[2]*target.y+m[4],y:m[1]*target.x+m[3]*target.y+m[5]};
   }
   const x = view.x+target.x*view.zoom, y = view.y+target.y*view.zoom;
