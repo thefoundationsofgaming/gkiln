@@ -22,6 +22,7 @@
     <canvas id="viewport" width="960" height="600" aria-label="Play viewport" hidden></canvas>
   </main>
   <script type="module">
+    import { bindUIInput } from '../src/text-ui.js';
     import { bindPlayZoom } from './js/play-camera-controls.js';
     import { Node } from '../src/node.js?b=2026-12-07';
     import { createLoop } from '../src/loop.js?b=2026-12-07';
@@ -125,11 +126,14 @@
         });
         canvas.before(pause);
         const disarmKeys = armKeys(world, update => { keys = update(keys); });
+        let uiPlaying=false;
+        const disarmUI=bindUIInput(canvas,world,()=>uiPlaying && !loop.isPaused(),update=>{keys=update(keys);});
         const stop = document.querySelector('#stop');
         const stopPlay = () => {
           disarmZoom();
           pause.remove();
           disarmKeys();
+          uiPlaying=false;disarmUI();
           loop.stop();
           function clear(node) { cancelMove(node); for (const child of node.children) clear(child); }
           clear(world); inspector.refresh();
@@ -143,7 +147,7 @@
         const start = () => {
           startAudio.hidden = true;
           stop.disabled = false;
-          loop.start();
+          uiPlaying=true;loop.start();
           canvas.hidden = false;
           fullscreen.disabled = !document.fullscreenEnabled;
           status.textContent = 'Playing a disposable preview.';
