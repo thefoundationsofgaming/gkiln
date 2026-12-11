@@ -1,4 +1,4 @@
-import { finishSleepFrame, touchSleep, isSleeping } from '../sleep.js';
+import { finishSleepFrame, touchSleep, isSleeping, resetSleep } from '../sleep.js';
 import { angularPivot, centerMoment, usesMassCenter } from '../mass-properties.js';
 import { collisionAdmission } from '../collision-layers.js';
 import { copyCollisionParts } from '../collision-parts.js';
@@ -158,6 +158,7 @@ export function forgetOverlaps(world, removed) {
 
 /** Discard history when a caller reuses a root for a fresh play session. */
 export function resetOverlaps(world) {
+  resetSleep(world);
   overlaps.delete(world); overlapMembers.delete(world); motionFrames.delete(world);
   const visit = node => { oneWayPasses.delete(node); node.children.forEach(visit); };
   visit(world);
