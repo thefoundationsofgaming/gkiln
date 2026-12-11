@@ -172,7 +172,7 @@ test('player data recipes share visual state, export and preset validation witho
   const f=fixture();for(const kind of SAVE_ACTIONS){const then={kind,slotVariable:'name'};
     assert.equal(f.state.addRule(f.actor,{id:kind,when:{kind:'worldStart'},then}),true);assert.deepEqual(copyRule({id:kind,when:{kind:'worldStart'},then}).then,then);}
   putSequencePreset(f.root,{id:'memory',name:'Memory',actions:[{kind:'saveToSlot',slot:'main'}]});saveToSlot(f.root,'main');
-  const project=serializeScene(f.root,'Memory');assert.equal(project.schemaVersion,16);assert.equal(project.world.id,f.root.id);
+  const project=serializeScene(f.root,'Memory');assert.equal(project.schemaVersion,17);assert.equal(project.world.id,f.root.id);
   assert.equal('slots' in project,false);assert.equal('playerData' in project,false);
   assert.deepEqual(serializeScene(deserializeScene(project,name=>new Node(name)),'Memory'),project);
   assert.equal(renameVariable(f.root,'name','playerName'),true);assert.ok(f.actor.rules.every(rule=>rule.then.slotVariable==='playerName'));
