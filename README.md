@@ -6117,3 +6117,75 @@ and pointer begin/end edges are buffered between updates. A Gamepad API poll
 is only a snapshot: a physical press and release entirely between polls cannot
 be recovered. Physical controller hardware and real touchscreen/browser gesture
 behavior still deserve testing on the devices a creator intends to support.
+
+
+## Send a finished game to a friend
+
+December 11, 2026. Games can now leave the editor without sending a friend into
+the authoring workspace. Choose **File > Share** for two simple doors.
+
+### Send the file
+
+Choose **Download game file**. This is the existing complete .gkiln export,
+including the world's rules and embedded assets, not a reduced player copy.
+Send that file and the [gKILN player](https://thefoundationsofgaming.github.io/gkiln/player/)
+address. Your friend opens the player, chooses the file or drops it onto the
+page, sees the game's name, and chooses **Start game**. The file needs the
+player page; it is not a self-contained HTML download.
+
+### Send the link
+
+Choose **Copy play link**, then paste it into a message yourself. Nothing is
+uploaded by gKILN. The link carries the whole exported project in its hash.
+Your friend opens it, sees the same named start prompt and chooses **Start
+game**. A start interaction is necessary for honest browser audio and input
+access. The play surface has **Fullscreen** and **Return to start**, with no
+editor chrome. Return discards the play copy and starts fresh next time.
+Game menus, settings and credits remain yours to compose.
+
+### When a game is too large for a link
+
+Links accept up to 16384 bytes of complete exported JSON before compression.
+At the next byte the dialog plainly offers the game file instead. No partial
+or silently shortened link is produced. Unicode can use more than one byte
+per character. Image and sound assets can make the file route the better fit.
+Gzip uses the browser's native compression API; browsers without it create an
+explicitly marked uncompressed link. A browser unable to unpack gzip explains
+that a file or a current browser is needed. Long-link limits vary between
+browsers and messaging tools even inside the supported project-size boundary.
+If a pasted link fails, send the complete file rather than editing its hash.
+
+The tested boundary export produced a gzip hash of 11484 characters including
+# and an uncompressed hash of 21860 including #. Compressed size depends on the
+project. These are real task-browser measurements, not a promise that every
+messaging service will accept that length. A broken or incomplete link gives
+a plain load message and never starts a half-loaded game.
+
+### A shared game is an open book
+
+A .gkiln file is readable project JSON. Anyone with the file can open it in the
+editor and see and change everything. Anyone with a play link can extract that
+same project. This is a feature of the format, not a leak. There is no
+obfuscation, lock or DRM in this sharing door, and none is promised without a
+new ruling. Never include private keys or other secrets in a shared game.
+Player save slots are separate browser memory, not part of the file or link.
+On the same Pages origin and browser profile, the same project root identity
+shares saves between player and editor. **Clear player data** in the editor
+clears those same slots; other devices and origins have their own saves.
+
+The player is phone-usable in principle through the existing touch and UI
+input. This build did not test a physical phone. State, rules, DOM, storage and
+synthetic events were checked; canvas pixels appear black in the task browser
+and were not visually verified. A real browser File containing the exact
+export bytes exercised the actual player file input, but task tooling could
+not retain the .gkiln download for an OS file-picker round trip. Fresh player
+documents were tested without an opener, not in a separately isolated profile.
+
+Sharing remains entirely static and serverless. No storefront, hosted gallery,
+account, comments, analytics or hosting service is part of this leg. The
+creator sends a file or a link; gKILN does not send a message on your behalf.
+
+For code, editor/js/sharing.js exports readSharedProject, packProject,
+unpackProject and makePlayLink. Those are the same primitives used by Share
+and the player. The technical transport and runtime contracts are appended in
+DESIGN.md; all three play surfaces call src/play-step.js.
