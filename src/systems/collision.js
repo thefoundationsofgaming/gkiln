@@ -1,3 +1,4 @@
+import { finishSleepFrame, touchSleep, isSleeping } from '../sleep.js';
 import { angularPivot, centerMoment, usesMassCenter } from '../mass-properties.js';
 import { collisionAdmission } from '../collision-layers.js';
 import { copyCollisionParts } from '../collision-parts.js';
@@ -471,6 +472,7 @@ export function collectTouches(world, dt = 0) {
   Object.defineProperty(pairs,'collisionEdges',{value:collisionEdges});
   impacts.delete(world);
   finishOneWayPasses(world,entries,admits);
+  if (dt > 0) finishSleepFrame(world);
   return pairs;
 }
 
@@ -564,8 +566,11 @@ function localVector(parent,x,y) {
   const [a,b,c,d] = parent, determinant = a*d-b*c;
   return determinant ? [(d*x-c*y)/determinant,(a*y-b*x)/determinant] : null;
 }
-const solid = entry => entry.node.behaviors?.physics?.kind === 'physics'
+const body = entry => entry.node.behaviors?.physics?.kind === 'physics'
   && localVector(entry.parent,0,0) ? entry.node.behaviors.physics : null;
+
+/** Sleeping geometry stays present, but only awake sides accept response. */
+const solid = entry => !isSleeping(entry.node) && body(entry);
 
 /** Apply a world correction through the full inverse parent linear transform. */
 function translate(entry,x,y) {
@@ -877,7 +882,7 @@ export function resolvePhysics(world,dt) {
   const old = motionFrames.get(world); motionFrames.delete(world);
   const admits = collisionAdmission(world);
   let entries = responseShapes(world);
-  if (!entries.some(solid)) return;
+  if (!entries.some(body)) return;
   // Capture incoming world velocity before any separation or bounce. Measured
   // translation includes ancestor motion, gravity and scripted movement too.
   const velocity = new Map(entries.map(entry => {
@@ -906,6 +911,7 @@ export function resolvePhysics(world,dt) {
    * @param {number[]} vector World correction. @param {object} hit Chosen parts.
    */
   function separate(a,b,vector,hit,id) {
+    touchSleep(world,a.node,b.node,velocity);
     const pa = solid(a), pb = solid(b);
     const ma = pa ? hit.massA ?? pa.mass : Infinity;
     const mb = pb ? hit.massB ?? pb.mass : Infinity;
@@ -923,7 +929,7 @@ export function resolvePhysics(world,dt) {
     const events = [];
     for (let i=0;i<entries.length;i++) for (let j=i+1;j<entries.length;j++) {
       if (!admits(entries[i].node,entries[j].node)) continue;
-      if (!solid(entries[i]) && !solid(entries[j])) continue;
+      if (!body(entries[i]) && !body(entries[j])) continue;
       const hit = sweptContact(entries[i],entries[j],old,admits);
       if (hit) events.push({i,j,...hit});
     }
@@ -942,7 +948,7 @@ export function resolvePhysics(world,dt) {
     for (let i=0;i<entries.length;i++) for (let j=i+1;j<entries.length;j++) {
       const a = entries[i], b = entries[j], id = key(i,j);
       if (!admits(a.node,b.node)) continue;
-      if (!solid(a) && !solid(b)) continue;
+      if (!body(a) && !body(b)) continue;
       const compound = a.node.collisionParts?.length || b.node.collisionParts?.length;
       if (corrected.has(id) && (compound || contacts.get(id)?.time !== undefined)) continue;
       const hit = gatedContact(a,b);
@@ -957,9 +963,10 @@ export function resolvePhysics(world,dt) {
   for (let i=0;i<entries.length;i++) for (let j=i+1;j<entries.length;j++) {
     const a = entries[i], b = entries[j];
     if (!admits(a.node,b.node)) continue;
-    if (!solid(a) && !solid(b)) continue;
+    if (!body(a) && !body(b)) continue;
     const hit = contacts.get(key(i,j)) ?? gatedContact(a,b);
     if (!hit) continue;
+    touchSleep(world,a.node,b.node,velocity);
     const pair = [a.node,b.node];
     Object.defineProperty(pair,'impactSpeed',{value:Math.max(0,
       dot(sub(velocity.get(a.node),velocity.get(b.node)),hit.normal))});
