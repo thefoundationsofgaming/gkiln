@@ -4622,3 +4622,74 @@ fields remain absent in saved old projects.
 Open ground: a separate MOTOR kind, limit bounce, rotational sweep, per-part
 mass in joint translation, rest and sleep, rolling resistance, servo speed and
 strength actions, and local-space servo targets.
+
+
+## Hold a servo mark in a moving parent frame
+
+December 10, 2026. A ship, scrolling platform or crane can now carry a servo mark
+without a creator retargeting it every frame. physics.positionServo.targetSpace
+is optional: absent or 'world' keeps the old fixed world node-origin target,
+bit-identical motion and absent saved fields; 'local' expresses target X and Y
+in the node parent's coordinates. A parentless local target is simply world.
+Only 'world' and 'local' are valid. The target is still the node origin, not COM.
+
+Each movement pass resolves a local mark through the full current parent affine
+transform, using composeWorldTransform in src/transform.js, the same composition
+path used by COM. Translation, rotation, scale and every ancestor participate.
+For example, parent position (10,20), quarter-turn rotation, scale (2,3), and local
+mark (3,4) produce world (-2,26): scale to (6,12), rotate to (-12,6), then translate.
+
+No new steering math or special fast-parent rule is introduced. Defaults remain
+speed 120 world units per second and strength 360 world units per second squared,
+both positive finite. These bound corrective Drift, not parent carry. A child
+already at its local mark can ride a faster parent with zero corrective Drift.
+When correction cannot beat imposed motion, it holds best-effort within caps.
+The servo remains torque-free, yields then brakes and returns after excessive
+pushes, and releases retained velocity immediately when disabled. Position glides
+outrank it; collision has final authority. Singular immovable parents keep their
+once-per-live-body warning. COM-relative servo targeting remains open ground.
+
+### Matching panel and code doors
+
+Physics has a World/Local target-space selector. Coordinate labels follow the
+choice; switching space reinterprets the numbers, it does not convert them.
+The cyan circle and crosshair are display-only and recomposed through the actual
+parent tree every editor-overlay draw. This authoring overlay remains hidden
+while playing, as before.
+
+
+Code uses the same validators and storage as the panels:
+
+```js
+import { setServoTargetAction } from './src/servo-actions.js';
+state.attachBehavior(child, {kind:'physics', positionServo:{
+  enabled:true, target:{x:30,y:40}, targetSpace:'local', speed:120, strength:360
+}});
+state.addRule(child, {when:{kind:'worldStart'},
+  then:setServoTargetAction({x:60,y:40},{targetSpace:'local',on:true})});
+// Omitted targetSpace and on preserve existing choices, including field absence.
+state.addRule(child, {when:{kind:'after',seconds:2},
+  then:setServoTargetAction({x:80,y:40})});
+```
+
+The Rules space selector also offers Leave unchanged. setServoTargetAction
+addresses only the acting node. Writes preserve speed, strength, existing object
+identity and property order; explicit targetSpace changes only that setting.
+First use retains the established enabled/default settings; Off without a servo
+is still a harmless no-op. Rules affect steering on the next movement pass.
+
+Snapshots, capture, spawn and project codecs carry detached nested servo data.
+targetSpace is a frame choice, not a node ID, so remapping leaves it alone.
+A newborn uses its actual new parent frame even when born elsewhere; nested
+newborn children use their own newborn parent. No project migration is needed.
+
+Ordinary CI runs deterministic fixed and varying-step analytic frame cases,
+parentless and world parity, moving and rotating marks, speed/strength bounds,
+fast carry, glides, final collision, disable, invalid spaces, rules, detached
+births under new parents, replay and snapshot continuation. Real mounted Physics
+and Rules listeners and composed marker drawing are tested alongside code.
+
+Open ground: a separate MOTOR kind, limit bounce, rotational sweep, per-part
+mass in joint translation, rest and sleep, rolling resistance, servo speed and
+strength actions, and COM-relative servo targeting. Older entries above remain
+historical rather than being rewritten.
