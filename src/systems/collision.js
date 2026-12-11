@@ -698,11 +698,16 @@ function respondRollingTraction(a,b,hit,velocity,dt) {
   const friction = Math.max(...ends.map(e=>e.p?.friction ?? 0));
   const L = ends.reduce((s,e)=>s+e.inverseMass,0);
   const H = ends.reduce((s,e)=>s+e.c*e.c*e.inverseInertia,0);
-  const after = match(modes());
+  const current = modes(), after = match(current);
   if (!(rho > 0 && friction > 0 && L > 0 && H > 0) || before*after <= 0
       || ![L,H,before,after].every(Number.isFinite)) return;
   const d = Math.sign(after)*Math.min(Math.abs(before),Math.abs(after),rho*dt);
-  const P = -d/L, Q = d/H;
+  // Below this numerical speed floor, finish both matched modes together.
+  // This is not a sleeping body or a weaker friction budget for sliding.
+  const settling = Math.max(Math.abs(current.u),Math.abs(current.z)) <= 1e-8
+    && rho*dt >= Math.max(Math.abs(current.u),Math.abs(current.z));
+  const P = -(settling ? current.u : d)/L;
+  const Q = (settling ? -current.z : d)/H;
   const changes = [];
   for (const e of ends) {
     if (!e.inverseMass) continue;
@@ -710,8 +715,17 @@ function respondRollingTraction(a,b,hit,velocity,dt) {
     const local = localVector(e.entry.parent,...delta);
     if (!local) return;
     const old = e.entry.node.behaviors.drift;
-    const vx = (old?.vx ?? 0)+local[0], vy = (old?.vy ?? 0)+local[1];
-    const spin = (e.p.spin ?? 0)+e.direction*e.c*Q*e.inverseInertia*e.sign;
+    let vx = (old?.vx ?? 0)+local[0], vy = (old?.vy ?? 0)+local[1];
+    let spin = (e.p.spin ?? 0)+e.direction*e.c*Q*e.inverseInertia*e.sign;
+    const other = ends.find(partner=>partner !== e);
+    const [a,b,c,d] = e.entry.parent;
+    // Exact rest for an isolated, node-owned roll on a stationary surface.
+    // Measured displacement has roundoff; do not preserve it as endless Drift.
+    // Never erase appreciable normal motion, parent carry or surface drive.
+    if (settling && !other.inverseMass && other.p?.spin === undefined
+        && velocity.get(other.entry.node).every(value=>value === 0)
+        && Math.hypot(a*vx+c*vy,b*vx+d*vy) <= 1e-8
+        && Math.abs(spin*e.c) <= 1e-8) { vx = 0; vy = 0; spin = 0; }
     if (![vx,vy,spin].every(Number.isFinite)) return;
     changes.push({e,delta,vx,vy,spin});
   }
