@@ -832,3 +832,29 @@ The current pairwise solver still pays for body counts despite resting islands.
 The dated DESIGN ruling records transform, culling, static-motion and migration
 semantics. The completion arc continues with player save data, gamepad and touch,
 then sharing. Those legs remain future work.
+
+
+## Creator milestone: player memory primitives
+
+December 11, 2026. The fifth ruled 2D leg gives creators browser-local memory
+through named variable slots. Save, load and clear are Rules dock actions and
+shared code APIs. All project variables, including numbers, strings and booleans,
+are captured by value. Literal and string-variable slot names enable creator-made
+multi-file or per-player keys without an engine genre system. A small Play menu
+count and confirmable Clear player data command support testing without a new dock.
+
+Storage is project-root-identity namespaced localStorage with plain JSON, not
+cloud storage or an account service. Loads apply prepared storage input during
+the deterministic frame; failures consume and explain rather than crash or retry.
+An explicit local-position-to-variables bridge supports creator-composed place
+saving. There are no built-in checkpoints, save points, inventories or progress
+trackers, and no automatic world or position restoration. World capture and a
+save-loaded trigger are future ground.
+
+The project schema stays at 16: no player slots enter project export or workspace
+history. Stop keeps authored state and leaves browser saves alone. Exporting a
+project does not export its player's memory. In-place, detached and fullscreen
+Play on one origin share saves; other origins, browsers and devices do not.
+The detailed dated save law in DESIGN defines root identity, drift and failures.
+Gamepad and touch come next in the ordered arc, then sharing. Templates may
+compose genre meaning above these primitives later, never inside the engine.
