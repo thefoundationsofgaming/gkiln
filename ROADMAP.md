@@ -670,3 +670,35 @@ replay and saved resumption. Tests run through ordinary CI discovery.
 
 Open ground: a separate MOTOR kind, rotational sweep, per-part mass in joint
 translation and island-wide sleep grouping. Earlier milestones remain historical.
+
+
+## Rotational sweep milestone
+
+December 11, 2026. Per-body boolean physics.rotationalSweep now admits sampled
+intermediate orientation poses, preserving absent/false behavior. Shared code,
+project validation, captured recipes and the Physics panel use the same field.
+No schema migration, rule action or dependency is added.
+
+The movement snapshot retains unwrapped ancestor/local angles in weak runtime
+state. Sampling composes through the same parent path and anchors each pose at
+the final active origin or COM. Count uses angular travel and collider extent,
+a two-degree maximum interval before extent refinement, and a hard 64-interval
+cap. Sixteen bisections refine the first hitting sampled interval. The earliest
+admitted catch clamps orientation under collision's final authority and uses
+contact-pose arms, inertia, existing contact wakes and impact response with the
+20 rad/s spin-change clamp. Joints and one-way policy retain their own logic.
+
+Sensors observe the realized sampled arc without response, including crossings
+with endpoint-clear geometry and excluding sensors beyond an angular blocker.
+Sleeping bodies have no own movement to sweep. Authored spin, rotation glides
+and motor-driven spin use the same arc. PositionServo stays torque-free and
+can coexist with spin; it is not an angular servo. Code and panel parity and
+plain-data recipe round-trip hold. Runtime snapshots are never serialized.
+
+Translation is NOT swept by this addition. Existing linear continuous sweeps
+already present in the engine remain unchanged; combined linear/angular sweep
+and cap-limited misses remain open. Earlier endpoint-only descriptions are
+historical, not a replacement for that existing source behavior.
+
+Open ground: separate MOTOR kind, per-part mass in joint translation,
+island-wide sleep grouping and linear sweep generalization for combined motion.
