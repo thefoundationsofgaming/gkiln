@@ -24,6 +24,7 @@
   <script type="module">
     import { updateAnimations } from '../src/animation.js';
     import { preparePlayerData } from '../src/player-data.js';
+    import { startInput, sampleInput, readInput, bindTouchInput } from '../src/input.js';
     import { bindUIInput } from '../src/text-ui.js';
     import { bindPlayZoom } from './js/play-camera-controls.js';
     import { Node } from '../src/node.js?b=2026-12-07';
@@ -103,7 +104,7 @@
         let keys = createKeyState();
         const loop = createLoop({
       fixedStep: 1 / 60,
-          beforeUpdate() { preparePlayerData(world,{report:message=>{status.textContent=message;console.error(message);}}); },
+          beforeUpdate() { sampleInput(world); preparePlayerData(world,{report:message=>{status.textContent=message;console.error(message);}}); },
           update(dt) {
             movePreview(world, dt);
             // Use a snapshot of post-movement contacts, just like editor play.
@@ -131,13 +132,16 @@
         canvas.before(pause);
         const disarmKeys = armKeys(world, update => { keys = update(keys); });
         let uiPlaying=false;
+        const stopInput=startInput(world);
+        const disarmTouch=bindTouchInput(canvas,world,()=>uiPlaying && !loop.isPaused());
+        globalThis.gkilnInput=Object.freeze({inspect:()=>readInput(world)});
         const disarmUI=bindUIInput(canvas,world,()=>uiPlaying && !loop.isPaused(),update=>{keys=update(keys);});
         const stop = document.querySelector('#stop');
         const stopPlay = () => {
           disarmZoom();
           pause.remove();
           disarmKeys();
-          uiPlaying=false;disarmUI();
+          uiPlaying=false;disarmUI();disarmTouch();stopInput();
           loop.stop();
           function clear(node) { cancelMove(node); for (const child of node.children) clear(child); }
           clear(world); inspector.refresh();
