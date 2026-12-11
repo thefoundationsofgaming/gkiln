@@ -559,3 +559,25 @@ in joint translation, servo speed and strength actions, COM-relative servo
 targeting, island-wide sleep grouping, sleep-aware broad phase and the retained
 incline impact boundary. No dependencies are added. Earlier entries remain
 historical rather than being rewritten to describe this milestone.
+
+
+## Servo chase tuning from rules
+
+December 10, 2026. Set servo speed and Set servo strength now expose the other
+two position-servo dials to logic. Separate plain leaves share positive finite
+validation, actor scope, sequences, presets, codec and code builders with the
+Rules panel. Each offers Leave unchanged; omitted values are no-ops. Existing
+off servos accept tuning without enabling. No target is invented when missing.
+
+Writes preserve the current chase and Drift, apply next movement pass, remain
+visible to later rules in the same pass and do not wake by themselves. Active
+servos still prevent sleep; retarget still wakes. Persistence matches
+setServoTargetAction exactly: detached Play changes are discarded at Stop,
+while an explicit live-scene snapshot retains changed values. No authored
+physics fields, recipe fields, schema change or dependency is introduced.
+Deterministic fixed and varying-step CI covers closure rates, opposing loads,
+validation, order, sleep, persistence, replay, resumption and mounted panel parity.
+
+Open ground: a separate MOTOR kind, limit bounce, rotational sweep, per-part
+mass in joint translation, COM-relative servo targeting and island-wide sleep
+grouping. Earlier milestones remain historical.
