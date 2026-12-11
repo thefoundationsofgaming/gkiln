@@ -5,7 +5,7 @@
  * Optional fixedStep drives every simulation pass with the same dt.
  * The editor uses 1/60 second. Legacy embedders may omit it. Unspent fractional
  * time stays in the accumulator; pause rebases wall time and keeps the remainder.
- * @param {{update:Function,draw:Function,requestFrame?:Function,cancelFrame?:Function}} options Callbacks and optional headless scheduler.
+ * @param {{update:Function,draw:Function,fixedStep?:number,requestFrame?:Function,cancelFrame?:Function}} options Callbacks and optional headless scheduler.
  * @returns {{start:Function,stop:Function,pause:Function,resume:Function,isPaused:Function}} Idempotent lifecycle controls for the current run. Pause holds both passes
  * and discards wall time; the first resumed frame has zero delta.
  */
@@ -19,7 +19,7 @@ export function createLoop({ update, draw, fixedStep = 0,
     start() {
       if (active) return;
       // Each start has its own state so a stale callback cannot restart it.
-      const run = { paused: false, previous: undefined, handle: undefined, accumulator: 0 };
+      const run = { paused: false, previous: undefined, handle: undefined, accumulator: 0, initialized: false };
       active = run;
       function frame(now) {
         if (active !== run) return;
@@ -33,7 +33,7 @@ export function createLoop({ update, draw, fixedStep = 0,
         run.previous = now;
         if (fixedStep) {
           // Zero initializes world-start rules without inventing elapsed time.
-          if (run.previous === now && dt === 0) update(0);
+          if (!run.initialized) { update(0); run.initialized = true; }
           run.accumulator += dt;
           while (run.accumulator + 1e-12 >= fixedStep && active === run && !run.paused) {
             update(fixedStep);
