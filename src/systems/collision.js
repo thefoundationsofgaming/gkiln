@@ -1,3 +1,4 @@
+import { tilemapColliders } from '../tilemap.js';
 import { finishSleepFrame, touchSleep, isSleeping, resetSleep } from '../sleep.js';
 import { angularPivot, centerMoment, usesMassCenter } from '../mass-properties.js';
 import { collisionAdmission } from '../collision-layers.js';
@@ -710,6 +711,8 @@ function responseShapes(world) {
     const shapes = collisionShapes(node,m);
     if (shapes.length) result.push({shapes,parent,node});
     for (const child of node.children) visit(child,m);
+    // Virtual static cells share the map matrix, never authored children.
+    for (const child of tilemapColliders(node)) visit(child,m);
   }
   visit(world,[1,0,0,1,0,0]);
   return result;
