@@ -10,7 +10,7 @@ import { copyCollisionFilter } from '../collision-layers.js';
 import { copyCollisionParts } from '../collision-parts.js';
 import { actionEntries, expandSequenceActions } from '../rule-authoring.js';
 import { TARGETED_ACTIONS, copyActionTarget, resolveActionTargets } from './action-targets.js';
-import { resetVariableValues, conditionsPass, setVariable, changeVariable, appendVariable } from '../variables.js';
+import { copyPositionToVariables, resetVariableValues, conditionsPass, setVariable, changeVariable, appendVariable } from '../variables.js';
 import { startMove, cancelMove, retireMove } from './movement.js';
 import { forgetOverlaps, matchesOverlap } from './collision.js';
 import { Node, copyTags } from '../node.js';
@@ -355,7 +355,7 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
         if (destroyed.has(actor)) break;
         // Transform actions already resolve targets and retain actor ownership.
         // Other leaves use the same exact-name and tag discipline here.
-        const recipients = SAVE_ACTIONS.includes(step.kind) || TEXT_ACTIONS.includes(step.kind) || CAMERA_ACTIONS.includes(step.kind) || ['setJointMotorSpeed','setServoTarget','setServoSpeed','setServoStrength'].includes(step.kind) || TARGETED_ACTIONS.includes(step.kind) ? [actor]
+        const recipients = step.kind === 'copyPositionToVariables' || SAVE_ACTIONS.includes(step.kind) || TEXT_ACTIONS.includes(step.kind) || CAMERA_ACTIONS.includes(step.kind) || ['setJointMotorSpeed','setServoTarget','setServoSpeed','setServoStrength'].includes(step.kind) || TARGETED_ACTIONS.includes(step.kind) ? [actor]
           : resolveActionTargets(world, actor, step.target, destroyed);
         for (const node of recipients) {
         const then = step;
@@ -363,7 +363,8 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
         // Sleep pauses movement, not rule evaluation or same-value motion writes.
         if (['push','stop','reverse'].includes(then.kind)) wakeBody(node,'rule motion write');
         // Save primitives are global leaves, once per consumed event, never per target.
-        if (SAVE_ACTIONS.includes(then.kind)) executeSaveAction(world,then);
+        if (then.kind === 'copyPositionToVariables') copyPositionToVariables(world,then.nodeId,then.xVariable,then.yVariable);
+        else if (SAVE_ACTIONS.includes(then.kind)) executeSaveAction(world,then);
         else if (TILE_ACTIONS.includes(then.kind)) executeTileAction(world,then,(name,value)=>setVariable(world,name,value));
         else if (ANIMATION_ACTIONS.includes(then.kind)) executeAnimationAction(world,node,then);
         else if (TEXT_ACTIONS.includes(then.kind)) executeTextAction(world,then);
