@@ -265,3 +265,11 @@ test('mounted text source selector authors a string variable action and UI click
   assert.deepEqual(n.rules[0].when,{kind:'uiClick',id:'button'});
   runRules(state.root,[],true,input());assert.equal(state.root.ui[0].template,'ready');
 });
+
+test('optional player diagnostics cannot paint over screen UI',()=>{
+  const {w}=fixture(),calls=[];w.ui[0].template='final UI';
+  const ctx=new Proxy({}, {get:(o,k)=>k==='measureText'?s=>({width:s.length*8}):(...args)=>calls.push([k,...args]),set:()=>true});
+  const renderer=createRenderer2D({width:900,height:600,getContext:()=>ctx});
+  renderer.drawPlay(w,ctx=>ctx.fillText('diagnostic',0,0));
+  const text=calls.filter(c=>c[0]==='fillText').map(c=>c[1]);assert.ok(text.indexOf('final UI')>text.indexOf('diagnostic'));
+});
