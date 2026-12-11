@@ -1,3 +1,5 @@
+import { stepPlay } from '../../src/play-step.js';
+import { mountShareDialog } from './share-dialog.js';
 import { startInput, sampleInput, readInput, bindTouchInput } from '../../src/input.js';
 import { getVariable } from '../../src/variables.js';
 import { preparePlayerData, playerSlotCount, clearPlayerData } from '../../src/player-data.js';
@@ -527,14 +529,10 @@ const loop = createLoop({
   },
   update(dt) {
     if (!preview || audioPending) return;
-    // Settle solids after movement, then let rules read the final contact snapshot.
-    movePreview(preview, dt);
-    const pairs = collectTouches(preview, dt);
-    runRules(preview, pairs, firstPlayFrame, keys, dt, audio.schedule);
-    keys = consumeTaps(keys);
+    // All simulation passes are shared with the standalone player, in one order.
+    keys = stepPlay(preview, dt, { first: firstPlayFrame, keys, schedule: audio.schedule,
+      camera: (world, seconds) => renderer.updatePlay(world, seconds) });
     firstPlayFrame = false;
-    updateAnimations(preview, dt);
-    renderer.updatePlay(preview, dt);
   },
   draw() {
     // Draw the overlay last so selection is legible above every shape.
@@ -621,3 +619,10 @@ globalThis.gkilnInput=Object.freeze({inspect(){
   const root=preview??state.root;
   return {playing:!!preview,input:readInput(root),variables:(root.variables??[]).map(v=>({name:v.name,value:getVariable(root,v.name)}))};
 }});
+
+/** Share always snapshots the authored world, never the disposable play copy. */
+mountShareDialog(document, {
+  getText() { snapshotForPlay(); return exportFile(projectName, state.root); },
+  download() { document.querySelector('#project-export')?.click(); },
+  editorURL: location.href,
+});
