@@ -603,7 +603,7 @@ test('mounted local servo Physics and Rules controls match code and preserve spa
   code.attachBehavior(b,{kind:'physics',positionServo:{enabled:true,target:{x:30,y:40},targetSpace:'local',speed:120,strength:360}});
   assert.deepEqual(n.behaviors,b.behaviors);
   click('Add rule');select('Then','setServoTarget');select('Servo action target space','local');
-  const x=visual.field('Servo target X local');x.value='12';x.oninput();
+  const x=all().filter(e=>e.attrs['aria-label']==='Servo target X local').at(-1);assert.ok(x);x.value='12';x.oninput();
   for(const [value,on] of [['off',false],['on',true],['unchanged',undefined]]){
     select('Servo on',value);assert.deepEqual(n.rules[0].then,setServoTargetAction({x:12,y:300},{targetSpace:'local',on}));
   }
@@ -621,6 +621,6 @@ test('local target crosshair composes full ancestors each draw without mutating 
   const before=JSON.stringify(serializeScene(root)),arcs=[],ctx={save(){},restore(){},beginPath(){},arc(...p){arcs.push(p);},fill(){},stroke(){},moveTo(){},lineTo(){}};
   drawServoTarget(ctx,n,{x:5,y:7,zoom:2},root);close(arcs[0][0],11);close(arcs[0][1],49);
   assert.equal(JSON.stringify(serializeScene(root)),before);
-  parent.transform.position.x+=10;drawServoTarget(ctx,n,{x:5,y:7,zoom:2});close(arcs[1][0],51);
+  parent.transform.position.x+=10;drawServoTarget(ctx,n,{x:5,y:7,zoom:2},root);close(arcs[1][0],51);
   const solo=new Node('Solo');solo.behaviors=n.behaviors;drawServoTarget(ctx,solo,{x:0,y:0,zoom:1});close(arcs[2][0],3);close(arcs[2][1],4);
 });
