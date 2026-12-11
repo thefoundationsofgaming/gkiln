@@ -13,7 +13,7 @@ import { createRenderer2D } from '../src/renderer2d.js';
 import { createLoop } from '../src/loop.js';
 import { createEditorState } from '../editor/js/editor-state.js';
 import { serializeScene, deserializeScene, validateProject } from '../editor/js/project.js';
-import { bindPlayZoom, mountPlaySettings } from '../editor/js/play-camera-controls.js';
+import { bindPlayZoom, mountPlaySettings, mountCameraInspector } from '../editor/js/play-camera-controls.js';
 
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-10,
   actual + ' differs from ' + expected);
@@ -96,7 +96,7 @@ test('old project migration adds defaults without mutating sounds or input', () 
   delete old.playSettings;
   const before = JSON.stringify(old);
   const next = validateProject(old);
-  assert.equal(next.schemaVersion, 12);
+  assert.equal(next.schemaVersion, 13);
   assert.deepEqual(next.playSettings, { cameraSmoothing: 0, defaultPlayZoom: 1 });
   assert.equal(JSON.stringify(old), before);
   assert.deepEqual(next.sounds, old.sounds);
@@ -202,4 +202,249 @@ test('invalid catch-up cannot silently enter project data', () => {
   for (const n of [-1, NaN, Infinity]) assert.throws(() => setCameraSmoothing(root, n));
   const bad = serializeScene(root); bad.playSettings.cameraSmoothing = -1;
   assert.throws(() => validateProject(bad));
+});
+
+/**
+ * First-class project camera contracts. These execute in ordinary node --test CI,
+ * using real codecs, rule dispatch, renderer and authoring adapters. The legacy
+ * helper tests above intentionally retain their old compatibility assertions.
+ */
+import { readCameraConfig, setCameraConfig, runtimeCamera, updateCamera,
+  runtimeCameraView, executeCameraAction, copyCameraAction, CAMERA_ACTIONS } from '../src/play-camera.js';
+import { runRules } from '../src/systems/rules.js';
+import { composeWorldTransform } from '../src/transform.js';
+
+function cameraFixture(patch={}) {
+  const root=new Node('World'),target=new Node('Wanderer');target.id='wanderer';
+  target.transform.position.x=100;target.transform.position.y=-40;root.addChild(target);
+  setCameraConfig(root,{enabled:true,followTarget:target.id,...patch});
+  runtimeCamera(root,0,0);
+  return {root,target};
+}
+
+test('camera hard lock and offset use composed independent X and Y scales',()=> {
+  const {root,target}=cameraFixture({offsetX:7,offsetY:-9});
+  root.transform.scale.x=2;root.transform.scale.y=3;root.transform.rotation.z=0.4;
+  const m=composeWorldTransform(composeWorldTransform([1,0,0,1,0,0],root.transform),target.transform);
+  const s=updateCamera(root,1/60);
+  near(s.position.x,m[4]+7);near(s.position.y,m[5]-9);
+});
+
+test('camera exponential catch-up is per-axis and zero locks exactly',()=> {
+  const {root}=cameraFixture({smoothingX:0,smoothingY:2,offsetX:3,offsetY:4});
+  const s=updateCamera(root,1/60);
+  assert.equal(s.position.x,103);near(s.position.y,-36*(1-Math.exp(-1/120)));
+  for(let i=1;i<60;i++) updateCamera(root,1/60);
+  near(s.position.y,-36*(1-Math.exp(-0.5)));
+});
+
+for(const [name,x,y,expected] of [
+  ['left',-500,0,{x:-10,y:0}],['right',500,0,{x:20,y:0}],
+  ['top',0,-500,{x:0,y:-30}],['bottom',0,500,{x:0,y:40}],
+]) test('camera center clamps '+name+' after follow smoothing',()=> {
+  const {root,target}=cameraFixture({bounds:{minX:-10,maxX:20,minY:-30,maxY:40}});
+  target.transform.position.x=x;target.transform.position.y=y;
+  assert.deepEqual(updateCamera(root,1/60).position,expected);
+});
+
+test('camera zoom pivots on the actual smoothed center, not the target',()=> {
+  const {root}=cameraFixture({smoothingX:2,smoothingY:1});
+  const s=updateCamera(root,0.5);
+  executeCameraAction(root,{kind:'cameraZoomTo',zoom:3});
+  const v=runtimeCameraView(root,960,600);
+  near(s.position.x*v.zoom+v.x,480);near(s.position.y*v.zoom+v.y,300);
+  assert.notEqual(s.position.x,100);
+});
+
+for(const [easing,half] of [['linear',0.5],['easeIn',0.25],['easeOut',0.75],['easeInOut',0.5]]) {
+  test('camera zoom-to absolute duration with '+easing,()=> {
+    const {root}=cameraFixture();
+    executeCameraAction(root,{kind:'cameraZoomTo',zoom:3,duration:1,easing});
+    near(updateCamera(root,0.5).zoom,1+2*half);
+    near(updateCamera(root,0.5).zoom,3);assert.equal(runtimeCamera(root).zoomMove,null);
+  });
+}
+
+test('camera move-to releases follow, eases and clamps without moving nodes',()=> {
+  const {root,target}=cameraFixture({bounds:{maxX:80}});
+  const before={...target.transform.position};
+  executeCameraAction(root,{kind:'cameraMoveTo',x:100,y:200,duration:1,easing:'easeIn'});
+  assert.deepEqual(updateCamera(root,0.5).position,{x:25,y:50});
+  assert.deepEqual(updateCamera(root,0.5).position,{x:80,y:200});
+  assert.equal(runtimeCamera(root).followTarget,null);assert.equal(runtimeCamera(root).move,null);
+  assert.deepEqual(target.transform.position,before);
+});
+
+test('camera stop following holds center and offset commands share follow semantics',()=> {
+  const {root,target}=cameraFixture();updateCamera(root,1/60);
+  executeCameraAction(root,{kind:'cameraSetOffset',x:10,y:20});
+  assert.deepEqual(updateCamera(root,1/60).position,{x:110,y:-20});
+  executeCameraAction(root,{kind:'cameraStopFollowing'});target.transform.position.x=900;
+  assert.deepEqual(updateCamera(root,1).position,{x:110,y:-20});
+  assert.equal(executeCameraAction(root,{kind:'cameraFollow',nodeId:target.id}),true);
+  assert.equal(updateCamera(root,1/60).position.x,910);
+});
+
+test('missing camera targets hold safely and never bind a different id',()=> {
+  const {root,target}=cameraFixture();updateCamera(root,1/60);
+  root.children=[];
+  const held={...runtimeCamera(root).position};
+  assert.deepEqual(updateCamera(root,1).position,held);
+  assert.equal(executeCameraAction(root,{kind:'cameraFollow',nodeId:'missing'}),false);
+  assert.equal(runtimeCamera(root).followTarget,target.id);
+});
+
+test('seeded shake decays and reproduces two complete runs exactly',()=> {
+  const run=()=> {
+    const {root}=cameraFixture({shake:{strength:12,duration:1,seed:42}});
+    executeCameraAction(root,{kind:'cameraShake'});
+    const samples=[];
+    for(let i=1;i<=60;i++) {
+      const s=updateCamera(root,1/60);samples.push({...s.shakeOffset});
+      for(const axis of ['x','y']) assert.ok(Math.abs(s.shakeOffset[axis])<=12*Math.max(0,1-i/60)+1e-10);
+    }
+    updateCamera(root,1/60);
+    assert.deepEqual(runtimeCamera(root).shakeOffset,{x:0,y:0});assert.equal(runtimeCamera(root).shake,null);
+    return samples;
+  };
+  const a=run();assert.deepEqual(a,run());assert.ok(a.some(p=>p.x!==0 || p.y!==0));
+});
+
+const cameraLeaves=[{kind:'cameraFollow',nodeId:'wanderer'},{kind:'cameraStopFollowing'},
+  {kind:'cameraZoomTo',zoom:2,duration:1,easing:'easeOut'},
+  {kind:'cameraMoveTo',x:20,y:30,duration:1,easing:'linear'},
+  {kind:'cameraShake',strength:9,duration:0.4},{kind:'cameraSetOffset',x:5,y:-7}];
+for(const leaf of cameraLeaves) test('camera rule and direct code parity: '+leaf.kind,()=> {
+  const a=cameraFixture(),b=cameraFixture();
+  a.target.rules=[{id:'camera-rule',when:{kind:'worldStart'},then:leaf}];
+  runRules(a.root,[],true,undefined,0);
+  executeCameraAction(b.root,leaf);
+  updateCamera(a.root,1/60);updateCamera(b.root,1/60);
+  assert.deepEqual(runtimeCamera(a.root),runtimeCamera(b.root));
+});
+
+test('failed camera follow spends its scheduled event rather than retrying later',()=> {
+  const {root,target}=cameraFixture({followTarget:null});
+  target.rules=[{id:'once',when:{kind:'after',seconds:1},then:{kind:'cameraFollow',nodeId:'late'}}];
+  runRules(root,[],true,undefined,1);
+  const late=new Node('Late');late.id='late';root.addChild(late);
+  runRules(root,[],false,undefined,1);
+  assert.equal(runtimeCamera(root).followTarget,null);
+});
+
+test('failed conditions spend camera events and key taps never become queued commands',()=> {
+  const {root,target}=cameraFixture({followTarget:null});
+  target.rules=[{id:'once',when:{kind:'after',seconds:1},
+    conditions:[{kind:'exactly',variable:'gate',value:1}],then:{kind:'cameraZoomTo',zoom:2}}];
+  runRules(root,[],true,undefined,1);runRules(root,[],false,undefined,1);
+  assert.equal(runtimeCamera(root).zoom,1);
+  target.rules=[{id:'key',when:{kind:'key',code:'KeyC',label:'c',mode:'tapped'},
+    then:{kind:'cameraFollow',nodeId:'late'}}];
+  runRules(root,[],false,{held:new Set(),taps:['KeyC']},1/60);
+  const late=new Node('Late');late.id='late';root.addChild(late);
+  runRules(root,[],false,{held:new Set(),taps:[]},1/60);
+  assert.equal(runtimeCamera(root).followTarget,null);
+});
+
+test('all camera action leaves survive editor authoring and project roundtrip',()=> {
+  const state=createEditorState(),node=new Node('Wanderer');node.id='wanderer';state.root.addChild(node);
+  for(const [i,then] of cameraLeaves.entries()) assert.equal(state.addRule(node,
+    {id:'c'+i,when:{kind:'worldStart'},then}),true);
+  const restored=deserializeScene(serializeScene(state.root),name=>new Node(name));
+  assert.deepEqual(restored.children[0].rules.map(r=>r.then),cameraLeaves.map(copyCameraAction));
+  assert.deepEqual(CAMERA_ACTIONS,[...new Set(cameraLeaves.map(a=>a.kind))]);
+});
+
+test('camera config roundtrip and schema twelve migration are detached and honest',()=> {
+  const {root}=cameraFixture({smoothingX:1,smoothingY:2,offsetX:3,offsetY:4,zoom:2,
+    bounds:{minX:-100,maxY:200},shake:{strength:5,duration:0.7,seed:99}});
+  const saved=serializeScene(root);assert.equal(saved.schemaVersion,13);
+  const restored=deserializeScene(saved,name=>new Node(name));
+  assert.deepEqual(readCameraConfig(restored),readCameraConfig(root));
+  const old={...saved,schemaVersion:12,playSettings:{cameraSmoothing:1.5,defaultPlayZoom:2},cameraTargetId:'wanderer'};
+  delete old.camera;const before=JSON.stringify(old),up=validateProject(old);
+  assert.equal(up.schemaVersion,13);assert.equal(up.camera.followTarget,'wanderer');
+  assert.equal(up.camera.smoothingX,1.5);assert.equal(up.camera.smoothingY,1.5);assert.equal(up.camera.zoom,2);
+  assert.equal(JSON.stringify(old),before);
+  assert.deepEqual(serializeScene(deserializeScene(up,name=>new Node(name))).camera,up.camera);
+  assert.throws(()=>validateProject({...saved,schemaVersion:99}));
+});
+
+test('camera live position, tweens, shake time and zoom are never serialized',()=> {
+  const {root}=cameraFixture();const before=JSON.stringify(serializeScene(root));
+  executeCameraAction(root,{kind:'cameraMoveTo',x:700,y:500,duration:2});
+  executeCameraAction(root,{kind:'cameraZoomTo',zoom:3,duration:2});
+  executeCameraAction(root,{kind:'cameraShake',duration:2,strength:20});
+  updateCamera(root,1);assert.equal(JSON.stringify(serializeScene(root)),before);
+  const reopened=deserializeScene(before,name=>new Node(name));
+  assert.equal(runtimeCamera(reopened).zoom,1);assert.equal(runtimeCamera(reopened).move,null);
+  assert.equal(runtimeCamera(reopened).shake,null);
+});
+
+test('Stop discards the camera copy and returns the authored view exactly',()=> {
+  const {root}=cameraFixture();const saved=JSON.stringify(serializeScene(root));
+  const preview=deserializeScene(saved,name=>new Node(name));
+  const authoredView={zoom:0.73,x:42,y:-19};const original={...authoredView};
+  const calls=[];const ctx=new Proxy({}, {get:(_,key)=>key==='setTransform' ? (...args)=>calls.push(args) : ()=>{}});
+  const renderer=createRenderer2D({width:960,height:600,getContext:()=>ctx});
+  renderer.draw(root,authoredView);
+  executeCameraAction(preview,{kind:'cameraZoomTo',zoom:4});
+  executeCameraAction(preview,{kind:'cameraMoveTo',x:999,y:333});renderer.updatePlay(preview,1/60);renderer.drawPlay(preview);
+  renderer.draw(root,authoredView);
+  assert.deepEqual(calls.at(-1),calls[0]);assert.deepEqual(authoredView,original);
+  assert.equal(JSON.stringify(serializeScene(root)),saved);
+});
+
+test('fixed clock uses identical camera passes for different render schedules',()=> {
+  function run(schedule) {
+    const {root,target}=cameraFixture({smoothingX:0.3,smoothingY:0.6});let tick,steps=0;
+    const loop=createLoop({fixedStep:1/60,requestFrame:fn=>{tick=fn;},cancelFrame(){},
+      update:dt=>{if(dt)steps++;target.transform.position.x+=60*dt;updateCamera(root,dt);},draw(){}});
+    loop.start();tick(0);for(const now of schedule)tick(now);loop.stop();return {s:runtimeCamera(root),steps};
+  }
+  const a=run([100,300,600,1000]),b=run(Array.from({length:60},(_,i)=>(i+1)*1000/60));
+  assert.equal(a.steps,60);assert.equal(b.steps,60);assert.deepEqual(a.s,b.s);
+});
+
+/** Minimal DOM owns the real camera inspector callbacks, not a parallel model. */
+class CameraElement extends EventTarget {
+  constructor(doc,tag='div') {super();this.ownerDocument=doc;this.tagName=tag.toUpperCase();this.children=[];this.value='';this.attributes={};}
+  append(...children) {for(const child of children) {this.children.push(child);if(typeof child==='object')child.parentElement=this;}}
+  replaceChildren(...children) {this.children=[];this.append(...children);}
+  setAttribute(key,value) {this.attributes[key]=value;}
+  getAttribute(key) {return this.attributes[key] ?? null;}
+  querySelector(selector) {const all=this.children.filter(c=>typeof c==='object');return all.find(c=>selector==='input' ? c.tagName==='INPUT' : c.id===selector.slice(1)) ?? all.map(c=>c.querySelector(selector)).find(Boolean) ?? null;}
+  remove() {} focus() {} scrollIntoView() {} click() {this.dispatchEvent(new Event('click'));}
+}
+test('every camera inspector field and code setter produce identical authored data',()=> {
+  const doc={createElement:tag=>new CameraElement(doc,tag),querySelector:()=>null};
+  const visual=createEditorState(),code=createEditorState();
+  for(const s of [visual,code]) {const n=new Node('Wanderer');n.id='wanderer';s.root.addChild(n);}
+  const host=new CameraElement(doc);mountCameraInspector(host,visual);
+  const fields=[['enabled',true],['followTarget','wanderer'],['smoothingX',0.3],['smoothingY',0.7],
+    ['offsetX',12],['offsetY',-17],['zoom',2],['minX',-30],['maxX',300],['minY',-40],['maxY',400],
+    ['shake-strength',9],['shake-duration',0.6],['shake-seed',42]];
+  for(const [key,value] of fields) {
+    const input=host.querySelector('#camera-'+key);assert.ok(input,key);
+    if(key==='enabled')input.checked=value;else input.value=String(value);
+    input.dispatchEvent(new Event('change'));
+    const current=readCameraConfig(code.root);
+    code.setCameraConfig(key.startsWith('shake-') ? {shake:{...current.shake,[key.slice(6)]:value}}
+      : ['minX','maxX','minY','maxY'].includes(key) ? {bounds:{...current.bounds,[key]:value}} : {[key]:value});
+    assert.deepEqual(readCameraConfig(visual.root),readCameraConfig(code.root),key);
+  }
+  const before=JSON.stringify(visual.root.camera);
+  const bad=host.querySelector('#camera-minX');bad.value='900';bad.dispatchEvent(new Event('change'));
+  assert.equal(JSON.stringify(visual.root.camera),before);
+});
+
+test('invalid camera config and actions reject atomically',()=> {
+  const {root}=cameraFixture(),before=JSON.stringify(root.camera);
+  for(const patch of [{smoothingX:-1},{smoothingY:NaN},{zoom:0},{offsetY:Infinity},
+    {bounds:{minX:3,maxX:2}},{shake:{strength:-1}},{shake:{seed:0.5}},{enabled:'yes'}]) {
+    assert.throws(()=>setCameraConfig(root,patch));assert.equal(JSON.stringify(root.camera),before);
+  }
+  for(const action of [{kind:'cameraFollow'},{kind:'cameraZoomTo',zoom:10},
+    {kind:'cameraMoveTo',duration:-1},{kind:'cameraShake',strength:-2},
+    {kind:'cameraZoomTo',easing:'unknown'},{kind:'cameraSetOffset',x:NaN}]) assert.throws(()=>copyCameraAction(action));
 });
