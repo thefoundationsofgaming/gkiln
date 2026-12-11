@@ -261,7 +261,7 @@ export function validateProject(project) {
       rules: [], children: node.children.map(upgrade) });
     return { ...project, schemaVersion: 13, variables, editorSettings, playSettings, camera, sounds: [], assets: [], world: withTags(upgrade(project.world)) };
   }
-  return { ...project, schemaVersion: 13, variables, editorSettings, playSettings, sounds: listSounds(soundRoot), assets: hasAssets ? project.assets : [], world: withTags(project.world) };
+  return { ...project, schemaVersion: 13, variables, editorSettings, playSettings, camera, sounds: listSounds(soundRoot), assets: hasAssets ? project.assets : [], world: withTags(project.world) };
 }
 
 /** Rebuild with a factory (name => Node), retaining engine prototypes. */
