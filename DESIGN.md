@@ -2757,3 +2757,47 @@ unchanged, including a body resting vertically on another collider. No new Z
 stacking behavior is added, and no existing support behavior is removed.
 The earlier statement that bodies do not stand on other bodies is narrowed by
 this clarification, not a command to remove shipped planar collision response.
+
+
+## Z core typed transport preparation, not runtime acceptance
+
+December 11, 2026. The next isolated dependency is src/z-up-authored.js.
+It validates old authored payloads through their existing admission functions,
+then transports detached transforms, gravity, Drift and Bounce velocities,
+physics servo targets, servo actions, transform queue leaves, joint endpoints
+and axes, animation catalogs and tween endpoints, camera tuning and camera
+moves. It imports the basis algebra but is not imported by the project codec
+or any runtime entry point. It does not advertise a new project schema.
+
+Scalar planar angles retain their values while their positive axis moves from
+old +Z to new +Y. Animation Y keys and tween endpoints become negated Z values;
+scaleY becomes scaleZ without reflection. All eight easing names and key times
+remain unchanged. Camera world bounds reverse their vertical endpoints, but
+camera smoothing remains a nonnegative time constant. Slider travel bounds,
+speeds and limits remain signed distances along the transported axis, so they
+do not reverse when that axis and its endpoints rotate together.
+
+An old absolute planar move or scale command never addressed the dormant depth
+axis. Its transported command must therefore omit the new Y endpoint rather
+than reset it to zero or one. Relative planar commands likewise carry only
+the axes they address. Authored scales can be reflected or singular; relative
+scale factors still obey their existing strictly positive admission rule.
+Names, selectors, labels, easing identifiers and other scalar data are not
+coordinates and must never be rewritten by string matching.
+
+This is intentionally a partial migration dependency. There is no whole-project
+entry point and no automatic conversion. The helpers are for a future one-time
+codec boundary after old-schema validation, not an idempotent project API.
+They must not be applied twice or validated with the old contract afterward.
+The recursive rule, preset and spawn walkers; geometry and one-way surfaces;
+tile grids; variable and touch bridges; and every matching runtime/editor path
+remain part of the release gate. Disposable glides, COM caches, contact and
+sleep observations must be rebuilt by the matching runtime, not serialized
+by these authored-payload helpers. No floor or ground is authored here.
+
+The new typed transport tests cover detachment, validation, signs, omitted
+axes, selector identity, joint limits, camera intervals and the eight easing
+curves. Existing tests and the frozen preconversion fixtures are unchanged.
+Candidate curve equivalence is not migrated gameplay equivalence. The complete
+Z core milestone remains open. The earlier preservation rulings and all live
+acceptance requirements still apply without relaxation.
