@@ -5845,3 +5845,163 @@ Culling affects drawing only, never simulation. Runtime tile changes are not
 saved back by Stop. Authored config and empty cells roundtrip through project
 export/import; old work migrates without invented maps. An older engine reader
 cannot be promised to understand newly authored node kinds.
+
+
+## Player save data: let a game remember
+
+December 11, 2026. This leg gives creators save primitives, not a checkpoint or
+inventory system. Save is variables, full stop. A slot contains every current
+project variable by value: numbers, strings and booleans. It does not contain
+node transforms, spawned nodes, runtime UI, animation or physics state. World
+capture is future ground. Templates can compose genre systems above the engine
+later; no genre system is built into these actions.
+
+### Save a score and see it survive reload
+
+1. Open Rules and create a numeric project variable named score, starting at 0.
+2. Create a UI label or button whose text includes Score: {score}. Create three
+   screen buttons for Add, Save and Load in the UI dock.
+3. On an ordinary scene node, author a UI button clicked rule for Add. Its action
+   is Change variable, score, 1. Author another clicked rule for Save with Then
+   set to Save to slot, Slot name source Literal and Slot name main. The Load
+   button's rule uses Load from slot with that same literal name.
+4. Press Play, click Add a few times, then Save. Add more, then Load. The score
+   returns to the saved number. The button inputs enter the existing fixed-step
+   rules path, so writes happen in rule order, not in a separate UI simulation.
+5. Stop and reload the page. Press Play, then Load. The saved score returns even
+   though Play began again from authored starting values. Stop itself neither
+   saves nor deletes anything. Loading does not change the authored start value.
+
+A game only saves when its creator explicitly runs Save to slot. Autosaving the
+editing workspace is a different operation. During Play, the Console explains a
+missing slot, corrupt JSON, disabled storage or quota failure. A failed action
+consumes that button event; it is not secretly retried later. Clear slot succeeds
+even when there was nothing to delete. A project with no variables can save and
+load a valid empty slot. Two writes to the same slot in one frame are last-write-wins.
+There is no save-loaded trigger in this leg.
+
+### Several files or per-player keys
+
+Create a string variable named saveFile with starting text file-one. For Save,
+Load and Clear slot, choose Slot name source String variable and select saveFile.
+Change that variable to file-two before saving another file. The two slots are
+independent. A creator can compose names from existing string operations, for
+example a chosen player name or a file selector. There is no built-in player
+account or save-file screen. The resolved text is captured at each action's
+moment, not after later actions change the string. Slot names are case-sensitive;
+even empty text is a valid literal name.
+
+A slot captures all variables, including saveFile itself. Loading file-one can
+therefore restore that selector variable to its saved value too. To choose a
+specific file reliably, set the selector before the load or use a literal rule.
+New project variables added since the save keep their current values when loaded.
+Every saved runtime name is applied. A removed authored definition stays removed,
+but its captured value remains readable with getVariable during that session.
+A later save captures only currently declared project variables. Changing a
+still-declared saved name's type makes the whole load fail without partial writes.
+
+### Copy a place into variables, then save
+
+A position is not automatically saved. Make two number variables, savedX and
+savedY. On the chosen save event, use an ordered action sequence:
+
+1. Copy position to variables. Choose the Position source node and the two
+   distinct X destination variable and Y destination variable names.
+2. Save to slot, using the desired literal or string-variable slot name.
+
+The first action samples that node's local x and y at its firing moment. The
+second saves ordinary numbers. A parent's transform is not folded into them.
+Missing nodes, nonnumeric destinations or identical destinations fail without
+writing either coordinate. This is a general-purpose data bridge, not a player
+or checkpoint primitive. Loading the slot only restores the numbers; it does
+not move or create a node. Apply those numbers explicitly in your own game logic.
+For example, code can apply getVariable(world,'savedX') and getVariable(world,
+'savedY') to a chosen node's local position after a successful load. Parent and
+node identity must still be chosen by the creator. Whole-world restoration and
+an automatic restore-position action are not promises of this leg.
+
+### The same save doors in code
+
+The editor uses these exact functions. A code-only project must provide a stable
+world.id that it retains across launches. Do not generate a new identity every
+time the player opens the game. The editor already supplies and retains one.
+
+```js
+import { preparePlayerData, saveToSlot, loadFromSlot, clearSlot,
+  playerSlotCount, clearPlayerData } from './src/player-data.js';
+import { getVariable, setVariable, copyPositionToVariables } from './src/variables.js';
+import { createLoop } from './src/loop.js';
+
+// world is this game's live play root with its retained project identity.
+// Snapshot external storage before each simulation update, never inside rules.
+const loop = createLoop({
+  fixedStep: 1 / 60,
+  beforeUpdate() { preparePlayerData(world, { report: message => console.error(message) }); },
+  update(dt) { /* run this game's existing systems and rules in their fixed order */ },
+  draw() { /* observational rendering */ },
+});
+
+// With prepared input, use these inside the appropriate deterministic action.
+saveToSlot(world, 'main');
+const loaded = loadFromSlot(world, 'main'); // false on missing/corrupt/incompatible input
+clearSlot(world, 'main');                 // true even if already missing
+saveToSlot(world, {variable:'saveFile'});  // resolves an existing string variable now
+
+// An explicit data bridge, then the same variables-only save.
+if (copyPositionToVariables(world, chosenNode.id, 'savedX', 'savedY')) {
+  saveToSlot(world, 'place');
+}
+if (loadFromSlot(world, 'place')) {
+  chosenNode.transform.position.x = getVariable(world, 'savedX');
+  chosenNode.transform.position.y = getVariable(world, 'savedY');
+}
+```
+
+For direct code calls outside a loop, call preparePlayerData(world) first. A load
+only reads that prepared snapshot; storage is not read during its frame writes.
+Successful same-frame saves and clears update the snapshot in action order.
+Return values report success without throwing storage errors through the frame.
+preparePlayerData accepts optional storage and report adapters for deterministic
+tests and host diagnostics. The code doors copySaveAction and executeSaveAction
+share rule recipe validation/dispatch. Recipes are plain data:
+
+```js
+{kind:'saveToSlot', slot:'main'}
+{kind:'loadFromSlot', slotVariable:'saveFile'}
+{kind:'clearSlot', slot:'main'}
+{kind:'copyPositionToVariables', nodeId:'actor-id', xVariable:'savedX', yVariable:'savedY'}
+```
+
+copyPositionToVariables, like the visual rule, samples local coordinates only.
+Scripts can use existing transforms for another frame of reference explicitly.
+No hidden world snapshot or genre behavior is attached to any of these records.
+
+### Where memory lives and how to clear it
+
+Open the Play menu to see the current project's slot count. Clear player data
+asks for confirmation and cannot be undone. It clears this project's player
+slots only, not the editing workspace or undo history. Code can prepare input,
+read playerSlotCount(world), and call clearPlayerData(world) after its own
+appropriate confirmation. There is no new save browser dock.
+
+Keys use gkiln.player. plus encodeURIComponent(world.id), a colon, then
+encodeURIComponent(slotName). The existing scene root id is the project's
+identity, not its display name. The editor assigns a UUID to new projects and
+legacy roots lacking one, retains it through edits/export, and persists it before
+Play writes slots. Renaming a project keeps its saves. File New gets a new id.
+Copies with the same retained root id are the same project identity and share
+that namespace on an origin; distinct identities cannot see each other's slots.
+
+Saves are plain JSON in that browser profile, on that machine, for that origin.
+There is no cloud, account, network or encrypted backup. Clearing browser data
+clears saves. Exporting a .gkiln file carries no player slots, so opening it
+elsewhere carries no saves. On the Pages site, Play in place, New tab and
+Fullscreen share one origin and one save space. A different browser, profile,
+device or origin has different memory. A second tab's storage changes become
+external input at the next prepare boundary, not a new game event.
+
+The authored project schema stays at 16. No save-data schema bump is needed:
+slots are browser runtime state, never serialized into the project or export.
+The existing root identity and rule recipes are authored data, not player saves.
+The shell layout/theme, system pass order and zero-dependency law are unchanged.
+Gamepad and touch are next in the ruled completion arc, then sharing.
