@@ -1737,3 +1737,58 @@ Panel and code share the builders, admission and runtime handlers.
 Open ground: a separate MOTOR kind, limit bounce, rotational sweep, per-part
 mass in joint translation, COM-relative servo targeting and island-wide sleep
 grouping. Earlier entries remain historical.
+
+
+## COM-relative servo target anchor
+
+December 10, 2026. Optional physics.positionServo.targetAnchor is 'origin' or
+'com'. Absence means origin and preserves the original numerical path and
+serialized absence. Anchor chooses the aimed body point; targetSpace chooses
+the target coordinate frame. Origin/world, origin/local, com/world and com/local
+are all legal and independent. No schema migration or dependency is added.
+
+Each movement pass resolves the target as before, then measures target minus
+the current world aim point. COM uses angularPivot with composeWorldTransform
+through the full affine ancestry, including rotation, scale, reflection and
+shear. The active COM requires centerOfMass and angularResponse. Without active
+COM the com anchor resolves to the origin exactly, without warning or error.
+
+Only the error signal changes. Its distance d feeds the existing equation:
+k=a*dt, E=2*a*d, desired approach=min(speed,E/(sqrt(E+k*k)+k)), zero at the mark.
+Drift moves toward that desired world vector by at most a*dt. Translation moves
+every body point equally, so both anchors share the unchanged linear channel.
+There is no torque, angular impulse or spin write. Corrective speed never caps
+parent carry. Linear behaviors, spin, glides and collision retain their order;
+collision keeps final authority. A spinning off-origin COM can hold its mark
+while its origin orbits. On-its-mark means the selected aim point, not the origin.
+
+Active servo still prevents sleep; retarget still wakes. Changing only anchor
+is tuning and never wakes, including the next movement pass. Anchor joins speed
+and strength outside the sleep motion signature. setServoTargetAction accepts
+optional targetAnchor with Leave unchanged, like targetSpace. Omitted anchor
+preserves the existing field including absence; first use defaults to origin.
+An anchor-only action with the same coordinates, enabled state and space does
+not wake; an actual retarget does. Speed and strength actions are unchanged.
+
+Writes preserve the live servo record and existing property order. Play mutates
+only its detached preview; Stop keeps authored values. Explicit serialization
+of a live changed scene retains the anchor. Capture, snapshots, recipes and
+births carry the optional anchor and action option as detached plain data.
+There are no recipe fields or ID remaps. Old projects keep their old behavior.
+
+Physics places Origin / Center of mass beside World / Local. Rules provides the
+same anchor plus Leave unchanged through the shared builder. The target cyan
+crosshair remains the destination in the selected space, independent of which
+body point is aimed. No marker geometry changes: the existing COM crosshair
+already shows the current mass center; panel help now explains both marks.
+The authoring overlay remains hidden during Play.
+
+Headless CI exercises spinning hold and origin contrast, both step schedules,
+all four combinations, affine ancestry, COM-off exact parity, moving-parent
+carry, torque-free spin, analytic caps, sleep, mid-chase switching, rules Leave,
+persistence, validation, detached recipes, replay, resumption and legacy parity.
+Mounted Physics and Rules tests execute real selector handlers.
+
+Open ground: a separate MOTOR kind, limit bounce, rotational sweep, per-part
+mass in joint translation and island-wide sleep grouping. Earlier entries remain
+historical.
