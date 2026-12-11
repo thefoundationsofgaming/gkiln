@@ -1,3 +1,4 @@
+import { readSleepState, readSleepWork } from '../../src/sleep.js';
 import { mountJointsPanel } from './joints-panel.js';
 import { bindPlayZoom, mountPlaySettings } from './play-camera-controls.js';
 /**
@@ -473,7 +474,17 @@ const loop = createLoop({
   },
   draw() {
     // Draw the overlay last so selection is legible above every shape.
-    if (preview) renderer.drawPlay(preview);
+    if (preview) {
+      renderer.drawPlay(preview);
+      // Fixed-pixel diagnostic in the same cyan as the COM/joint overlays.
+      // This has no hit target and cannot change runtime or authored state.
+      const asleep=[];
+      function rest(node) {if(readSleepState(node).asleep) asleep.push(node.name);node.children.forEach(rest);}
+      rest(preview);
+      ctx.save();ctx.font='12px monospace';ctx.fillStyle='#83f6ef';
+      ctx.fillText('Rest: '+asleep.length+' asleep'+(asleep.length ? ' ('+asleep.join(', ')+')':''),12,20);
+      ctx.restore();
+    }
     else renderer.draw(state.root, view);
     if (!preview) ui.drawSelection(ctx);
     jointPanel?.draw(ctx);
@@ -506,3 +517,12 @@ globalThis.gkilnChoreography = Object.freeze({ inspect() {
   visit(preview ?? state.root);
   return { playing: !!preview, paused: loop.isPaused(), selected: queueInspector.inspect(), queues };
 } });
+
+/** Detached actual preview evidence, suitable for debugging without mutating it. */
+globalThis.gkilnRest=Object.freeze({inspect(){
+  const nodes=[];
+  function visit(node){nodes.push({id:node.id,name:node.name,position:{...node.transform.position},
+    drift:node.behaviors?.drift?{...node.behaviors.drift}:null,spin:node.behaviors?.physics?.spin ?? 0,...readSleepState(node)});node.children.forEach(visit);}
+  visit(preview ?? state.root);
+  return {playing:!!preview,work:readSleepWork(preview ?? state.root),nodes};
+}});
