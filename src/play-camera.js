@@ -68,6 +68,7 @@ export function advanceCamera(position, target, seconds, smoothing) {
  * @param {object} root Disposable play scene. @returns {object} Session state.
  */
 export function playCameraSession(root) {
+  if (root.camera) return runtimeCamera(root);
   if (!sessions.has(root)) sessions.set(root, { position: { x: 0, y: 0 },
     zoom: readPlaySettings(root).defaultPlayZoom });
   return sessions.get(root);
@@ -101,7 +102,7 @@ export function cameraView(position, target, width, height, zoom) {
  */
 export function readCameraConfig(root) {
   const legacy = readPlaySettings(root);
-  const source = root.camera ?? { enabled: !!root.cameraTargetId,
+  const source = root.camera ?? { enabled: !!root.cameraTargetId || legacy.defaultPlayZoom !== 1,
     followTarget: root.cameraTargetId ?? null, smoothingX: legacy.cameraSmoothing,
     smoothingY: legacy.cameraSmoothing, zoom: legacy.defaultPlayZoom };
   if (!source || typeof source !== 'object' || Array.isArray(source)) throw new TypeError('Invalid camera configuration.');
@@ -125,7 +126,7 @@ export function readCameraConfig(root) {
     if (bounds.minX > bounds.maxX || bounds.minY > bounds.maxY) throw new RangeError('Camera bounds must be ordered.');
   }
   const shake = { strength: 8, duration: 0.3, seed: 1, ...c.shake };
-  if (!c.shake || typeof c.shake !== 'object' || !Number.isFinite(shake.strength) || shake.strength < 0
+  if (!c.shake || typeof c.shake !== 'object' || Array.isArray(c.shake) || !Number.isFinite(shake.strength) || shake.strength < 0
       || !Number.isFinite(shake.duration) || shake.duration < 0 || !Number.isInteger(shake.seed)
       || shake.seed < 0 || shake.seed > 4294967295) throw new TypeError('Invalid camera shake settings.');
   return { enabled:c.enabled, followTarget:c.followTarget, smoothingX:c.smoothingX, smoothingY:c.smoothingY,
@@ -225,15 +226,17 @@ export function executeCameraAction(root, action) {
   const a=copyCameraAction(action), s=runtimeCamera(root), c=readCameraConfig(root);
   if (a.kind==='cameraFollow') {
     if (!cameraTargetPoint(root,a.nodeId)) return false;
-    s.followTarget=a.nodeId; s.move=null;
+    s.enabled=true; s.followTarget=a.nodeId; s.move=null;
   } else if (a.kind==='cameraStopFollowing') s.followTarget=null;
   else if(a.kind==='cameraSetOffset') {s.offsetX=a.x;s.offsetY=a.y;}
-  else if(a.kind==='cameraShake') s.shake={strength:a.strength ?? c.shake.strength,
-    duration:a.duration ?? c.shake.duration,time:0};
+  else if(a.kind==='cameraShake') { s.enabled=true; s.shake={strength:a.strength ?? c.shake.strength,
+    duration:a.duration ?? c.shake.duration,time:0}; }
   else if(a.kind==='cameraZoomTo') {
+    s.enabled=true;
     s.zoomMove={from:s.zoom,to:a.zoom,time:0,duration:a.duration,easing:a.easing};
     if(!a.duration) {s.zoom=a.zoom;s.zoomMove=null;}
   } else if(a.kind==='cameraMoveTo') {
+    s.enabled=true;
     s.followTarget=null;
     s.move={from:{...s.position},to:{x:a.x,y:a.y},time:0,duration:a.duration,easing:a.easing};
     if(!a.duration) {s.position={x:a.x,y:a.y};s.move=null;}
