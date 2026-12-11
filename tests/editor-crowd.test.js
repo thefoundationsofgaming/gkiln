@@ -467,3 +467,33 @@ test('mounted slider motor rules retain kind units and three-state enable flag',
   const saved=serializeScene(visual.state.root);assert.deepEqual(serializeScene(deserializeScene(saved,make)),saved);
   assert.deepEqual(errors,[]);
 });
+
+/**
+ * Drive real mounted Rules listeners and compare with the public code builder.
+ * Only the DOM boundary is faked; both resulting leaves fire through runRules.
+ */
+import { setServoTargetAction } from '../src/servo-actions.js';
+test('mounted servo action target fields and three state on match code and firing',()=>{
+  const errors=[],visual=uiFixture(undefined,errors),n=visual.activate('rect');
+  const code=createEditorState(),b=code.addNode('rect');
+  for(const [s,node] of [[visual.state,n],[code,b]])s.attachBehavior(node,{kind:'physics',gravityScale:0});
+  const all=()=>visual.doc.querySelector('#inspector').all();
+  const click=text=>{const e=all().find(n=>n.tagName==='button'&&n.textContent===text);assert.ok(e,text);e.onclick();};
+  const select=(label,value)=>{const e=all().find(n=>n.tagName==='label'&&n.children[0]===label)?.children.find(n=>n.tagName==='select');assert.ok(e,label);e.value=value;e.onchange();};
+  click('Add rule');select('Then','setServoTarget');
+  for(const [axis,value] of [['X','700'],['Y','300']]){
+    const e=visual.field('Servo target '+axis+' world');assert.ok(e);e.value=value;e.oninput();
+  }
+  assert.deepEqual(n.rules[0].then,setServoTargetAction({x:700,y:300}));
+  for(const [value,on] of [['off',false],['on',true],['unchanged',undefined]]){
+    select('Servo on',value);const action=setServoTargetAction({x:700,y:300},{on});
+    assert.deepEqual(n.rules[0].then,action);
+    assert.equal(code.addRule(b,{...n.rules[0],then:action}),true);
+    runRules(visual.state.root,[],true);runRules(code.root,[],true);
+    assert.deepEqual(n.behaviors,b.behaviors);
+  }
+  const before=structuredClone(n.rules[0].then),x=visual.field('Servo target X world');
+  x.value='Infinity';x.oninput();assert.deepEqual(n.rules[0].then,before);
+  const saved=serializeScene(visual.state.root);assert.deepEqual(serializeScene(deserializeScene(saved,make)),saved);
+  assert.deepEqual(errors,[]);
+});
