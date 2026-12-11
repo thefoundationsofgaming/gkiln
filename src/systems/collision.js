@@ -159,6 +159,7 @@ export function forgetOverlaps(world, removed) {
 /** Discard history when a caller reuses a root for a fresh play session. */
 export function resetOverlaps(world) {
   resetSleep(world);
+  rotationFrames.delete(world);
   overlaps.delete(world); overlapMembers.delete(world); motionFrames.delete(world);
   const visit = node => { oneWayPasses.delete(node); node.children.forEach(visit); };
   visit(world);
@@ -267,6 +268,142 @@ export function compoundContact(a,b,admits=()=>true) {
 
 /** Frame-start geometry is play-only and consumed by the next collision pass. */
 const motionFrames = new WeakMap();
+/** Maximum angular interval before extent refinement, two degrees in radians. */
+export const ROTATIONAL_SWEEP_STEP = Math.PI/90;
+/** At most 64 coarse poses and 16 first-contact refinements per admitted pair. */
+export const ROTATIONAL_SWEEP_CAP = 64;
+const rotationFrames = new WeakMap();
+
+/**
+ * Count intervals from unwrapped travel and the smallest collider half-width
+ * relative to its farthest pivot extent. No wall-dependent or random budget.
+ * The hard cap bounds work, so arbitrarily thin features can still be missed.
+ * @param {number} angle Absolute accumulated radians along the parent path.
+ * @param {object[]} shapes Final composed parts. @param {number[]} pivot World XY.
+ * @returns {number} Deterministic interval count, zero for stationary geometry.
+ */
+export function rotationalSampleCount(angle,shapes,pivot) {
+  if (!angle) return 0;
+  const extent = Math.max(1e-12,...shapes.map(s=>Math.hypot(s.x-pivot[0],s.y-pivot[1])+length(s.u)+length(s.v)));
+  const width = Math.min(...shapes.flatMap(s=>[length(s.u),length(s.v)]).filter(n=>n>0));
+  const step = Math.min(ROTATIONAL_SWEEP_STEP,Math.atan2(width,extent));
+  return Math.min(ROTATIONAL_SWEEP_CAP,Math.max(1,Math.ceil(Math.abs(angle)/step)));
+}
+
+/**
+ * Weak, single-pass local angle snapshots retain full turns, including motors
+ * and glides. World orientation cannot be unwrapped from endpoint matrices.
+ * Paths include every ancestor so reflection, shear and COM use the renderer's
+ * exact composition. Position and scale use their END values: no linear sweep
+ * is added here. The existing independent translation solver remains intact.
+ */
+function captureRotationFrame(world) {
+  const frame = new Map();
+  function visit(node,path) {
+    const chain = [...path,node];
+    frame.set(node,{angle:node.transform.rotation.z,chain});
+    node.children.forEach(child=>visit(child,chain));
+  }
+  visit(world,[]); rotationFrames.set(world,frame);
+}
+
+/** Detached sampled geometry, anchored at the final active world pivot. */
+function rotationPose(entry,frame,time) {
+  const record = frame?.get(entry.node);
+  if (!record || entry.node.behaviors?.physics?.rotationalSweep !== true || isSleeping(entry.node)) return null;
+  let matrix = [1,0,0,1,0,0], parent = matrix, travel = 0;
+  for (const node of record.chain) {
+    const old = frame.get(node).angle, delta = node.transform.rotation.z-old;
+    travel += Math.abs(delta);
+    parent = matrix;
+    matrix = composeWorldTransform(parent,{...node.transform,rotation:{...node.transform.rotation,z:old+delta*time}});
+  }
+  if (!travel) return null;
+  const pivot = angularPivot(entry.node,composeWorldTransform(entry.parent,entry.node.transform));
+  const at = angularPivot(entry.node,matrix);
+  matrix[4] += pivot[0]-at[0]; matrix[5] += pivot[1]-at[1];
+  const shapes = collisionShapes(entry.node,matrix);
+  return {shapes,parent,matrix,pivot,travel,chain:record.chain,
+    count:rotationalSampleCount(travel,entry.shapes,pivot)};
+}
+
+/**
+ * Earliest sampled contact in stable part order. Sixteen bisections refine the
+ * first hitting interval; this is sampled coverage, not an analytic arc TOI.
+ * Solid policy uses the original one-way faces and measured frame travel.
+ * Sensors share the same poses but never enter response or clamp a transform.
+ */
+function rotationalContact(a,b,frame,old,velocity,dt,sensors=false) {
+  const ra = rotationPose(a,frame,1), rb = rotationPose(b,frame,1);
+  const count = Math.max(ra?.count ?? 0,rb?.count ?? 0);
+  if (!count) return null;
+  const admits = frame.admits;
+  const travel = sub(velocity.get(a.node),velocity.get(b.node)).map(v=>v*dt);
+  const at = time => {
+    const aa = rotationPose(a,frame,time)?.shapes ?? a.shapes;
+    const bb = rotationPose(b,frame,time)?.shapes ?? b.shapes;
+    let best = null;
+    for (let x=0;x<aa.length;x++) for (let y=0;y<bb.length;y++) {
+      if (!admits(aa[x],bb[y])) continue;
+      if (sensors ? !(aa[x].sensor || bb[y].sensor || aa[x].oneWay || bb[y].oneWay) : aa[x].sensor || bb[y].sensor) continue;
+      const hit = contactTranslation(aa[x],bb[y]);
+      if (!hit || (!sensors && !allowsResponse(old?.get(a.node)?.[x] ?? aa[x],old?.get(b.node)?.[y] ?? bb[y],hit,travel))) continue;
+      if (!best || hit.depth < best.depth) best = angularContact({...hit,massA:aa[x].mass,massB:bb[y].mass},aa[x],bb[y]);
+    }
+    return best;
+  };
+  // Already-touching pairs keep the established discrete response.
+  if (at(0)) return null;
+  for (let sample=1;sample<=count;sample++) {
+    let hit = at(sample/count);
+    if (!hit) continue;
+    let lo=(sample-1)/count,hi=sample/count;
+    for (let k=0;k<16;k++) {
+      const mid=(lo+hi)/2, candidate=at(mid);
+      if (candidate) {hi=mid;hit=candidate;} else lo=mid;
+    }
+    return {...hit,time:hi,rotation:true};
+  }
+  return null;
+}
+
+/**
+ * Collision owns final orientation. Clamp the contributing local angle path,
+ * then restore the contacted body's endpoint pivot through the inverse parent.
+ * Parent-driven rotation may therefore be truncated too, never a hidden joint
+ * rewrite. Contact arms and inertia are evaluated in this actual contact pose.
+ */
+function clampRotation(entries,frame,time) {
+  const poses=entries.map(entry=>rotationPose(entry,frame,time));
+  const angles=new Map();
+  for (const pose of poses) if (pose) for (const node of pose.chain) {
+    const old=frame.get(node).angle;
+    angles.set(node,old+(node.transform.rotation.z-old)*time);
+  }
+  for (const [node,angle] of angles) node.transform.rotation.z=angle;
+  entries.forEach((entry,index)=>{
+    const pose=poses[index]; if (!pose) return;
+    let matrix=[1,0,0,1,0,0],parent=matrix;
+    for (const node of pose.chain) {parent=matrix;matrix=composeWorldTransform(parent,node.transform);}
+    const at=angularPivot(entry.node,matrix);
+    translate({...entry,parent},pose.pivot[0]-at[0],pose.pivot[1]-at[1]);
+  });
+}
+
+/** Contact normal angular impulse, delivered through the existing spin clamp. */
+function rotationalImpulse(a,b,hit) {
+  const ends = [[a,hit.armA,1],[b,hit.armB,-1]].map(([entry,arm,sign])=>{
+    const p=solid(entry), inertia=p?.angularResponse === true ? momentOfInertia(entry.node,entry.parent) : 0;
+    const handed=Math.sign(entry.parent[0]*entry.parent[3]-entry.parent[1]*entry.parent[2]);
+    return {entry,p,sign,handed,c:cross(arm ?? [0,0],hit.normal),inverse:inertia>0 && Number.isFinite(inertia)?1/inertia:0};
+  });
+  const speed=ends.reduce((s,e)=>s+e.sign*e.c*(e.p?.spin ?? 0)*e.handed,0);
+  const inverse=ends.reduce((s,e)=>s+e.c*e.c*e.inverse,0);
+  if (!(speed>0 && inverse>0)) return [0,0];
+  return ends.map(e=>-e.sign*e.c*speed*(1+(e.p?.bounce ?? 0))/inverse);
+}
+
+
 /**
  * Snapshot every composed collider before movement, including ancestor motion.
  * Queue, Drift and any other translation therefore share one measured segment.
@@ -274,6 +411,7 @@ const motionFrames = new WeakMap();
  */
 export function capturePhysicsFrame(world) {
   motionFrames.set(world,new Map(responseShapes(world).map(e=>[e.node,e.shapes])));
+  captureRotationFrame(world);
 }
 
 const dot = (a,b) => a[0]*b[0]+a[1]*b[1];
@@ -446,6 +584,16 @@ export function collectTouches(world, dt = 0) {
       const a = entries[i], b = entries[j], aa = start.get(a.node), bb = start.get(b.node);
       if (!admits(a.node,b.node)) continue;
       if (!aa || !bb || aa.length !== a.shapes.length || bb.length !== b.shapes.length) continue;
+      const rotation=rotationFrames.get(world);
+      if (rotation) {
+        rotation.admits=admits;
+        const velocity=new Map([[a.node,[0,0]],[b.node,[0,0]]]);
+        const arc=rotationalContact(a,b,rotation,start,velocity,dt,true);
+        if (arc) {
+          if (!current.some(([x,y])=>x===a.node && y===b.node)) current.push([a.node,b.node]);
+          touchSleep(world,a.node,b.node,velocity);
+        }
+      }
       let crossed = false, speed;
       for (let x=0;x<aa.length && !crossed;x++) for (let y=0;y<bb.length;y++) {
         if (!admits(aa[x],bb[y])) continue;
@@ -474,6 +622,7 @@ export function collectTouches(world, dt = 0) {
   impacts.delete(world);
   finishOneWayPasses(world,entries,admits);
   if (dt > 0) finishSleepFrame(world);
+  rotationFrames.delete(world);
   return pairs;
 }
 
@@ -882,6 +1031,8 @@ export function resolvePhysics(world,dt) {
   if (!(dt > 0) || !Number.isFinite(dt)) return;
   const old = motionFrames.get(world); motionFrames.delete(world);
   const admits = collisionAdmission(world);
+  const rotation = rotationFrames.get(world);
+  if (rotation) rotation.admits = admits;
   let entries = responseShapes(world);
   if (!entries.some(body)) return;
   // Capture incoming world velocity before any separation or bounce. Measured
@@ -926,11 +1077,37 @@ export function resolvePhysics(world,dt) {
     if (pa) translate(a,-vector[0]*wa/(wa+wb),-vector[1]*wa/(wa+wb));
     if (pb) translate(b,vector[0]*wb/(wa+wb),vector[1]*wb/(wa+wb));
   }
+  if (rotation) {
+    const events=[];
+    for (let i=0;i<entries.length;i++) for (let j=i+1;j<entries.length;j++) {
+      const a=entries[i],b=entries[j];
+      if (!admits(a.node,b.node) || (!body(a) && !body(b))) continue;
+      const hit=rotationalContact(a,b,rotation,old,velocity,dt);
+      if (hit) events.push({i,j,...hit});
+    }
+    events.sort((a,b)=>a.time-b.time || a.i-b.i || a.j-b.j);
+    for (const event of events) {
+      const {i,j}=event,a=entries[i],b=entries[j],id=key(i,j);
+      const hit=rotationalContact(a,b,rotation,old,velocity,dt);
+      if (!hit) continue;
+      touchSleep(world,a.node,b.node,velocity);
+      // Snapshot both paths before committing either side of a shared ancestor.
+      clampRotation([a,b],rotation,hit.time);
+      entries=responseShapes(world);
+      const aa=entries[i],bb=entries[j];
+      const actual=responseContact(aa.shapes,bb.shapes,old?.get(a.node),old?.get(b.node),
+        sub(velocity.get(a.node),velocity.get(b.node)).map(v=>v*dt),admits) ?? hit;
+      const contact={...actual,time:hit.time,rotation:true};
+      torque.set(id,rotationalImpulse(aa,bb,contact));
+      contacts.set(id,contact);corrected.add(id);
+    }
+  }
   if (old) {
     const events = [];
     for (let i=0;i<entries.length;i++) for (let j=i+1;j<entries.length;j++) {
       if (!admits(entries[i].node,entries[j].node)) continue;
       if (!body(entries[i]) && !body(entries[j])) continue;
+      if (rotation && (rotationPose(entries[i],rotation,1) || rotationPose(entries[j],rotation,1))) continue;
       const hit = sweptContact(entries[i],entries[j],old,admits);
       if (hit) events.push({i,j,...hit});
     }
