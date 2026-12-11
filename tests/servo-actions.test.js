@@ -333,3 +333,27 @@ for(const [kind,build,key] of [['setServoSpeed',setServoSpeedAction,'speed'],['s
   const play=deserializeScene(serializeScene(f.state.root),name=>new Node(name));runRules(play,[],false,press);
   assert.equal(play.children[0].behaviors.physics.positionServo[key],55);
 });
+
+/** Real Physics and Rules anchor selectors share builders and retain each other. */
+test('mounted servo anchor selectors match code across space on and Leave edits',()=>{
+  const f=uiFixture(),n=f.activate('rect');
+  f.state.attachBehavior(n,{kind:'physics',positionServo:{enabled:true,target:{x:3,y:4},targetSpace:'local'}});
+  f.state.addRule(n,rule(leaf({x:3,y:4},{targetSpace:'local',on:false})));f.api.refresh();
+  const all=()=>f.doc.querySelector('#inspector').all();
+  const select=label=>all().find(e=>e.tagName==='label' && e.textContent.startsWith(label))?.children.find(e=>e.tagName==='select');
+  let picker=select('Servo target anchor');assert.ok(picker);picker.value='com';picker.onchange();
+  assert.equal(n.behaviors.physics.positionServo.targetAnchor,'com');
+  assert.equal(n.behaviors.physics.positionServo.targetSpace,'local');
+  picker=select('Servo action target anchor');assert.ok(picker);picker.value='com';picker.onchange();
+  assert.deepEqual(n.rules[0].then,leaf({x:3,y:4},{targetSpace:'local',on:false,targetAnchor:'com'}));
+  picker=select('Servo action target space');picker.value='world';picker.onchange();
+  assert.equal(n.rules[0].then.targetAnchor,'com');
+  picker=select('Servo on');picker.value='on';picker.onchange();
+  assert.deepEqual(n.rules[0].then,leaf({x:3,y:4},{targetSpace:'world',on:true,targetAnchor:'com'}));
+  const input=all().filter(e=>e.tagName==='label' && e.textContent==='Servo target X world').at(-1)?.children.find(e=>e.tagName==='input');
+  assert.ok(input);input.value='17';input.oninput();assert.equal(n.rules[0].then.targetAnchor,'com');
+  picker=select('Servo action target anchor');picker.value='unchanged';picker.onchange();
+  assert.deepEqual(n.rules[0].then,leaf({x:17,y:4},{targetSpace:'world',on:true}));
+  picker=select('Servo action target anchor');picker.value='origin';picker.onchange();
+  assert.equal(n.rules[0].then.targetAnchor,'origin');
+});
