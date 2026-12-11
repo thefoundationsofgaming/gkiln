@@ -35,6 +35,7 @@ function copyRuleContents({ id, when, then, conditions, conditionMode: mode }) {
     : when.kind === 'touch' ? { kind: when.kind, target: when.target }
     : ['every', 'after'].includes(when.kind) ? { kind: when.kind, seconds: when.seconds } : { kind: when.kind },
     then: then.kind === 'sequence' ? { kind: 'sequence', actions: actionEntries(then).map(action => copyRule({ id, when, then: action }).then) }
+      : CAMERA_ACTIONS.includes(then.kind) ? copyCameraAction(then)
       : ['setServoSpeed','setServoStrength'].includes(then.kind) ? copyServoTuningAction(then)
       : then.kind === 'setServoTarget' ? copyServoTargetAction(then)
       : then.kind === 'setJointMotorSpeed' ? copyJointMotorAction(then)
