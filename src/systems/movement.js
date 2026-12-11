@@ -1,3 +1,4 @@
+import { copySleep, beginSleepFrame, isSleeping, countSleepWork, wakeBody } from '../sleep.js';
 import { rotateAboutMassCenter } from '../mass-properties.js';
 import { applyJointForces, solveDistanceJoints } from '../joints.js';
 import { composeWorldTransform } from '../transform.js';
@@ -31,9 +32,10 @@ export function copyBehavior(data) {
   const { kind, vx, vy, speed, turn, target, distance, amount } = data ?? {};
   // Collision owns impulses; movement alone integrates opted-in spin.
   if (kind === 'physics') {
-    const { mass = 1, bounce = 0, friction = 0, gravityScale, sensor, oneWay, angularResponse, traction, rollingResistance, centerOfMass, spin, positionServo } = data;
+    const { mass = 1, bounce = 0, friction = 0, gravityScale, sensor, oneWay, angularResponse, traction, rollingResistance, centerOfMass, spin, positionServo, sleep } = data;
     const servo = copyPositionServo(positionServo);
-    return servo !== null && (centerOfMass === undefined || typeof centerOfMass === 'boolean')
+    const rest = copySleep(sleep);
+    return rest !== null && servo !== null && (centerOfMass === undefined || typeof centerOfMass === 'boolean')
       && (rollingResistance === undefined || rollingResistance === false
         || (Number.isFinite(rollingResistance) && rollingResistance > 0))
       && (traction === undefined || typeof traction === 'boolean')
@@ -51,6 +53,7 @@ export function copyBehavior(data) {
         ...(traction !== undefined && { traction }),
         ...(rollingResistance !== undefined && { rollingResistance }),
         ...(positionServo !== undefined && { positionServo: servo }),
+        ...(sleep !== undefined && { sleep: rest }),
         ...(spin !== undefined && { spin }),
         ...(oneWay !== undefined && { oneWay }) } : null;
   }
@@ -176,7 +179,7 @@ function applyGravity(world,dt) {
     const physics = node.behaviors?.physics;
     const scale = physics?.gravityScale ?? 1;
     const [a,b,c,d] = parent, det = a*d-b*c;
-    if (physics?.kind === 'physics' && scale && det) {
+    if (!isSleeping(node) && physics?.kind === 'physics' && scale && det) {
       const x = gravity.x*scale*dt, y = gravity.y*scale*dt;
       const drift = node.behaviors.drift ?? { kind:'drift',vx:0,vy:0 };
       const vx = drift.vx+(d*x-c*y)/det, vy = drift.vy+(a*y-b*x)/det;
@@ -204,6 +207,7 @@ function applyGravity(world,dt) {
 export function update(world, dt) {
   if (!(dt > 0) || !Number.isFinite(dt)) return;
 
+  beginSleepFrame(world,dt,node=>glides.has(node));
   // Snapshot composed geometry before any parent or child movement changes it.
   capturePhysicsFrame(world);
   // Springs sample the incoming Drift, before this frame's gravity kick.
@@ -222,8 +226,10 @@ export function update(world, dt) {
   index(world, 0, 0);
 
   function visit(node, parentX, parentY, parent) {
-    steerPosition(node,parent,dt);
+    countSleepWork(world,node);
     const p = node.transform.position;
+    if (!isSleeping(node)) {
+    steerPosition(node,parent,dt);
     for (const behavior of Object.values(node.behaviors ?? {})) {
       // Each channel owns only its property until the next pass after landing.
       const channels = glides.get(node);
@@ -250,6 +256,7 @@ export function update(world, dt) {
       if (Number.isFinite(angle)) rotateAboutMassCenter(node,angle);
     }
     advanceMove(node, dt);
+    }
     // Carry the updated parent origin so child walls are in world coordinates.
     const matrix = composeWorldTransform(parent,node.transform);
     for (const child of node.children) visit(child, parentX + p.x, parentY + p.y, matrix);
