@@ -67,7 +67,7 @@ export function hitTouchNodes(root,point,{textBounds,zoom=1}={}) {
       const map=node.kind==='tilemap'?node.tilemap:null;
       const bounds=s?.kind==='text'?textBounds?.(s,root,zoom):null;
       const inside=map?x>=0 && y>=0 && x<=map.columns*map.tileWidth && y<=map.rows*map.tileHeight
-        :bounds?Math.abs(x-(bounds.x??0))<=bounds.w/2 && Math.abs(y-(bounds.y??0))<=bounds.h/2
+        :bounds?Math.abs(x-(bounds.cx??0))<=bounds.w/2 && Math.abs(y-(bounds.cy??0))<=bounds.h/2
         :s?.kind==='circle'?x*x+y*y<=s.r*s.r:s?.kind==='rect'?Math.abs(x)<=s.w/2 && Math.abs(y)<=s.h/2:false;
       if(inside && node.id) hits.push(node.id);
     }
