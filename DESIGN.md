@@ -2648,3 +2648,91 @@ Blob bytes supplied as a real browser File to the actual file input's change
 path. The task attachment saver rejected .gkiln download retention; this is not
 a claim of a verified OS file-picker transfer. Fresh player documents had no
 opener; a separately isolated browser profile was not exercised.
+
+
+## Z core ruling and migration gate
+
+December 11, 2026. The 2D completion arc is closed. The next arc is 2.5D,
+then 3D. This entry records the approved contract, not a claim that the runtime
+below it has shipped. Earlier delivered behavior remains in force until the
+migration and shared runtime pass the acceptance gate together.
+
+### Coordinates and one-time migration
+
+X and Y form the ground plane. Z is height and points up. Gravity pulls along
+negative Z. Worlds remain data, frames remain ordered system passes, and the
+engine knows no genres. A jump is a positive Z velocity, never a platformer
+helper or a double-jump primitive. Templates remain above the engine.
+
+The project codec must automatically migrate schema 17 to 18 exactly once.
+Older accepted projects must reach that boundary through the existing codec.
+Authored vertical coordinates, vectors, rules, animation and tile grids move
+to Z together. There is no legacy flag or compatibility runtime branch.
+The default camera looks along the ground plane, so old games open with the
+same appearance and behavior. The standalone player's exact-schema rejection
+must remain honest. Do not publish the new schema before its runtime exists.
+
+The migration gate includes transforms and hierarchy; velocity and gravity;
+movement and queued glides; rules, nested actions, presets and spawn recipes;
+servo targets; joints, anchors and axes; collision geometry and one-way faces;
+COM and torque; sleep observations and islands; camera follow, offsets, bounds
+and shake; world and screen input; animation tracks and tweens; tilemap grids,
+collision and picking; editor manipulation, snapping, painting and reparenting;
+position-to-variable bridges; snapshots, undo, saves, exports and packed links.
+Axis names alone are not enough: signs, orientation, lengths and screen-space
+fields must be audited independently. Scalar variable kinds do not change.
+
+### Floor, ground and shadows
+
+Each node has a ground height, defaulting to Z=0. Falling across the floor lands
+there. Resting floor contact is stable and sleep-eligible without breaking
+island grouping. Bodies do not stand on other bodies in Z in this leg. That
+boundary belongs to 3D proper, not a hidden approximation in the floor pass.
+A landing event fires once when falling reaches the floor, not while resting,
+not on upward departure and not merely because a node was created grounded.
+The code and visual doors expose z, Z velocity, grounded and ground height,
+and actions to set the corresponding state. If the existing trigger architecture
+cannot safely admit landing, the delivered boundary must say so plainly.
+
+The project gains an authored ground plane at Z=0, with editable color, on by
+default and removable. It appears in editor data, never as secret drawing.
+Simple soft shadows project nodes to their ground positions. The project toggle
+and per-node override are authored, removable data with full code parity.
+Migration must demonstrate that new defaults do not change old game traces.
+
+### Camera, projection and editor
+
+The camera has world X, Y and Z and pitch. Pitch is the only new viewing degree
+of freedom. Projection is oblique orthographic, without view rotation,
+perspective or distance scaling. Zero pitch is exactly the existing view.
+Follow, zoom and shake carry over. Camera commands gain Z and pitch, absolute
+and relative, through the same API used by the panels.
+
+Tilted painter order follows view depth with deterministic ties. Screen UI
+remains in screen space. The viewport follows the project camera. Transform Z,
+camera pitch, ground and shadow controls follow the settled inspector patterns,
+without a new dock or CSS overhaul. Pointer authoring retains its behavior.
+Mouse and touch world coordinates inverse-project through the same tilted
+camera. A degenerate projection consumes its event under the failed-condition
+rule rather than inventing a world point or retrying indefinitely.
+
+### Animation, tiles and persistence
+
+The dedicated animation pass gains Z tracks and tweens using the same eight
+easings. Existing vertical tracks migrate. Existing tilemaps become X/Z grids;
+rendering, picking and collision migrate together. Flat X/Y ground tilemaps and
+ground painting are the next leg, not part of this one.
+
+Position copying gains a Z read. Authored variable definitions and their kinds
+remain project data; live values remain runtime variable state; saved copies
+remain player-slot data. A save of bridged coordinates is still a save of plain
+variables, not automatic transform restoration. Screen-space touch variables
+must not be silently reinterpreted as world coordinates.
+
+Editor Play, detached preview and the standalone player continue through the
+same play-step module and fixed pass order. A tilted packed project must run
+identically. Golden pre-migration traces, deterministic repeated Z traces,
+projection and inverse mapping, floor and sleep, landing, code parity, tile
+collision and picking, save and player-link round trips are release gates.
+Rotation, perspective, 3D colliders, body-on-body Z resting and ground painting
+are deliberately outside this leg.
