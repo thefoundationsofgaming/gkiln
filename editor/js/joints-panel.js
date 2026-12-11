@@ -99,9 +99,21 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
       replace({...j,distance:Math.hypot(p.b.x-p.a.x,p.b.y-p.a.y)});commit();
     });
     }
+    if(j.kind==='HINGE' || j.kind==='SLIDER') {
+      // Blank preserves field absence; shared admission rejects invalid fractions
+      // atomically. Code samples below use this same validated plain record.
+      field('Limit bounce fraction (blank dead stop)',j.limitBounce??'',v=>{
+        const next={...j};
+        if(v.trim()==='')delete next.limitBounce;else next.limitBounce=Number(v);
+        replace(next);
+      },'text');
+      const help=doc.createElement('p');
+      help.textContent='Limit bounce: 0 to 1 of approach speed returns away from a stop in the same movement pass. Blank or 0 is a dead stop; 1 preserves speed. Approach at or below 1e-8 stops. Position still clamps; equal bounds lock. Motors keep the existing stop hold. Decay requires bounce below 1 without added work.';
+      content.append(help);
+    }
     if(j.kind==='HINGE') {
       const note=doc.createElement('p');
-      note.textContent='Rigid point hinge. Blank angles mean free swing; equal bounds lock. Angles are degrees from the authored initial pose, not absolute rotation. Stops clamp outward spin and outrank the optional speed motor. Motor drive writes spin, not linear force. Enable Angular response and Center of mass to balance an offset door about its computed mass center. Without Center of mass, keep its origin near the hinge to reduce legacy wobble. Finite projection and collision conflicts can still leave pin error.';
+      note.textContent='Rigid point hinge. Blank angles mean free swing; equal bounds lock. Angles are degrees from the authored initial pose, not absolute rotation. Stops clamp position and reflect outward spin only when Limit bounce is positive. Stops outrank the optional speed motor. Motor drive writes spin, not linear force. Enable Angular response and Center of mass to balance an offset door about its computed mass center. Without Center of mass, keep its origin near the hinge to reduce legacy wobble. Finite projection and collision conflicts can still leave pin error.';
       content.append(note);
       // All edits pass through setJoints in radians, including the toggle.
       select('Hinge motor',[['off','Off'],['on','On']],j.motorEnabled===true?'on':'off',v=>{
@@ -127,7 +139,7 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
     if(j.kind==='SLIDER') {
       select('Slider mode',[['RIGID','RIGID'],['SPRING','SPRING']],j.mode,v=>{replace({...j,mode:v});commit();});
       const note=doc.createElement('p');
-      note.textContent='Axis is endpoint A local space (+X by default). Travel is signed B minus A in world units. Blank limits mean unbounded. Stops outrank the optional translation-only motor, with no bounce. Motor speed is B minus A world units/s and strength is units/s squared. Rigid uses eight 80% corrections; residual error can remain. Spring stability depends on step and mass.';
+      note.textContent='Axis is endpoint A local space (+X by default). Travel is signed B minus A in world units. Blank limits mean unbounded. Stops outrank the optional translation-only motor; Limit bounce optionally reflects approach. Motor speed is B minus A world units/s and strength is units/s squared. Rigid uses eight 80% corrections; residual error can remain. Spring stability depends on step and mass.';
       content.append(note);
       for(const axis of ['x','y'])field('Axis '+axis.toUpperCase(),j.axis[axis],v=>replace({...j,axis:{...j.axis,[axis]:v}}));
       select('Slider motor',[['off','Off'],['on','On']],j.motorEnabled===true?'on':'off',v=>{
