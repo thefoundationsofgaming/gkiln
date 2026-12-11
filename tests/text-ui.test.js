@@ -254,3 +254,14 @@ test('mounted UI drag changes only anchored screen offsets and shares gesture bo
   pointer(canvas,'pointerdown',30,40);pointer(doc,'pointermove',55,80);pointer(doc,'pointerup',55,80);
   assert.deepEqual(state.root.ui[0].offset,{x:45,y:70});assert.equal(begins,1);assert.equal(ends,1);assert.equal(state.root.children.length,0);
 });
+
+test('mounted text source selector authors a string variable action and UI click trigger',()=>{
+  const {state,doc,api}=uiFixture();const n=state.addNode('text');state.selectNode(n);
+  state.createVariable('caption','ready','string');state.putUI(makeUI('label'));state.putUI(makeUI('button'));
+  state.addRule(n,{when:{kind:'worldStart'},then:{kind:'setText',layer:'ui',id:'label',value:''}});api.refresh();
+  const edit=(label,value)=>{const e=doc.all().find(e=>e.tagName==='label'&&e.children[0]===label)?.children.find(e=>typeof e==='object'&&['input','select'].includes(e.tagName));assert.ok(e,label);e.value=value;e.onchange();};
+  edit('Text source','variable');assert.equal(n.rules[0].then.variable,'caption');
+  edit('String variable','caption');edit('When','uiClick');
+  assert.deepEqual(n.rules[0].when,{kind:'uiClick',id:'button'});
+  runRules(state.root,[],true,input());assert.equal(state.root.ui[0].template,'ready');
+});
