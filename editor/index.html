@@ -91,6 +91,9 @@
   <main aria-label="Editor workspace">
     <section class="tree" id="scene-dock" aria-labelledby="tree-title">
       <div class="dock-heading"><h2 id="tree-title">Scene</h2><span id="scene-count">0</span></div>
+      <details><summary>Add</summary><div class="menu-popover">
+        <button type="button" data-command="create-tilemap" data-edit-only>Add Tilemap</button>
+      </div></details>
       <button type="button" id="scene-root" title="Drop a node here to move it to the scene root">Scene root</button>
       <ul id="tree" role="tree" aria-label="Scene hierarchy"></ul>
     </section>
@@ -121,7 +124,7 @@
           <button type="button" data-shape="rect">Rectangle</button>
           <button type="button" data-shape="circle">Circle</button>
           <button type="button" data-shape="text">Text</button>
-          <button type="button" data-shape="tilemap">Tilemap</button>
+          <button type="button" id="create-tilemap" data-shape="tilemap">Tilemap</button>
         </section>
         <section id="asset-browser" aria-labelledby="assets-title">
           <h2 id="assets-title">Project images</h2>
