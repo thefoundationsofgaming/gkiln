@@ -569,3 +569,22 @@ test('COM display only crosshair composes parent affine and camera without mutat
   assert.deepEqual(calls,[['move',18,63],['line',32,63],['move',25,56],['line',25,70]]);
   assert.equal(JSON.stringify(n),before);
 });
+
+
+/** A numeric edit must refresh computed text without replacing its focused field. */
+test('mounted COM readouts follow valid part and body edits immediately',()=>{
+  const visual=uiFixture(),n=visual.activate('rect');
+  visual.state.attachBehavior(n,{kind:'physics',angularResponse:true,centerOfMass:true});
+  visual.state.setCollisionParts(n,[{x:6,y:0,w:2,h:2,mass:3}]);visual.api.refresh();
+  const all=()=>visual.doc.querySelector('#inspector').all();
+  const x=all().find(e=>e.attrs['aria-label']==='Part 1 X offset');
+  const mass=all().find(e=>e.attrs['aria-label']==='Part 1 mass');
+  for(const e of [x,mass]){assert.ok(e);e.setCustomValidity=()=>{};}
+  const read=()=>assert.ok(visual.doc.querySelector('#inspector').textContent.includes(massCenterReadout(n)));
+  x.value='10';x.oninput();read();assert.equal(all().find(e=>e.attrs['aria-label']==='Part 1 X offset'),x);
+  mass.value='9';mass.oninput();read();assert.deepEqual(centerOfMass(n),{x:9,y:0,mass:10});
+  const before=JSON.stringify(n.collisionParts);mass.value='0';mass.oninput();read();assert.equal(JSON.stringify(n.collisionParts),before);
+  mass.value='';mass.oninput();read();assert.deepEqual(centerOfMass(n),{x:5,y:0,mass:2});
+  const bodyMass=visual.field('Mass');assert.ok(bodyMass);bodyMass.value='2';bodyMass.oninput();read();
+  assert.deepEqual(centerOfMass(n),{x:5,y:0,mass:4});
+});
