@@ -1,3 +1,4 @@
+import { setServoTargetAction } from '../../src/servo-actions.js';
 import { jointMotorSpeedAction } from '../../src/joints.js';
 import { copyCollisionLayers, collisionLayerWarnings } from '../../src/collision-layers.js';
 import { mountCreationPainter } from './creation-painter.js';
@@ -1103,7 +1104,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       button.onclick = () => { if (!playing) { state[operation](); refresh(); } };
       section.append(button);
     }
-    const actions = [['changeColor', 'Change color'], ['destroy', 'Destroy'], ['dropThroughOneWay', 'Drop through one-way platforms'], ['setJointMotorSpeed', 'Set joint motor speed'], ['stop', 'Stop'],
+    const actions = [['setServoTarget', 'Set servo target'], ['changeColor', 'Change color'], ['destroy', 'Destroy'], ['dropThroughOneWay', 'Drop through one-way platforms'], ['setJointMotorSpeed', 'Set joint motor speed'], ['stop', 'Stop'],
       ['reverse', 'Reverse'], ['push', 'Push'], ['spawn', 'Spawn'], ['moveBy', 'Move by'], ['moveTo', 'Move to'],
       ['rotateBy', 'Rotate by'], ['rotateTo', 'Rotate to'], ['scaleTo', 'Scale to'], ['scaleBy', 'Scale by'], ['cancelQueuedByLabel', 'Cancel queued by label'], ['runPreset', 'Run preset'],
       ['setVariable', 'Set variable'], ['changeVariable', 'Change variable'], ['appendVariable', 'Append to variable']];
@@ -1151,6 +1152,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     /** Render leaf action fields once for both legacy actions and ordered sequences. */
     function actionEditor(panel, rule, current, edit) {
       select(panel, 'Then', actions, rule.then.kind, kind => edit({ then: kind === 'spawn' ? api.makeSpawnAction(node)
+        : kind === 'setServoTarget' ? setServoTargetAction({x:700,y:300})
         : kind === 'setJointMotorSpeed' ? jointMotorSpeedAction(90)
         : kind === 'playSound' ? { kind, soundId: sounds[0]?.id ?? 'missing' }
         : ['setVariable', 'changeVariable', 'appendVariable'].includes(kind) ? { kind, variable: firstVariable(kind), value: literal(firstVariable(kind)) }
@@ -1164,7 +1166,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         : kind === 'changeColor' ? { kind, color: node.shape?.color ?? '#000000' } : { kind } }));
       // Blank editor text removes the selector, preserving legacy owner behavior.
       // Keep a not-yet-filled selector kind in the control, not in project data.
-      if (rule.then && rule.then.kind !== 'setJointMotorSpeed') {
+      if (rule.then && !['setJointMotorSpeed','setServoTarget'].includes(rule.then.kind)) {
         let targetKind = rule.then.target?.kind ?? 'name';
         select(panel, 'Target matching', [['name', 'Exact node name'], ['tag', 'Node tag']], targetKind, kind => {
           targetKind = kind;
@@ -1175,6 +1177,25 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           const { target, ...then } = current().then;
           edit({ then: value === '' ? then : { ...then, target: { kind: targetKind, value } } });
         }, panel);
+      }
+      if (rule.then.kind === 'setServoTarget') {
+        // Target is a world mark, never the generic recipient selector above.
+        for (const axis of ['x','y']) field('Servo target '+axis.toUpperCase()+' world', 'number', rule.then.target[axis], value => {
+          if (!Number.isFinite(value)) return;
+          const leaf = current().then;
+          edit({then:setServoTargetAction({...leaf.target,[axis]:value},{on:leaf.on})});
+        }, panel);
+        select(panel, 'Servo on', [['unchanged','Leave unchanged'],['on','On'],['off','Off']],
+          rule.then.on === undefined ? 'unchanged' : rule.then.on ? 'on' : 'off', value =>
+            edit({then:setServoTargetAction(current().then.target,
+              value === 'unchanged' ? {} : {on:value === 'on'})}));
+        const help = doc.createElement('p');
+        help.textContent = 'Sets this node own world position servo target. Requires Physics. First use creates enabled true, speed 120 and strength 360 unless Off is selected, which is a harmless no-op without a servo. Unchanged preserves an existing enabled state. Existing speed and strength survive. Rules steer next movement pass. Off releases immediately with Drift retained. The servo owns immovable warnings.';
+        panel.append(help);
+        const code = doc.createElement('pre');
+        code.textContent = 'import { setServoTargetAction } from "./src/servo-actions.js";\nstate.addRule(node, {when:{kind:"key",code:"KeyT",label:"t",mode:"tapped"}, then:setServoTargetAction('
+          + JSON.stringify(rule.then.target) + ',' + JSON.stringify(rule.then.on === undefined ? {} : {on:rule.then.on}) + ')});';
+        panel.append(code);
       }
       if (rule.then.kind === 'setJointMotorSpeed') {
         // Explicit kind keeps linear world units separate from legacy hinge degrees.
