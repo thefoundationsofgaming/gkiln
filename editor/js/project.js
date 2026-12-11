@@ -1,3 +1,4 @@
+import { INPUT_TRIGGERS, copyInputTrigger, copyTouchAction } from '../../src/input.js';
 import { SAVE_ACTIONS, copySaveAction } from '../../src/player-data.js';
 import { copyTilemap, TILE_ACTIONS, copyTileAction } from '../../src/tilemap.js';
 import { copyClips, copySprite, ANIMATION_ACTIONS, copyAnimationAction } from '../../src/animation.js';
@@ -34,11 +35,12 @@ export const WORKSPACE_KEY = 'gkiln.workspace';
 
 /** Copy supported rule fields so saved snapshots cannot alias editor state. */
 function copyRuleContents({ id, when, then, conditions, conditionMode: mode }) {
-  return { id, ...(mode !== undefined && { conditionMode: conditionMode(mode) }), ...(conditions !== undefined && { conditions: copyConditions(conditions) }), when: when.kind === 'uiClick' ? {kind:'uiClick',id:when.id} : when.kind === 'key' ? { kind: when.kind, code: when.code, label: when.label, mode: when.mode }
+  return { id, ...(mode !== undefined && { conditionMode: conditionMode(mode) }), ...(conditions !== undefined && { conditions: copyConditions(conditions) }), when: INPUT_TRIGGERS.includes(when.kind) ? copyInputTrigger(when) : when.kind === 'uiClick' ? {kind:'uiClick',id:when.id} : when.kind === 'key' ? { kind: when.kind, code: when.code, label: when.label, mode: when.mode }
     : ['overlapBegins', 'overlapEnds', 'collidesWith', 'separatesFrom'].includes(when.kind) ? { kind: when.kind, ...copyOverlapFilter(when) }
     : when.kind === 'touch' ? { kind: when.kind, target: when.target }
     : ['every', 'after'].includes(when.kind) ? { kind: when.kind, seconds: when.seconds } : { kind: when.kind },
     then: then.kind === 'sequence' ? { kind: 'sequence', actions: actionEntries(then).map(action => copyRule({ id, when, then: action }).then) }
+      : then.kind === 'copyTouchToVariables' ? copyTouchAction(then)
       : then.kind === 'copyPositionToVariables' ? copyPositionReadAction(then)
       : SAVE_ACTIONS.includes(then.kind) ? copySaveAction(then)
       : TILE_ACTIONS.includes(then.kind) ? copyTileAction(then)
@@ -90,7 +92,7 @@ export function snapshotNode(node) {
 
 /** Serialize and validate the complete workspace. */
 export function serializeScene(sceneRoot, name = 'untitled') {
-  const project = { ...(sceneRoot.joints !== undefined && {joints:copyJoints(sceneRoot.joints)}), ...(sceneRoot.collisionLayers !== undefined && {collisionLayers:copyCollisionLayers(sceneRoot.collisionLayers)}), ...(sceneRoot.gravity !== undefined && { gravity:copyGravity(sceneRoot.gravity) }), kind: 'gkiln-project', schemaVersion: 16, clips: copyClips(sceneRoot.clips), ui: copyUI(sceneRoot.ui), variables: listVariables(sceneRoot), editorSettings: readEditorSettings(sceneRoot), playSettings: readPlaySettings(sceneRoot), camera: readCameraConfig(sceneRoot), sounds: listSounds(sceneRoot), assets: listAssets(sceneRoot), name, ...(sceneRoot.sequencePresets !== undefined && { sequencePresets: listSequencePresets(sceneRoot) }), world: snapshotNode(sceneRoot) };
+  const project = { ...(sceneRoot.joints !== undefined && {joints:copyJoints(sceneRoot.joints)}), ...(sceneRoot.collisionLayers !== undefined && {collisionLayers:copyCollisionLayers(sceneRoot.collisionLayers)}), ...(sceneRoot.gravity !== undefined && { gravity:copyGravity(sceneRoot.gravity) }), kind: 'gkiln-project', schemaVersion: 17, clips: copyClips(sceneRoot.clips), ui: copyUI(sceneRoot.ui), variables: listVariables(sceneRoot), editorSettings: readEditorSettings(sceneRoot), playSettings: readPlaySettings(sceneRoot), camera: readCameraConfig(sceneRoot), sounds: listSounds(sceneRoot), assets: listAssets(sceneRoot), name, ...(sceneRoot.sequencePresets !== undefined && { sequencePresets: listSequencePresets(sceneRoot) }), world: snapshotNode(sceneRoot) };
   // A removed target is equivalent to no target in the saved workspace.
   if (findCameraTarget(sceneRoot, sceneRoot.cameraTargetId)) project.cameraTargetId = sceneRoot.cameraTargetId;
   return validateProject(project);
@@ -109,7 +111,7 @@ export function validateProject(project) {
   const presetIds = new Set(sequencePresets.map(preset => preset.id));
   // Queueing is optional data. Migration preserves absent flags verbatim.
   const ui = copyUI(project?.schemaVersion >= 14 ? project.ui : []);
-  const hasEditorSettings = project.schemaVersion === 16 || project.schemaVersion === 15 || project.schemaVersion === 14 || project.schemaVersion === 13 || project.schemaVersion === 12 || project.schemaVersion === 11;
+  const hasEditorSettings = project.schemaVersion === 17 || project.schemaVersion === 16 || project.schemaVersion === 15 || project.schemaVersion === 14 || project.schemaVersion === 13 || project.schemaVersion === 12 || project.schemaVersion === 11;
   const editorSettings = readEditorSettings(hasEditorSettings ? project : {});
   const hasTypedVariables = hasEditorSettings || project.schemaVersion === 10;
   const hasTags = hasTypedVariables || project.schemaVersion === 9;
@@ -174,7 +176,7 @@ export function validateProject(project) {
     if (node.kind === 'text' && (node.shape?.kind !== 'text' || node.behaviors?.length || node.collisionParts?.length || node.assetId)) return false;
     if (node.kind !== undefined && !['text','tilemap'].includes(node.kind)) return false;
     if (node.kind === 'tilemap') {
-      if (project.schemaVersion !== 16) return false;
+      if (project.schemaVersion < 16) return false;
       const map=copyTilemap(node.tilemap);
       if (map.assetId && !assetIds.has(map.assetId)) return false;
     }
@@ -221,19 +223,20 @@ export function validateProject(project) {
           if (then.kind === 'spawn') spawnAction(then.template, then);
           copyConditions(rule.conditions); conditionMode(rule.conditionMode);
           validateVariableRule(variableRoot, then, rule.conditions);
+          if (INPUT_TRIGGERS.includes(when.kind)) { if(project.schemaVersion<17)return false;copyInputTrigger(when); }
           if (['overlapBegins', 'overlapEnds', 'collidesWith', 'separatesFrom'].includes(when.kind)) copyOverlapFilter(when); } catch { return false; }
         if (['setVariable', 'changeVariable', 'appendVariable'].includes(then.kind) && !variableAction(then.kind, then.variable, then.value, typeof then.value)) return false;
         // The rule shape was built to grow. This adds an event kind, not a schema change.
         const { code, label, mode } = when;
         const validKey = ['held', 'tapped'].includes(mode) && typeof code === 'string' && typeof label === 'string'
           && (code === '' ? label === '' : code !== 'Unidentified' && label.trim() !== '');
-        if (['overlapBegins', 'overlapEnds', 'collidesWith', 'separatesFrom'].includes(when.kind) ? typeof (when.name ?? '') !== 'string'
+        if (INPUT_TRIGGERS.includes(when.kind) ? false : ['overlapBegins', 'overlapEnds', 'collidesWith', 'separatesFrom'].includes(when.kind) ? typeof (when.name ?? '') !== 'string'
           : ['every', 'after'].includes(when.kind) ? !positive(when.seconds)
           : when.kind === 'uiClick' ? typeof when.id !== 'string' || !when.id
           : when.kind === 'key' ? !validKey : when.kind !== 'worldStart'
             && (when.kind !== 'touch' || typeof when.target !== 'string' || !when.target)) return false;
         if (then.kind === 'runPreset' && !presetIds.has(then.presetId)) return false;
-        if (!['copyPositionToVariables', ...SAVE_ACTIONS, ...TILE_ACTIONS, ...ANIMATION_ACTIONS, ...TEXT_ACTIONS, ...CAMERA_ACTIONS, 'setServoSpeed', 'setServoStrength', 'setServoTarget', 'setJointMotorSpeed', 'runPreset', 'changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn', 'playSound', 'moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'cancelQueuedByLabel', 'dropThroughOneWay', 'setVariable', 'changeVariable', 'appendVariable'].includes(then.kind)) return false;
+        if (!['copyTouchToVariables','copyPositionToVariables', ...SAVE_ACTIONS, ...TILE_ACTIONS, ...ANIMATION_ACTIONS, ...TEXT_ACTIONS, ...CAMERA_ACTIONS, 'setServoSpeed', 'setServoStrength', 'setServoTarget', 'setJointMotorSpeed', 'runPreset', 'changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn', 'playSound', 'moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'cancelQueuedByLabel', 'dropThroughOneWay', 'setVariable', 'changeVariable', 'appendVariable'].includes(then.kind)) return false;
         if (then.kind === 'changeColor' && (typeof then.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(then.color))) return false;
         if (then.kind === 'spawn' && (!hasAssets || !validNode(then.template, new Set())
             || ![then.x, then.y, then.cooldown].every(n => n === undefined || Number.isFinite(n))
@@ -241,6 +244,7 @@ export function validateProject(project) {
         if (then.kind === 'playSound' && (!hasSounds || typeof then.soundId !== 'string'
             || !then.soundId.trim() || (then.cooldown !== undefined
             && (!Number.isFinite(then.cooldown) || then.cooldown < 0)))) return false;
+        if (then.kind === 'copyTouchToVariables') { if(project.schemaVersion<17)return false;copyTouchAction(then); }
         if (then.kind === 'copyPositionToVariables') copyPositionReadAction(then);
         if (SAVE_ACTIONS.includes(then.kind)) copySaveAction(then);
         if (TILE_ACTIONS.includes(then.kind)) copyTileAction(then);
@@ -288,9 +292,9 @@ export function validateProject(project) {
   if (!hasRules) {
     const upgrade = ({ id, ...node }) => ({ ...node, behaviors: legacy ? [] : node.behaviors,
       rules: [], children: node.children.map(upgrade) });
-    return { ...project, schemaVersion: 16, clips, ui, variables, editorSettings, playSettings, camera, sounds: [], assets: [], world: withTags(upgrade(project.world)) };
+    return { ...project, schemaVersion: 17, clips, ui, variables, editorSettings, playSettings, camera, sounds: [], assets: [], world: withTags(upgrade(project.world)) };
   }
-  return { ...project, schemaVersion: 16, clips, ui, variables, editorSettings, playSettings, camera, sounds: listSounds(soundRoot), assets: hasAssets ? project.assets : [], world: withTags(project.world) };
+  return { ...project, schemaVersion: 17, clips, ui, variables, editorSettings, playSettings, camera, sounds: listSounds(soundRoot), assets: hasAssets ? project.assets : [], world: withTags(project.world) };
 }
 
 /** Rebuild with a factory (name => Node), retaining engine prototypes. */
