@@ -315,7 +315,7 @@ test('codec snapshots captured templates and spawned instances preserve detached
   assert.equal(s.attachBehavior(a,{kind:'physics',angularResponse:true,spin:-2}),true);
   const snapshot=snapshotNode(a);assert.equal(snapshot.behaviors[0].spin,-2);
   const anchor=s.addNode('circle');anchor.rules=[{id:'birth',when:{kind:'worldStart'},then:spawnAction(snapshot)}];
-  const saved=serializeScene(s.root);assert.equal(saved.schemaVersion, 16);assert.ok(validateProject(saved));
+  const saved=serializeScene(s.root);assert.equal(saved.schemaVersion, 17);assert.ok(validateProject(saved));
   const restored=deserializeScene(saved,name=>new Node(name));assert.deepEqual(serializeScene(restored),saved);
   runRules(restored,[],true,undefined,0.1);const born=restored.children.at(-1);
   assert.equal(spin(born),-2);assert.equal(born.behaviors.physics.angularResponse,true);
