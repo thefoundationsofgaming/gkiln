@@ -1792,3 +1792,59 @@ Mounted Physics and Rules tests execute real selector handlers.
 Open ground: a separate MOTOR kind, limit bounce, rotational sweep, per-part
 mass in joint translation and island-wide sleep grouping. Earlier entries remain
 historical.
+
+
+## Joint limit rebound
+
+December 11, 2026. HINGE and SLIDER accept optional limitBounce, a finite
+fraction from 0 through 1. Absence and zero retain the original dead-stop
+arithmetic and serialized absence is preserved. Negative, nonnumeric,
+nonfinite and above-one values reject atomically through copyJoints/setJoints.
+Distance joints and one-way contact policy are unchanged. No schema migration
+or dependency is introduced.
+
+Before this addition, hinge limits clamped relative angle and removed only
+outward relative spin using inverse-inertia shares. Slider stops clamped signed
+axial travel and removed only outward axial Drift using inverse-mass shares.
+Rigid rail projection also corrects transverse error. Joint forces and motor
+gates run before gravity and ordinary movement; eight projection visits follow
+servo steering, behaviors, spin and glides. Collision retains final authority.
+
+Positive limitBounce extends only projection response: clamp position to the
+same bound now and reflect the approaching constrained velocity in this same
+movement pass. For restitution e and incoming relative velocity v, the free
+constrained mode leaves with -e*v. Thus |vAfter|<=|vBefore| and
+EAfter=e*e*EBefore<=EBefore. This stop response never adds energy to that mode;
+other forces, anchor coupling and collision retain their own work and response.
+Approach magnitude at or below 1e-8 radians/s for hinges or world units/s for
+sliders stops dead. Equal bounds lock the coordinate, with no direction free
+for rebound. Inward velocity at a single stop is never reflected.
+
+Without added work, successive impacts satisfy |v_n|=e^n*|v_0|. For 0<e<1
+this decay reaches the numerical rest band; e=1 conserves approach speed and
+has no geometric settling promise. A motor still pushes, rebounds on arrival,
+and drives back toward its stop. Existing pre-integration motor gates still
+cancel outward drive already at a bound and can hold there after the cycle.
+Per the owner's clarification, restitution alone is not claimed to guarantee
+settling under continuous motor work. No extra anti-chatter dissipation is added.
+
+This is joint-side limit response, not a collision restitution feature. COM,
+active-pivot impact arms and existing anchor torque response are unchanged.
+The collision impact clamp is untouched; existing hinge anchor-impulse clamps
+also remain unchanged. Limit restitution is not a new twenty-radians/s kick.
+Sleep rules are unchanged: appreciable rebound is motion; quiet world-anchored
+bodies can earn rest after settling. Existing awake-joint propagation wakes a
+sleeping partner. Motors and awake dynamic partners conservatively prevent
+sleep as before; island-wide sleep grouping remains open ground.
+
+The Joints panel exposes Limit bounce fraction (blank dead stop) on hinges and
+sliders with units, range, threshold, lock and motor help. Blank deletes the
+field. Code addJoint(world,{kind:'HINGE',a,b,limitBounce:0.35}) or the SLIDER
+counterpart and setJoints use the same validation. Hinge angle authoring stays
+in degrees through addJoint and the panel; stored angles remain radians.
+No new rule action is needed. Recipes capture and spawn limitBounce as detached
+plain data, remapping endpoint identities only. Save/load, replay and resumption
+use that same optional field. Old projects retain their prior numerical path.
+
+Open ground: a separate MOTOR kind, rotational sweep, per-part mass in joint
+translation and island-wide sleep grouping. Earlier rulings remain historical.
