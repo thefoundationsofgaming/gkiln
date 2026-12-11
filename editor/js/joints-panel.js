@@ -1,3 +1,4 @@
+import { composeWorldTransform } from '../../src/transform.js';
 import { jointPoints, jointWarning, jointAxis, hingeAngles } from '../../src/joints.js';
 
 /**
@@ -225,7 +226,9 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
 }
 
 /**
- * Display-only world-target crosshair, matching the cyan joint overlay. Like
+ * Display-only target crosshair, matching the cyan joint overlay. Local marks
+ * are recomposed each draw through all ancestors, using the COM affine path.
+ * Parentless local uses identity. World retains its original arithmetic. Like
  * hinge wedges it has no pointer handler: edit through Physics fields or code.
  * @param {CanvasRenderingContext2D} ctx Overlay context.
  * @param {object|null} node Selected authored node. @param {object} view Camera.
@@ -233,7 +236,16 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
 export function drawServoTarget(ctx,node,view) {
   const servo = node?.behaviors?.physics?.positionServo;
   if (!servo?.enabled) return;
-  const x = view.x+servo.target.x*view.zoom, y = view.y+servo.target.y*view.zoom;
+  let target=servo.target;
+  if (servo.targetSpace === 'local') {
+    // The coordinate frame is the parent, not the selected body or its COM.
+    const ancestors=[];
+    for (let p=node.parent;p;p=p.parent) ancestors.unshift(p);
+    let m=[1,0,0,1,0,0];
+    for (const p of ancestors) m=composeWorldTransform(m,p.transform);
+    target={x:m[0]*target.x+m[2]*target.y+m[4],y:m[1]*target.x+m[3]*target.y+m[5]};
+  }
+  const x = view.x+target.x*view.zoom, y = view.y+target.y*view.zoom;
   ctx.save(); ctx.strokeStyle='#83f6ef'; ctx.fillStyle='rgba(131,246,239,0.16)'; ctx.lineWidth=2;
   ctx.beginPath(); ctx.arc(x,y,9,0,Math.PI*2); ctx.fill(); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(x-15,y); ctx.lineTo(x+15,y);
