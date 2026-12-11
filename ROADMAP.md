@@ -880,3 +880,42 @@ begin targets, and degenerate world mappings fail closed. Stop discards runtime
 input and keeps authored work. Old projects migrate without new bindings.
 The dated input ruling in DESIGN records spaces, lifecycle and code parity.
 Sharing follows this milestone; templates remain above these primitives.
+
+
+## Creator milestone: serverless sharing closes phase 9
+
+December 11, 2026. The seventh and final ruled 2D leg gives completed games two
+ways out of the editor: the whole readable .gkiln file and a packed play link.
+The standalone /gkiln/player/ page accepts file input, guarded drag and drop,
+or its URL hash. It validates before showing the named Start game gate, then
+uses the exact shared fixed-step runtime modules with fullscreen and a return
+to the gate. File > Share delegates file download to the existing exporter and
+packs the identical JSON for clipboard links. The project schema stays at 17;
+sharing adds no authored data or triggers.
+
+This milestone closes phase 9's sharing scope. Although this phase could have
+exceeded static hosting, sharing deliberately remains serverless. No backend
+enters this leg. Hosted galleries, accounts, comments and analytics are
+explicitly left out, along with a storefront or hosting service. Earlier
+publishing and tier plans are historical, not features claimed by this build.
+Open project JSON is the format's feature: friends can inspect and edit a
+shared file or extract a shared link. No obfuscation, lock or DRM ships.
+
+The tested link boundary is 16384 bytes of exported UTF-8 JSON. Platform gzip
+and explicitly flagged raw base64url fallback both roundtrip at that boundary;
+real-browser hashes measured 11484 and 21860 characters respectively, including
+#. The first is fixture-dependent; the second is the maximum raw encoded size.
+Over-boundary sharing explains the file alternative and never truncates.
+Corrupt transport and unknown schemas fail plainly before play. Same-origin,
+same-root player slots remain visible to the editor's existing clear command.
+
+CI acceptance covers the codec, stream flags and fallback, damage and size
+limits, gate lifecycle, exported-file and packed-link runtime equality, saves,
+file input and drops, fullscreen, return-to-start and both dialog actions.
+The pre-existing animation source-order assertion now follows the shared step
+instead of requiring copied inline passes. Browser proof used real editor
+rule and variable authoring, clipboard and export actions, player state, DOM
+and storage. Exact pretest workspace restoration is checked after reload.
+No physical phone or gamepad, pixel-correct canvas, OS file-picker transfer or
+separately isolated profile is claimed. The dated DESIGN sharing law records
+these acceptance seams and the explicit no-storefront boundary.
