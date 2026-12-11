@@ -352,8 +352,13 @@ function rotationalContact(a,b,frame,old,velocity,dt,sensors=false) {
     }
     return best;
   };
-  // Already-touching pairs keep the established discrete response.
-  if (at(0)) return null;
+  // A motor can press again from last pass's contact. Keep the time-zero
+  // barrier for inward motion, but allow an outward bounce to leave freely.
+  const initial=at(0);
+  if (initial) {
+    const next=at(1/(count*65536));
+    if (next && next.depth>initial.depth+1e-12) return {...initial,time:0,rotation:true};
+  }
   for (let sample=1;sample<=count;sample++) {
     let hit = at(sample/count);
     if (!hit) continue;
