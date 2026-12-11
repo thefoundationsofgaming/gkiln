@@ -1,3 +1,4 @@
+import { wakeBody } from './sleep.js';
 import { Transform } from './transform.js';
 
 /**
@@ -18,6 +19,7 @@ export class Node {
   addChild(child) {
     // Store only the downward relationship: reparenting semantics are open.
     this.children.push(child);
+    wakeBody(child,'parenting change');
   }
 
   /** @param {number} dt Elapsed time in seconds. */
