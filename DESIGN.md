@@ -2132,3 +2132,38 @@ bound, center zoom, timed easing and moves, deterministic decaying shake,
 rule dispatch and spent failures, missing targets, inspector/code parity,
 project roundtrip and migration, runtime-only state, fixed-step render schedule
 independence and authored-view restoration. Historical entries stay intact.
+
+
+## Text and screen UI primitives ruling
+
+December 11, 2026. This is the text and UI leg of the ordered 2D completion arc, after camera and before animation. Historical entries remain intact.
+
+### Any game, not a genre system
+
+The engine provides world text plus three viewport primitives: labels, panels and buttons. It does not provide a dialog system, inventory UI or tutorial overlay. Creators compose those from primitives. Templates may later ship on top of the engine, never inside it. UI images, sliders, text input fields and scrolling are future ground, not hidden capabilities of this leg.
+
+### World text is data and a node
+
+A world text node has stable identity, a normal transform, ordinary scene-tree parenting and kind text. Its text shape contains content in template, browser font family, font size, normal or bold weight, color, alignment, optional wrap width and an optional screen-size lock, off by default. Legacy text templates remain readable. Parenting and the camera move its world origin normally. Screen-size lock cancels camera zoom for glyph size only, not parent or node scale. It is not a second camera and does not freeze the origin on screen.
+
+Text is render-only. Creation has no body, collision geometry or image asset. The shared setter removes incompatible body data; editor body and collision-part attachment reject text. Collision geometry and body steering explicitly skip text. Font size, measured width, line breaks and empty content never enter physics. A creator may still move its transform through the ordinary scene/code doors.
+
+### Screen UI is a separate authored layer
+
+Project ui is an ordered array, not a scene-tree branch. Each element has a stable id, kind, name, one of nine viewport anchors, XY offset, positive width and height, and authored visibility. Anchor positions are the corners, edge midpoints and center. The element's corresponding corner, edge midpoint or center aligns with the viewport anchor, then receives its offset. All are canvas pixels, independent of camera pan and zoom. Labels and buttons share text fields. Panels and buttons have fill and optional border color/thickness. A button's entire authored rectangle is its hit region.
+
+UI renders last, above every world node. It never participates in physics. The UI bottom dock lists, creates, selects and deletes these elements; selection uses the existing inspector. World text uses the normal text palette/Add path and scene tree. UI dragging is active in the UI dock and edits anchored offsets through the same setter and gesture transaction as code. No new shell layout, CSS theme or detached-window docking system is introduced.
+
+### Rules, input and disposable runtime
+
+setText accepts a literal string or an existing string variable and addresses a world text node or UI text element by identity. setTextColor shares that identity discipline. showUI and hideUI override UI visibility in weakly held runtime state, never its authored visible field. The uiClick trigger reads real button clicks from the same input snapshot consumed after the rules pass as key taps. Matching sibling rules see the same event. Missing targets, missing variables and failed conditions spend their firing, with no retry queue. Button clicks enqueue nothing while stopped or paused. Rules change content deterministically inside their fixed pass; text measurement remains outside it.
+
+String types stay honest: Change variable remains numeric only. A string tally increments by Append variable, such as I to II. A conventional numeric score uses a number variable and a string template such as Score: {score}; neither text nor this leg silently coerces the variable's type. Text actions copy raw string content; existing interpolation resolves tokens only at draw time.
+
+Every visible setting has a shared code API: copyText/setWorldText, copyUIElement/putUI/removeUI, the editor state wrappers, copyTextAction/executeTextAction and showUI. Project storage advances from schema 13 to 14. Nonmutating migration adds an empty ui layer while preserving authored camera and existing node data. Text node kinds and authored UI roundtrip through import/export. No downgrade to an older reader is promised. Runtime visibility never serializes. In-place, detached and fullscreen play use the same renderer and input functions. Play owns a detached world; Stop discards it and returns to the original authored state and authoring view.
+
+### Browser font boundary
+
+Text uses native Canvas fillText and a font string built from weight, size and a curated browser-safe stack: sans, serif, monospace, Verdana, Tahoma or Trebuchet. No font files or font libraries are bundled or fetched. An installed family missing on a machine falls through its stack and finally to the browser generic family. Unknown stack identifiers are rejected atomically; absent fields normalize to documented defaults.
+
+Wrapping manually breaks words using measureText, with explicit newlines preserved and oversized words split by Unicode code point. Zero wrap width means no automatic wrapping. Empty content draws no glyphs, but a button keeps its rectangle and an empty text node retains a small editor picking handle. Canvas measureText depends on the browser's loaded fonts, so pixel-exact wrapping can differ across machines. Those measurements are observational render/editor picking data only: they never feed simulation, collision, rule conditions or serialized state. This is the font boundary, not a claim of cross-machine pixel-identical typography.
