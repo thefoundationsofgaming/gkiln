@@ -1,3 +1,4 @@
+import { wakeBody } from '../sleep.js';
 import { setNodeServoTarget } from '../servo-actions.js';
 import { retireJoints, setAttachedJointMotorSpeed, copyJointRecipes, installJointRecipes, MAX_JOINTS } from '../joints.js';
 import { copyCollisionFilter } from '../collision-layers.js';
@@ -350,6 +351,8 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
         for (const node of recipients) {
         const then = step;
         if (destroyed.has(node)) continue;
+        // Sleep pauses movement, not rule evaluation or same-value motion writes.
+        if (['push','stop','reverse'].includes(then.kind)) wakeBody(node,'rule motion write');
         if (then.kind === 'setServoTarget') setNodeServoTarget(actor,then);
         else if (then.kind === 'setJointMotorSpeed') setAttachedJointMotorSpeed(world,actor,then);
         else if (then.kind === 'setVariable') setVariable(world, then.variable, then.value);
