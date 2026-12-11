@@ -59,12 +59,13 @@ export function mountPlaySettings(host, state) {
     input.addEventListener('change', () => {
       if (input.value !== '' && input.checkValidity()) state[method](Number(input.value));
       input.value = readPlaySettings(state.root)[key];
+      fieldset.dispatchEvent(new Event('camera-settings-change'));
     });
     label.append(input);
     fieldset.append(label);
   }
   const help = document.createElement('p');
-  help.textContent = 'Higher catch-up is lazier. Play zoom: wheel or + and -. Stop restores the project starting zoom.';
+  help.textContent = 'Catch-up shortcut sets both axes; a blank means they differ. Higher catch-up is lazier. Play zoom: wheel or + and -. Stop restores the project starting zoom.';
   fieldset.append(help);
   host.append(fieldset);
   if (host.ownerDocument) mountCameraInspector(fieldset,state);
@@ -90,6 +91,10 @@ export function mountCameraInspector(host,state) {
   function render() {
     body.replaceChildren();
     const c=readCameraConfig(state.root);
+    const quick=host.querySelector('#play-cameraSmoothing');
+    if(quick) { quick.value=c.smoothingX===c.smoothingY ? c.smoothingX : ''; quick.placeholder='Axes differ'; }
+    const zoom=host.querySelector('#play-defaultPlayZoom');
+    if(zoom) zoom.value=c.zoom;
     function write(patch) {
       try { state.setCameraConfig(patch); status.textContent='Camera settings saved.'; }
       catch(error) { status.textContent=error.message; }
@@ -132,6 +137,7 @@ export function mountCameraInspector(host,state) {
     help.textContent='Catch-up 0 locks on. Higher seconds follow lazily on each fixed simulation step. Bounds clamp the world-space center. Runtime moves, zoom and shake reset on Stop.';
     body.append(help);
   }
+  host.addEventListener('camera-settings-change',render);
   render();
   // Hidden command is a real focus/open action used by the existing menu router.
   doc.querySelector('#camera-select')?.remove();
