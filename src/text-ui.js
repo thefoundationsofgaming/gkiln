@@ -199,3 +199,17 @@ export function bindUIInput(canvas,root,active,publish) {
   canvas.addEventListener('click',click);
   return ()=>canvas.removeEventListener('click',click);
 }
+
+/** Read-only editor pick bounds share the browser font and wrapping algorithm.
+ * The center offset describes top-baseline text in local coordinates. Empty
+ * text keeps a small editor handle; this box never enters physics or storage.
+ */
+export function textPickBounds(ctx,text,root,zoom=1) {
+  const t=copyText(text);ctx.save();
+  ctx.font=t.fontWeight+' '+t.fontSize+'px '+FONT_STACKS[t.fontFamily];
+  const lines=wrapText(interpolateText(t.template,root),t.wrapWidth,s=>ctx.measureText(s).width);
+  const factor=t.screenSizeLock?1/zoom:1;
+  const w=Math.max(12,...lines.map(s=>ctx.measureText(s).width))*factor;
+  const h=Math.max(1,lines.length)*t.fontSize*1.2*factor;
+  ctx.restore();return {w,h,cx:t.align==='left'?w/2:t.align==='right'?-w/2:0,cy:h/2};
+}
