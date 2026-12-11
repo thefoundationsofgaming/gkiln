@@ -1,3 +1,4 @@
+import { INPUT_TRIGGERS, inputTriggerEvents, copyTouchToVariables } from '../input.js';
 import { SAVE_ACTIONS, executeSaveAction } from '../player-data.js';
 import { TILE_ACTIONS, executeTileAction, copyTilemap } from '../tilemap.js';
 import { copySprite, ANIMATION_ACTIONS, executeAnimationAction } from '../animation.js';
@@ -307,6 +308,7 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
       let count = when.kind === 'key' && when.code ? (when.mode === 'held'
         ? Number(keys?.held.has(when.code) ?? false) : taps.get(when.code) ?? 0) : Number(Boolean(matches));
       if (when.kind === 'uiClick') count = (keys?.uiClicks ?? []).filter(id=>id===when.id).length;
+      if (INPUT_TRIGGERS.includes(when.kind)) count = inputTriggerEvents(world,when).length;
       let collisionEvents;
       if (when.kind === 'collidesWith' || when.kind === 'separatesFrom') {
         collisionEvents = (pairs.collisionEdges?.[when.kind === 'collidesWith' ? 'begins' : 'ends'] ?? [])
@@ -355,7 +357,7 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
         if (destroyed.has(actor)) break;
         // Transform actions already resolve targets and retain actor ownership.
         // Other leaves use the same exact-name and tag discipline here.
-        const recipients = step.kind === 'copyPositionToVariables' || SAVE_ACTIONS.includes(step.kind) || TEXT_ACTIONS.includes(step.kind) || CAMERA_ACTIONS.includes(step.kind) || ['setJointMotorSpeed','setServoTarget','setServoSpeed','setServoStrength'].includes(step.kind) || TARGETED_ACTIONS.includes(step.kind) ? [actor]
+        const recipients = step.kind === 'copyTouchToVariables' || step.kind === 'copyPositionToVariables' || SAVE_ACTIONS.includes(step.kind) || TEXT_ACTIONS.includes(step.kind) || CAMERA_ACTIONS.includes(step.kind) || ['setJointMotorSpeed','setServoTarget','setServoSpeed','setServoStrength'].includes(step.kind) || TARGETED_ACTIONS.includes(step.kind) ? [actor]
           : resolveActionTargets(world, actor, step.target, destroyed);
         for (const node of recipients) {
         const then = step;
@@ -365,6 +367,7 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
         // Save primitives are global leaves, once per consumed event, never per target.
         if (then.kind === 'copyPositionToVariables') copyPositionToVariables(world,then.nodeId,then.xVariable,then.yVariable);
         else if (SAVE_ACTIONS.includes(then.kind)) executeSaveAction(world,then);
+        else if (then.kind === 'copyTouchToVariables') copyTouchToVariables(world,then.space,then.xVariable,then.yVariable);
         else if (TILE_ACTIONS.includes(then.kind)) executeTileAction(world,then,(name,value)=>setVariable(world,name,value));
         else if (ANIMATION_ACTIONS.includes(then.kind)) executeAnimationAction(world,node,then);
         else if (TEXT_ACTIONS.includes(then.kind)) executeTextAction(world,then);
