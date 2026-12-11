@@ -1,77 +1,160 @@
 <!doctype html>
+<!--
+  gKILN professional workspace shell. Stable control IDs retain the existing
+  authoring and play contracts. Docks are presentation, never project data.
+  Every menu command delegates to a live control or an existing workspace seam.
+-->
 <html lang="en">
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>gKILN editor</title>
-  <link rel="stylesheet" href="./editor.css?b=2026-12-07">
+  <link rel="stylesheet" href="./editor.css">
 </head>
 <body>
   <header>
-    <h1>gKILN <small>editor</small></h1>
-    <!-- The picker is opened by the visible Import button. Export always
-         packages the entire named world as one project file. -->
+    <h1>gKILN <small>Editor</small></h1>
+    <nav class="menu-bar" aria-label="Editor menus">
+      <details><summary>File</summary><div class="menu-popover">
+        <button type="button" data-command="project-new">New project</button>
+        <button type="button" data-command="project-import">Open .gkiln</button>
+        <button type="button" data-shell-action="save" data-edit-only>Save workspace</button>
+        <button type="button" data-command="project-export">Export .gkiln</button>
+        <hr>
+        <button type="button" data-command="project-import">Import .gkiln</button>
+        <button type="button" data-command="asset-import">Import image</button>
+      </div></details>
+      <details><summary>Edit</summary><div class="menu-popover">
+        <button type="button" data-command="workspace-undo">Undo</button>
+        <button type="button" data-command="workspace-redo">Redo</button>
+        <hr>
+        <button type="button" data-command="selection-x">Cut</button>
+        <button type="button" data-command="selection-c">Copy</button>
+        <button type="button" data-command="selection-v">Paste</button>
+        <button type="button" data-command="selection-d">Duplicate</button>
+        <button type="button" data-command="selection-a">Select all</button>
+      </div></details>
+      <details><summary>View</summary><div class="menu-popover">
+        <button type="button" data-shell-action="zoom-in" data-edit-only>Zoom in</button>
+        <button type="button" data-shell-action="zoom-out" data-edit-only>Zoom out</button>
+        <button type="button" data-command="workspace-reset">Reset view</button>
+        <button type="button" data-command="move-snap">Toggle snapping</button>
+        <hr>
+        <button type="button" data-dock-toggle="scene-dock" aria-pressed="true">Scene dock</button>
+        <button type="button" data-dock-toggle="inspector-dock" aria-pressed="true">Inspector dock</button>
+        <button type="button" data-dock-toggle="bottom-dock" aria-pressed="true">Bottom dock</button>
+      </div></details>
+      <details><summary>Play</summary><div class="menu-popover">
+        <button type="button" data-play-mode="start">Play in place</button>
+        <button type="button" data-play-mode="pause">Pause or resume</button>
+        <button type="button" data-play-mode="stop">Stop</button>
+        <hr>
+        <button type="button" data-command="play-new-tab">Play in new tab</button>
+        <button type="button" data-command="play-fullscreen">Fullscreen</button>
+        <button type="button" data-command="master-mute">Toggle audio mute</button>
+      </div></details>
+      <details><summary>Help</summary><div class="menu-popover">
+        <button type="button" data-shell-action="help">Editor guide and shortcuts</button>
+      </div></details>
+    </nav>
     <div class="project-controls" role="group" aria-label="Project workspace">
-      <label for="project-name">Project name</label>
-      <input type="text" id="project-name" value="untitled" autocomplete="off">
-      <button type="button" id="project-export">Export</button>
-      <button type="button" id="project-import">Import</button>
-      <button type="button" id="project-new">New World</button>
+      <label for="project-name">Project</label>
+      <input type="text" id="project-name" value="untitled" autocomplete="off" aria-label="Project name">
+      <!-- Real project commands stay mounted, with the same import picker. -->
+      <div hidden>
+        <button type="button" id="project-export">Export</button>
+        <button type="button" id="project-import">Import</button>
+        <button type="button" id="project-new">New World</button>
+      </div>
       <input type="file" id="project-file" accept=".gkiln" hidden>
     </div>
-    <button type="button" id="play-toggle">Play</button>
-    <button type="button" id="play-new-tab">Play in new tab</button>
-    <button type="button" id="play-fullscreen" disabled>Fullscreen</button>
   </header>
-  <!-- The active tool is exclusive and mirrored in the status bar. -->
-  <button id="master-mute" type="button" aria-pressed="false">Mute audio</button>
   <nav class="toolbar" aria-label="Scene tools">
-    <button type="button" data-tool="select" aria-pressed="true">Select</button>
-    <button type="button" data-tool="move" aria-pressed="false">Move</button>
-    <button type="button" data-tool="rotate" aria-pressed="false">Rotate</button>
-    <button type="button" data-tool="scale" aria-pressed="false">Scale</button>
+    <div class="tool-group" role="group" aria-label="Transform tools">
+      <button type="button" data-tool="select" aria-pressed="true" title="Select nodes or drag a selection rectangle">Select</button>
+      <button type="button" data-tool="move" aria-pressed="false" title="Move selected nodes. Alt-drag reparents">Move</button>
+      <button type="button" data-tool="rotate" aria-pressed="false">Rotate</button>
+      <button type="button" data-tool="scale" aria-pressed="false">Scale</button>
+    </div>
+    <div id="snap-controls" role="group" aria-label="Project snapping"></div>
+    <!-- Hidden commands remain inside the toolbar so existing mount code
+         reuses their actual handlers after Open, New or workspace history. -->
+    <div id="command-bank" hidden></div>
+    <div class="play-controls" role="group" aria-label="Play controls">
+      <button type="button" id="play-toggle">Play</button>
+      <button type="button" id="play-new-tab">New tab</button>
+      <button type="button" id="play-fullscreen" disabled>Fullscreen</button>
+      <button type="button" id="master-mute" aria-pressed="false" title="Mute all preview audio">Mute audio</button>
+    </div>
   </nav>
-  <main>
-    <!-- The tree is a view of the same node references the viewport edits. -->
-    <section class="tree" aria-labelledby="tree-title">
-      <h2 id="tree-title">Hierarchy</h2>
-      <ul id="tree"></ul>
+  <main aria-label="Editor workspace">
+    <section class="tree" id="scene-dock" aria-labelledby="tree-title">
+      <div class="dock-heading"><h2 id="tree-title">Scene</h2><span id="scene-count">0</span></div>
+      <button type="button" id="scene-root" title="Drop a node here to move it to the scene root">Scene root</button>
+      <ul id="tree" role="tree" aria-label="Scene hierarchy"></ul>
     </section>
-    <!-- A fixed backing size keeps world coordinates stable on resize.
-         CSS fits the canvas without changing a node's position. -->
+    <div class="resize-handle" data-resize="left" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize scene dock"></div>
     <section class="view" aria-labelledby="view-title">
-      <h2 id="view-title">Viewport</h2>
-      <canvas id="viewport" width="960" height="600" tabindex="0" aria-label="Scene viewport" aria-describedby="help"></canvas>
-      <p id="help">Drag in a shape or pick one in Hierarchy. Choose a tool, then drag the shape to transform it. Arrow keys nudge; Delete removes.</p>
+      <div class="dock-heading"><h2 id="view-title">Viewport</h2><span>2D scene</span></div>
+      <div class="viewport-stage"><canvas id="viewport" width="960" height="600" tabindex="0" aria-label="Scene viewport" aria-describedby="help"></canvas></div>
+      <p id="help">Drag a shape from Assets into the viewport. Arrow keys nudge; Delete removes.</p>
     </section>
-    <!-- The inspector only offers fields supported by the selected shape. -->
-    <section class="details" aria-labelledby="details-title">
+    <div class="resize-handle" data-resize="right" role="separator" tabindex="0" aria-orientation="vertical" aria-label="Resize inspector dock"></div>
+    <section class="details" id="inspector-dock" aria-labelledby="details-title">
       <h2 id="details-title">Inspector</h2>
       <div id="inspector"></div>
     </section>
-    <!-- Buttons avoid native HTML drag and drop so touch and mouse share
-         pointer events. Keyboard activation adds at the viewport center. -->
-    <section id="palette" aria-labelledby="palette-title">
-      <h2 id="palette-title">Palette</h2>
-      <button type="button" data-shape="rect">Rectangle</button>
-      <button type="button" data-shape="circle">Circle</button>
-      <!-- Text is an ordinary transformable node with attached appearance data. -->
-      <button type="button" data-shape="text">Text</button>
-      <section aria-labelledby="assets-title">
-        <h2 id="assets-title">Assets</h2>
-        <button type="button" id="asset-import">Import image</button>
-        <input type="file" id="asset-file" accept=".png,.jpg,.jpeg,.gif,.webp,.svg" hidden>
-        <ul id="asset-list" aria-label="Imported images"></ul>
-        <details id="sounds-panel"><summary>Sounds</summary><div id="sound-recipes"></div></details>
-      </section>
+    <div class="resize-handle" data-resize="bottom" role="separator" tabindex="0" aria-orientation="horizontal" aria-label="Resize bottom dock"></div>
+    <section id="bottom-dock" aria-label="Project workshop">
+      <div class="dock-tabs" role="tablist" aria-label="Workshop tabs">
+        <button type="button" role="tab" id="tab-assets" data-dock-tab="assets" aria-controls="dock-assets" aria-selected="true">Assets</button>
+        <button type="button" role="tab" id="tab-rules" data-dock-tab="rules" aria-controls="dock-rules" aria-selected="false" tabindex="-1">Rules</button>
+        <button type="button" role="tab" id="tab-console" data-dock-tab="console" aria-controls="dock-console" aria-selected="false" tabindex="-1">Console <small id="console-count">0</small></button>
+      </div>
+      <div id="dock-assets" role="tabpanel" data-dock-panel="assets" aria-labelledby="tab-assets">
+        <section id="palette" aria-labelledby="palette-title">
+          <h2 id="palette-title">Create node</h2>
+          <button type="button" data-shape="rect">Rectangle</button>
+          <button type="button" data-shape="circle">Circle</button>
+          <button type="button" data-shape="text">Text</button>
+        </section>
+        <section id="asset-browser" aria-labelledby="assets-title">
+          <h2 id="assets-title">Project images</h2>
+          <button type="button" id="asset-import">Import image</button>
+          <input type="file" id="asset-file" accept=".png,.jpg,.jpeg,.gif,.webp,.svg" hidden>
+          <ul id="asset-list" aria-label="Imported images"></ul>
+        </section>
+        <details id="sounds-panel"><summary>Sound workshop</summary><div id="sound-recipes"></div></details>
+      </div>
+      <div id="dock-rules" role="tabpanel" data-dock-panel="rules" aria-labelledby="tab-rules" hidden>
+        <div id="logic-project" aria-label="Project logic catalogs"></div>
+        <div id="logic-content" aria-label="Rules on selected nodes"></div>
+        <div id="logic-live" aria-label="Live logic diagnostics"></div>
+      </div>
+      <div id="dock-console" role="tabpanel" data-dock-panel="console" aria-labelledby="tab-console" hidden>
+        <ol id="console-messages" aria-label="Editor messages" aria-live="polite"></ol>
+      </div>
     </section>
   </main>
   <footer aria-label="Editor status">
-    <span id="tool-status">Select | No selection</span>
+    <span id="selection-status">No selection</span>
+    <span id="tool-status">Select</span>
+    <span id="coordinate-status">X 0.0  Y 0.0</span>
     <span id="project-status" role="status"></span>
+    <span id="play-state">Editing</span>
   </footer>
-  <!-- The entry point imports editor modules and the existing engine by
-       relative URL. No bundler or asset host is needed. -->
+  <dialog id="editor-help" aria-labelledby="guide-title">
+    <h2 id="guide-title">gKILN editor guide</h2>
+    <p>You can wake worlds.</p>
+    <p>Drag Rectangle, Circle or Text from Assets into the viewport. Keyboard activation creates at its center. Select a node in the scene tree or viewport. Move, Rotate and Scale share the existing authoring API.</p>
+    <p>Drag a scene row onto another node to reparent, or onto Scene root to detach. The old Alt-drag Move gesture still works in the viewport. Double-click a tree name or press <kbd>F2</kbd> to rename. The eye is editor visibility only, never a change to Play or export.</p>
+    <p><kbd>Shift</kbd>-click toggles selection. Drag empty space with Select for a rectangle selection. <kbd>Arrow keys</kbd> nudge the focused node; <kbd>Delete</kbd> removes selection. <kbd>Ctrl/Cmd A</kbd> selects all; <kbd>X</kbd>, <kbd>C</kbd>, <kbd>V</kbd> and <kbd>D</kbd> with Ctrl/Cmd cut, copy, paste and duplicate. Existing <kbd>Ctrl/Cmd Z</kbd>, <kbd>Y</kbd> or <kbd>Shift Z</kbd> traverse workspace history outside text inputs.</p>
+    <p>Wheel zooms at the pointer. Shift-wheel or middle-button drag pans. Reset view restores the edit camera. Snap, grid spacing, rotation step, grid type and node attraction remain project settings. Hold Control to suppress node attraction.</p>
+    <p>Inspector sections retain appearance, physics, collisions, joints, camera and behavior settings. Rules contains selected-node when-then logic, recursive conditions, ordered actions, variables, shared sequences and live queues. Assets contains imported images, drawings and sounds. Each field keeps its detailed code and parameter help.</p>
+    <p>Play runs a disposable copy. <kbd>Space</kbd> pauses or resumes while the viewport has focus. Play zoom uses the wheel or <kbd>+</kbd> and <kbd>-</kbd>. Stop returns to authored values. Detached preview and fullscreen are in the Play menu.</p>
+    <p>Drag dock separators to resize, or focus one and use arrow keys. View can hide and restore docks. Assets, Rules and Console are real workshop tabs. Save writes the current browser workspace; Export keeps a portable .gkiln copy. Open and Import both replace the whole workspace, not merge it.</p>
+    <button type="button" data-shell-action="close-help">Close guide</button>
+  </dialog>
   <script type="module" src="./js/editor-main.js"></script>
 </body>
 </html>
