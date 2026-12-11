@@ -145,11 +145,16 @@ test('identical runs use deterministic clips tweens and frame steps',()=>{
  assert.deepEqual(run(),run());
 });
 test('actual player source orders physics rules animation camera with one pass each',()=>{
- for(const path of ['editor/js/editor-main.js','editor/play.html']) {
+ const shared=readFileSync(new URL('../src/play-step.js',import.meta.url),'utf8');
+ const passes=['update(world, dt)','collectTouches(world, dt)','runRules(','updateAnimations(','camera(world, dt)'];
+ let prior=-1;
+ for(const pass of passes) {const index=shared.indexOf(pass);assert.ok(index>prior);prior=index;}
+ assert.equal((shared.match(/updateAnimations\(/g)??[]).length,1);
+ for(const path of ['editor/js/editor-main.js','editor/play.html','player/player.js']) {
   const source=readFileSync(new URL('../'+path,import.meta.url),'utf8');
-  const start=source.indexOf('movePreview('), a=source.indexOf('updateAnimations(',start), camera=source.indexOf('renderer.updatePlay(',start);
-  assert.ok(start>=0 && source.indexOf('runRules(',start)<a && a<camera);
-  assert.equal((source.match(/updateAnimations\(/g)??[]).length,1);
+  assert.match(source,/import \{ stepPlay \}/);
+  assert.equal((source.match(/stepPlay\(/g)??[]).length,1);
+  assert.equal((source.match(/updateAnimations\(/g)??[]).length,0);
  }
 });
 test('animation after movement wins transform and camera observes it',()=>{
