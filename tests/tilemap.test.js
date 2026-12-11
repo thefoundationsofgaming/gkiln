@@ -51,15 +51,15 @@ test('tilemap is a parentable node kind with no hidden authored collider childre
 test('tilemap node config and empty sentinel roundtrip through actual project codec',()=>{
  const {root,map}=fixture();setTile(map,'Ground',1,1,3);map.transform.rotation.z=.7;map.transform.scale.x=-2;
  const data=serializeScene(root),copy=deserializeScene(JSON.stringify(data),n=>new Node(n));
- assert.equal(data.schemaVersion,16);assert.equal(copy.children[0].kind,'tilemap');assert.deepEqual(serializeScene(copy),data);
+ assert.equal(data.schemaVersion,17);assert.equal(copy.children[0].kind,'tilemap');assert.deepEqual(serializeScene(copy),data);
  assert.equal(copy.children[0].tilemap.layers[0].cells.filter(v=>v===-1).length,11);
  copy.children[0].tilemap.layers[0].cells[0]=2;assert.equal(getTile(map,'Ground',0,0),-1);
 });
 test('schema fifteen migration adds no map data and roundtrips back without mutating input',()=>{
  const root=new Node('Old'),old=serializeScene(root);old.schemaVersion=15;const before=JSON.stringify(old),next=validateProject(old);
- assert.equal(next.schemaVersion,16);assert.equal(JSON.stringify(old),before);assert.equal('tilemap' in next.world,false);
+ assert.equal(next.schemaVersion,17);assert.equal(JSON.stringify(old),before);assert.equal('tilemap' in next.world,false);
  assert.deepEqual(serializeScene(deserializeScene(next,n=>new Node(n))),next);
- assert.throws(()=>validateProject({...next,schemaVersion:17}));
+ assert.throws(()=>validateProject({...next,schemaVersion:18}));
 });
 test('one tileset and every authorable config field detach and replace atomically',()=>{
  const {map}=fixture(),data=copyTilemap(map.tilemap);data.assetId='sheet';data.grid={columns:3,rows:2};data.tileWidth=7;data.tileHeight=9;
