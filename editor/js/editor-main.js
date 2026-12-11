@@ -470,7 +470,6 @@ const loop = createLoop({
     keys = consumeTaps(keys);
     firstPlayFrame = false;
     renderer.updatePlay(preview, dt);
-    recordMassProof(dt);
   },
   draw() {
     // Draw the overlay last so selection is legible above every shape.
@@ -507,31 +506,3 @@ globalThis.gkilnChoreography = Object.freeze({ inspect() {
   visit(preview ?? state.root);
   return { playing: !!preview, paused: loop.isPaused(), selected: queueInspector.inspect(), queues };
 } });
-
-/**
- * Temporary read-only COM proof observer. It samples the actual mounted preview
- * after its real frame, never a second simulation and never authored data.
- * Detached values permit measurement without exposing mutable runtime nodes.
- * Removed after the panel-authored live proof and workspace restoration.
- */
-import { centerOfMass as proofCenter } from '../../src/mass-properties.js';
-import { composeWorldTransform as proofCompose } from '../../src/transform.js';
-import { jointPoints as proofPins } from '../../src/joints.js';
-const massProofTrace=[];
-function recordMassProof(dt) {
-  const bodies=[];
-  function visit(node,parent) {
-    const m=proofCompose(parent,node.transform),c=proofCenter(node),p=node.behaviors?.physics;
-    if(p)bodies.push({name:node.name,position:{...node.transform.position},angle:node.transform.rotation.z,
-      spin:p.spin ?? 0,localCenter:c,worldCenter:{x:m[4]+m[0]*c.x+m[2]*c.y,y:m[5]+m[1]*c.x+m[3]*c.y},
-      enabled:p.centerOfMass===true,drift:{...node.behaviors.drift}});
-    for(const child of node.children)visit(child,m);
-  }
-  visit(preview,[1,0,0,1,0,0]);
-  const pins=(preview.joints ?? []).map(j=>{const p=proofPins(preview,j);
-    return {name:j.name,error:p?Math.hypot(p.a.x-p.b.x,p.a.y-p.b.y):null,motorSpeed:j.motorSpeed,points:p};});
-  massProofTrace.push({dt,bodies,pins});if(massProofTrace.length>3000)massProofTrace.shift();
-}
-globalThis.gkilnMassProof=Object.freeze({inspect(){return {playing:!!preview,paused:loop.isPaused(),
-  project:preview?serializeScene(preview,projectName):null,trace:structuredClone(massProofTrace)};},
-  clear(){massProofTrace.length=0;}});
