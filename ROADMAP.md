@@ -919,3 +919,28 @@ and storage. Exact pretest workspace restoration is checked after reload.
 No physical phone or gamepad, pixel-correct canvas, OS file-picker transfer or
 separately isolated profile is claimed. The dated DESIGN sharing law records
 these acceptance seams and the explicit no-storefront boundary.
+
+
+## 2.5D Z core milestone opened
+
+December 11, 2026. The 2D completion arc is closed. The approved path is now
+2.5D and then 3D. The dated Z core ruling in DESIGN governs this milestone.
+This entry opens the work; it does not mark the runtime delivered.
+
+The delivery gate is one automatic coordinate migration and one shared runtime:
+X/Y ground, Z height, negative Z gravity, stable per-node floors, landing events,
+oblique orthographic camera pitch, authored removable ground and shadow data,
+deterministic depth order, inverse picking and touch, Z animation, vertical X/Z
+tilemaps, full visual/code parity, saves and packed-player round trips.
+Existing games must keep their zero-pitch behavior without a legacy runtime.
+
+Migration is the risk center. First preserve the exact standing workspace and
+capture a reproducible preconversion trace. Enumerate all coordinate surfaces
+before changing them. Keep the schema unchanged until the complete runtime and
+codec conversion can pass the old suite and the new golden comparisons together.
+An additive baseline test is preparation, not evidence of a migrated world.
+
+Deliberately excluded from this leg: body-on-body Z resting, flat ground
+tilemaps, view rotation, perspective and 3D colliders. Painting ground on the
+X/Y plane under the tilted camera is the named next leg. No genre semantics,
+platformer helpers, new dock, theme overhaul, dependencies or backend enter here.
