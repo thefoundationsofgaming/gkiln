@@ -110,6 +110,7 @@
       <div class="dock-tabs" role="tablist" aria-label="Workshop tabs">
         <button type="button" role="tab" id="tab-assets" data-dock-tab="assets" aria-controls="dock-assets" aria-selected="true">Assets</button>
         <button type="button" role="tab" id="tab-rules" data-dock-tab="rules" aria-controls="dock-rules" aria-selected="false" tabindex="-1">Rules</button>
+        <button type="button" role="tab" id="tab-animations" data-dock-tab="animations" aria-controls="dock-animations" aria-selected="false" tabindex="-1">Animations</button>
         <button type="button" role="tab" id="tab-ui" data-dock-tab="ui" aria-controls="dock-ui" aria-selected="false" tabindex="-1">UI</button>
         <button type="button" role="tab" id="tab-console" data-dock-tab="console" aria-controls="dock-console" aria-selected="false" tabindex="-1">Console <small id="console-count">0</small></button>
       </div>
@@ -133,6 +134,7 @@
         <div id="logic-content" aria-label="Rules on selected nodes"></div>
         <div id="logic-live" aria-label="Live logic diagnostics"></div>
       </div>
+      <div id="dock-animations" role="tabpanel" data-dock-panel="animations" aria-labelledby="tab-animations" hidden></div>
       <div id="dock-ui" role="tabpanel" data-dock-panel="ui" aria-labelledby="tab-ui" hidden></div>
       <div id="dock-console" role="tabpanel" data-dock-panel="console" aria-labelledby="tab-console" hidden>
         <ol id="console-messages" aria-label="Editor messages" aria-live="polite"></ol>
