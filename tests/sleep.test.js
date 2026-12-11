@@ -379,3 +379,9 @@ test('island transitive contact chain includes a non-enabled endpoint',()=>{
   assert.deepEqual([asleep(f.a),asleep(f.b),asleep(c)],[true,true,true]);
   wakeBody(c,'contact chain');assert.deepEqual([asleep(f.a),asleep(f.b),asleep(c)],[false,false,false]);
 });
+
+for(const contact of [false,true])test('island disabling a sleeping member wakes and blocks its peers '+contact,()=>{
+  const f=islandPair(true,contact);settle(f.w);assert.deepEqual(flags(f),[true,true]);
+  f.b.behaviors.physics.sleep=false;step(f.w);
+  assert.deepEqual(flags(f),[false,false]);settle(f.w);assert.deepEqual(flags(f),[false,false]);
+});
