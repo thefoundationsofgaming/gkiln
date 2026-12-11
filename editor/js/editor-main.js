@@ -1,3 +1,4 @@
+import { createShellSession, mountShell } from './editor-shell.js';
 import { readSleepState, readSleepWork } from '../../src/sleep.js';
 import { mountJointsPanel } from './joints-panel.js';
 import { bindPlayZoom, mountPlaySettings } from './play-camera-controls.js';
@@ -29,7 +30,11 @@ const fileInput = document.querySelector('#project-file');
 const playButton = document.querySelector('#play-toggle');
 const projectControls = document.querySelector('.project-controls');
 const status = document.querySelector('#project-status');
+// Shell preferences and the message ring survive model replacement, not reload.
+const shellSession = createShellSession();
+let shell;
 const report = message => {
+  shell?.message(message);
   if (status) status.textContent = message;
   else console.warn(message);
 };
@@ -65,6 +70,7 @@ function syncHistory() {
   if (undo) undo.disabled = !!preview || gesture || !history.canUndo;
   if (redo) redo.disabled = !!preview || gesture || !history.canRedo;
   if (reset) reset.disabled = !!preview || gesture;
+  shell?.sync();
 }
 
 /** Commit the complete workspace once, after a discrete edit or drag. */
@@ -134,6 +140,7 @@ function autosave() {
 function mount(world) {
   queueInspector?.dispose();
   ui?.painter?.stop();
+  shell?.dispose();
   if (bindings) {
     bindings.abort();
     // Replacing the panels also removes listeners attached directly to them.
@@ -162,6 +169,13 @@ function mount(world) {
       return result;
     };
   }
+  // The shell delegates every edit to the same model and autosave transaction.
+  shell = mountShell(document, {
+    session: shellSession, getState: () => editing, refresh: () => ui?.refresh(),
+    view, save: autosave, playing: () => !!preview, report,
+    beginGesture() { gesture = true; syncHistory(); },
+    endGesture() { if (!gesture) return; gesture = false; workspaceChanged(); },
+  });
   mountPlaySettings(document.querySelector('.details'), editing);
   const canvas = document.querySelector('#viewport');
   renderer = createRenderer2D(canvas);
@@ -176,6 +190,9 @@ function mount(world) {
   ui = createEditorUI(scopedDocument, editing, {
     active: () => !mountSignal.aborted && !preview,
     view,
+    renderTree: () => shell.renderTree(),
+    layoutInspector: () => shell.layoutInspector(),
+    visible: node => shell.isVisible(node),
     beginGesture() { gesture = true; syncHistory(); },
     endGesture() {
       if (!gesture) return;
@@ -189,7 +206,7 @@ function mount(world) {
     active: () => !mountSignal.aborted && !preview,
     changed: workspaceChanged, report, view,
   });
-  queueInspector = mountQueueInspector(document, document.querySelector('.details'), {
+  queueInspector = mountQueueInspector(document, document.querySelector('#logic-live'), {
     getRoot: () => preview ?? state.root, getSelectedId: () => state.selection?.id ?? null,
   });
   const recipes = document.querySelector('#sound-recipes');
@@ -202,6 +219,7 @@ function mount(world) {
     },
     report,
   });
+  shell.finalize();
   if (nameInput) nameInput.value = projectName;
 }
 
@@ -485,7 +503,8 @@ const loop = createLoop({
       ctx.fillText('Rest: '+asleep.length+' asleep'+(asleep.length ? ' ('+asleep.join(', ')+')':''),12,20);
       ctx.restore();
     }
-    else renderer.draw(state.root, view);
+    // Visibility is a read-only editor render projection. Play sees the original.
+    else renderer.draw(shell.visibleScene(state.root), view);
     if (!preview) ui.drawSelection(ctx);
     jointPanel?.draw(ctx);
   },
