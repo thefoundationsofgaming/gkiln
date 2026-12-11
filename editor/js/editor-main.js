@@ -470,6 +470,8 @@ const loop = createLoop({
     keys = consumeTaps(keys);
     firstPlayFrame = false;
     renderer.updatePlay(preview, dt);
+    // Temporary DOM bridge lets isolated inspection realms read real preview data.
+    document.documentElement.dataset.gkilnServoProof=JSON.stringify(window.__gkilnServoProof());
   },
   draw() {
     // Draw the overlay last so selection is legible above every shape.
