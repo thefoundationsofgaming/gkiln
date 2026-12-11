@@ -23,9 +23,13 @@ export function copyServoTargetAction(action) {
   if (action.targetSpace !== undefined && !['world','local'].includes(action.targetSpace)) {
     throw new TypeError('Position servo action requires world or local targetSpace.');
   }
+  if (action.targetAnchor !== undefined && !['origin','com'].includes(action.targetAnchor)) {
+    throw new TypeError('Position servo action requires origin or com targetAnchor.');
+  }
   return {kind:'setServoTarget',target:{x:action.target.x,y:action.target.y},
     ...(action.on !== undefined && {on:action.on}),
-    ...(action.targetSpace !== undefined && {targetSpace:action.targetSpace})};
+    ...(action.targetSpace !== undefined && {targetSpace:action.targetSpace}),
+    ...(action.targetAnchor !== undefined && {targetAnchor:action.targetAnchor})};
 }
 
 /**
@@ -33,13 +37,16 @@ export function copyServoTargetAction(action) {
  * Omitted targetSpace preserves an existing space; first use defaults to world.
  * Omitted on preserves an existing enabled state; first use opts in, like motors.
  * @param {{x:number,y:number}} target Required finite target coordinates.
- * @param {{on?:boolean,targetSpace?:'world'|'local'}} [options] Explicit overrides only.
+ * Anchor chooses the body point independently of the target coordinate frame.
+ * Omitted anchor leaves it unchanged, defaulting to origin on first use.
+ * @param {{on?:boolean,targetSpace?:'world'|'local',targetAnchor?:'origin'|'com'}} [options] Explicit overrides only.
  * @returns {object} Detached serializable rule action.
  */
-export function setServoTargetAction(target,{on,targetSpace} = {}) {
+export function setServoTargetAction(target,{on,targetSpace,targetAnchor} = {}) {
   return copyServoTargetAction({kind:'setServoTarget',target,
     ...(on !== undefined && {on}),
-    ...(targetSpace !== undefined && {targetSpace})});
+    ...(targetSpace !== undefined && {targetSpace}),
+    ...(targetAnchor !== undefined && {targetAnchor})});
 }
 
 /**
@@ -62,6 +69,13 @@ export function setNodeServoTarget(actor,action) {
     console.warn('setServoTarget: acting node has no physics body.');
     return false;
   }
+  // An anchor-only edit is tuning, not a retarget. Preserve the old wake behavior
+  // for ordinary target actions, including a deliberately repeated target.
+  const old = physics.positionServo;
+  const anchorOnly = old && accepted.targetAnchor !== undefined
+    && old.target.x === accepted.target.x && old.target.y === accepted.target.y
+    && (accepted.on === undefined || accepted.on === old.enabled)
+    && (accepted.targetSpace === undefined || accepted.targetSpace === old.targetSpace);
   if (!physics.positionServo) {
     // First use opts into the field defaults without replacing the physics body.
     physics.positionServo = {enabled:true,target:accepted.target,speed:120,strength:360};
@@ -69,9 +83,10 @@ export function setNodeServoTarget(actor,action) {
     physics.positionServo.target = accepted.target;
     if (accepted.on !== undefined) physics.positionServo.enabled = accepted.on;
   }
-  wakeBody(actor,'servo retarget');
+  if (!anchorOnly) wakeBody(actor,'servo retarget');
   // Space is plain data, not a node ID. Preserve absence and existing key order.
   if (accepted.targetSpace !== undefined) physics.positionServo.targetSpace = accepted.targetSpace;
+  if (accepted.targetAnchor !== undefined) physics.positionServo.targetAnchor = accepted.targetAnchor;
   return true;
 }
 
