@@ -788,3 +788,22 @@ December 11, 2026. The creator-facing authoring and play phases now include word
 This milestone ships primitives, not dialog, inventory or tutorial systems. Browser font metrics remain render-side; no dependency or font asset is added. Play modes share rendering/input, while Stop retains the authored workshop. The new project envelope migrates existing projects with an empty UI layer. The settled shell layout and theme remain intact.
 
 The ordered 2D completion arc continues with animation, tilemaps, player save data, gamepad and touch, then sharing. UI images, sliders, text entry and scrolling remain future ground. Earlier milestones and their historical boundaries remain untouched.
+
+
+## Creator milestone: authored animation primitives
+
+December 11, 2026. Following project camera and text/UI, the next 2D leg adds
+project clips with local-property keyframes, in-house easing, transient tweens
+and image frame grids. The Animations dock uses clip and track lists and a
+time/value/easing table within the settled shell. Named clip and tween rules
+share the code APIs and fixed simulation pass before camera. Disposable Play
+preserves authored state on Stop across in-place and detached players.
+
+This is genre-neutral motion, not a walk-cycle wizard or cutscene system.
+There is no visual scrubbing timeline or draggable playhead. Animation can
+fight dynamic physics; render-only nodes or children are the recommended
+starting point. Color is RGB; opacity is not included. See the dated animation
+ruling in DESIGN for exact timing, looping and concurrent-write boundaries.
+
+The ruled sequence continues with tilemaps, player save data, gamepad and touch,
+then sharing. Those remain future work, not claims of this milestone.
