@@ -4693,3 +4693,94 @@ Open ground: a separate MOTOR kind, limit bounce, rotational sweep, per-part
 mass in joint translation, rest and sleep, rolling resistance, servo speed and
 strength actions, and COM-relative servo targeting. Older entries above remain
 historical rather than being rewritten.
+
+
+## Rolling resistance: let a wheel coast to rest
+
+December 10, 2026. Traction exchanges sliding slip, but does not spend energy
+when spin and translation already match. Optional physics.rollingResistance
+adds that missing coast-down without changing existing projects. Absent or
+false is bit-identical to the prior path, including when traction is on.
+It is a positive finite deceleration in world units per second squared, not
+another sliding-friction coefficient. Zero, negatives, nonfinite and nonnumeric
+values reject. The Physics toggle beside Traction first enables 12, a gentle
+five-second coast from 60 units/second. Larger values stop faster. Code authors
+set exactly the same plain field through the shared API:
+
+```js
+state.attachBehavior(wheel, {
+  kind: 'physics', mass: 1, angularResponse: true,
+  traction: true, friction: 1, rollingResistance: 12, spin: 2
+});
+// Optional COM mode uses the computed center and inertia without other changes.
+state.attachBehavior(wheel, {...wheel.behaviors.physics, centerOfMass: true});
+// Explicit off, or omit rollingResistance when authoring the entire record.
+state.attachBehavior(wheel, {...wheel.behaviors.physics, rollingResistance: false});
+```
+
+The panel and code use copyBehavior validation. There is no new rules action.
+Capture, snapshots, project round trips and independent spawned instances carry
+the optional coefficient as detached plain physics data. They invent no rolling
+speed, pivot, recipe identity or runtime fields. No dependency or migration.
+
+### Exactly what slows
+
+Only an admitted solid traction contact with positive friction can brake.
+Without traction there is no rolling contact model and the coefficient does
+nothing. Angular response is required as for traction. Sensors and bypassed
+one-way faces never brake; admitted one-way top faces keep ordinary traction.
+Free flight does not brake. The larger enabled endpoint coefficient supplies rho.
+
+Use the actual active-pivot patch arms r and unit tangent t. Write c = cross(r,t),
+u = dot(vA-vB,t), z = omegaA*cA-omegaB*cB, and slip = u+z. Match(u,z) is
+sign(u)*min(abs(u),abs(z)) when u*z < 0, otherwise zero. Record the match before
+traction. The existing friction stage still removes its full clipped
+1-exp(-mu*dt) fraction of slip first, with mu the larger endpoint friction and
+effective inverse mass sum(1/m+c*c/I). No part of that budget funds resistance.
+Pure sliding with no matching spin gets no extra brake in that contact. As
+traction creates matching motion, later contacts can resist its rolling part.
+
+Recompute the match after traction. If it has the same nonzero sign, take
+d = sign(after)*min(abs(before),abs(after),rho*dt). Set L = sum(1/m) and
+H = sum(c*c/I) over traction's movable angular endpoints. Positive finite L and
+H are required. P = -d/L, Q = d/H. A receives dv = t*P/mA and
+domega = cA*Q/IA; B receives opposite signed impulses through its own inverse
+mass and inertia. Reflected parents convert spin back to local coordinates.
+Writes prepare atomically. Whole-node mass owns translation; the active origin
+or COM supplies inertia, not the selected part's separation mass.
+
+Linear impulse and rolling couple have intentionally opposite signs: an
+ordinary traction impulse alone would introduce slip into a no-slip wheel.
+Here du = -d, dz = d, so contact-point tangential slip does not increase at all;
+it is unchanged by the brake. Normal velocity is unchanged. Each relative
+kinetic mode loses energy. Dynamic endpoints share equal/opposite linear
+momentum; rolling couples dissipate angular motion. A kinematic partner absorbs
+reaction, and authored/ancestor motion and driven motors remain external energy
+sources. This is not a new general rigid-body conservation guarantee.
+
+The min clamp cannot overshoot zero or reverse rolling. At rest it adds nothing.
+Gravity is unchanged and torque-free at the active pivot. Uphill motion decays
+under gravity plus resistance; resistance never reverses it, but gravity may
+then accelerate a stopped body downhill. There is no uphill lock, sleep or new
+rest state. Motors can overcome the brake within their drive budget. Limits,
+stops, position servos, parent carry and the impact spin clamp are unchanged.
+Frame order is movement, collision, rules, render; collision stays final.
+
+### Reproducible coast contract
+
+The ordinary headless CI suite runs tests/rolling-resistance.test.js. A unit
+circle, mass 1 and inertia 1/2, starts at vx = spin = 2 on a static floor.
+With rho = 1/2 its speed is max(0,2-t/2): continuous stopping time 4 seconds
+and distance 4 world units. Movement precedes collision braking, so fixed
+h = .01 produces the explicit-Euler distance 4.01, then holds within floating
+point tolerance. Varying-step tests enforce the same speed law. Additional
+contracts check the exact single-contact answer, legacy absent/false parity,
+traction-first slip budget, pure sliding, contact-slip and energy bounds,
+near-zero clamp, faster coefficients, inverse mass/inertia sharing, COM arms,
+driven wheels, gravity, sensors/one-way bypasses, validation, detached newborns
+and deterministic replay/serialized continuation. Existing interaction tests
+continue to exercise joint stops, impact bounds, servos and final collision.
+
+Open ground: a separate MOTOR kind, limit bounce, rotational sweep, per-part
+mass in joint translation, rest and sleep, servo speed and strength actions,
+and COM-relative servo targeting. Earlier ledger entries remain historical.
