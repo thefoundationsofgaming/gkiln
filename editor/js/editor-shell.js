@@ -84,6 +84,7 @@ export function mountShell(doc, { session = createShellSession(), getState,
   const logHost = doc.querySelector('#console-messages');
   const nodeId = node => node?.id ?? '';
   const isVisible = node => {
+    if (!session.hidden.size) return true;
     const rows = getState().listNodes(), parents = new Map(rows.map(row => [row.node, row.parent]));
     for (let current = node; current; current = parents.get(current)) if (session.hidden.has(current.id)) return false;
     return true;
@@ -148,6 +149,7 @@ export function mountShell(doc, { session = createShellSession(), getState,
     doc.querySelector('#selection-status').textContent = selected ? selected.name : 'No selection';
     sync();
   }
+  on(rootDrop, 'click', () => { if (!playing()) { getState().selectNode(null); refresh(); } });
   function dropAt(event) {
     const element = doc.elementFromPoint(event.clientX, event.clientY);
     if (element?.closest('#scene-root')) return { target: null, element: rootDrop };
@@ -244,6 +246,9 @@ export function mountShell(doc, { session = createShellSession(), getState,
       proxy.disabled = !target || !!target.disabled || !!target.closest('[inert]');
     }
     for (const control of doc.querySelectorAll('[data-edit-only]')) control.disabled = playing();
+    for (const control of doc.querySelectorAll('[data-play-mode]')) {
+      control.disabled = control.dataset.playMode === 'start' ? playing() : !playing();
+    }
   }
   on(doc, 'click', event => {
     const command = event.target.closest('[data-command]');
@@ -293,6 +298,11 @@ export function mountShell(doc, { session = createShellSession(), getState,
       for (const id of ['move-snap','move-snap-size','rotation-snap-step','grid-type','node-snap-threshold']) {
         const input = doc.querySelector('#' + id); if (input) snaps.append(input);
       }
+      // Keep manipulation beside selection, not after the transport controls.
+      const paint = doc.querySelector('#scene-paint');
+      const tools = doc.querySelector('.tool-group');
+      if (paint && tools) tools.append(paint);
+      const reset = doc.querySelector('#workspace-reset'); if (reset) bank.append(reset);
       layoutInspector();
     },
     dispose() { controller.abort(); },
