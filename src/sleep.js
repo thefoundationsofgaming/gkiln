@@ -34,6 +34,13 @@ export function wakeBody(node,reason='write') {
 }
 export const isSleeping = node => states.get(node)?.asleep === true;
 
+/** Fresh play on a reused root has the same awake start as project loading. */
+export function resetSleep(world) {
+  frames.delete(world);
+  function visit(node){states.delete(node);node.children.forEach(visit);}
+  visit(world);
+}
+
 /** Counter counts actual movement visits, not geometry, rules or tree traversal. */
 export function readSleepWork(world) {
   const f=frames.get(world);
