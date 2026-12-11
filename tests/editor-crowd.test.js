@@ -540,3 +540,32 @@ test('joint panel keeps multiple unnamed records individually selectable and rej
   assert.equal(state.root.joints[0].name,'Door');assert.equal(state.root.joints[1].name,'');
   input('Joint name','Other');assert.equal(state.root.joints[1].name,'Other');
 });
+
+/** Real mounted COM controls share the physics validator and part mass API. */
+import { centerOfMass } from '../src/mass-properties.js';
+import { massCenterReadout, drawMassCenter } from '../editor/js/editor-ui.js';
+test('mounted COM switch readout and part edits match code without authoring computed data',()=>{
+  const errors=[],visual=uiFixture(undefined,errors),n=visual.activate('rect');
+  visual.state.attachBehavior(n,{kind:'physics',angularResponse:true});
+  visual.state.setCollisionParts(n,[{x:6,y:0,w:2,h:2,mass:3}]);visual.api.refresh();
+  const flag=visual.field('Center of mass');assert.ok(flag);assert.equal(flag.checked,false);
+  flag.checked=true;flag.onchange();assert.equal(n.behaviors.physics.centerOfMass,true);
+  assert.deepEqual(centerOfMass(n),{x:4.5,y:0,mass:4});
+  assert.ok(visual.doc.querySelector('#inspector').textContent.includes(massCenterReadout(n)));
+  const code=createEditorState(),b=code.addNode('rect');
+  code.attachBehavior(b,{kind:'physics',angularResponse:true,centerOfMass:true});
+  code.setCollisionParts(b,[{x:6,y:0,w:2,h:2,mass:3}]);
+  assert.deepEqual(n.behaviors,b.behaviors);assert.deepEqual(n.collisionParts,b.collisionParts);
+  const saved=JSON.stringify(serializeScene(visual.state.root));
+  assert.equal(Object.hasOwn(n,'centerOfMass'),false);assert.equal(saved.includes('distributionMass'),false);
+  const off=visual.field('Center of mass');off.checked=false;off.onchange();assert.equal(n.behaviors.physics.centerOfMass,false);
+  assert.deepEqual(errors,[]);
+});
+test('COM display only crosshair composes parent affine and camera without mutations',()=>{
+  const n=new Node('Marker');n.shape={kind:'rect',w:2,h:2};n.behaviors={physics:{kind:'physics',mass:1}};
+  n.collisionParts=[{x:8,y:0,w:2,h:2}];const before=JSON.stringify(n),calls=[];
+  const ctx={save(){},restore(){},beginPath(){},stroke(){},moveTo(...p){calls.push(['move',...p]);},lineTo(...p){calls.push(['line',...p]);}};
+  drawMassCenter(ctx,n,{a:0,b:2,c:-3,d:0,e:10,f:20},{x:5,y:7,zoom:2});
+  assert.deepEqual(calls,[['move',18,63],['line',32,63],['move',25,56],['line',25,70]]);
+  assert.equal(JSON.stringify(n),before);
+});
