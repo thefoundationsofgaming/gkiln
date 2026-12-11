@@ -1,3 +1,4 @@
+import { mountTiles } from './tiles-panel.js';
 import { mountAnimations } from './animations-panel.js';
 import { updateAnimations } from '../../src/animation.js';
 import { bindUIInput } from '../../src/text-ui.js';
@@ -55,6 +56,7 @@ let state, ui, renderer, ctx, bindings, surface;
 let preview = null;
 let queueInspector;
 let jointPanel;
+let tilesPanel;
 let keys = createKeyState();
 let disarmKeys;
 let disarmUI;
@@ -127,7 +129,7 @@ document.addEventListener('keydown', event => {
 });
 
 // Tag changes participate in the existing save and undo transaction boundary.
-const mutations = new Set(['setClips','setSprite','putUI','removeUI','setWorldText','addCollisionLayer', 'renameCollisionLayer', 'removeCollisionLayer', 'setCollisionFilter', 'setGravity', 'setCollisionParts', 'setQueueDepthLimit', 'putSequencePreset', 'deleteSequencePreset', 'moveRule', 'moveCondition', 'moveAction', 'setRuleActions', 'pasteRules', 'renameSelection', 'paintTag', 'alignSelection', 'shiftSelection', 'editInspectorGroup', 'setEditorSettings', 'addTag', 'removeTag', 'addNode', 'moveNode', 'rotateNode', 'scaleNode', 'attachBehavior', 'detachBehavior', 'addRule', 'removeRule', 'renameNode', 'setShapeProperty', 'applyInspectorProperty', 'deleteNode', 'setCameraConfig', 'setCameraTarget', 'clearCameraTarget', 'setCameraSmoothing', 'setDefaultPlayZoom', 'createVariable', 'renameVariable', 'removeVariable', 'setVariableStart', 'setTextTemplate']);
+const mutations = new Set(['setTilemap','paintTiles','setClips','setSprite','putUI','removeUI','setWorldText','addCollisionLayer', 'renameCollisionLayer', 'removeCollisionLayer', 'setCollisionFilter', 'setGravity', 'setCollisionParts', 'setQueueDepthLimit', 'putSequencePreset', 'deleteSequencePreset', 'moveRule', 'moveCondition', 'moveAction', 'setRuleActions', 'pasteRules', 'renameSelection', 'paintTag', 'alignSelection', 'shiftSelection', 'editInspectorGroup', 'setEditorSettings', 'addTag', 'removeTag', 'addNode', 'moveNode', 'rotateNode', 'scaleNode', 'attachBehavior', 'detachBehavior', 'addRule', 'removeRule', 'renameNode', 'setShapeProperty', 'applyInspectorProperty', 'deleteNode', 'setCameraConfig', 'setCameraTarget', 'clearCameraTarget', 'setCameraSmoothing', 'setDefaultPlayZoom', 'createVariable', 'renameVariable', 'removeVariable', 'setVariableStart', 'setTextTemplate']);
 
 /** Save synchronously after successful edits so a refresh has no pending timer. */
 function autosave() {
@@ -216,6 +218,12 @@ function mount(world) {
     },
     changed: workspaceChanged,
     error: report,
+  });
+  tilesPanel = mountTiles(document, editing, {
+    active: () => !mountSignal.aborted && !preview,
+    refresh: () => ui.refresh(), report, signal: bindings.signal, view,
+    beginGesture() { gesture = true; syncHistory(); },
+    endGesture() { if (!gesture) return; gesture = false; workspaceChanged(); },
   });
   jointPanel = mountJointsPanel(document, document.querySelector('.details'), editing, {
     active: () => !mountSignal.aborted && !preview,
@@ -518,7 +526,7 @@ const loop = createLoop({
     }
     // Visibility is a read-only editor render projection. Play sees the original.
     else renderer.draw(shell.visibleScene(state.root), view);
-    if (!preview) ui.drawSelection(ctx);
+    if (!preview) { ui.drawSelection(ctx); tilesPanel?.draw(ctx); }
     jointPanel?.draw(ctx);
   },
 });
