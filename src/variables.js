@@ -75,6 +75,7 @@ function references(node, oldName, newName) {
   for (const rule of node.rules ?? []) {
     for (const field of [...actionEntries(rule.then), ...conditionLeaves(rule.conditions ?? [])]) {
       if (field.variable === oldName) field.variable = newName;
+      if (field.slotVariable === oldName) field.slotVariable = newName;
       if (field.kind === 'appendVariable' && typeof field.value === 'string') field.value = field.value.replace(/\{([^{}]+)\}/g,
         (whole, name) => name === oldName ? '{' + newName + '}' : whole);
     }
