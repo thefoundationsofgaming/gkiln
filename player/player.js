@@ -44,7 +44,7 @@ function armKeys(win, world, setInput) {
 export function mountPlayer({ doc = document, win = window,
   rendererFactory = createRenderer2D, audio = createAudio(), loopFactory = createLoop,
   inputStart = startInput, inputSample = sampleInput, touchBind = bindTouchInput,
-  uiBind = bindUIInput, zoomBind = bindPlayZoom, storage = globalThis.localStorage } = {}) {
+  uiBind = bindUIInput, zoomBind = bindPlayZoom, storage } = {}) {
   const controller = new AbortController(), signal = controller.signal;
   const find = id => doc.querySelector('#' + id);
   const canvas = find('viewport'), status = find('status'), title = find('game-name');
@@ -96,7 +96,7 @@ export function mountPlayer({ doc = document, win = window,
       try { await audio.unlock(); } catch { report('Audio unavailable. The game can still play.'); }
       if (ticket !== generation) return;
       loop = loopFactory({ fixedStep: 1 / 60,
-        beforeUpdate() { inputSample(activeWorld); preparePlayerData(activeWorld, { storage, report }); },
+        beforeUpdate() { inputSample(activeWorld); preparePlayerData(activeWorld, { ...(storage !== undefined && { storage }), report }); },
         update(dt) {
           keys = stepPlay(activeWorld, dt, { first, keys, schedule: audio.schedule,
             camera: (root, seconds) => renderer.updatePlay(root, seconds) });
