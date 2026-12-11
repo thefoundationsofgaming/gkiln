@@ -2167,3 +2167,86 @@ Every visible setting has a shared code API: copyText/setWorldText, copyUIElemen
 Text uses native Canvas fillText and a font string built from weight, size and a curated browser-safe stack: sans, serif, monospace, Verdana, Tahoma or Trebuchet. No font files or font libraries are bundled or fetched. An installed family missing on a machine falls through its stack and finally to the browser generic family. Unknown stack identifiers are rejected atomically; absent fields normalize to documented defaults.
 
 Wrapping manually breaks words using measureText, with explicit newlines preserved and oversized words split by Unicode code point. Zero wrap width means no automatic wrapping. Empty content draws no glyphs, but a button keeps its rectangle and an empty text node retains a small editor picking handle. Canvas measureText depends on the browser's loaded fonts, so pixel-exact wrapping can differ across machines. Those measurements are observational render/editor picking data only: they never feed simulation, collision, rule conditions or serialized state. This is the font boundary, not a claim of cross-machine pixel-identical typography.
+
+
+## Authored animation primitives ruling
+
+December 11, 2026. Animation is genre-neutral authored motion, never a built-in
+walk-cycle wizard or cutscene system. Templates belong above the engine. This
+ruling advances project storage from schema 14 to 15 with nonmutating migration:
+old projects receive an empty clips catalog. Export/import roundtrips current
+authored data; no downgrade to an older reader is promised.
+
+Clips are project data, not nodes. Each has a unique name, loop boolean and
+tracks. A track has a local property and strictly time-ordered keys, each with
+nonnegative seconds, a value and named easing for the following segment.
+Supported properties are x, y, rotation in radians, scaleX, scaleY, frame and
+color. Source inspection found existing shape color rendering but no authored
+opacity rendering. Color animation therefore supports six-digit RGB hex with
+rounded channel interpolation; opacity is not shipped. Frame indices are
+nonnegative integers and hold the floor of an interpolated value. No hidden
+path adds a property the renderer cannot display.
+
+Duration is derived as the maximum last key time. There is no authored gap
+after that maximum. Shorter tracks hold their last value until the clip end;
+before a track's first key it holds its first value. Empty tracks do nothing.
+One key holds its value. All-empty and zero-duration clips are static. A loop
+wraps to zero, including on an exact end boundary; matching first and last
+values is the creator's choice. Unequal endpoints can jump. Duplicate key times
+or duplicate property tracks reject atomically rather than choosing silently.
+
+Playback binds a snapshot of a clip to a node instance at play time. Many nodes
+can bind the same clip. One named clip per node: playing again replaces that
+slot, resets its time and immediately writes its initial pose. Stop animation
+is instant, stops the named slot and transient tween, and keeps the last pose.
+Playback state is runtime-only in weak maps; it is never part of project data.
+Play owns disposable nodes, and editor Stop returns the original authored world.
+
+The player advances on fixed 1/60 simulation steps. Pass order is movement,
+collision, rules and destroy sweep, animation, camera, observational render.
+Zero-time world initialization earns no animation time. Keys authored between
+steps are not snapped or rounded: interpolation is evaluated at each step
+boundary. A step hold retains the earlier value until the later key is reached.
+Fixed-step integer counters avoid cumulative drift at loop boundaries. Identical
+input and step schedules are deterministic; wall time and render rate are not
+animation inputs. Paused wall time earns nothing.
+
+A tween is a transient one-track clip from the current value to a target over
+seconds, with the same sampling and easing semantics. There is one transient
+tween slot per node, independent of the named clip slot. A new tween replaces
+that slot. Within the animation pass the simple frame player writes first,
+the named clip second, and the tween last. If both animate one property, the
+tween wins while active. It retires after its final write; a still-bound named
+clip can overwrite that property on the next step. Zero-duration tweens write
+immediately. Failed rules actions consume their triggering event and never
+queue a retry. Rules targets retain the ordinary node selection discipline.
+
+Image nodes may author an optional equal-cell grid with columns, rows, initial
+frame, fps, loop and playing start settings. Cells are row-major from the upper
+left. Source dimensions need not divide evenly: Canvas receives fractional
+cell bounds. Frame count is columns times rows. At step n, the simple player
+uses initialFrame + floor((n/60)*fps), wrapping or clamping to the last frame.
+Zero fps holds. Clip tracks and the simple player share the same frame property.
+Grid data and start settings serialize, not the elapsed player counter.
+
+The easing library is in-house and dependency-free: linear, ease-in-quad,
+ease-out-quad, ease-in-out-quad, ease-in-cubic, ease-out-cubic,
+ease-in-out-cubic and step. The editor lists these exact code names. Catalog,
+track, key, grid, rule and tween authoring all use shared code validators.
+
+Animating a dynamic body's transform fights physics: both write the same
+properties, and animation writes later. Prefer render-only nodes, children or
+a kinematic feel. The engine does not forbid it. Animation never explicitly
+wakes sleeping islands; animation-driven contacts are observed by the normal
+contact path on the following collision pass and may wake an island there.
+This is not continuous animated-transform collision detection and does not
+promise collision resolution at an animation-written position in that same step.
+
+The Animations dock lives beside Assets, Rules, Console and UI in the existing
+shell. It authors clips, tracks and time/value/easing keyframe tables, grids
+and selected-node key-triggered animation rules. Sync selection reads the
+current inspector selection. Renaming or deleting a clip does not rewrite
+rules containing its old name: such missing bindings fail losslessly at play.
+There is no visual scrubbing timeline or draggable playhead. That is future
+ground. No separate editor preview player ships; Play is the proof surface.
+In-place, detached and fullscreen players share the pass and primitives.
