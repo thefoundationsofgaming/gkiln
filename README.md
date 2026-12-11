@@ -4432,3 +4432,80 @@ their firing. No dependency or project migration is introduced.
 Open ground: servo speed and strength actions if wanted, a separate MOTOR kind,
 joint name selectors, limit bounce, rotational sweep, per-part mass in joints,
 center of mass, rest and sleep, rolling resistance and local-space servo targets.
+
+
+## Drive one named joint from a rule
+
+December 10, 2026. A body with two hinged doors or a hinge and a slider no
+longer needs to drive every attached motor together. Joint records already had
+unique names and the Joints panel already had a Joint name field. This feature
+reuses that field and adds Motor joint name to the Rules motor action.
+
+Choose a joint in Joints and enter its name. Nonblank names are unique within
+the scene, exact and case-sensitive, following the existing joint naming
+validator. No second joint id is introduced. Missing, empty or whitespace-only
+names are legal but cannot be selected by name. The panel lists unnamed joints
+separately so each can still be edited. Duplicate nonblank names reject the
+whole change. Renaming a joint does not rewrite existing rule selectors; a
+missing reference stays visible in the Rules dropdown and warns when fired.
+
+Add a rule on the body, choose Set joint motor speed, choose Hinge or Slider,
+and select Motor joint name. The list contains nonblank names in the project.
+The named joint must actually be live and attached to this acting body at
+either endpoint. It must also match the selected kind: hinges use degrees per
+second in authoring and sliders world units per second. A name cannot turn
+angular speed into linear speed. All attached of selected kind leaves the
+selector absent and keeps the exact legacy all-matching behavior.
+
+The same construction is available from code:
+
+
+```js
+import { jointMotorSpeedAction } from './src/joints.js';
+state.addJoint({name:'Left door hinge',kind:'HINGE',
+  a:{nodeId:body.id},b:{nodeId:leftDoor.id}});
+state.addRule(body,{
+  when:{kind:'key',code:'KeyO',label:'o',mode:'tapped'},
+  then:jointMotorSpeedAction(90,{jointName:'Left door hinge',on:true})
+});
+// Linear motor, with the same exact-name and attachment checks:
+jointMotorSpeedAction(-24,{jointKind:'SLIDER',jointName:'Light rail'});
+// Legacy: every attached hinge, with no selector property:
+jointMotorSpeedAction(90);
+```
+
+The stored leaf adds optional jointName to setJointMotorSpeed. Hinge speed is
+stored in radians per second; slider speed is stored in world units per second.
+An explicit selector must be a nonblank string. A missing, detached, retired or
+wrong-kind name writes nothing and warns once per firing, following the motor
+action's deliberate exception. A supplied on retains its three states: absent
+preserves existing enabled, true enables and false disables while storing speed.
+First use on a plain joint supplies the existing enabled/default-strength
+behavior. Only motor fields change in place; strength, limits, endpoint binding,
+record identity and order survive. Rules write after movement, so the motor
+reads the new command next movement pass. Zero with on brakes relative velocity,
+not position. The shared cap and retirement guards remain unchanged.
+
+setServoTargetAction is untouched: it targets the acting node's own position
+servo, not a joint. Glides still outrank servo steering and collision retains
+final authority. There is no alternate force solver or new dependency.
+
+Names and named leaves ride capture as detached plain recipe data. Spawn uses
+the established joint namespace exactly: newborn root id, colon, recipe index,
+colon, original name, appending colons until unique against live and pending
+names. It namespaces every named recipe even when the original name is free.
+Unnamed recipes remain unnamed. Internal motor selectors in captured rules and
+sequences follow that name remap, so a newborn drives its own joint rather than
+the original assembly. Nested spawn templates keep their own later namespace;
+project presets remain shared project records, not per-birth copies.
+
+Ordinary headless CI executes optional naming and duplicate rejection,
+named-only writes, legacy absent-selector byte equivalence, unmatched warnings,
+retirement and destroy, kind checks, capture and collision remapping, actual
+mounted Rules and Joints controls, fixed and varying steps, deterministic
+replay, resumed snapshots and old-project inertness. Panels and code use the
+same validated action builder and data, with no project migration.
+
+Open ground: a separate MOTOR kind, limit bounce, rotational sweep, per-part
+mass in joints, center of mass, rest and sleep, rolling resistance, servo speed
+and strength actions and local-space servo targets.
