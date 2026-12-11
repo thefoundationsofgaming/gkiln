@@ -149,3 +149,28 @@ test('capture and independent newborns retain only detached plain physics coeffi
   assert.equal(action.template.behaviors[0].rollingResistance,12);
   assert.equal(Object.hasOwn(a,'rollingResistance'),false);assert.equal(Object.hasOwn(a,'rollingSpeed'),false);
 });
+
+
+/** Numerical settling is only for an already matched rolling contact. */
+for (const schedule of [[1/60],[1/20,1/240,1/90]]) test('pushed wheel reaches exact rest and holds '+schedule,()=>{
+  const {wheel,floor,root}=fixture({spin:0,rollingResistance:12});
+  wheel.shape.r=20;floor.transform.position.y=21;wheel.behaviors.drift.vx=90;
+  let stopped=false;
+  for(let i=0;i<3600;i++){
+    step(root,schedule[i%schedule.length]);
+    assert.ok(vx(wheel)>=-1e-8);assert.ok(spin(wheel)>=-1e-8);
+    if(vx(wheel)===0 && spin(wheel)===0){stopped=true;break;}
+  }
+  assert.ok(stopped,'must reach actual zero, not merely a small exponential tail');
+  const settled=state(wheel);
+  for(let i=0;i<240;i++){step(root,schedule[i%schedule.length]);assert.deepEqual(state(wheel),settled);}
+});
+test('numerical mixed rolling residual dissipates slip but a pure slider retains its full old budget',()=>{
+  for(const angular of [0,2e-10]){
+    const a=fixture({spin:angular}),b=fixture({spin:angular,rollingResistance:false});
+    a.wheel.behaviors.drift.vx=b.wheel.behaviors.drift.vx=1e-9;
+    collectTouches(a.root,1/60);collectTouches(b.root,1/60);
+    if(!angular)assert.deepEqual(state(a.wheel),state(b.wheel));
+    else {assert.equal(vx(a.wheel),0);assert.equal(spin(a.wheel),0);assert.ok(energy(a.wheel)<=energy(b.wheel));}
+  }
+});
