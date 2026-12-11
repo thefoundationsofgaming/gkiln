@@ -1,7 +1,5 @@
 import { mountAnimations } from './animations-panel.js';
 import { updateAnimations } from '../../src/animation.js';
-import { mountAnimations } from './animations-panel.js';
-import { updateAnimations } from '../../src/animation.js';
 import { bindUIInput } from '../../src/text-ui.js';
 import { createShellSession, mountShell } from './editor-shell.js';
 import { readSleepState, readSleepWork } from '../../src/sleep.js';
@@ -10,7 +8,7 @@ import { bindPlayZoom, mountPlaySettings } from './play-camera-controls.js';
 /**
  * Start the editor with the same renderer and clock as the walking skeleton.
  * Editing happens through the state API. The play clock only advances a copy.
- * Play frame order: 1. Movement. 2. Collision. 3. Rules and destroy sweep. 4. Camera. 5. Render.
+ * Play frame order: 1. Movement. 2. Collision. 3. Rules and destroy sweep. 4. Animation. 5. Camera. 6. Render.
  * Every simulation pass shares the fixed 1/60 second step; drawing never advances it.
  * In-place pause gates the shared clock and clears only play input.
  * Edit frames only render the scene and selection overlay.
@@ -183,7 +181,6 @@ function mount(world) {
     beginGesture() { gesture = true; syncHistory(); },
     endGesture() { if (!gesture) return; gesture = false; workspaceChanged(); },
   });
-  mountAnimations(document, editing, {active:()=>!bindings.signal.aborted && !preview, refresh:()=>ui?.refresh(), report, signal:bindings.signal});
   mountAnimations(document, editing, {active:()=>!bindings.signal.aborted && !preview, refresh:()=>ui?.refresh(), report, signal:bindings.signal});
   mountPlaySettings(document.querySelector('.details'), editing);
   const canvas = document.querySelector('#viewport');
@@ -502,7 +499,6 @@ const loop = createLoop({
     runRules(preview, pairs, firstPlayFrame, keys, dt, audio.schedule);
     keys = consumeTaps(keys);
     firstPlayFrame = false;
-    updateAnimations(preview, dt);
     updateAnimations(preview, dt);
     renderer.updatePlay(preview, dt);
   },
