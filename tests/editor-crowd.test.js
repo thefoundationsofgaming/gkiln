@@ -585,6 +585,6 @@ test('mounted COM readouts follow valid part and body edits immediately',()=>{
   mass.value='9';mass.oninput();read();assert.deepEqual(centerOfMass(n),{x:9,y:0,mass:10});
   const before=JSON.stringify(n.collisionParts);mass.value='0';mass.oninput();read();assert.equal(JSON.stringify(n.collisionParts),before);
   mass.value='';mass.oninput();read();assert.deepEqual(centerOfMass(n),{x:5,y:0,mass:2});
-  const bodyMass=visual.field('Mass');assert.ok(bodyMass);bodyMass.value='2';bodyMass.oninput();read();
+  const bodyMass=visual.field('Physics mass');assert.ok(bodyMass);bodyMass.value='2';bodyMass.oninput();read();
   assert.deepEqual(centerOfMass(n),{x:5,y:0,mass:4});
 });
