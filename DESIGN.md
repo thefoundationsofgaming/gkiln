@@ -1444,3 +1444,45 @@ Open ground: a separate MOTOR kind, limit bounce, rotational sweep, per-part
 mass in joint translation, rest and sleep, rolling resistance, servo speed and
 strength actions, and local-space servo targets. Earlier entries above remain
 historical; this ruling extends their origin-pivot statements only when opted in.
+
+
+## Parent-frame position servo targets
+
+December 10, 2026. physics.positionServo accepts optional targetSpace, exactly
+'world' or 'local'. Absence means world with the original arithmetic and saved
+field absence unchanged. A world target is fixed; a local target is expressed
+in the node parent's frame, not the node frame or computed COM. Parentless local
+equals world and does not warn. Invalid spaces reject through existing behavior,
+project and action validation boundaries.
+
+Movement recomputes the local mark before steering on every pass from its
+current composed parent matrix, using composeWorldTransform from transform.js,
+the full affine path also used by COM. All ancestor translation, rotation, scale,
+reflection and resulting shear participate. No steering math changes: speed and
+strength still cap corrective world Drift, not parent carry. A caught local mark
+rides its parent even faster than speed because it needs no correction. When
+carry or other motion defeats required correction, the servo holds best-effort
+within its caps; it never clamps the parent or teleports. There is no fast-parent
+special case. Gravity, linear motion, spin, glides, joints and final collision
+keep their existing order and authority. Torque-free node-origin targeting,
+yield-brake-return, instant disable release and the singular-parent once-per-live
+body warning remain unchanged. COM-relative targeting is not included.
+
+setServoTargetAction(target,{on,targetSpace}) addresses only the acting node.
+Omitted space preserves the existing field, including absence; explicit space
+writes in place without replacing speed, strength or existing key order. First
+use retains the existing defaults. Rules take effect next movement pass. Physics
+and Rules selectors use the same validation as code. Changing space reinterprets
+coordinates without converting them; labels and hints identify their frame.
+The selected target cyan crosshair is display-only and recomposes the parent
+frame each editor-overlay draw using the downward scene tree, not parent IDs.
+As before, this authoring overlay is hidden during Play.
+
+Capture, snapshots, project serialization and spawn carry targetSpace as detached
+plain data. It is a coordinate frame choice, not a node reference, so ID remapping
+does not touch it. Newborn roots use their actual birth parent and nested children
+use their own newborn parent. No migration or dependency is introduced.
+
+Open ground: a separate MOTOR kind, limit bounce, rotational sweep, per-part mass
+in joint translation, rest and sleep, rolling resistance, servo speed and strength
+actions, and COM-relative servo targeting. Earlier entries remain historical.
