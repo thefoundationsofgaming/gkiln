@@ -59,7 +59,9 @@ test('fresh moving contact wakes before correction and preserves impact events',
   const {w,n}=fixture();settle(w);assert.equal(asleep(n),true);
   // Keep the striker off the ground: the retained time-zero ground sweep
   // discards residual tangential travel independently of sleep.
-  const mover=body('Mover',false);mover.transform.position.x=-20;mover.transform.position.y=-1;mover.behaviors.physics.gravityScale=0;mover.behaviors.drift.vx=120;w.addChild(mover);
+  const mover=body('Mover',false);mover.transform.position.x=-20;mover.transform.position.y=-1;mover.behaviors.physics.gravityScale=0;mover.behaviors.drift.vx=123;w.addChild(mover);
+  // Nonintegral travel crosses the face, proving correction sharing as well
+  // as exact-touch wake, without assuming legacy momentum exchange.
   let hit=false;
   for(let i=0;i<15;i++){const pairs=step(w);if(pairs.collisionEdges.begins.some(p=>p.includes(n)&&p.includes(mover))){
     assert.equal(asleep(n),false);hit=true;break;}}
