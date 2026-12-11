@@ -10,7 +10,7 @@ import { readEditorSettings } from './workspace-tools.js';
 import { copyActionTarget, TARGETED_ACTIONS } from '../../src/systems/action-targets.js';
 import { copyTags } from '../../src/node.js';
 import { listVariables, createVariable, copyConditions, variableAction, conditionMode, copyOverlapFilter, validateVariableRule } from '../../src/variables.js';
-import { readPlaySettings } from '../../src/play-camera.js';
+import { readPlaySettings, readCameraConfig, copyCameraAction, CAMERA_ACTIONS } from '../../src/play-camera.js';
 import { findCameraTarget, setCameraTarget } from '../../src/transform.js';
 import { isImageDataURL, listAssets } from '../../src/assets.js';
 import { defineSound, listSounds } from '../../src/sounds.js';
@@ -77,7 +77,7 @@ export function snapshotNode(node) {
 
 /** Serialize and validate the complete workspace. */
 export function serializeScene(sceneRoot, name = 'untitled') {
-  const project = { ...(sceneRoot.joints !== undefined && {joints:copyJoints(sceneRoot.joints)}), ...(sceneRoot.collisionLayers !== undefined && {collisionLayers:copyCollisionLayers(sceneRoot.collisionLayers)}), ...(sceneRoot.gravity !== undefined && { gravity:copyGravity(sceneRoot.gravity) }), kind: 'gkiln-project', schemaVersion: 12, variables: listVariables(sceneRoot), editorSettings: readEditorSettings(sceneRoot), playSettings: readPlaySettings(sceneRoot), sounds: listSounds(sceneRoot), assets: listAssets(sceneRoot), name, ...(sceneRoot.sequencePresets !== undefined && { sequencePresets: listSequencePresets(sceneRoot) }), world: snapshotNode(sceneRoot) };
+  const project = { ...(sceneRoot.joints !== undefined && {joints:copyJoints(sceneRoot.joints)}), ...(sceneRoot.collisionLayers !== undefined && {collisionLayers:copyCollisionLayers(sceneRoot.collisionLayers)}), ...(sceneRoot.gravity !== undefined && { gravity:copyGravity(sceneRoot.gravity) }), kind: 'gkiln-project', schemaVersion: 13, variables: listVariables(sceneRoot), editorSettings: readEditorSettings(sceneRoot), playSettings: readPlaySettings(sceneRoot), camera: readCameraConfig(sceneRoot), sounds: listSounds(sceneRoot), assets: listAssets(sceneRoot), name, ...(sceneRoot.sequencePresets !== undefined && { sequencePresets: listSequencePresets(sceneRoot) }), world: snapshotNode(sceneRoot) };
   // A removed target is equivalent to no target in the saved workspace.
   if (findCameraTarget(sceneRoot, sceneRoot.cameraTargetId)) project.cameraTargetId = sceneRoot.cameraTargetId;
   return validateProject(project);
@@ -85,6 +85,7 @@ export function serializeScene(sceneRoot, name = 'untitled') {
 
 /** Validate the envelope and all nodes before a caller can replace a world. */
 export function validateProject(project) {
+  const camera = readCameraConfig(project?.schemaVersion === 13 ? project : { playSettings:project?.playSettings, cameraTargetId:project?.cameraTargetId });
   const joints = copyJoints(project?.joints);
   copyCollisionLayers(project?.collisionLayers);
   copyGravity(project?.gravity);
@@ -93,7 +94,7 @@ export function validateProject(project) {
   const sequencePresets = listSequencePresets(project);
   const presetIds = new Set(sequencePresets.map(preset => preset.id));
   // Queueing is optional data. Migration preserves absent flags verbatim.
-  const hasEditorSettings = project.schemaVersion === 12 || project.schemaVersion === 11;
+  const hasEditorSettings = project.schemaVersion === 13 || project.schemaVersion === 12 || project.schemaVersion === 11;
   const editorSettings = readEditorSettings(hasEditorSettings ? project : {});
   const hasTypedVariables = hasEditorSettings || project.schemaVersion === 10;
   const hasTags = hasTypedVariables || project.schemaVersion === 9;
@@ -207,7 +208,7 @@ export function validateProject(project) {
           : when.kind === 'key' ? !validKey : when.kind !== 'worldStart'
             && (when.kind !== 'touch' || typeof when.target !== 'string' || !when.target)) return false;
         if (then.kind === 'runPreset' && !presetIds.has(then.presetId)) return false;
-        if (!['setServoSpeed', 'setServoStrength', 'setServoTarget', 'setJointMotorSpeed', 'runPreset', 'changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn', 'playSound', 'moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'cancelQueuedByLabel', 'dropThroughOneWay', 'setVariable', 'changeVariable', 'appendVariable'].includes(then.kind)) return false;
+        if (![...CAMERA_ACTIONS, 'setServoSpeed', 'setServoStrength', 'setServoTarget', 'setJointMotorSpeed', 'runPreset', 'changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn', 'playSound', 'moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'cancelQueuedByLabel', 'dropThroughOneWay', 'setVariable', 'changeVariable', 'appendVariable'].includes(then.kind)) return false;
         if (then.kind === 'changeColor' && (typeof then.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(then.color))) return false;
         if (then.kind === 'spawn' && (!hasAssets || !validNode(then.template, new Set())
             || ![then.x, then.y, then.cooldown].every(n => n === undefined || Number.isFinite(n))
@@ -215,6 +216,7 @@ export function validateProject(project) {
         if (then.kind === 'playSound' && (!hasSounds || typeof then.soundId !== 'string'
             || !then.soundId.trim() || (then.cooldown !== undefined
             && (!Number.isFinite(then.cooldown) || then.cooldown < 0)))) return false;
+        if (CAMERA_ACTIONS.includes(then.kind)) copyCameraAction(then);
         if (then.kind === 'setServoTarget') copyServoTargetAction(then);
         if (['setServoSpeed','setServoStrength'].includes(then.kind)) copyServoTuningAction(then);
         if (then.kind === 'setJointMotorSpeed') copyJointMotorAction(then);
@@ -256,9 +258,9 @@ export function validateProject(project) {
   if (!hasRules) {
     const upgrade = ({ id, ...node }) => ({ ...node, behaviors: legacy ? [] : node.behaviors,
       rules: [], children: node.children.map(upgrade) });
-    return { ...project, schemaVersion: 12, variables, editorSettings, playSettings, sounds: [], assets: [], world: withTags(upgrade(project.world)) };
+    return { ...project, schemaVersion: 13, variables, editorSettings, playSettings, camera, sounds: [], assets: [], world: withTags(upgrade(project.world)) };
   }
-  return { ...project, schemaVersion: 12, variables, editorSettings, playSettings, sounds: listSounds(soundRoot), assets: hasAssets ? project.assets : [], world: withTags(project.world) };
+  return { ...project, schemaVersion: 13, variables, editorSettings, playSettings, sounds: listSounds(soundRoot), assets: hasAssets ? project.assets : [], world: withTags(project.world) };
 }
 
 /** Rebuild with a factory (name => Node), retaining engine prototypes. */
@@ -302,6 +304,8 @@ export function deserializeScene(json, nodeFactory) {
   }
   // Missing or stale ids leave older projects and deleted targets unfollowed.
   setCameraTarget(root, project.cameraTargetId);
+  // Preserve default-only live trees while exporting one complete authored config.
+  if (JSON.stringify(project.camera) !== JSON.stringify(readCameraConfig(root))) root.camera = readCameraConfig(project);
   if (project.assets.length) root.assets = listAssets(project);
   if (project.sounds.length) root.sounds = listSounds(project);
   return root;
