@@ -22,6 +22,7 @@
     <canvas id="viewport" width="960" height="600" aria-label="Play viewport" hidden></canvas>
   </main>
   <script type="module">
+    import { updateAnimations } from '../src/animation.js';
     import { bindUIInput } from '../src/text-ui.js';
     import { bindPlayZoom } from './js/play-camera-controls.js';
     import { Node } from '../src/node.js?b=2026-12-07';
@@ -108,7 +109,8 @@
             runRules(world, pairs, firstFrame, keys, dt, audio.schedule);
             keys = consumeTaps(keys);
             firstFrame = false;
-            renderer.updatePlay(world, dt);
+            updateAnimations(world, dt);
+        renderer.updatePlay(world, dt);
           },
           draw() { renderer.drawPlay(world); },
         });
