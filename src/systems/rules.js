@@ -1,3 +1,4 @@
+import { CAMERA_ACTIONS, executeCameraAction } from '../play-camera.js';
 import { wakeBody } from '../sleep.js';
 import { setNodeServoTarget, setNodeServoTuning } from '../servo-actions.js';
 import { retireJoints, setAttachedJointMotorSpeed, copyJointRecipes, installJointRecipes, MAX_JOINTS } from '../joints.js';
@@ -346,14 +347,15 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
         if (destroyed.has(actor)) break;
         // Transform actions already resolve targets and retain actor ownership.
         // Other leaves use the same exact-name and tag discipline here.
-        const recipients = ['setJointMotorSpeed','setServoTarget','setServoSpeed','setServoStrength'].includes(step.kind) || TARGETED_ACTIONS.includes(step.kind) ? [actor]
+        const recipients = CAMERA_ACTIONS.includes(step.kind) || ['setJointMotorSpeed','setServoTarget','setServoSpeed','setServoStrength'].includes(step.kind) || TARGETED_ACTIONS.includes(step.kind) ? [actor]
           : resolveActionTargets(world, actor, step.target, destroyed);
         for (const node of recipients) {
         const then = step;
         if (destroyed.has(node)) continue;
         // Sleep pauses movement, not rule evaluation or same-value motion writes.
         if (['push','stop','reverse'].includes(then.kind)) wakeBody(node,'rule motion write');
-        if (['setServoSpeed','setServoStrength'].includes(then.kind)) setNodeServoTuning(actor,then);
+        if (CAMERA_ACTIONS.includes(then.kind)) executeCameraAction(world,then);
+        else if (['setServoSpeed','setServoStrength'].includes(then.kind)) setNodeServoTuning(actor,then);
         else if (then.kind === 'setServoTarget') setNodeServoTarget(actor,then);
         else if (then.kind === 'setJointMotorSpeed') setAttachedJointMotorSpeed(world,actor,then);
         else if (then.kind === 'setVariable') setVariable(world, then.variable, then.value);
