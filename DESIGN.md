@@ -1312,3 +1312,43 @@ project migration or alternate steering solver is added.
 Open ground: servo speed and strength actions if wanted, a separate MOTOR kind,
 joint name selectors, limit bounce, rotational sweep, per-part mass in joints,
 center of mass, rest and sleep, rolling resistance and local-space servo targets.
+
+
+## Joint name selectors
+
+December 10, 2026. Joint records already used unique mandatory names as their
+identity within the authored list. The extension reuses that field, not a new
+id. Names are now optional strings. Absent, empty and whitespace-only names
+are legal and not name-addressable. Nonblank names remain exact, case-sensitive
+and unique per scene, following the existing joint validator rather than
+weakening its established identity rule. Duplicate nonblank names reject the
+whole authoring transaction. Names are not trimmed or case-folded on storage.
+
+setJointMotorSpeed gains optional jointName through
+jointMotorSpeedAction(speed,{jointName,jointKind,on}). A supplied selector must
+be a nonblank string and matches the exact name of one live joint attached to
+either endpoint of the exact firing actor. The selected kind must still match:
+HINGE defaults to angular units and SLIDER uses linear units, so a name never
+reinterprets units. A detached, missing, retired or wrong-kind name writes
+nothing and follows the existing deliberate warning once per firing. Absent
+jointName retains the prior all-matching-kind path, order, defaults and writes
+bit-identically. Motor fields remain on the joint and are written in place.
+The shared cap, live object-identity binding, retirement and destroy guards
+are unchanged. Rules still affect the next movement pass. setServoTargetAction
+addresses the firing node's own servo, not a joint, and is untouched.
+
+The existing Joint name field is retained. Session-only list-index selection
+keeps several unnamed records separately editable. The Rules motor selector
+lists nonblank project joint names, retains stale references visibly and offers
+all attached of the selected kind when absent. Panels and code use the same
+builder and validator. Renaming a joint does not silently rewrite rules;
+a stale selector remains visible and warns when fired.
+
+Recipes carry names as detached plain data. Named births mirror the existing
+spawn precedent exactly: newborn root id, colon, recipe index, colon, original
+name; append colons until unique against live and pending records. This namespace
+is applied even without an original-name collision. Unnamed recipes remain
+unnamed. Internal motor leaves in captured rules and action sequences remap
+their selected joint names through the same birth map. Nested spawn templates
+keep their own later namespace. Shared preset records remain shared project
+data, not per-birth copies. No new solver, dependency or migration is added.
