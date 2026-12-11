@@ -649,6 +649,80 @@ function respondTraction(a,b,hit,velocity,dt) {
 }
 
 /**
+ * Brake only the matched rolling mode, after the unmodified traction impulse.
+ * Let u = dot(vA-vB,t), z = omegaA*cA-omegaB*cB, c = cross(arm,t).
+ * Match(u,z) = sign(u)*min(abs(u),abs(z)) when u*z < 0, else zero.
+ * Record the match BEFORE traction so pure sliding earns no extra deceleration
+ * from spin created by that same traction impulse. Recompute after traction and
+ * cap the signed decrement d by both matches and rho*dt. Never cross zero.
+ *
+ * L = sum(1/m), H = sum(c*c/I). Linear impulse P = -d/L and rolling
+ * couple impulse Q = d/H give dvA = t*P/mA, dvB = -t*P/mB,
+ * domegaA = cA*Q/IA, domegaB = -cB*Q/IB. Thus du = -d and dz = d:
+ * rolling slows but tangential contact slip u+z is unchanged. A single ordinary
+ * traction impulse would instead CREATE slip while braking a no-slip wheel.
+ * Each relative kinetic-mode energy decreases since abs(d) <= abs(u),abs(z).
+ * Equal opposite linear impulses conserve pair linear momentum for two dynamic
+ * endpoints. Rolling couples dissipate angular motion, not angular momentum.
+ * Static/kinematic partners absorb reaction, as in traction; measured ancestor
+ * and scripted motion remain external drives, never rewritten by this response.
+ * Arms use the active COM or origin and reflection maps world spin to local.
+ * Changes are prepared atomically so an unrepresentable endpoint cannot break
+ * the slip-preserving pair. Collision still changes velocity, not orientation.
+ * @param {object} a First admitted endpoint. @param {object} b Second endpoint.
+ * @param {object} hit Contact patch and active-pivot arms.
+ * @param {Map} velocity Measured world translation, updated by traction.
+ * @param {number} dt Positive play seconds.
+ */
+function respondRollingTraction(a,b,hit,velocity,dt) {
+  const t = [-hit.normal[1],hit.normal[0]];
+  const endpoint = (entry,arm,direction) => {
+    const p = solid(entry), parent = entry.parent;
+    const sign = Math.sign(parent[0]*parent[3]-parent[1]*parent[2]);
+    const inertia = p?.angularResponse === true ? momentOfInertia(entry.node,parent) : 0;
+    const movable = p?.angularResponse === true && sign && inertia > 0 && Number.isFinite(inertia);
+    return {entry,p,sign,direction,c:cross(arm ?? [0,0],t),
+      inverseMass:movable ? 1/p.mass : 0,inverseInertia:movable ? 1/inertia : 0};
+  };
+  const ends = [endpoint(a,hit.armA,1),endpoint(b,hit.armB,-1)];
+  const modes = () => ({
+    u:dot(sub(velocity.get(a.node),velocity.get(b.node)),t),
+    z:ends.reduce((s,e)=>s+e.direction*e.c*(e.p?.angularResponse === true ? (e.p.spin ?? 0)*e.sign : 0),0)
+  });
+  const match = ({u,z}) => u*z < 0 ? Math.sign(u)*Math.min(Math.abs(u),Math.abs(z)) : 0;
+  const before = match(modes());
+  // Slip gets its entire existing friction budget first, with no changed math.
+  respondTraction(a,b,hit,velocity,dt);
+  const rho = Math.max(...ends.map(e=>e.inverseMass && Number.isFinite(e.p.rollingResistance)
+    && e.p.rollingResistance > 0 ? e.p.rollingResistance : 0));
+  const friction = Math.max(...ends.map(e=>e.p?.friction ?? 0));
+  const L = ends.reduce((s,e)=>s+e.inverseMass,0);
+  const H = ends.reduce((s,e)=>s+e.c*e.c*e.inverseInertia,0);
+  const after = match(modes());
+  if (!(rho > 0 && friction > 0 && L > 0 && H > 0) || before*after <= 0
+      || ![L,H,before,after].every(Number.isFinite)) return;
+  const d = Math.sign(after)*Math.min(Math.abs(before),Math.abs(after),rho*dt);
+  const P = -d/L, Q = d/H;
+  const changes = [];
+  for (const e of ends) {
+    if (!e.inverseMass) continue;
+    const delta = t.map(v=>v*P*e.direction*e.inverseMass);
+    const local = localVector(e.entry.parent,...delta);
+    if (!local) return;
+    const old = e.entry.node.behaviors.drift;
+    const vx = (old?.vx ?? 0)+local[0], vy = (old?.vy ?? 0)+local[1];
+    const spin = (e.p.spin ?? 0)+e.direction*e.c*Q*e.inverseInertia*e.sign;
+    if (![vx,vy,spin].every(Number.isFinite)) return;
+    changes.push({e,delta,vx,vy,spin});
+  }
+  for (const {e,delta,vx,vy,spin} of changes) {
+    e.entry.node.behaviors.drift = {kind:'drift',vx,vy};
+    e.p.spin = spin;
+    velocity.set(e.entry.node,velocity.get(e.entry.node).map((v,i)=>v+delta[i]));
+  }
+}
+
+/**
  * Closest Minkowski point for smooth affine primitives, without polygonization.
  * GJK reduces the simplex in a stable order. The separation vector supplies the
  * supporting plane used for conservative translation advancement below.
@@ -875,6 +949,11 @@ export function resolvePhysics(world,dt) {
     const kicks = torque.get(key(i,j)) ?? [0,0];
     applyContactSpin(a,kicks[0]+(hit.armA && ja ? cross(hit.armA,ja) : 0));
     applyContactSpin(b,kicks[1]+(hit.armB && jb ? cross(hit.armB,jb) : 0));
-    if (traction) respondTraction(a,b,hit,velocity,dt);
+    if (traction) {
+      // Disabled/absent resistance calls the exact pre-existing numerical path.
+      const rolling = [a,b].some(e=>solid(e)?.rollingResistance > 0);
+      if (rolling) respondRollingTraction(a,b,hit,velocity,dt);
+      else respondTraction(a,b,hit,velocity,dt);
+    }
   }
 }
