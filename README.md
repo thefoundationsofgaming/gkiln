@@ -4784,3 +4784,23 @@ continue to exercise joint stops, impact bounds, servos and final collision.
 Open ground: a separate MOTOR kind, limit bounce, rotational sweep, per-part
 mass in joint translation, rest and sleep, servo speed and strength actions,
 and COM-relative servo targeting. Earlier ledger entries remain historical.
+
+
+### Numerical rest after a pushed coast
+
+December 10, 2026. A push initially slides before traction builds matching spin.
+Its last tiny slip must not remain an endless floating-point tail. After the
+unchanged full traction stage, the pre-existing rolling-match gate still applies.
+If both relative modes abs(u), abs(z) are at most 1e-8 world units per second
+and rho*dt covers both, numerical settling uses P=-u/L and Q=-z/H to finish
+both modes together. Residual contact slip decreases to zero in this band;
+the earlier unchanged-slip identity applies outside it. Pure sliding without
+prior matching spin remains exactly traction-only, even at a tiny speed.
+
+For an isolated owned roll against a stationary zero-spin reaction sink, candidate
+world Drift and spin-at-arm within that band finish at actual zero. The contact
+map records the actual velocity delta. This may clear a numerical normal residue,
+not appreciable normal motion, parent carry or surface drive. There is no
+position snap, sleep flag, rest latch or gravity change. A later push or motor
+can move the body normally. Fixed and varying-step CI tests now require exact
+zero and unchanged held state, not just closeness to a small speed.
