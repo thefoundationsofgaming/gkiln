@@ -30,7 +30,8 @@ function endpoint(e) {
 }
 
 /**
- * Copy optional project data atomically. Names are unique, order is solver order.
+ * Copy optional project data atomically. Nonempty names are unique, order is solver order.
+ * Absent, empty and whitespace-only names are legal but not name-addressable.
  * Targets are explicit in saved data; addJoint alone supplies author-time length.
  * @param {object[]|undefined} value Authored list. @returns {object[]|undefined}
  */
@@ -39,11 +40,11 @@ export function copyJoints(value) {
   if (!Array.isArray(value) || value.length > MAX_JOINTS) throw new TypeError('At most 64 joints are allowed.');
   const names = new Set();
   return value.map(j => {
-    if (!j || typeof j.name !== 'string' || !j.name.trim() || names.has(j.name)
+    if (!j || (j.name !== undefined && typeof j.name !== 'string') || (j.name?.trim() && names.has(j.name))
         || !['RIGID','SPRING','SLIDER','HINGE'].includes(j.kind) || (['RIGID','SPRING'].includes(j.kind) && !finite(j.distance))) {
       throw new TypeError('Joint requires a unique name, supported kind and finite nonnegative distance for distance links.');
     }
-    names.add(j.name);
+    if (j.name?.trim()) names.add(j.name);
     const a = endpoint(j.a), b = endpoint(j.b);
     if (!a.nodeId && !b.nodeId) throw new TypeError('A joint needs at least one node endpoint.');
     const stiffness = j.stiffness ?? 30, damping = j.damping ?? 6;
@@ -60,7 +61,7 @@ export function copyJoints(value) {
           || (minAngle !== undefined && maxAngle !== undefined && minAngle > maxAngle)) {
         throw new TypeError('Hinge requires RIGID mode and finite minAngle <= maxAngle.');
       }
-      return {name:j.name,kind:j.kind,a,b,
+      return {...(j.name !== undefined && {name:j.name}),kind:j.kind,a,b,
         ...(minAngle !== undefined && {minAngle}), ...(maxAngle !== undefined && {maxAngle}),
         ...(referenceAngle !== undefined && {referenceAngle}),
         ...(motorEnabled !== undefined && {motorEnabled}),
@@ -85,14 +86,14 @@ export function copyJoints(value) {
           || (minTravel !== undefined && maxTravel !== undefined && minTravel > maxTravel)) {
         throw new TypeError('Slider travel limits must be finite, with minTravel <= maxTravel.');
       }
-      return {name:j.name,kind:j.kind,mode,a,b,axis:{x:axis.x,y:axis.y},
+      return {...(j.name !== undefined && {name:j.name}),kind:j.kind,mode,a,b,axis:{x:axis.x,y:axis.y},
         ...(minTravel !== undefined && {minTravel}), ...(maxTravel !== undefined && {maxTravel}),
         ...(motorEnabled !== undefined && {motorEnabled}),
         ...(motorSpeed !== undefined && {motorSpeed}),
         ...(motorStrength !== undefined && {motorStrength}),
         ...(mode === 'SPRING' && {stiffness,damping})};
     }
-    return {name:j.name,kind:j.kind,a,b,distance:j.distance,
+    return {...(j.name !== undefined && {name:j.name}),kind:j.kind,a,b,distance:j.distance,
       ...(j.kind === 'SPRING' && {stiffness,damping})};
   });
 }
@@ -620,7 +621,8 @@ function projectHinge(world,j,dt,impulses) {
 /**
  * Validate a detached motor leaf. jointKind defaults to HINGE for old projects.
  * HINGE stores radians/s; explicit SLIDER stores world units/s. The actor
- * owns attachment targeting; node and joint name selectors are not supported.
+ * owns attachment targeting; jointName narrows it by exact nonempty name.
+ * Kind still must match so radians and world units can never cross.
  * Speed is required even when disabling so one rule shape has one contract.
  * @param {object} action Stored leaf. @returns {object} Detached validated leaf.
  */
@@ -628,11 +630,13 @@ export function copyJointMotorAction(action) {
   if (action?.kind !== 'setJointMotorSpeed' || !Number.isFinite(action.speed)
       || (action.on !== undefined && typeof action.on !== 'boolean')
       || (action.jointKind !== undefined && !['HINGE','SLIDER'].includes(action.jointKind))
+      || (action.jointName !== undefined && (typeof action.jointName !== 'string' || !action.jointName.trim()))
       || action.target !== undefined) {
     throw new TypeError('Motor action requires finite speed, optional boolean on and no target selector.');
   }
   return {kind:'setJointMotorSpeed',speed:action.speed,
     ...(action.jointKind !== undefined && {jointKind:action.jointKind}),
+    ...(action.jointName !== undefined && {jointName:action.jointName}),
     ...(action.on !== undefined && {on:action.on})};
 }
 
@@ -642,18 +646,21 @@ export function copyJointMotorAction(action) {
  * Omit on to retain an existing enabled state. First use on a plain joint opts
  * in unless explicitly off. Zero with motor on brakes the selected relative velocity and holds.
  * @param {number} speed Finite signed speed in the selected kind's authoring units.
- * @param {object} [options] Optional on flag and HINGE or SLIDER jointKind.
+ * @param {object} [options] Optional on flag, HINGE or SLIDER jointKind and exact jointName.
  * @returns {object} Validated leaf in radians/s for HINGE or world units/s for SLIDER.
  */
-export function jointMotorSpeedAction(speed,{on,jointKind} = {}) {
+export function jointMotorSpeedAction(speed,{on,jointKind,jointName} = {}) {
   if (!Number.isFinite(speed)) throw new TypeError('Motor speed must be finite.');
   return copyJointMotorAction({kind:'setJointMotorSpeed',speed:jointKind === 'SLIDER' ? speed : speed*Math.PI/180,
     ...(jointKind !== undefined && {jointKind}),
+    ...(jointName !== undefined && {jointName}),
     ...(on !== undefined && {on})});
 }
 
 /**
- * Apply a rule to every live joint of the selected kind attached to this actor.
+ * Apply a rule to live joints of the selected kind attached to this actor.
+ * Optional jointName selects one exact unique name, never a detached joint.
+ * The absent-selector branch preserves legacy filtering and mutation order.
  * Mutate only motor fields on existing records, preserving endpoint bindings,
  * reference poses, joint order and retirement identity. Rules run after motion;
  * the servo reads these writes on the next movement pass, never mid-solve.
@@ -668,6 +675,8 @@ export function setAttachedJointMotorSpeed(world,actor,action) {
   const rows = world.joints?.length ? live(world) : {map:new Map(),active:[]};
   const kind = accepted.jointKind ?? 'HINGE';
   const hinges = rows.active.filter(j => j.kind === kind
+    // Keep the same live identity gate for named and legacy actions.
+    && (accepted.jointName === undefined || (j.name?.trim() && j.name === accepted.jointName))
     && [j.a,j.b].some(e => e.nodeId && rows.map.get(e.nodeId)?.node === actor));
   if (!hinges.length) {
     console.warn('setJointMotorSpeed: acting node has no attached live '+kind.toLowerCase()+'.');
