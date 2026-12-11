@@ -5228,3 +5228,182 @@ wall, one-pass catches at fixed and varying steps, disabled tunneling, count
 and cap, earliest contact, sensor paths, COM and parent composition, motor
 barriers, glide rotation, servo coexistence, sleep wake, shared panel authoring,
 validation, recipes, replay, resumption and unchanged old-project behavior.
+
+
+## Professional editor shell: December 11, 2026
+
+The editor is rebuilt as a working professional workspace, not a skin over the
+old panel arrangement. Unity's quiet restraint is the visual base, Godot
+informs the scene/project split, and Unreal informs useful tabbed density.
+The house identity is gKILN, deep graphite and a disciplined kiln-fire amber.
+The viewport remains central. There are no dependencies or engine changes.
+
+### Layout and operation
+
+- Top: gKILN wordmark, File/Edit/View/Play/Help menu bar and project name.
+- Toolbar: Select, Move, Rotate, Scale, Paint, existing snapping settings and
+  Play transport. Menu commands call the actual existing controls.
+- Left: whole-project scene hierarchy with expand/collapse, shared viewport
+  selection, inline rename and pointer drag reparenting. Drop on Scene root
+  to detach. Reparenting keeps the existing world-preserving contract and
+  cycle rejection. Scene root activation clears selection.
+- Center: the original fixed-backing-coordinate viewport, contextual tool
+  instructions and all existing authored and play diagnostics.
+- Right: the selected-node inspector, divided into collapsible sections,
+  plus project physics, collision layers, Play camera and project joints.
+- Bottom: real Assets, Rules and Console tabs. Assets contains the create,
+  import, drawing and sound workshops. Rules is the logic home, including
+  selected-node rules, variables, shared sequences and live queue diagnostics.
+  Console is a bounded session view of existing reports and clip errors.
+- Bottom edge: selection, active tool, pointer world coordinates, save/error
+  messages and editing/playing/paused state.
+
+Drag the three separators to resize the scene, inspector or bottom dock.
+A focused separator also accepts arrow keys. View hides and restores docks.
+This pass ships resizable docks, NOT free-floating drag-and-redock panels.
+On narrow screens the inspector stacks below the viewport/workshop instead
+of requiring an unusably narrow central canvas.
+
+The scene eye is editor-only visibility. It hides that node and descendants
+from the edit render and hit testing, without writing hidden fields to the
+project or changing Play/export. Expansion, visibility, tab choice and dock
+sizes are session presentation state. None changes the workspace format.
+
+### Menus and shortcuts
+
+File offers New project, Open .gkiln, Save workspace, Export .gkiln, Import
+.gkiln and Import image. Open and Import use the existing whole-project
+replacement path, not merge. Save uses the existing browser autosave adapter;
+Export makes the portable file. New keeps the existing replacement warning.
+Audio import stays in the Assets sound workshop, with its native file picker.
+
+Edit offers the already-existing Undo, Redo, Cut, Copy, Paste, Duplicate and
+Select all operations. View offers anchored zoom in/out, Reset view, Toggle
+snapping and dock visibility. Grid type and spacing, rotation step and node
+attraction remain working toolbar controls. Existing overlays stay active
+under their existing selection, gesture or Play conditions; there is no fake
+menu entry promising an overlay mode that did not previously exist.
+
+Play offers in-place Play, Pause/resume, Stop, detached preview, Fullscreen
+and mute. Fullscreen retains browser availability and preview gating. Help
+opens the guide; all original contextual field and code help stays beside
+its original working controls.
+
+| Input | Existing or shell operation |
+| --- | --- |
+| Drag Rectangle, Circle or Text from Assets | Create through the existing pointer placement path. Keyboard activation places at viewport center. |
+| Click scene row or viewport shape | Select the same underlying node; both views synchronize. |
+| Shift-click; Select drag in empty viewport | Toggle selection; enclosure marquee. |
+| Move/Rotate/Scale then drag | Original single or selected-root group transform gestures. |
+| Alt-drag with Move in viewport | Original world-preserving reparent; the tree drop uses the same API. |
+| Double-click tree name; F2 | Inline rename through state.renameNode. Enter commits; Escape cancels. |
+| Arrow keys outside text fields | Nudge the focused node by the original exact increment. |
+| Delete | Original selection deletion. |
+| Ctrl/Cmd A, X, C, V, D | Existing select all, cut, copy, paste and duplicate. |
+| Ctrl/Cmd Z; Ctrl/Cmd Y or Shift Z | Existing workspace undo/redo outside text inputs. |
+| Wheel; Shift-wheel; middle-button drag | Anchored edit zoom; edit pan; edit pan. Reset view is in View. |
+| Control during placement/Move | Existing node-attraction suppression; project lattice settings still apply. |
+| Space with viewport focused during Play | Pause/resume the disposable preview. |
+| Wheel or +, =, - during Play | Existing play camera zoom; pause and focus rules remain. |
+| Painter Ctrl/Cmd Z, Y or Shift Z; Escape | Existing drawing history and end scene-paint behavior. Text-input history remains native. |
+| Arrow keys on a dock separator | Resize editor chrome without touching scene data. |
+| Escape in menus | Close open command menus. |
+
+### Complete old-to-new capability map
+
+This is the preservation map for the front end read before the teardown.
+Controls are the original builders and handlers unless a shell adapter is
+explicitly named. Moving a control into a dock or disclosure does not create
+a second authoring implementation. Detailed validation, warning text, units,
+limits, generated code examples and error messages remain with those controls.
+No existing capability is intentionally dropped.
+
+| Preceding capability | New home and retained contract |
+| --- | --- |
+| Project-name field | Top-right project field, same change/autosave path. |
+| New World | File > New project, same confirm and empty-world mount. |
+| Project Import and hidden .gkiln picker | File > Open .gkiln and Import .gkiln, same validation-before-replacement and stale-import guard. |
+| Document file drag/drop | Whole-editor .gkiln file-drop handler retained, including one-file checks and Play rejection. |
+| Export and browser workspace | File > Export .gkiln and Save workspace; unchanged complete codec, browser key, autosave, save failure guidance and download naming. |
+| Select/Move/Rotate/Scale | Real toolbar controls; original pointer capture, pan/zoom transforms, touch path, cancel/lost-capture cleanup and selected-root group behavior. |
+| Palette Rectangle/Circle/Text | Assets > Create node. Pointer-drag placement and keyboard center placement retain snapping and focus. |
+| Old hierarchy selection | Left Scene tree using the same state node references. Viewport clicks refresh tree selection and tree clicks refresh viewport/inspector selection. Shift toggle retained. |
+| Parent editing | Original viewport Alt-drag remains. Tree pointer drop adds the same state.reparentSelection door, with existing world transform preservation, same-parent/cycle rejection and one transaction. |
+| Node rename | Inspector Name remains; tree double-click/F2 calls the same state.renameNode method. Group base naming remains in its existing shared inspector context. |
+| Existing undo/redo/reset buttons | Edit > Undo/Redo and View > Reset view dispatch the real original controls. Keyboard history and complete-project transaction snapshots remain. |
+| Select all/Cut/Copy/Paste/Duplicate | Edit menu dispatches original selection command handlers. Clipboard identity/remapping, parent-relative offsets and snapping remain unchanged. |
+| Delete/arrows/marquee/multi-selection | Original document/viewport handlers; selection context follows into inspector sections. No new batch-editing system. |
+| Snap/grid size/rotation step/grid type/node threshold | Working toolbar settings with their original project persistence and validators. Square/isometric, attraction, Control suppression and exact typed-transform distinction retained. |
+| Camera navigation | Existing viewport wheel zoom, Shift-wheel and middle pan; View menu zoom uses the same zoomAt seam. Reset returns the editor view only. |
+| Selection/marquee/attraction/reparent overlays | Original viewport drawSelection paths and conditional guide colors retained, including the drag target marker. |
+| Transform and appearance | Right inspector > Transform and appearance: Name, X/Y, rotation degrees, scale X/Y, supported width/height/radius/color, text template/font size and image Appearance picker. Group relative moves, mixed values and shared visual fields remain. |
+| Tags, numbered names, align/distribute | Right inspector > Tag selection and Align, plus existing group base-name field. Case-sensitive tag validation, outer selected roots, text bounds and distribution prerequisites retained. |
+| Camera follows selected node | Original checkbox in selected inspector context; still one target with a clear path. |
+| Play camera project settings | Right inspector > Play camera: catch-up seconds and starting play zoom, existing bounds/help and Play lock. |
+| Project gravity | Right inspector > Project physics: X/Y gravity through the same atomic public setter. |
+| Collision-layer catalog | Right inspector > Collision layers: add, rename, remove, permanent Default, unknown-name warnings, mutual-permission and code help. |
+| Body layer/filter | Right inspector > Body collision filter: body layer and multi-choice collides-with list, empty-means-all semantics unchanged. |
+| Compound collision parts | Right inspector > Collision sub-shapes: part X/Y/width/height, mass inheritance, layer inheritance, sensor, one-way override, add/remove, computed mass readout and full code help. |
+| Behavior library | Right inspector > Physics and behaviors: attach/remove Physics, Drift, Bounce, Wander, Seek, Follow and Pulse; original numeric fields and target pickers. Group attach/edit/remove retains the existing union/skip-missing semantics. |
+| Physics body settings | Same Physics and behaviors controls: mass, bounce, friction, gravityScale, sensor, one-way, angular response, spin, traction, rolling resistance and deceleration. No physics defaults or units changed. |
+| Sleep, COM and rotational sweep | Same inspector behavior section: sleep enable/thresholds/rest seconds, center-of-mass enable/readout, rotational sweep and all detailed caveats/code help. Play rest readout remains display-only. |
+| Position servo authoring | Same inspector behavior section: enable, target X/Y, World/Local target space, Origin/COM anchor, speed and strength; selected target marker and existing torque-free contract remain. |
+| Project joints | Right inspector > Joints: selected-joint picker; Add distance/slider/hinge; name/kind; node or fixed endpoints and local offsets; distance/current-separation command; rigid/spring modes, stiffness and damping; slider axis/travel; hinge degree limits; motor enable/speed/strength; limit bounce; warnings, code and remove. |
+| Joint/servo/COM authored gizmos | Original drawing paths remain: pins/link, hinge stop wedge, motor direction arrow, slider axis/stop marks, servo target and COM crosshair. No fake manipulators. |
+| Variables | Rules > Project variables: number/string definitions, fixed type, rename, starting literal, add/remove, exact validation and interpolation help. |
+| Sequence presets | Rules > Sequence presets: picker/source rule/name, create, rename, duplicate, update, explicit load-for-editing, delete, reference/nesting protections and help. Existing data only, not a new template system. |
+| When-then rules | Rules > selected-node rules: Add/remove, Copy/Paste, group slot editing and the original field builder. There is no working graph editor to move and no inert Graph tab. |
+| Event and key fields | Rules: Collides with, Separates from, Overlap begins/ends, Touches, world start, key held/tapped capture/recapture/clear, Every/After timers, overlap name/tag/any filters, collision target picker and minimum impact speed. |
+| Recursive conditions | Rules: outer and nested ALL/ANY, number comparisons, exact/not-exact strings, is-touching/is-not-touching filters, add/remove/group/nest, move into/out of group, drag reorder and pruning empty ancestors. |
+| Ordered rule actions | Rules: original leaf editor, Add/remove action, rule/action drag handles and before/end drop targets. Existing recursive-condition drag paths retained too. |
+| Color/destroy/stop/reverse/push actions | Rules > Then, with existing self/name/tag recipient selectors and numeric/color fields. |
+| Move/rotate/scale actions | Rules > Then: By/To values, shared or separate Scale by factors, seconds/easing, wait/queue/label/loop and original validators. |
+| Queue policy and diagnostics | Inspector > Queue policy for authored depth; Rules > Live queues for node picker, three-channel running/elapsed/remaining/progress, queued entries, rejection messages and label cancellation. Live diagnostics stay usable during Play. |
+| Cancel queued by label and Run preset | Rules > Then, same core cancellation, label matching, sequence references and missing-preset feedback. |
+| Variable/sound rule actions | Rules > Then: Set/Change/Append variable with matching literals/templates; Play sound picker/cooldown and retained missing-sound handling. |
+| Spawn authoring | Rules > Then: captured source and joint recipes, explicit recapture, origin/space, initial Drift, parent name/tag, offsets and cooldown; original code/runtime semantics retained. |
+| Servo rule actions | Rules > Then: Set servo target, speed or strength, leave-unchanged/on/off, independent target space/anchor and all units/examples. |
+| Joint motor rule action | Rules > Then: joint kind, optional exact joint name, hinge-degree or slider-world-unit speed and three-state motor enable, with original generated code and warnings. |
+| Image import/catalog | Assets > Project images: import picker, extension/decode checks, list/rename/remove, existing ID and appearance references, capped snapshots and Restore snapshot controls. |
+| Draw image/open painter | Assets > Project images retains Draw image and per-PNG Open in painter. Existing square-size restrictions, draft load, overwrite/copy and decode failure guidance remain. |
+| Layered image workshop | Original drawing dialog, restyled with theme tokens: asset name, canvas size, Brush/Eraser/Rectangle/Ellipse/Line, color/brush size, fill/clear, select/add/rename/show-hide/remove layer, move up/down, layer drag/drop, Undo/Redo drawing, Save drawing/Save as copy/Close. |
+| Scene painting | Toolbar Paint, same retained asset-pixel brush and one workspace transaction. Switching transform tools/Escape/Play closes it; lock targets now follow separated tree, inspector, asset and logic docks. |
+| Sound recipes and clips | Assets > Sound workshop: starter picker/Add starter/Create sound, native audio import, name/waveform/frequencies/nearest-note and note pickers/duration/volume/attack/release, Save recipe/clip, Preview and Remove sound. Existing audio-error event feedback retained. |
+| Master mute | Toolbar and Play menu dispatch the same master gain toggle; no recipe mutation. |
+| In-place Play/Stop | Toolbar and Play menu use the existing detached scene copy, frame passes, input cleanup and original workspace preservation. |
+| Pause/resume and fullscreen | Existing clock gate and viewport Space. Fullscreen availability and browser errors remain real; stop-from-pause resumes authoring draws. |
+| Detached preview | Play > Play in new tab or toolbar New tab: same origin/source-checked handshake, snapshot, popup timeout/error, audio-start gate, player Stop, fullscreen, zoom and live queues. |
+| Play camera input | Existing wheel and +/=/- bindings, pause/focus guards and Stop restoration. Canvas listeners are rebound when workspace mounting replaces the surface. |
+| Status and errors | Bottom status bar plus Console, fed by existing report and clip-error paths. Console is session-only and bounded, not an invented runtime logging subsystem. |
+| Existing help and code examples | Original tool help below viewport, field/behavior/joint/rule help next to actual controls, plus Help > Editor guide and shortcuts. |
+
+### Source seams, testing and deferred work
+
+The shell code is in editor/js/editor-shell.js. It does not import or change
+engine machinery. editor-main mounts it around the existing state and UI;
+editor-ui supplies optional host/render hooks so existing embedders and DOM
+fixtures retain the same contracts. Old panel controls are moved or wrapped,
+not copied as nonfunctional chrome. The project codec and storage adapter are
+unchanged. No new read-only engine hook was required.
+
+The theme is adjustable in editor/editor.css. House tokens define graphite
+surfaces, text/borders, amber accent, hover/selection, four spacing steps,
+UI/monospace typography, radius and dock dimensions. Detailed control states
+and dialogs consume the same theme. Painter artwork and authored diagnostic
+colors remain content rather than being recolored as chrome.
+
+The normal CI job discovers tests/editor-shell.test.js automatically. Its
+mounted production-handler contracts cover actual menu dispatch, dock tabs,
+bidirectional tree/viewport selection, pointer reparent parity and transaction,
+collapse/rename/visibility, inspector controls and their new homes, resizing,
+theme-token wiring, workspace byte roundtrip and unchanged save output,
+console and disposal. Existing test files were not rewritten or weakened;
+the optional legacy-host fallback keeps those original contracts executable.
+Live Pages acceptance separately checks computed styles and the real mounted
+workspace. A green headless test is not represented as proof of visible
+canvas pixels in a browser.
+
+Free-floating docking, expanded undo/redo, expanded multi-select batch powers,
+new templates and a node-graph editing surface remain deferred. The baseline
+already contained history, shared group fields and sequence presets. Those
+capabilities are preserved rather than deleted or claimed as new work.
