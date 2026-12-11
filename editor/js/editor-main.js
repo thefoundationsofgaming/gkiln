@@ -1,3 +1,5 @@
+import { startInput, sampleInput, readInput, bindTouchInput } from '../../src/input.js';
+import { getVariable } from '../../src/variables.js';
 import { preparePlayerData, playerSlotCount, clearPlayerData } from '../../src/player-data.js';
 import { mountTiles } from './tiles-panel.js';
 import { mountAnimations } from './animations-panel.js';
@@ -59,6 +61,10 @@ let queueInspector;
 let jointPanel;
 let tilesPanel;
 let keys = createKeyState();
+let stopInput, disarmTouch;
+const padReadout=document.createElement('output');
+padReadout.id='gamepad-readout';padReadout.hidden=true;
+document.querySelector('#console-messages')?.after(padReadout);
 let disarmKeys;
 let disarmUI;
 let firstPlayFrame = false;
@@ -465,6 +471,7 @@ playButton?.addEventListener('click', () => {
     disarmZoom = undefined;
     disarmKeys?.();
     disarmUI?.();
+    disarmTouch?.();stopInput?.();padReadout.hidden=true;
     disarmKeys = undefined;
     preview = null;
     // Restore editing draws even when Stop was pressed from pause.
@@ -475,6 +482,8 @@ playButton?.addEventListener('click', () => {
     try {
       // The detached copy is the safety boundary. Systems never see state.root.
       preview = deserializeScene(snapshotForPlay(), makeNode);
+      stopInput=startInput(preview);
+      disarmTouch=bindTouchInput(surface,preview,()=>!!preview && !loop.isPaused() && !audioPending);
       disarmUI = bindUIInput(surface,preview,()=>!!preview && !loop.isPaused() && !audioPending,update=>{keys=update(keys);});
       disarmKeys = armKeys(preview, update => { keys = update(keys); });
       disarmZoom = bindPlayZoom(surface, preview, () => loop.isPaused());
@@ -508,7 +517,13 @@ playButton?.addEventListener('click', () => {
 const loop = createLoop({
   fixedStep: 1 / 60,
   beforeUpdate() {
-    if (preview && !audioPending) preparePlayerData(preview,{report});
+    if (preview && !audioPending) {
+      // External input is sampled once, immediately before each fixed update.
+      const input=sampleInput(preview),pad=input.gamepad;
+      padReadout.hidden=!pad.connected;
+      padReadout.textContent=pad.connected?'Gamepad '+pad.index+': '+pad.id+' | Buttons '+pad.buttons.map((b,i)=>b.pressed?i:null).filter(i=>i!==null).join(', ')+' | Axes '+pad.axes.map(x=>x.toFixed(2)).join(', '):'';
+      preparePlayerData(preview,{report});
+    }
   },
   update(dt) {
     if (!preview || audioPending) return;
@@ -600,3 +615,9 @@ document.addEventListener('click',event=>{
   if (clearPlayerData(state.root)) report('Player data cleared. Workspace and undo history are unchanged.');
   refreshPlayerDataCommand();
 });
+
+/** Detached diagnostics share the actual Play copy, never mutable authoring state. */
+globalThis.gkilnInput=Object.freeze({inspect(){
+  const root=preview??state.root;
+  return {playing:!!preview,input:readInput(root),variables:(root.variables??[]).map(v=>({name:v.name,value:getVariable(root,v.name)}))};
+}});
