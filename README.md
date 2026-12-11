@@ -5452,3 +5452,67 @@ awake dynamic members and their reachable neighbors rather than decorative
 scene size. Contact bookkeeping, collision detection, rules and the ordinary
 scene traversal still cost work, including on sleeping supports. No dependencies
 or editor shell changes are required.
+
+## Make the camera follow your world
+
+December 11, 2026. The camera is a project setting, not a special character or
+game genre. The workshop view you pan and zoom while editing is separate from
+the camera your players see. Stop always returns to the workshop view.
+
+1. Create a node and give it motion, for example the existing Drift behavior.
+2. Choose View > Camera. In Camera configuration, enable the runtime camera
+   and choose your moving node under Follow target. The node inspector's
+   Camera follows this in play checkbox is a shortcut to the same choice.
+3. Press Play. Follow catch-up X and Y are seconds: 0 locks that axis directly
+   onto the target; a larger value follows more lazily. Offsets move the camera
+   center away from the node in world units. Try X 0.3 and Y 0.6 for a soft view.
+4. Set Authored camera zoom for the starting magnification. Wheel or + and -
+   during Play changes only that preview. Zoom stays centered on the camera,
+   does not change physics, and is discarded with the preview on Stop.
+5. Optional center bounds constrain each edge independently. Blank means no
+   limit. They constrain the camera center, not the whole visible rectangle.
+   A shake can temporarily show beyond a bound without moving that center.
+
+To zoom from a rule, select the node that owns the rule, open Rules, add a key
+trigger, and choose Camera zoom to. Set the multiplier, duration in seconds,
+and easing. Zero duration is immediate. For a hit response, use the existing
+Collides with event and choose Camera shake. Use the authored shake strength
+and duration, or override them on that rule. Shake decays to zero, freezes
+while paused and uses a repeatable seeded sequence. No random physics is added.
+
+The other camera actions are Follow node, Stop following, Move to and Set
+offset. Move to releases follow; Stop following holds the current center.
+Successful follow, move, zoom and shake commands activate the preview camera.
+A missing follow target consumes the event without a deferred retry. If a
+followed node is deleted, the camera safely holds its last center. Sleeping
+nodes still inherit parent transforms and can still be followed normally.
+
+Code uses the same settings and commands as the panels:
+
+```js
+import { setCameraConfig, executeCameraAction } from './src/play-camera.js';
+
+setCameraConfig(world, {
+  enabled: true, followTarget: character.id,
+  smoothingX: 0.3, smoothingY: 0.6, offsetX: 0, offsetY: -40,
+  zoom: 1.25, bounds: { minX: 0, maxX: 2000 },
+  shake: { strength: 8, duration: 0.3, seed: 42 }
+});
+// These commands belong on the disposable play world, not the workshop tree.
+executeCameraAction(playWorld, { kind: 'cameraZoomTo', zoom: 2,
+  duration: 0.5, easing: 'easeInOut' });
+executeCameraAction(playWorld, { kind: 'cameraShake', strength: 10, duration: 0.4 });
+executeCameraAction(playWorld, { kind: 'cameraFollow', nodeId: character.id });
+executeCameraAction(playWorld, { kind: 'cameraStopFollowing' });
+executeCameraAction(playWorld, { kind: 'cameraMoveTo', x: 500, y: 300, duration: 1 });
+executeCameraAction(playWorld, { kind: 'cameraSetOffset', x: 20, y: -30 });
+```
+
+The editor state also exposes setCameraConfig and readCameraConfig. Config edits
+are saved; active position, shake time, tweens and player zoom are not. Bounds
+and shake objects are complete replacements when supplied to the setter.
+Starting zoom accepts 0.25 through 4. Easing choices are linear, easeIn,
+easeOut and easeInOut. Camera movement runs after movement, collisions and rules
+on each fixed simulation step, never per render. In-place, new-tab and
+fullscreen play all use that same path. There is one camera today, with no
+new dependency and no change to the professional shell layout or theme.
