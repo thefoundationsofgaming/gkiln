@@ -1,3 +1,4 @@
+import { GAMEPAD_BUTTONS, GAMEPAD_AXES } from '../../src/input.js';
 import { SAVE_ACTIONS, copySaveAction } from '../../src/player-data.js';
 import { FONT_STACKS, ANCHORS, TEXT_ACTIONS, copyText, copyTextAction, textPickBounds, uiRect } from '../../src/text-ui.js';
 import { CAMERA_ACTIONS, CAMERA_EASINGS, copyCameraAction, readCameraConfig } from '../../src/play-camera.js';
@@ -1289,7 +1290,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       button.onclick = () => { if (!playing) { state[operation](); refresh(); } };
       section.append(button);
     }
-    const actions = [['copyPositionToVariables','Copy position to variables'],['saveToSlot','Save to slot'],['loadFromSlot','Load from slot'],['clearSlot','Clear slot'],['setText','Set text'],['setTextColor','Set text color'],['showUI','Show UI'],['hideUI','Hide UI'],['cameraFollow','Camera follow node'],['cameraStopFollowing','Camera stop following'],['cameraZoomTo','Camera zoom to'],['cameraMoveTo','Camera move to'],['cameraShake','Camera shake'],['cameraSetOffset','Camera set offset'],['setServoSpeed', 'Set servo speed'], ['setServoStrength', 'Set servo strength'], ['setServoTarget', 'Set servo target'], ['changeColor', 'Change color'], ['destroy', 'Destroy'], ['dropThroughOneWay', 'Drop through one-way platforms'], ['setJointMotorSpeed', 'Set joint motor speed'], ['stop', 'Stop'],
+    const actions = [['copyTouchToVariables','Copy touch position to variables'],['copyPositionToVariables','Copy position to variables'],['saveToSlot','Save to slot'],['loadFromSlot','Load from slot'],['clearSlot','Clear slot'],['setText','Set text'],['setTextColor','Set text color'],['showUI','Show UI'],['hideUI','Hide UI'],['cameraFollow','Camera follow node'],['cameraStopFollowing','Camera stop following'],['cameraZoomTo','Camera zoom to'],['cameraMoveTo','Camera move to'],['cameraShake','Camera shake'],['cameraSetOffset','Camera set offset'],['setServoSpeed', 'Set servo speed'], ['setServoStrength', 'Set servo strength'], ['setServoTarget', 'Set servo target'], ['changeColor', 'Change color'], ['destroy', 'Destroy'], ['dropThroughOneWay', 'Drop through one-way platforms'], ['setJointMotorSpeed', 'Set joint motor speed'], ['stop', 'Stop'],
       ['reverse', 'Reverse'], ['push', 'Push'], ['spawn', 'Spawn'], ['moveBy', 'Move by'], ['moveTo', 'Move to'],
       ['rotateBy', 'Rotate by'], ['rotateTo', 'Rotate to'], ['scaleTo', 'Scale to'], ['scaleBy', 'Scale by'], ['cancelQueuedByLabel', 'Cancel queued by label'], ['runPreset', 'Run preset'],
       ['setVariable', 'Set variable'], ['changeVariable', 'Change variable'], ['appendVariable', 'Append to variable']];
@@ -1336,7 +1337,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
 
     /** Render leaf action fields once for both legacy actions and ordered sequences. */
     function actionEditor(panel, rule, current, edit) {
-      select(panel, 'Then', actions, rule.then.kind, kind => edit({ then: kind==='copyPositionToVariables'?{kind,nodeId:node.id,xVariable:definitions.filter(v=>(v.type??'number')==='number')[0]?.name??'savedX',yVariable:definitions.filter(v=>(v.type??'number')==='number')[1]?.name??'savedY'}: SAVE_ACTIONS.includes(kind) ? copySaveAction({kind,slot:'main'}) : TEXT_ACTIONS.includes(kind) ? copyTextAction({kind,id:state.root.ui?.[0]?.id ?? node.id,layer:state.root.ui?.length?'ui':'world',value:'',color:'#ffffff'}) : kind === 'cameraFollow' ? copyCameraAction({kind,nodeId:node.id})
+      select(panel, 'Then', actions, rule.then.kind, kind => edit({ then: kind==='copyTouchToVariables'?{kind,space:'world',xVariable:definitions.filter(v=>(v.type??'number')==='number')[0]?.name??'touchX',yVariable:definitions.filter(v=>(v.type??'number')==='number')[1]?.name??'touchY'}:kind==='copyPositionToVariables'?{kind,nodeId:node.id,xVariable:definitions.filter(v=>(v.type??'number')==='number')[0]?.name??'savedX',yVariable:definitions.filter(v=>(v.type??'number')==='number')[1]?.name??'savedY'}: SAVE_ACTIONS.includes(kind) ? copySaveAction({kind,slot:'main'}) : TEXT_ACTIONS.includes(kind) ? copyTextAction({kind,id:state.root.ui?.[0]?.id ?? node.id,layer:state.root.ui?.length?'ui':'world',value:'',color:'#ffffff'}) : kind === 'cameraFollow' ? copyCameraAction({kind,nodeId:node.id})
         : CAMERA_ACTIONS.includes(kind) ? copyCameraAction({kind})
         : kind === 'spawn' ? api.makeSpawnAction(node)
         : kind === 'setServoSpeed' ? setServoSpeedAction(120)
@@ -1355,7 +1356,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         : kind === 'changeColor' ? { kind, color: node.shape?.color ?? '#000000' } : { kind } }));
       // Blank editor text removes the selector, preserving legacy owner behavior.
       // Keep a not-yet-filled selector kind in the control, not in project data.
-      if (rule.then && rule.then.kind !== 'copyPositionToVariables' && !SAVE_ACTIONS.includes(rule.then.kind) && !TEXT_ACTIONS.includes(rule.then.kind) && !CAMERA_ACTIONS.includes(rule.then.kind) && !['setJointMotorSpeed','setServoTarget','setServoSpeed','setServoStrength'].includes(rule.then.kind)) {
+      if (rule.then && rule.then.kind !== 'copyTouchToVariables' && rule.then.kind !== 'copyPositionToVariables' && !SAVE_ACTIONS.includes(rule.then.kind) && !TEXT_ACTIONS.includes(rule.then.kind) && !CAMERA_ACTIONS.includes(rule.then.kind) && !['setJointMotorSpeed','setServoTarget','setServoSpeed','setServoStrength'].includes(rule.then.kind)) {
         let targetKind = rule.then.target?.kind ?? 'name';
         select(panel, 'Target matching', [['name', 'Exact node name'], ['tag', 'Node tag']], targetKind, kind => {
           targetKind = kind;
@@ -1366,6 +1367,14 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           const { target, ...then } = current().then;
           edit({ then: value === '' ? then : { ...then, target: { kind: targetKind, value } } });
         }, panel);
+      }
+      if (rule.then.kind==='copyTouchToVariables') {
+        const numbers=definitions.filter(v=>(v.type??'number')==='number').map(v=>[v.name,v.name]);
+        const change=patch=>edit({then:{...current().then,...patch}});
+        select(panel,'Touch coordinate space',[['world','World units'],['screen','Canvas pixels']],rule.then.space,space=>change({space}));
+        select(panel,'Touch X destination',numbers,rule.then.xVariable,xVariable=>change({xVariable}));
+        select(panel,'Touch Y destination',numbers,rule.then.yVariable,yVariable=>change({yVariable}));
+        const note=doc.createElement('p');note.textContent='Copies the most recent touch. No tap gesture is synthesized. Missing world coordinates consume the event.';panel.append(note);
       }
       if (rule.then.kind==='copyPositionToVariables') {
         const numbers=definitions.filter(v=>(v.type??'number')==='number').map(v=>[v.name,v.name]);
@@ -1731,12 +1740,25 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         }
         return accepted;
       };
-      select(panel, 'When', [['uiClick','UI button clicked'],['collidesWith', 'Collides with'], ['separatesFrom', 'Separates from'], ['overlapBegins', 'Overlap begins'], ['overlapEnds', 'Overlap ends'], ['touch', 'Touches'], ['worldStart', 'When the world starts'], ['key', 'Key press'],
+      select(panel, 'When', [['gamepadButton','Gamepad button'],['gamepadRelease','Gamepad release'],['gamepadAxis','Gamepad axis'],['touchBegin','Touch begin'],['touchEnd','Touch end'],['uiClick','UI button clicked'],['collidesWith', 'Collides with'], ['separatesFrom', 'Separates from'], ['overlapBegins', 'Overlap begins'], ['overlapEnds', 'Overlap ends'], ['touch', 'Touches'], ['worldStart', 'When the world starts'], ['key', 'Key press'],
         ['every', 'Every N seconds'], ['after', 'Once after N seconds']], rule.when.kind,
-        kind => edit({ when: kind === 'uiClick' ? {kind,id:state.root.ui?.find(e=>e.kind==='button')?.id??'missing'} : ['overlapBegins', 'overlapEnds', 'collidesWith', 'separatesFrom'].includes(kind) ? { kind, name: '' }
+        kind => edit({ when: ['gamepadButton','gamepadRelease'].includes(kind)?{kind,button:0}:kind==='gamepadAxis'?{kind,axis:0,threshold:0.5,direction:1}:['touchBegin','touchEnd'].includes(kind)?{kind,target:node.id}:kind === 'uiClick' ? {kind,id:state.root.ui?.find(e=>e.kind==='button')?.id??'missing'} : ['overlapBegins', 'overlapEnds', 'collidesWith', 'separatesFrom'].includes(kind) ? { kind, name: '' }
           : kind === 'touch' ? { kind, target: 'anything' }
           : kind === 'key' ? { kind, mode: 'held', code: '', label: '' }
           : ['every', 'after'].includes(kind) ? { kind, seconds: 2 } : { kind } }));
+      if (['gamepadButton','gamepadRelease'].includes(rule.when.kind)) {
+        select(panel,'Gamepad button',GAMEPAD_BUTTONS.map((name,i)=>[String(i),i+' '+name]),String(rule.when.button),button=>edit({when:{...current().when,button:Number(button)}}));
+      }
+      if (rule.when.kind==='gamepadAxis') {
+        select(panel,'Gamepad axis',GAMEPAD_AXES.map((name,i)=>[String(i),i+' '+name]),String(rule.when.axis),axis=>edit({when:{...current().when,axis:Number(axis)}}));
+        select(panel,'Axis direction',[['1','Positive'],['-1','Negative']],String(rule.when.direction),direction=>edit({when:{...current().when,direction:Number(direction)}}));
+        field('Axis threshold','number',rule.when.threshold,threshold=>edit({when:{...current().when,threshold}}),panel);
+        const note=doc.createElement('p');note.textContent='Threshold is the dead zone. No hysteresis: drift re-crossing fires again.';panel.append(note);
+      }
+      if (['touchBegin','touchEnd'].includes(rule.when.kind)) {
+        select(panel,'Touch target',[['screen','Screen'],...api.listNodes().map(({node})=>[node.id,node.name])],rule.when.target,target=>edit({when:{...current().when,target}}));
+        const note=doc.createElement('p');note.textContent='Touch end stays with nodes hit at begin, even after drift. Screen positions use canvas pixels; world positions use the active camera. No synthesized tap.';panel.append(note);
+      }
       if(rule.when.kind==='uiClick') select(panel,'UI button',(state.root.ui??[]).filter(e=>e.kind==='button').map(e=>[e.id,e.name]),rule.when.id,id=>edit({when:{kind:'uiClick',id}}));
       if (['every', 'after'].includes(rule.when.kind)) {
         field('Interval seconds', 'number', rule.when.seconds,
