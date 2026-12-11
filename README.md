@@ -5620,10 +5620,10 @@ coordinates, use a reusable clip with x and y tracks.
 
 The same operation in code is:
 
-   js
+```js
 import { tween } from './src/animation.js';
 tween(node, 'y', 200, 1, 'ease-in-out-quad');
-   
+```
 
 ### Loop a sprite sheet
 
@@ -5635,11 +5635,11 @@ to right then top to bottom. A four-cell strip is columns 4, rows 1, frame 0.
 Its frame player needs no clip. FPS zero holds the starting frame; disabling
 loop holds the final cell. No built-in walk-cycle wizard is involved.
 
-   js
+```js
 import { setSprite } from './src/animation.js';
 setSprite(imageNode, { columns:4, rows:1, frame:0, fps:8,
   loop:true, playing:true });
-   
+```
 
 ### Build a bounce clip
 
@@ -5653,7 +5653,7 @@ Pressing B again replaces that node's current named clip and starts at zero.
 A stopAnimation rule holds the current pose. Editor Stop instead discards the
 whole preview and restores authored state.
 
-   js
+```js
 import { setClips, playAnimation, stopAnimation } from './src/animation.js';
 setClips(world, [{name:'Bounce',loop:true,tracks:[{property:'y',keys:[
   {time:0,value:200,easing:'ease-in-out-quad'},
@@ -5663,7 +5663,7 @@ setClips(world, [{name:'Bounce',loop:true,tracks:[{property:'y',keys:[
 playAnimation(world, node, 'Bounce');
 // Later, hold the current pose without returning to the first key.
 stopAnimation(node);
-   
+```
 
 ### Timing and ownership to know
 
