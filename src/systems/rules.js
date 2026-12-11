@@ -1,3 +1,4 @@
+import { copySprite, ANIMATION_ACTIONS, executeAnimationAction } from '../animation.js';
 import { TEXT_ACTIONS, executeTextAction } from '../text-ui.js';
 import { CAMERA_ACTIONS, executeCameraAction } from '../play-camera.js';
 import { wakeBody } from '../sleep.js';
@@ -239,6 +240,7 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
       if (data.queueDepthLimit !== undefined) node.queueDepthLimit = data.queueDepthLimit;
       for (const key of ['position', 'rotation', 'scale']) Object.assign(node.transform[key], data[key]);
       if (data.assetId !== undefined) node.assetId = data.assetId;
+      if (data.sprite !== undefined) node.sprite=copySprite(data.sprite);
       if (data.shape) node.shape = { ...data.shape };
       // Spawn owns detached authored parts, never the template array.
       Object.assign(node,copyCollisionFilter(data));
@@ -356,7 +358,8 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
         if (destroyed.has(node)) continue;
         // Sleep pauses movement, not rule evaluation or same-value motion writes.
         if (['push','stop','reverse'].includes(then.kind)) wakeBody(node,'rule motion write');
-        if (TEXT_ACTIONS.includes(then.kind)) executeTextAction(world,then);
+        if (ANIMATION_ACTIONS.includes(then.kind)) executeAnimationAction(world,node,then);
+        else if (TEXT_ACTIONS.includes(then.kind)) executeTextAction(world,then);
         else if (CAMERA_ACTIONS.includes(then.kind)) executeCameraAction(world,then);
         else if (['setServoSpeed','setServoStrength'].includes(then.kind)) setNodeServoTuning(actor,then);
         else if (then.kind === 'setServoTarget') setNodeServoTarget(actor,then);
