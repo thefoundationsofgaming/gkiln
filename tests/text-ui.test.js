@@ -47,7 +47,7 @@ test('UI codec migrates thirteen without mutation and current data roundtrips ba
   const {w}=fixture(), project=serializeScene(w), old=structuredClone(project);
   old.schemaVersion=13;delete old.ui;const before=JSON.stringify(old);
   assert.deepEqual(validateProject(old).ui,[]);assert.equal(JSON.stringify(old),before);
-  assert.equal(validateProject(old).schemaVersion,14);
+  assert.equal(validateProject(old).schemaVersion, 15);
   assert.deepEqual(serializeScene(deserializeScene(project,make)),project);
   const empty=serializeScene(new Node('Scene'));assert.deepEqual(empty.ui,[]);
   assert.deepEqual(deserializeScene(empty,make),new Node('Scene'));
