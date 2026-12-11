@@ -619,7 +619,7 @@ test('local target crosshair composes full ancestors each draw without mutating 
   parent.transform.scale.x=2;parent.transform.scale.y=3;
   n.behaviors={physics:{kind:'physics',positionServo:{enabled:true,target:{x:3,y:4},targetSpace:'local'}}};
   const before=JSON.stringify(serializeScene(root)),arcs=[],ctx={save(){},restore(){},beginPath(){},arc(...p){arcs.push(p);},fill(){},stroke(){},moveTo(){},lineTo(){}};
-  drawServoTarget(ctx,n,{x:5,y:7,zoom:2});close(arcs[0][0],11);close(arcs[0][1],49);
+  drawServoTarget(ctx,n,{x:5,y:7,zoom:2},root);close(arcs[0][0],11);close(arcs[0][1],49);
   assert.equal(JSON.stringify(serializeScene(root)),before);
   parent.transform.position.x+=10;drawServoTarget(ctx,n,{x:5,y:7,zoom:2});close(arcs[1][0],51);
   const solo=new Node('Solo');solo.behaviors=n.behaviors;drawServoTarget(ctx,solo,{x:0,y:0,zoom:1});close(arcs[2][0],3);close(arcs[2][1],4);
