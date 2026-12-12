@@ -272,3 +272,30 @@ test('blocked browser localStorage does not prevent loading or playing a game', 
     else delete globalThis.localStorage;
   }
 });
+
+/** The real byte transport must retain native signs, not reserialize through
+ * ordinary JSON writing after export. Both raw and gzip paths are exercised.
+ */
+test('native signed zero camera channels and authored read maps survive actual play links',async()=>{
+  const {root}=fixture(),node=root.children[0];
+  node.transform.position={x:-0,y:-0,z:-0};node.transform.scale={x:1,y:1,z:-0};
+  root.camera={...root.camera,offsetX:-0,offsetY:-0,offsetZ:-0,pitch:0.4};
+  createVariable(root,'mapped',-0);createVariable(root,'literal','-0 token','string');
+  node.rules=[{id:'read-map',when:{kind:'worldStart'},then:{kind:'copyPositionToVariables',nodeId:node.id,zVariable:'mapped',multipliers:{z:-0}}}];
+  const text=exportFile('Native link exactness',root),before=JSON.parse(text);
+  assert.ok(Object.is(before.world.children[0].position.z,-0));
+  for(const Compression of [null,globalThis.CompressionStream]) {
+    const packed=await packProject(text,{Compression}),project=await unpackProject(packed);
+    const link=await makePlayLink(text,'https://example.org/gkiln/editor/',{Compression});
+    assert.deepEqual(await unpackProject(new URL(link).hash),project);
+    assert.deepEqual(project,before);
+    const n=project.world.children[0];
+    for(const axis of ['x','y','z'])assert.ok(Object.is(n.position[axis],-0));
+    assert.ok(Object.is(n.scale.z,-0));assert.ok(Object.is(n.rules[0].then.multipliers.z,-0));
+    for(const key of ['offsetX','offsetY','offsetZ'])assert.ok(Object.is(project.camera[key],-0));
+    assert.equal(project.variables.find(v=>v.name==='literal').start,'-0 token');
+    const restored=deserializeScene(project,name=>new Node(name));
+    assert.ok(Object.is(restored.children[0].transform.position.z,-0));
+  }
+  assert.equal(exportFile('Native link exactness',root),text);
+});
