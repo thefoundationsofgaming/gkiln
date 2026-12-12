@@ -1390,8 +1390,15 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         select(panel,'Touch coordinate space',[['world','World units'],['screen','Canvas pixels']],rule.then.space,space=>{
           const then={...current().then,space};
           if(space==='screen' && then.zVariable!==undefined) {
-            if(then.yVariable===undefined) then.yVariable=then.zVariable;
+            if(then.yVariable===undefined) {
+              then.yVariable=then.zVariable;
+              if(then.multipliers?.z!==undefined)then.multipliers={...then.multipliers,y:then.multipliers.z};
+            }
             delete then.zVariable;
+            if(then.multipliers) {
+              const multipliers={...then.multipliers};delete multipliers.z;
+              if(Object.keys(multipliers).length)then.multipliers=multipliers;else delete then.multipliers;
+            }
           }
           edit({then});
         });
@@ -1399,9 +1406,18 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           const key=axis+'Variable';
           select(panel,'Touch '+axis.toUpperCase()+' destination',[['','Leave unchanged'],...numbers],rule.then[key]??'',value=>{
             const then={...current().then};
-            if(value) then[key]=value;else delete then[key];
+            if(value) then[key]=value;
+            else {
+              delete then[key];
+              if(then.multipliers) {
+                const multipliers={...then.multipliers};delete multipliers[axis];
+                if(Object.keys(multipliers).length)then.multipliers=multipliers;else delete then.multipliers;
+              }
+            }
             edit({then});
           });
+          if(rule.then[key]!==undefined) field(axis.toUpperCase()+' read multiplier','number',rule.then.multipliers?.[axis]??1,value=>
+            edit({then:{...current().then,multipliers:{...current().then.multipliers,[axis]:value}}}),panel);
         }
         const note=doc.createElement('p');note.textContent='Copies the most recent touch. World XYZ uses the Y=0 reference plane. Screen pixels have only X and Y. At least one distinct destination is required. Missing world coordinates consume the event.';panel.append(note);
       }
@@ -1427,9 +1443,18 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           const key=axis+'Variable';
           select(panel,axis.toUpperCase()+' destination variable',[['','Leave unchanged'],...numbers],rule.then[key]??'',value=>{
             const then={...current().then};
-            if(value) then[key]=value;else delete then[key];
+            if(value) then[key]=value;
+            else {
+              delete then[key];
+              if(then.multipliers) {
+                const multipliers={...then.multipliers};delete multipliers[axis];
+                if(Object.keys(multipliers).length)then.multipliers=multipliers;else delete then.multipliers;
+              }
+            }
             edit({then});
           });
+          if(rule.then[key]!==undefined) field(axis.toUpperCase()+' read multiplier','number',rule.then.multipliers?.[axis]??1,value=>
+            edit({then:{...current().then,multipliers:{...current().then.multipliers,[axis]:value}}}),panel);
         }
       }
       if (SAVE_ACTIONS.includes(rule.then.kind)) {
