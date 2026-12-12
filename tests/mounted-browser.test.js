@@ -1020,7 +1020,11 @@ test('Chromium main editor native camera Play history '+pitch,{timeout:120000},a
     await session.browser.evaluate('document.querySelector("#camera-offsetY").value="-0";document.querySelector("#camera-offsetY").dispatchEvent(new Event("change"))');
     const authored=await session.browser.evaluate(capture),history=await session.browser.evaluate('gkilnCreation.inspect().workspace');
     assert.notEqual(authored,fixture);assert.equal(history.canUndo,true);
-    await session.browser.evaluate('(async()=>{const {Node}=await import("/src/node.js");globalThis.cameraAddChild=Node.prototype.addChild;Node.prototype.addChild=function(child){const result=cameraAddChild.call(this,child);if(this.id==="camera-editor-root")globalThis.nativeCameraRoot=this;return result;};document.querySelector("#play-toggle").click();await new Promise(resolve=>setTimeout(resolve,100));})()');
+    await session.browser.evaluate('(async()=>{const {Node}=await import("/src/node.js");globalThis.cameraAddChild=Node.prototype.addChild;Node.prototype.addChild=function(child){const result=cameraAddChild.call(this,child);if(this.id==="camera-editor-root")globalThis.nativeCameraRoot=this;return result;};})()');
+    const play=await session.browser.evaluate('(()=>{const r=document.querySelector("#play-toggle").getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()');
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mousePressed',...play,button:'left',buttons:1,clickCount:1});
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mouseReleased',...play,button:'left',buttons:0,clickCount:1});
+    await session.browser.evaluate('new Promise(resolve=>setTimeout(resolve,100))');
     assert.equal(await session.browser.evaluate('gkilnRest.inspect().playing'),true);
     const trace=await session.browser.evaluate('('+async function(authored){
       const {deserializeScene,serializeScene}=await import('/editor/js/project.js');const {Node}=await import('/src/node.js');
