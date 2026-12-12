@@ -672,3 +672,21 @@ test('magnetic placement replay is deterministic with stable candidate identitie
     return JSON.stringify({position:ui.moving.transform.position,guides:ui.state.snapGuides});}
   assert.equal(replay(),replay());
 });
+
+/** Mounted absolute fields retain native depth while editing the native plane. */
+test('mounted native XYZ and scale controls retain independent depth channels',()=>{
+  const ui=uiFixture(),node=ui.drop('rect',100,120);
+  ui.state.setNodeDepth(node,7);node.transform.scale.y=4;
+  ui.state.scaleNode(node,2,3);ui.api.refresh();
+  assert.equal(Number(ui.field('Y').value),7);
+  assert.equal(Number(ui.field('Z').value),-120);
+  assert.equal(Number(ui.field('Scale Z').value),3);
+  const x=ui.field('Scale X');x.value='5';x.oninput();
+  assert.deepEqual(node.transform.scale,{x:5,y:4,z:3});
+  const z=ui.field('Scale Z');z.value='6';z.oninput();
+  assert.deepEqual(node.transform.scale,{x:5,y:4,z:6});
+  const height=ui.field('Z');height.value='11';height.oninput();
+  assert.deepEqual(node.transform.position,{x:100,y:7,z:11});
+  const depth=ui.field('Y');depth.value='9';depth.oninput();
+  assert.deepEqual(node.transform.position,{x:100,y:9,z:11});
+});
