@@ -2125,7 +2125,11 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       return row && Object.values(row.parent).every(Number.isFinite)
         && parentDelta(row.parent,1,0)!==null && parentDelta(row.parent,0,1)!==null;
     });
-    const accepted=valid && transformGroup(state,poses,pivot,change);
+    // Keep the requested origins and angular basis frozen, but convert through
+    // each current parent. A valid ancestor edit is not a stale-inverse lease.
+    const current=poses.map(pose=>({...pose,axisParent:pose.parent,
+      parent:live.find(entry=>entry.node===pose.node)?.parent}));
+    const accepted=valid && transformGroup(state,current,pivot,change);
     if(!accepted && !drag.rejected) {
       drag.rejected=true;
       assetHooks.error?.('Cannot transform a selection through a collapsed or nonfinite plane.');
