@@ -540,6 +540,15 @@ export function createEditorState() {
       snapGuides = placement.guides;
       return node;
     },
+    /** Set independent native depth without moving the projected origin.
+     * @param {Node} node Attached node. @param {number} y Native depth.
+     * @returns {boolean} Whether the finite edit was accepted.
+     */
+    setNodeDepth(node, y) {
+      if (!contains(node) || !Number.isFinite(y)) return false;
+      node.transform.position.y = y;
+      return true;
+    },
     /** Select an attached node by reference, or clear selection with null. */
     selectNode(node) {
       if (node !== null && !contains(node)) return false;
