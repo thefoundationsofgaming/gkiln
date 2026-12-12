@@ -4643,3 +4643,11 @@ cutover. Zero-Z bit identity, signed-zero exact JSON, the frozen oracle and old
 authored admission remain standing constraints. No runtime compatibility branch,
 new dependency or volumetric stacking solver is introduced. Production codec
 wiring and migration-authored floor remain prohibited while inventory is open.
+
+
+### Unconditional migrated-project floor prohibition
+
+Regardless of inventory status or any later migration release, migration never
+authors ground or floor for an existing project. Only newly created projects
+may receive the removable authored-color Z=0 ground default. This prohibition
+is independent of the production-codec and merge gates.
