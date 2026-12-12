@@ -15,7 +15,7 @@ import { putSequencePreset } from '../src/rule-authoring.js';
 const near=(a,b,e=1e-7)=>assert.ok(Math.abs(a-b)<e,a+' != '+b);
 const key={kind:'key',code:'KeyT',label:'t',mode:'tapped'};
 const press={held:new Set(),taps:['KeyT']};
-const leaf=(target={x:120,y:0},options)=>setServoTargetAction(target,options);
+const leaf=(target={x:120,y:0,z:-(0)},options)=>setServoTargetAction(target,options);
 const rule=then=>({id:'retarget',when:key,then});
 function fixture(servo) {
   const w=new Node('World'),n=new Node('Lift');w.id='world';n.id='lift';w.addChild(n);
@@ -27,7 +27,7 @@ function fixture(servo) {
 function fire(w,n,action=leaf()) {n.rules=[rule(action)];runRules(w,[],false,press);}
 for(const on of [undefined,true])test('servo rule first use enables default field '+String(on),()=>{
   const {w,n}=fixture();fire(w,n,leaf(undefined,{on}));
-  assert.deepEqual(n.behaviors.physics.positionServo,{enabled:true,target:{x:120,y:0},speed:120,strength:360});
+  assert.deepEqual(n.behaviors.physics.positionServo,{enabled:true,target:{x:120,y:0,z:-(0)},speed:120,strength:360});
   assert.equal(n.behaviors.drift,undefined);near(n.transform.position.x,0);
   update(w,1/60);assert.ok(n.transform.position.x>0);
 });
@@ -45,33 +45,33 @@ test('missing physics follows deliberate motor warning once per firing',()=>{
   assert.equal(messages.length,2);assert.match(messages[0],/no physics body/);assert.deepEqual(n.behaviors,{});
 });
 test('three state on writes in place preserves authored keys and Drift on release',()=>{
-  const {w,n}=fixture({enabled:false,target:{x:1,y:2},speed:77,strength:155});
+  const {w,n}=fixture({enabled:false,target:{x:1,y:0,z:-(2)},speed:77,strength:155});
   const p=n.behaviors.physics,s=p.positionServo;s.authoredNote='keep';
-  const keys=Object.keys(s);n.behaviors.drift={kind:'drift',vx:23,vy:-4};const d=n.behaviors.drift;
-  fire(w,n,leaf({x:700,y:300}));assert.equal(s.enabled,false);
-  fire(w,n,leaf({x:700,y:300},{on:true}));assert.equal(s.enabled,true);
-  fire(w,n,leaf({x:900,y:400},{on:false}));assert.equal(s.enabled,false);
+  const keys=Object.keys(s);n.behaviors.drift={kind:'drift',vx:23,vy:0,vz:-(-4)};const d=n.behaviors.drift;
+  fire(w,n,leaf({x:700,y:0,z:-(300)}));assert.equal(s.enabled,false);
+  fire(w,n,leaf({x:700,y:0,z:-(300)},{on:true}));assert.equal(s.enabled,true);
+  fire(w,n,leaf({x:900,y:0,z:-(400)},{on:false}));assert.equal(s.enabled,false);
   assert.equal(n.behaviors.physics,p);assert.equal(p.positionServo,s);assert.deepEqual(Object.keys(s),keys);
   assert.equal(s.speed,77);assert.equal(s.strength,155);assert.equal(s.authoredNote,'keep');assert.equal(n.behaviors.drift,d);
-  update(w,0.1);near(n.transform.position.x,2.3);near(n.transform.position.y,-0.4);
-  assert.equal(n.behaviors.drift,d);assert.deepEqual(d,{kind:'drift',vx:23,vy:-4});
+  update(w,0.1);near(n.transform.position.x,2.3);near((-n.transform.position.z),-0.4);
+  assert.equal(n.behaviors.drift,d);assert.deepEqual(d,{kind:'drift',vx:23,vy:0,vz:-(-4)});
 });
 for(const varying of [false,true])test('rule target drives under speed and acceleration caps '+varying,()=>{
-  const {w,n}=fixture();fire(w,n,leaf({x:72,y:96}));let velocity={vx:0,vy:0},travel=0;
+  const {w,n}=fixture();fire(w,n,leaf({x:72,y:0,z:-(96)}));let velocity={vx:0,vy:0},travel=0;
   for(let i=0;i<1600;i++){
     const dt=varying?[1/240,1/30,1/90,1/60][i%4]:1/60;
     update(w,dt);const d=n.behaviors.drift,p=n.transform.position;
-    assert.ok(Math.hypot(d.vx,d.vy)<=120+1e-8);
-    assert.ok(Math.hypot(d.vx-velocity.vx,d.vy-velocity.vy)<=360*dt+1e-8);
-    const along=(p.x*72+p.y*96)/120;assert.ok(along>=travel-1e-8&&along<=120+1e-7);
-    travel=along;velocity={vx:d.vx,vy:d.vy};
+    assert.ok(Math.hypot(d.vx,(-d.vz))<=120+1e-8);
+    assert.ok(Math.hypot(d.vx-velocity.vx,(-d.vz)-velocity.vy)<=360*dt+1e-8);
+    const along=(p.x*72+(-p.z)*96)/120;assert.ok(along>=travel-1e-8&&along<=120+1e-7);
+    travel=along;velocity={vx:d.vx,vy:(-d.vz)};
   }
-  near(n.transform.position.x,72);near(n.transform.position.y,96);
-  near(n.behaviors.drift.vx,0);near(n.behaviors.drift.vy,0);
+  near(n.transform.position.x,72);near((-n.transform.position.z),96);
+  near(n.behaviors.drift.vx,0);near((-n.behaviors.drift.vz),0);
 });
 test('effects wait for the next movement pass and other node servos stay untouched',()=>{
   const {w,n}=fixture();const other=new Node('Other');other.id='other';w.addChild(other);
-  other.behaviors={physics:copyBehavior({kind:'physics',positionServo:{enabled:false,target:{x:4,y:5}}})};
+  other.behaviors={physics:copyBehavior({kind:'physics',positionServo:{enabled:false,target:{x:4,y:0,z:-(5)}}})};
   const before=JSON.stringify(other.behaviors);update(w,0.1);fire(w,n);
   near(n.transform.position.x,0);assert.equal(n.behaviors.drift,undefined);
   update(w,0.1);assert.ok(n.transform.position.x>0);assert.equal(JSON.stringify(other.behaviors),before);
@@ -83,10 +83,10 @@ test('immovable retarget firings defer exclusively to servo once per live body w
   assert.deepEqual(messages,['Position servo: immovable node is a no-op.']);near(n.transform.position.x,0);
 });
 for(const bad of [NaN,Infinity,-Infinity,'4',undefined])test('finite target validation rejects '+String(bad),()=>{
-  for(const axis of ['x','y']){
-    const target={x:1,y:2,[axis]:bad};
-    assert.throws(()=>leaf(target),/Position servo target requires finite X and Y/);
-    assert.throws(()=>copyServoTargetAction({kind:'setServoTarget',target}),/finite X and Y/);
+  for(const axis of ['x','y','z']){
+    const target={x:1,y:0,z:-2,[axis]:bad};
+    assert.throws(()=>leaf(target),/Position servo target requires finite X, Y and Z/);
+    assert.throws(()=>copyServoTargetAction({kind:'setServoTarget',target}),/finite X, Y and Z/);
     const s=createEditorState(),n=s.addNode('rect');assert.equal(s.addRule(n,rule({kind:'setServoTarget',target})),false);
     const p=serializeScene(s.root);p.world.children[0].rules=[rule({kind:'setServoTarget',target})];
     assert.throws(()=>validateProject(p));
@@ -94,41 +94,41 @@ for(const bad of [NaN,Infinity,-Infinity,'4',undefined])test('finite target vali
 });
 test('invalid on rejects atomically and coordinate objects are detached',()=>{
   const {n}=fixture();for(const on of [null,1,'on'])assert.throws(()=>setNodeServoTarget(n,{...leaf(),on}),/optional boolean on/);
-  assert.equal(n.behaviors.physics.positionServo,undefined);const target={x:3,y:4},a=leaf(target);target.x=90;assert.equal(a.target.x,3);
+  assert.equal(n.behaviors.physics.positionServo,undefined);const target={x:3,y:0,z:-(4)},a=leaf(target);target.x=90;assert.equal(a.target.x,3);
   setNodeServoTarget(n,a);a.target.x=88;assert.equal(n.behaviors.physics.positionServo.target.x,3);
 });
 test('capture spawn and project round trips carry detached servo actions as plain data',()=>{
   const s=createEditorState(),n=s.addNode('rect');s.attachBehavior(n,{kind:'physics',gravityScale:0});
-  assert.equal(s.addRule(n,rule(leaf({x:700,y:300}))),true);
+  assert.equal(s.addRule(n,rule(leaf({x:700,y:0,z:-(300)}))),true);
   const saved=serializeScene(s.root);assert.deepEqual(serializeScene(deserializeScene(saved,name=>new Node(name))),saved);
   const recipe=s.makeSpawnAction(n,{atOwner:true});n.rules[0].then.target.x=999;
   assert.equal(recipe.template.rules[0].then.target.x,700);
   const owner=new Node('Launcher'),w=new Node('World');owner.id='launcher';w.addChild(owner);
   owner.rules=[{id:'birth',when:{kind:'worldStart'},then:recipe}];runRules(w,[],true);
   const born=w.children[1];assert.ok(born);assert.equal(born.rules[0].then.target.x,700);
-  runRules(w,[],false,press);assert.deepEqual(born.behaviors.physics.positionServo.target,{x:700,y:300});
+  runRules(w,[],false,press);assert.deepEqual(born.behaviors.physics.positionServo.target,{x:700,y:0,z:-(300)});
   assert.notEqual(born.rules[0].then.target,recipe.template.rules[0].then.target);
   update(w,1/60);assert.ok(born.transform.position.x>0);
   assert.equal(JSON.parse(JSON.stringify(snapshotNode(born))).rules[0].then.kind,'setServoTarget');
 });
 test('sequences and presets retain actor scope and ordered last writer wins',()=>{
-  const {w,n}=fixture();putSequencePreset(w,{id:'marks',name:'Marks',actions:[leaf({x:4,y:5}),leaf({x:8,y:9},{on:false})]});
+  const {w,n}=fixture();putSequencePreset(w,{id:'marks',name:'Marks',actions:[leaf({x:4,y:0,z:-(5)}),leaf({x:8,y:0,z:-(9)},{on:false})]});
   fire(w,n,{kind:'runPreset',presetId:'marks',target:{kind:'name',value:'Missing'}});
-  assert.deepEqual(n.behaviors.physics.positionServo.target,{x:8,y:9});assert.equal(n.behaviors.physics.positionServo.enabled,false);
-  fire(w,n,{kind:'sequence',actions:[leaf({x:10,y:11},{on:true}),leaf({x:12,y:13})]});
-  assert.deepEqual(n.behaviors.physics.positionServo.target,{x:12,y:13});assert.equal(n.behaviors.physics.positionServo.enabled,true);
+  assert.deepEqual(n.behaviors.physics.positionServo.target,{x:8,y:0,z:-(9)});assert.equal(n.behaviors.physics.positionServo.enabled,false);
+  fire(w,n,{kind:'sequence',actions:[leaf({x:10,y:0,z:-(11)},{on:true}),leaf({x:12,y:0,z:-(13)})]});
+  assert.deepEqual(n.behaviors.physics.positionServo.target,{x:12,y:0,z:-(13)});assert.equal(n.behaviors.physics.positionServo.enabled,true);
 });
 test('fixed and varying replay and resumed snapshots are deterministic',()=>{
   function trace(){const {w,n}=fixture();const out=[];for(let i=0;i<120;i++){
-    if(i%30===0)fire(w,n,leaf({x:i+60,y:30}));update(w,[1/60,1/30,1/120][i%3]);
-    out.push([n.transform.position.x,n.transform.position.y,n.behaviors.drift.vx,n.behaviors.drift.vy]);
+    if(i%30===0)fire(w,n,leaf({x:i+60,y:0,z:-(30)}));update(w,[1/60,1/30,1/120][i%3]);
+    out.push([n.transform.position.x,(-n.transform.position.z),n.behaviors.drift.vx,(-n.behaviors.drift.vz)]);
   }return out;}
   assert.deepEqual(trace(),trace());const {w,n}=fixture();fire(w,n);for(let i=0;i<25;i++)update(w,1/60);
   const saved=serializeScene(w),copy=deserializeScene(saved,name=>new Node(name));
   for(let i=0;i<100;i++){update(w,1/60);update(copy,1/60);}assert.deepEqual(serializeScene(copy),serializeScene(w));
 });
 test('unused action support leaves legacy projects bit identical without hidden fields',()=>{
-  const {w,n}=fixture();n.behaviors.drift={kind:'drift',vx:12,vy:0};
+  const {w,n}=fixture();n.behaviors.drift={kind:'drift',vx:12,vy:0,vz:-(0)};
   const saved=serializeScene(w),copy=deserializeScene(saved,name=>new Node(name));
   assert.deepEqual(serializeScene(copy),saved);assert.equal(JSON.stringify(saved).includes('positionServo'),false);
   for(let i=0;i<60;i++){update(w,1/60);runRules(w,[],i===0);update(copy,1/60);}
@@ -146,7 +146,7 @@ import { collectTouches } from '../src/systems/collision.js';
 import { createEditorUI } from '../editor/js/editor-ui.js';
 const tuneBuilders=[setServoSpeedAction,setServoStrengthAction];
 function tunedFixture(enabled=true) {
-  return fixture({enabled,target:{x:1000000,y:0},speed:10,strength:1000000});
+  return fixture({enabled,target:{x:1000000,y:0,z:-(0)},speed:10,strength:1000000});
 }
 for(const dt of [.1,1/60,1/37])test('speed rule changes far-mark closure from 10 to 40 units per second dt='+dt,()=>{
   const {w,n}=tunedFixture();update(w,dt);near(n.transform.position.x,10*dt);
@@ -157,7 +157,7 @@ for(const dt of [.1,1/60,1/37])test('speed rule changes far-mark closure from 10
 });
 for(const varying of [false,true])test('strength rule changes pull against 100 units per second squared load '+varying,()=>{
   for(const strength of [20,200]){
-    const {w,n}=tunedFixture();w.gravity={x:-100,y:0};n.behaviors.physics.gravityScale=1;
+    const {w,n}=tunedFixture();w.gravity={x:-100,y:0,z:-(0)};n.behaviors.physics.gravityScale=1;
     fire(w,n,{kind:'sequence',actions:[setServoSpeedAction(1000),setServoStrengthAction(strength)]});
     let expectedV=0,expectedX=0;
     for(let i=0;i<6;i++){
@@ -211,9 +211,9 @@ test('later rules observe earlier tuning writes in the same pass on the exact ac
   const servo=n.behaviors.physics.positionServo,seen=[];let strength=servo.strength;
   Object.defineProperty(servo,'strength',{enumerable:true,configurable:true,get:()=>strength,set:v=>{seen.push(servo.speed);strength=v;}});
   n.rules=[rule(setServoSpeedAction(33)),{...rule(setServoStrengthAction(99)),id:'second'},
-    {...rule(leaf({x:222,y:0})),id:'third'}];runRules(w,[],false,press);
+    {...rule(leaf({x:222,y:0,z:-(0)})),id:'third'}];runRules(w,[],false,press);
   assert.deepEqual(seen,[33]);assert.equal(servo.speed,33);assert.equal(servo.strength,99);
-  assert.deepEqual(servo.target,{x:222,y:0});assert.equal(other.behaviors.physics.positionServo.speed,10);
+  assert.deepEqual(servo.target,{x:222,y:0,z:-(0)});assert.equal(other.behaviors.physics.positionServo.speed,10);
 });
 test('tuning never wakes alone including next pass, active servo prevents sleep, retarget wakes',()=>{
   const {w,n}=tunedFixture(false);n.behaviors.physics.sleep=true;
@@ -221,7 +221,7 @@ test('tuning never wakes alone including next pass, active servo prevents sleep,
   assert.equal(readSleepState(n).asleep,true);
   fire(w,n,{kind:'sequence',actions:[setServoSpeedAction(20),setServoStrengthAction(90)]});
   assert.equal(readSleepState(n).asleep,true);for(let i=0;i<12;i++){step();assert.equal(readSleepState(n).asleep,true);}
-  fire(w,n,leaf({x:0,y:0},{on:true}));assert.equal(readSleepState(n).asleep,false);
+  fire(w,n,leaf({x:0,y:0,z:-(0)},{on:true}));assert.equal(readSleepState(n).asleep,false);
   for(let i=0;i<12;i++){step();assert.equal(readSleepState(n).asleep,false);}
 });
 for(const build of tuneBuilders)test('tuning persistence matches target: detached Play discarded, explicit live snapshot retained '+build.name,()=>{
@@ -232,7 +232,7 @@ for(const build of tuneBuilders)test('tuning persistence matches target: detache
   const resumed=deserializeScene(serializeScene(play),name=>new Node(name));
   assert.equal(resumed.children[0].behaviors.physics.positionServo[key],27);
   const secondPlay=deserializeScene(original,name=>new Node(name));assert.equal(secondPlay.children[0].behaviors.physics.positionServo[key],n.behaviors.physics.positionServo[key]);
-  const targetPlay=deserializeScene(authored,name=>new Node(name));fire(targetPlay,targetPlay.children[0],leaf({x:27,y:0}));
+  const targetPlay=deserializeScene(authored,name=>new Node(name));fire(targetPlay,targetPlay.children[0],leaf({x:27,y:0,z:-(0)}));
   assert.equal(deserializeScene(serializeScene(targetPlay),name=>new Node(name)).children[0].behaviors.physics.positionServo.target.x,27);
   assert.deepEqual(serializeScene(w),original);
 });
@@ -247,7 +247,7 @@ for(const schedule of [[1/60],[.01,.03,.02,1/90]])test('tuning replay and serial
   assert.deepEqual(serializeScene(w),serializeScene(copy));
 });
 test('tuning actions roundtrip through presets and capture without adding recipe fields',()=>{
-  const s=createEditorState(),n=s.addNode('rect');s.attachBehavior(n,{kind:'physics',positionServo:{enabled:false,target:{x:0,y:0},speed:10,strength:20}});
+  const s=createEditorState(),n=s.addNode('rect');s.attachBehavior(n,{kind:'physics',positionServo:{enabled:false,target:{x:0,y:0,z:-(0)},speed:10,strength:20}});
   const actions=[setServoSpeedAction(30),setServoStrengthAction(),setServoStrengthAction(90)];
   assert.equal(s.addRule(n,rule({kind:'sequence',actions})),true);putSequencePreset(s.root,{id:'tune',name:'Tune',actions});
   const saved=serializeScene(s.root);assert.deepEqual(serializeScene(deserializeScene(saved,name=>new Node(name))),saved);
@@ -317,7 +317,7 @@ function uiFixture(view = { x: 0, y: 0, zoom: 1 }, errors = []) {
 
 /** Exercise the real picker, Leave selector and numeric handlers, not copied UI logic. */
 for(const [kind,build,key] of [['setServoSpeed',setServoSpeedAction,'speed'],['setServoStrength',setServoStrengthAction,'strength']])test('mounted Rules panel and code agree '+kind,()=>{
-  const f=uiFixture(),n=f.activate('rect');f.state.attachBehavior(n,{kind:'physics',positionServo:{enabled:true,target:{x:1000000,y:0},speed:10,strength:1000000}});
+  const f=uiFixture(),n=f.activate('rect');f.state.attachBehavior(n,{kind:'physics',positionServo:{enabled:true,target:{x:1000000,y:0,z:-(0)},speed:10,strength:1000000}});
   f.state.addRule(n,rule(leaf()));f.api.refresh();
   const all=()=>f.doc.querySelector('#inspector').all();
   const select=label=>all().find(e=>e.tagName==='label' && e.textContent.startsWith(label))?.children.find(e=>e.tagName==='select');
@@ -337,23 +337,23 @@ for(const [kind,build,key] of [['setServoSpeed',setServoSpeedAction,'speed'],['s
 /** Real Physics and Rules anchor selectors share builders and retain each other. */
 test('mounted servo anchor selectors match code across space on and Leave edits',()=>{
   const f=uiFixture(),n=f.activate('rect');
-  f.state.attachBehavior(n,{kind:'physics',positionServo:{enabled:true,target:{x:3,y:4},targetSpace:'local'}});
-  f.state.addRule(n,rule(leaf({x:3,y:4},{targetSpace:'local',on:false})));f.api.refresh();
+  f.state.attachBehavior(n,{kind:'physics',positionServo:{enabled:true,target:{x:3,y:0,z:-(4)},targetSpace:'local'}});
+  f.state.addRule(n,rule(leaf({x:3,y:0,z:-(4)},{targetSpace:'local',on:false})));f.api.refresh();
   const all=()=>f.doc.querySelector('#inspector').all();
   const select=label=>all().find(e=>e.tagName==='label' && e.textContent.startsWith(label))?.children.find(e=>e.tagName==='select');
   let picker=select('Servo target anchor');assert.ok(picker);picker.value='com';picker.onchange();
   assert.equal(n.behaviors.physics.positionServo.targetAnchor,'com');
   assert.equal(n.behaviors.physics.positionServo.targetSpace,'local');
   picker=select('Servo action target anchor');assert.ok(picker);picker.value='com';picker.onchange();
-  assert.deepEqual(n.rules[0].then,leaf({x:3,y:4},{targetSpace:'local',on:false,targetAnchor:'com'}));
+  assert.deepEqual(n.rules[0].then,leaf({x:3,y:0,z:-(4)},{targetSpace:'local',on:false,targetAnchor:'com'}));
   picker=select('Servo action target space');picker.value='world';picker.onchange();
   assert.equal(n.rules[0].then.targetAnchor,'com');
   picker=select('Servo on');picker.value='on';picker.onchange();
-  assert.deepEqual(n.rules[0].then,leaf({x:3,y:4},{targetSpace:'world',on:true,targetAnchor:'com'}));
+  assert.deepEqual(n.rules[0].then,leaf({x:3,y:0,z:-(4)},{targetSpace:'world',on:true,targetAnchor:'com'}));
   const input=all().filter(e=>e.tagName==='label' && e.textContent==='Servo target X world').at(-1)?.children.find(e=>e.tagName==='input');
   assert.ok(input);input.value='17';input.oninput();assert.equal(n.rules[0].then.targetAnchor,'com');
   picker=select('Servo action target anchor');picker.value='unchanged';picker.onchange();
-  assert.deepEqual(n.rules[0].then,leaf({x:17,y:4},{targetSpace:'world',on:true}));
+  assert.deepEqual(n.rules[0].then,leaf({x:17,y:0,z:-(4)},{targetSpace:'world',on:true}));
   picker=select('Servo action target anchor');picker.value='origin';picker.onchange();
   assert.equal(n.rules[0].then.targetAnchor,'origin');
 });
