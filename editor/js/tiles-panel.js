@@ -44,7 +44,7 @@ export function createTileStroke(state,node,layer,tool,index,hooks={}) {
  */
 export function mountTiles(doc,state,{active,refresh,report,signal,view,beginGesture,endGesture}) {
   const host=doc.querySelector('#dock-tiles'),canvas=doc.querySelector('#viewport');
-  let selected=null,layerName='',tool='brush',chosen=0,page=0,stroke=null,pointer=null,hover=null;
+  let selected=null,layerName='',tool='brush',chosen=0,page=0,stroke=null,strokeNode=null,pointer=null,hover=null;
   const el=(tag,text,parent=host)=>{const e=doc.createElement(tag);if(text!==undefined)e.textContent=text;parent.append(e);return e;};
   const attempt=fn=>{if(!active())return;try{fn();}catch(error){report(error.message);render();}};
   const button=(text,fn,parent=host)=>{const b=el('button',text,parent);b.type='button';b.onclick=()=>attempt(fn);return b;};
@@ -68,9 +68,13 @@ export function mountTiles(doc,state,{active,refresh,report,signal,view,beginGes
     // then use that identical matrix for picking, grid and hover rendering.
     return found && projectWorldTransform(found,view.pitch ?? 0);
   }
-  function point(event) {
-    const node=map(),m=node && matrix(node);if(!m)return null;
-    const r=canvas.getBoundingClientRect(),x=((event.clientX-r.left)*canvas.width/r.width-view.x)/view.zoom,y=((event.clientY-r.top)*canvas.height/r.height-view.y)/view.zoom;
+  function point(event,node=strokeNode??map()) {
+    const m=node && matrix(node);if(!m)return null;
+    const r=canvas.getBoundingClientRect();
+    // An absent viewport inverse cannot supply a guessed tile coordinate.
+    if(![r.width,r.height,view.zoom].every(v=>Number.isFinite(v)&&v>0)
+      || ![view.x,view.y,event.clientX,event.clientY].every(Number.isFinite))return null;
+    const x=((event.clientX-r.left)*canvas.width/r.width-view.x)/view.zoom,y=((event.clientY-r.top)*canvas.height/r.height-view.y)/view.zoom;
     return tileCellAt(node,m,x,y);
   }
   function change(fn) {
@@ -134,12 +138,14 @@ export function mountTiles(doc,state,{active,refresh,report,signal,view,beginGes
     const p=point(event);if(!p){report('No paint: pointer is outside the map or its transform is collapsed.');return;}
     if(tool==='eyedropper'){const value=paintTiles(map(),layerName,tool,p.x,p.y,chosen);if(value>=0)chosen=value;render();return;}
     pointer=event.pointerId;canvas.setPointerCapture(pointer);
-    stroke=createTileStroke(state,map(),layerName,tool,chosen,{beginGesture,endGesture});stroke.begin(p);
+    // Keep the inverse on the same node as the stroke, even if selection changes.
+    strokeNode=map();stroke=createTileStroke(state,strokeNode,layerName,tool,chosen,{beginGesture,endGesture});stroke.begin(p);
   },{capture:true});
   on(doc,'pointermove',event=>{if(!armed()&&!stroke)return;hover=point(event);if(stroke&&event.pointerId===pointer){event.preventDefault();event.stopImmediatePropagation();stroke.move(hover);}},{capture:true});
-  const finish=event=>{if(!stroke||event.pointerId!==pointer)return;event.preventDefault();event.stopImmediatePropagation();stroke.end(point(event)??undefined);stroke=null;pointer=null;refresh();};
+  const finish=event=>{if(!stroke||event.pointerId!==pointer)return;event.preventDefault();event.stopImmediatePropagation();stroke.end(point(event)??undefined);stroke=null;strokeNode=null;pointer=null;refresh();};
   on(doc,'pointerup',finish,{capture:true});on(doc,'pointercancel',finish,{capture:true});
-  on(globalThis,'blur',()=>{if(stroke){stroke.end();stroke=null;pointer=null;}});
+  on(canvas,'lostpointercapture',finish);
+  on(globalThis,'blur',()=>{if(stroke){stroke.end();stroke=null;strokeNode=null;pointer=null;}});
   render();
   return {draw(ctx){
     if(selected!==map()&&!stroke)render();if(!armed())return;
