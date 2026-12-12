@@ -1,3 +1,4 @@
+import { stringifyProjectData } from './project-json.js';
 import { getVariable, variableType, interpolateText } from './variables.js';
 
 /**
@@ -16,7 +17,7 @@ export const ANCHORS = Object.freeze(['top-left','top-center','top-right','cente
 export const TEXT_ACTIONS = Object.freeze(['setText','setTextColor','showUI','hideUI']);
 const color = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
 const finite = value => typeof value === 'number' && Number.isFinite(value);
-const clone = value => JSON.parse(JSON.stringify(value));
+const clone = value => JSON.parse(stringifyProjectData(value));
 
 /** Normalize all inspector-settable text fields, rejecting invalid edits atomically.
  * template/fontSize remain compatible with earlier text shapes and string tokens.
