@@ -139,8 +139,8 @@ test('sensors and bodies without authored floors never emit floor landing rules'
   }
 });
 
-test('standing contact with zero speed is grounded but never a falling event',()=>{
-  const {world,body}=scene();createVariable(world,'seen',0);
+test('created floor contact under gravity is grounded but never a falling event',()=>{
+  const {world,body}=scene();world.gravity={x:0,y:0,z:-10};createVariable(world,'seen',0);
   body.rules=[rule('land','landed',{kind:'changeVariable',variable:'seen',value:1})];
   runRules(world,[],true);for(let i=0;i<20;i++)tick(world);
   assert.equal(readZState(body).grounded,true);assert.equal(getVariable(world,'seen'),0);
