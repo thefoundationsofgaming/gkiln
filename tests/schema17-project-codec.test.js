@@ -91,7 +91,7 @@ test('whole-envelope preparation coordinates old gravity camera clips joints and
   p.camera={enabled:true,followTarget:'old',smoothingX:1,smoothingY:2,offsetX:-0,offsetY:0,zoom:1,
     bounds:{minY:-4,maxY:7},shake:{strength:0,duration:0,seed:1}};
   p.clips=[{name:'rise',loop:false,tracks:[{property:'y',keys:[{time:0,value:0,easing:'linear'},{time:1,value:-3,easing:'linear'}]}]}];
-  p.joints=[{id:'j',kind:'DISTANCE',a:{nodeId:'old',x:-0,y:0},b:{x:5,y:6},length:4}];
+  p.joints=[{name:'j',kind:'RIGID',a:{nodeId:'old',x:-0,y:0},b:{x:5,y:6},distance:4}];
   p.sequencePresets=[{id:'unused',name:'Unused',actions:[{kind:'spawn',template:node('birth'),y:0}]}];
   const before=structuredClone(p),out=prepareZUpAuthoredProject(freeze(p)),q=out.payload;
   assert.equal(out.sourceSchemaVersion,17);assert.equal(Object.hasOwn(q,'schemaVersion'),false);
