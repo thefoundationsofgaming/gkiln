@@ -764,3 +764,78 @@ test('Chromium camera controls XYZ shortcut and zoom '+pitch,{timeout:120000},as
     assert.equal(after.zoom,1);assert.equal(after.pitch,pitch);assert.equal(after.text,before);
   });
 });
+
+/** Native inherited shear and finite-authored overflow exercise group admission.
+ * This fixture mounts the production UI with an explicit view, not a second
+ * editor entry point or an alternate transform implementation.
+ */
+for(const tool of ['rotate','scale']) for(const pitch of [0,.4,-.6]) for(const mode of ['shear','overflow'])
+test('Chromium mounted inherited shear or overflow '+JSON.stringify({tool,pitch,mode}),{timeout:120000},async()=>{
+  const collapsed=mode==='overflow';
+  await withBrowser(async session=>{
+    const prepared=await session.browser.evaluate('(async()=>{const pitch='+pitch+',collapsed='+collapsed+',tool='+JSON.stringify(tool)+';'+String.raw`
+      const {createEditorState}=await import('/editor/js/editor-state.js');
+      const {createEditorUI}=await import('/editor/js/editor-ui.js');
+      const {serializeScene,deserializeScene}=await import('/editor/js/project.js');
+      const {Node}=await import('/src/node.js');
+      const {stringifyProjectData}=await import('/src/project-json.js');
+      const {composeWorldTransform,projectWorldTransform,worldTransformAffine}=await import('/src/transform.js');
+      const {groupCenter,transformGroup,worldEntries}=await import('/editor/js/workspace-tools.js');
+      const frame=document.createElement('iframe');
+      frame.style.cssText='position:fixed;left:0;top:0;width:1000px;height:780px;border:0;z-index:99999';
+      const loaded=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
+      frame.srcdoc='<!doctype html><html><body style="margin:0"><div class="toolbar"><button data-tool="select">Select</button><button data-tool="move">Move</button><button data-tool="rotate">Rotate</button><button data-tool="scale">Scale</button></div><canvas id="viewport" width="806" height="606" style="display:block;width:806px;height:606px"></canvas><ul id="tree"></ul><div id="inspector"></div><div id="palette"></div><div id="tool-status"></div><div id="help"></div><div id="asset-list"></div></body></html>';
+      document.body.append(frame);await loaded;const doc=frame.contentDocument;
+      globalThis.gestureBegins=0;const state=createEditorState(),view={x:0,y:0,zoom:1,pitch},errors=[];
+      state.root.id='tilted-root';state.setEditorSettings({snapEnabled:false,nodeSnapThreshold:0});
+      const a=state.addNode('rect',{x:120,y:100}),parent=state.addNode('rect',{x:400,y:300}),b=state.addNode('rect',{x:20,y:10},parent);
+      a.id='tilted-a';parent.id='tilted-parent';b.id='tilted-b';
+      a.transform.position.y=-0;b.transform.position.y=17;parent.transform.rotation.y=.4;parent.transform.scale={x:collapsed?1e308:1.7,y:1,z:.6};b.transform.rotation.y=-.3;b.transform.scale={x:collapsed?1e308:-.8,y:1,z:1.2};
+      const trace=[];const move=state.moveNode.bind(state);
+      state.moveNode=(node,point,placement)=>{const result=move(node,point,placement);trace.push({id:node.id,point:{...point},result,position:{...node.transform.position}});return result;};
+      const events=[];for(const type of ['pointerdown','pointermove','pointerup','gotpointercapture','lostpointercapture'])doc.addEventListener(type,event=>events.push({type,x:event.clientX,y:event.clientY,id:event.pointerId,buttons:event.buttons,target:event.target.id,point:{x:(event.clientX-doc.querySelector('#viewport').getBoundingClientRect().left)*806/doc.querySelector('#viewport').getBoundingClientRect().width,y:(event.clientY-doc.querySelector('#viewport').getBoundingClientRect().top)*606/doc.querySelector('#viewport').getBoundingClientRect().height}}),true);
+      state.selectNodes([a,b]);const api=createEditorUI(doc,state,{view,error:message=>errors.push(message),beginGesture:()=>globalThis.gestureBegins++});
+      const rootWorld=composeWorldTransform([1,0,0,1,0,0],state.root.transform);
+      const parentWorld=composeWorldTransform(rootWorld,parent.transform);
+      const row=(node,pw)=>{
+        const world=composeWorldTransform(pw,node.transform),depth=worldTransformAffine(world)[7];
+        const matrix=values=>Object.fromEntries(['a','b','c','d','e','f'].map((k,i)=>[k,values[i]]));
+        const p=matrix(projectWorldTransform(pw,pitch));
+        if(pitch!==0)p.f=Math.sin(pitch)*depth-Math.cos(pitch)*worldTransformAffine(pw)[11];
+        return {node,matrix:matrix(projectWorldTransform(world,pitch)),parent:p,rotation:node.transform.rotation.y,scale:{...node.transform.scale}};
+      };
+      const projected=row(a,rootWorld);const poses=worldEntries(state.root).filter(entry=>entry.node===a||entry.node===b).map(entry=>({...entry,rotation:entry.node.transform.rotation.y,scale:{...entry.node.transform.scale}})),pivot=groupCenter(poses);
+      const before=stringifyProjectData(serializeScene(state.root));
+      const clone=deserializeScene(JSON.parse(before),name=>new Node(name));
+      const copies=new Map();function visit(n){copies.set(n.id,n);n.children.forEach(visit);}visit(clone);
+      const probe=createEditorState();Object.assign(probe.root,clone);
+      const accepted=transformGroup(probe,poses.map(p=>({...p,node:copies.get(p.node.id)})),pivot,{angle:tool==='rotate'?.2:0,factor:tool==='scale'?1.1:1,rotationGesture:tool==='rotate'});
+      const expected=stringifyProjectData(serializeScene(probe.root));
+      doc.querySelector('[data-tool='+tool+']').click();
+      const box=doc.querySelector('#viewport').getBoundingClientRect(),outer=frame.getBoundingClientRect();
+      globalThis.mountedPlane={state,errors,events,trace,frame,api,before,expected,accepted,stringifyProjectData,serializeScene,expectedFor(down,up){const canonical=p=>({x:p.x,y:pitch===0?p.y:(p.y-Math.sin(pitch)*worldTransformAffine(composeWorldTransform(rootWorld,a.transform))[7])/Math.cos(pitch)}),start=canonical(down),end=canonical(up);const change=tool==='rotate'?{angle:Math.atan2(end.y-pivot.y,end.x-pivot.x)-Math.atan2(start.y-pivot.y,start.x-pivot.x),rotationGesture:true}:{factor:Math.max(.01,Math.hypot(end.x-pivot.x,end.y-pivot.y)/Math.hypot(start.x-pivot.x,start.y-pivot.y))};transformGroup(probe,poses.map(p=>({...p,node:copies.get(p.node.id)})),pivot,change);return stringifyProjectData(serializeScene(probe.root));}};
+      // Let Chromium publish the new iframe's compositor hit-test surface.
+      await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
+      return {x:outer.left+box.left+projected.matrix.e+10,y:outer.top+box.top+projected.matrix.f+10,before,expected,accepted};
+    })()`);
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:prepared.x,y:prepared.y});
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mousePressed',x:prepared.x,y:prepared.y,button:'left',buttons:1,clickCount:1});
+    assert.equal(await session.browser.evaluate('globalThis.gestureBegins===1'),true,'Trusted pointerdown reached the new mounted canvas');
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:prepared.x+13,y:prepared.y+7,button:'left',buttons:1});
+    await session.browser.evaluate('new Promise(requestAnimationFrame)');
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:prepared.x+13,y:prepared.y+7,button:'left',buttons:0,clickCount:1});
+    const result=await session.browser.evaluate(String.raw`(()=>{
+      const f=mountedPlane,nodes=f.state.root.children;
+      const down=f.events.find(e=>e.type==='pointerdown'),up=f.events.findLast(e=>e.type==='pointermove'&&e.buttons===1);
+      if(!down||!up)throw new Error('Missing native delivered samples');
+      return {text:f.stringifyProjectData(f.serializeScene(f.state.root)),expected:f.expectedFor(down.point,up.point),errors:f.errors,events:f.events,trace:f.trace,
+        signedDepth:Object.is(nodes[0].transform.position.y,-0)&&nodes[1].children[0].transform.position.y===17};
+    })()`);
+    assert.equal(prepared.accepted,!collapsed);
+    assert.equal(result.text,result.expected,'Native gesture evidence '+JSON.stringify({events:result.events,trace:result.trace,errors:result.errors}));
+    assert.equal(result.signedDepth,true);
+    if(collapsed){assert.equal(result.text,prepared.before);assert.deepEqual(result.errors,['Cannot transform a selection through a collapsed or nonfinite plane.']);}
+    else {assert.notEqual(result.text,prepared.before);assert.deepEqual(result.errors,[]);}
+  });
+});
+
