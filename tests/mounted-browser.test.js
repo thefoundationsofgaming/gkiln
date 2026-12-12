@@ -1927,8 +1927,8 @@ for (const pitch of [0,.4,-.6]) test('detached late camera removal mixed zoom re
       state.attachBehavior(body,{kind:'drift',vx:7,vy:3,vz:-11});
       state.setCameraConfig({enabled:true,followTarget:body.id,pitch,smoothingX:.2,smoothingY:.3,smoothingZ:.4,offsetY:-0,offsetZ:-0,shake:{strength:8,duration:.3,seed:17}});
       state.addRule(body,{id:'detached-retire',when:{kind:'after',seconds:.75},then:{kind:'destroy'}});
-      state.addRule(state.root,{id:'detached-shake',when:{kind:'worldStart'},then:{kind:'cameraShake'}});
-      state.addRule(state.root,{id:'detached-zoom',when:{kind:'after',seconds:.9},then:{kind:'cameraZoomTo',zoom:2,duration:.4,easing:'easeOut'}});
+      if(!state.addRule(parent,{id:'detached-shake',when:{kind:'worldStart'},then:{kind:'cameraShake'}}))throw new Error('Detached shake rule not admitted');
+      if(!state.addRule(parent,{id:'detached-zoom',when:{kind:'after',seconds:.9},then:{kind:'cameraZoomTo',zoom:2,duration:.4,easing:'easeOut'}}))throw new Error('Detached zoom rule not admitted');
       const project=serializeScene(state.root,'Detached execution'),authored=stringifyProjectData(project);
       const reference=deserializeScene(project,name=>new Node(name));let keys=createKeyState();
       let popup;
@@ -1975,6 +1975,7 @@ for (const pitch of [0,.4,-.6]) test('detached late camera removal mixed zoom re
     assert.equal(result.admitted,true,'Structured clone retains exact signed graph');
     assert.equal(result.trace.length,121);assert.deepEqual(result.trace,result.expected);
     assert.notEqual(result.trace[120],result.trace[0],'The actual runtime advanced, not only its gate');
+    assert.equal(JSON.parse(result.trace[120]).camera.zoom,2,'The admitted authored zoom completes after target retirement');
     assert.equal(result.paused,true);assert.equal(result.rebased,true);assert.equal(result.stopped,true);
     assert.equal(result.detached,true,'The opener authored graph remains untouched');
   });
