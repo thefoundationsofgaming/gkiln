@@ -221,8 +221,8 @@ test('actual rule UI has typed literals, string-only comparison and number-only 
 /** Exercise the real checkbox through the same minimal document used by mount. */
 for (const kind of ['moveBy', 'moveTo']) test('actual queued ' + kind + ' checkbox preserves API parity and unchecks cleanly', () => {
   const v = visual();
-  const then = kind === 'moveBy' ? { kind, dx: 40, dy: 20, seconds: 2, easing: 'smooth' }
-    : { kind, x: 40, y: 20, seconds: 2, easing: 'smooth' };
+  const then = kind === 'moveBy' ? { kind, dx: 40, dz: -20, seconds: 2, easing: 'smooth' }
+    : { kind, x: 40, z: -20, seconds: 2, easing: 'smooth' };
   v.state.addRule(v.node, { id: 'queue', when: start, then });
   v.controls.refresh();
   const checkbox = () => v.doc.all().find(e => e.tag === 'label'
