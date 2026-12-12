@@ -4554,3 +4554,33 @@ broader workspace and cross-mount camera/input transitions are not certified.
 Production codec wiring, new-project ground and migration goldens stay closed
 until the coherent inventory is green together. Existing projects never get
 migration-authored ground. Main and the separate merge decision are untouched.
+
+## December 12, 2026: live inverse and pitched workspace boundaries
+
+Frozen group poses describe a requested world edit, not a lease on a parent
+inverse. Before any selected write, native Move, Rotate and Scale samples
+recheck every selected root against the live inherited parent plane. Finite
+authored values can compose to a nonfinite plane or an unrepresentable inverse.
+Both inverse basis vectors and every parent entry must remain representable.
+A refused sample changes no selected node, preserves independent signed support
+data and reports at most once per gesture. Capture loss retires ownership.
+The mounted transition matrix covers Rotate and Scale at three pitches with
+positive zero, negative zero, subnormal and finite-authored overflow parents.
+It is not certification of every changing-valid-parent composition.
+
+The actual main workspace shares the authored camera pitch across raster,
+selection overlays, tile overlays and inverse tools. It reads the current
+project at use time, so settings, Undo, Redo and model replacement cannot leave
+a second stale pitch. Editor pan and magnification remain transient session
+state. The pitched repeated tile matrix owns each stroke on its original layer
+through reorder, removal and grid resize, with distinct complete-graph history
+edges and actual browser-process restart. No alternate canvas runtime is added.
+
+Late main-camera follow-target destruction, mixed user zoom, later authored
+camera actions, seeded shake and canvas resize retain exact shared-pass parity
+through Pause, Stop and workspace history. These are bounded native acceptance
+traces, not migration before/after goldens. The frozen old-door arithmetic and
+canonical assertions stay intact. No production codec wiring, new-project
+ground, existing-project floor, compatibility runtime, dependency or merge is
+a consequence of these proofs. Migration remains separately gated on the
+coherent inventory and complete historical before/after trace contract.
