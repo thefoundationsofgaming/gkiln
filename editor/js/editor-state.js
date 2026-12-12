@@ -357,14 +357,14 @@ export function createEditorState() {
     shiftSelection({ x, y }, gesture = false) {
       if (![x, y].every(Number.isFinite)) return false;
       const moves = selectedRoots().map(({ node }) => {
-        const point = { x: node.transform.position.x + x, y: node.transform.position.y + y };
+        const point = { x: node.transform.position.x + x, y: -node.transform.position.z + y };
         return { node, point: gesture ? snapPosition(root, point) : point };
       });
       if (moves.some(({ point }) => ![point.x, point.y].every(Number.isFinite))) return false;
       let changed = false;
       for (const { node, point } of moves) {
-        changed ||= node.transform.position.x !== point.x || node.transform.position.y !== point.y;
-        Object.assign(node.transform.position, point);
+        changed ||= node.transform.position.x !== point.x || -node.transform.position.z !== point.y;
+        Object.assign(node.transform.position, { x: point.x, z: -point.y });
       }
       return changed;
     },
@@ -466,10 +466,12 @@ export function createEditorState() {
         const parent = source === root || contains(source) ? source : root;
         const node = cloneNode(data);
         const delta = offset(parent);
-        node.transform.position.x += delta.x;
-        node.transform.position.y += delta.y;
-        // Snap only the pasted root; preserve the captured subtree geometry.
-        Object.assign(node.transform.position, snapPosition(root, node.transform.position));
+        const point = { x: node.transform.position.x + delta.x,
+          y: -node.transform.position.z + delta.y };
+        // Quantize projected placement only. Captured native depth and the
+        // complete subtree stay unchanged by this root-only screen offset.
+        const snapped = snapPosition(root, point);
+        Object.assign(node.transform.position, { x: snapped.x, z: -snapped.y });
         parent.addChild(node);
         return node;
       });
