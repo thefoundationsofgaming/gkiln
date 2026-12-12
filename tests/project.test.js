@@ -1,3 +1,4 @@
+import { stringifyProjectData } from '../src/project-json.js';
 /** Exercise the project format with real engine nodes and no browser. */
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -291,4 +292,25 @@ test('legacy sound projects migrate all sounds as recipes', () => {
   const restored = deserializeScene(JSON.parse(JSON.stringify(project)), make);
   assert.deepEqual(restored.sounds, project.sounds.map(sound => ({ ...sound, kind: 'recipe' })));
   assert.equal(project.sounds[0].kind, undefined);
+});
+
+/** JSON number tokens retain native signs without treating strings as numbers. */
+test('project JSON preserves signed zeros and collision-shaped authored strings', () => {
+  const data={positive:0,negative:-0,values:[-0,0,1,-1],nested:{value:-0},
+    text:'\u0000gkiln-negative-zero',other:'\u0000gkiln-negative-zero:',
+    escaped:'"\\u0000gkiln-negative-zero"',ordinary:'-0'};
+  for(const space of [undefined,2,'  ']) {
+    const text=stringifyProjectData(data,space);
+    assert.deepEqual(JSON.parse(text),data);
+    assert.equal(text,stringifyProjectData(data,space));
+    assert.ok(Object.is(JSON.parse(text).negative,-0));
+    assert.ok(Object.is(JSON.parse(text).positive,0));
+  }
+});
+
+/** Ordinary data keeps platform JSON order, escaping and indentation exactly. */
+test('project JSON leaves ordinary payload formatting and input unchanged', () => {
+  const data=Object.freeze({name:'quoted "name"',array:[1,null,true,'line\ntext'],value:1.25});
+  for(const space of [undefined,2]) assert.equal(stringifyProjectData(data,space),JSON.stringify(data,null,space));
+  assert.equal(stringifyProjectData(undefined),undefined);
 });
