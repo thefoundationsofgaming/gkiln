@@ -205,20 +205,20 @@ function applyGravity(world,dt) {
     const physics = node.kind === 'text' || node.shape?.kind === 'text' ? null : node.behaviors?.physics;
     const scale = physics?.gravityScale ?? 1;
     const affine = worldTransformAffine(parent);
-    // The stored record boundary still uses the old chart. Transport once into
-    // the canonical solve, then return its local result at that same boundary.
-    // Removing this boundary belongs to the coordinated authored cutover.
+    // Authored acceleration and local velocity are both canonical XYZ.
+    // Solve once through the canonical parent, without an old-chart bridge.
     const local = solveZUpVector(affine,{
-      x:gravity.x*scale*dt, y:(gravity.z ?? 0)*scale*dt, z:-(gravity.y*scale*dt),
+      x:gravity.x*scale*dt, y:gravity.y*scale*dt, z:(gravity.z ?? 0)*scale*dt,
     });
     if (!isSleeping(node) && physics?.kind === 'physics' && scale
-        && (local.plane || (gravity.z && affine[5]))) {
+        && (local.plane || (gravity.y && affine[5]))) {
       const drift = node.behaviors.drift ?? { kind:'drift',vx:0,vy:0 };
       const vx = drift.vx+(local.plane?.x ?? 0);
-      const vy = drift.vy+(local.plane ? -local.plane.z : 0);
+      const dy = gravity.y && affine[5] ? local.depth : 0;
+      const vy = drift.vy + dy;
       // A collapsed independent subspace cannot accept an impulse. Absent or
       // zero depth acceleration must not materialize a velocity field.
-      const dz = gravity.z && affine[5] ? local.depth : 0;
+      const dz = local.plane?.z ?? 0;
       const vz = (drift.vz ?? 0) + dz;
       // Reject an unrepresentable impulse instead of poisoning future frames.
       if ([vx,vy,vz].every(Number.isFinite)) {
