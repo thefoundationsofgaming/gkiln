@@ -4,6 +4,7 @@
  * Keeping these pure copiers separate prevents new runtime XYZ requirements
  * from rejecting valid old saves. No live-state compatibility path exists.
  */
+import { EASINGS } from './animation.js';
 import { copySleep } from './sleep.js';
 import { copyActionTarget } from './systems/action-targets.js';
 
@@ -240,4 +241,46 @@ export function copyJoints(value) {
     return {...(j.name !== undefined && {name:j.name}),kind:j.kind,a,b,distance:j.distance,
       ...(j.kind === 'SPRING' && {stiffness,damping})};
   });
+}
+
+/** Frozen animation admission keeps old property rejection honest at transport. */
+const ANIMATION_PROPERTIES = Object.freeze(['x','y','rotation','scaleX','scaleY','frame','color']);
+const ANIMATION_ACTIONS = Object.freeze(['playAnimation','stopAnimation','tween']);
+const animationFinite = Number.isFinite;
+const animationHex = value => typeof value === 'string' && /^#[0-9a-f]{6}$/i.test(value);
+const animationValueOK = (property,value) => property === 'color' ? animationHex(value) : animationFinite(value) && (property !== 'frame' || Number.isInteger(value) && value >= 0);
+export function copyClips(data = []) {
+  if (!Array.isArray(data)) throw new TypeError('Invalid animation catalog.');
+  const names = new Set();
+  return data.map(clip => {
+    if (!clip || typeof clip.name !== 'string' || !clip.name.trim() || names.has(clip.name)
+        || typeof clip.loop !== 'boolean' || !Array.isArray(clip.tracks)) throw new TypeError('Invalid animation clip.');
+    names.add(clip.name);
+    const properties = new Set();
+    return { name:clip.name, loop:clip.loop, tracks:clip.tracks.map(track => {
+      if (!track || !ANIMATION_PROPERTIES.includes(track.property) || properties.has(track.property)
+          || !Array.isArray(track.keys)) throw new TypeError('Invalid animation track.');
+      properties.add(track.property);
+      let previous = -1;
+      return {property:track.property, keys:track.keys.map(key => {
+        if (!key || !animationFinite(key.time) || key.time < 0 || key.time <= previous
+            || !animationValueOK(track.property,key.value) || !Object.hasOwn(EASINGS,key.easing)) throw new TypeError('Invalid animation keyframe.');
+        previous = key.time;
+        return {time:key.time,value:key.value,easing:key.easing};
+      })};
+    })};
+  });
+}
+
+export function copyAnimationAction(action) {
+  if (!ANIMATION_ACTIONS.includes(action?.kind)) throw new TypeError('Invalid animation action.');
+  const {kind}=action;
+  if (kind === 'playAnimation') {
+    if (typeof action.clip !== 'string' || !action.clip.trim()) throw new TypeError('Expected a clip name.');
+    return {kind,clip:action.clip};
+  }
+  if (kind === 'stopAnimation') return {kind};
+  const {property,value,duration,easing='linear'}=action;
+  if (!ANIMATION_PROPERTIES.includes(property) || !animationValueOK(property,value) || !animationFinite(duration) || duration < 0 || !Object.hasOwn(EASINGS,easing)) throw new TypeError('Invalid tween.');
+  return {kind,property,value,duration,easing};
 }
