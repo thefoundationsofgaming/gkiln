@@ -14,6 +14,21 @@ import { playCameraView, composeWorldTransform } from './transform.js';
  * Shapes are centered: {kind:'rect', w, h, color} or {kind:'circle', r, color}.
  * @param {HTMLCanvasElement} canvas Drawing surface.
  * @returns {{draw:Function}} Draws a node and its children in insertion order.
+import { frameRect } from './animation.js';
+import { drawText, drawUI } from './text-ui.js';
+import { drawingSurface } from './drawing.js';
+import { interpolateText } from './variables.js';
+import { advanceCamera, cameraView, playCameraSession, readPlaySettings, updateCamera, runtimeCameraView } from './play-camera.js';
+import { playCameraView, composeWorldTransform, projectWorldTransform, worldTransformAffine } from './transform.js';
+
+/**
+ * gKILN walking skeleton, pre-canon. The founding scene model ruling
+ * may reshape or replace this module. Nothing here is canon.
+ * Build a Canvas 2D renderer using canvas pixels as coordinates.
+ * Text uses a centered single-line template resolved fresh on each draw.
+ * Shapes are centered: {kind:'rect', w, h, color} or {kind:'circle', r, color}.
+ * @param {HTMLCanvasElement} canvas Drawing surface.
+ * @returns {{draw:Function}} Draws a node and its children in insertion order.
  */
 export function createRenderer2D(canvas) {
   const ctx = canvas.getContext('2d');
@@ -21,14 +36,23 @@ export function createRenderer2D(canvas) {
 
   // Decoded browser objects are a render cache, never project data.
   const images = new Map();
-  function drawNode(node, assets, root, parent = [1, 0, 0, 1, 0, 0], zoom = 1, view) {
+  function drawNode(node, assets, root, parent = [1, 0, 0, 1, 0, 0], zoom = 1, view, single = false) {
     const shape = node.shape;
     // Save and restore so a node's local canvas state cannot leak to siblings.
     ctx.save();
     // Canvas postmultiplies these calls: vertices scale about local zero,
     // rotate around that same pivot, then translate into parent space.
     // Children inherit the composed transform; siblings start from the parent.
-    const world = composeWorldTransform(parent, node.transform, ctx);
+    const pitched = (view?.pitch ?? 0) !== 0;
+    const canonical = composeWorldTransform(parent, node.transform, pitched ? undefined : ctx);
+    const world = projectWorldTransform(canonical, view?.pitch ?? 0);
+    if (pitched) {
+      // Set the complete projected world matrix once. Projection does not
+      // commute with hierarchy composition, so never project each ancestor.
+      const z = view.zoom ?? 1;
+      ctx.setTransform(world[0]*z,world[1]*z,world[2]*z,world[3]*z,
+        world[4]*z+(view.x ?? 0),world[5]*z+(view.y ?? 0));
+    }
     const asset = assets.get(node.kind === 'tilemap' ? node.tilemap.assetId : node.assetId);
     const source = asset?.dataURL;
     const live = asset && drawingSurface(asset);
@@ -63,7 +87,7 @@ export function createRenderer2D(canvas) {
         ctx.fill();
       }
     }
-    for (const child of node.children) drawNode(child, assets, root, world, zoom, view);
+    if (!single) for (const child of node.children) drawNode(child, assets, root, canonical, zoom, view);
     ctx.restore();
   }
 
@@ -102,7 +126,25 @@ export function createRenderer2D(canvas) {
       // The editor may supply a view; play and other callers use identity.
       ctx.save();
       if (view) ctx.setTransform(view.zoom, 0, 0, view.zoom, view.x, view.y);
-      try { drawNode(root, assets, root, [1,0,0,1,0,0], view?.zoom ?? 1, view); } finally { ctx.restore(); }
+      try {
+        if ((view?.pitch ?? 0) === 0) {
+          // Preserve the frozen zero-pitch traversal and Canvas arithmetic.
+          drawNode(root, assets, root, [1,0,0,1,0,0], view?.zoom ?? 1, view);
+        } else {
+          const entries = [], s = Math.sin(view.pitch), c = Math.cos(view.pitch);
+          if (!Number.isFinite(view.pitch)) throw new TypeError('View pitch must be finite.');
+          const visit = (node,parent) => {
+            const world = composeWorldTransform(parent,node.transform), m = worldTransformAffine(world);
+            entries.push({node,parent,depth:c*m[7]+s*m[11],order:entries.length});
+            for (const child of node.children) visit(child,world);
+          };
+          visit(root,[1,0,0,1,0,0]);
+          // Painter order is world view-depth, then stable authored traversal.
+          // UI still draws in the final screen-space pass after every world node.
+          entries.sort((a,b)=>a.depth-b.depth || a.order-b.order);
+          for (const {node,parent} of entries) drawNode(node,assets,root,parent,view.zoom ?? 1,view,true);
+        }
+      } finally { ctx.restore(); }
       // Optional diagnostics run below UI, never above a creator button or label.
       beforeUI?.(ctx);
       // UI is the last pass, with canvas coordinates restored.
