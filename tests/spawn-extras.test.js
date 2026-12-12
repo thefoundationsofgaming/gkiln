@@ -484,3 +484,18 @@ for(const name of [undefined,'',' '])test('unnamed recipe remains unaddressable 
   assert.equal(j.name,name);assert.equal(Object.hasOwn(j,'name'),name!==undefined);
   assert.equal(j.a.nodeId,born.children[0].id);
 });
+
+/** Native depth and height are independent at the shared birth boundary. */
+test('native spawn writes XYZ offsets and XYZ velocity without mixing depth and height',()=>{
+  const f=fixture();Object.assign(f.owner.transform.position,{x:10,y:20,z:30});
+  const born=arm(f,{atOwner:true,x:2,y:3,z:4,initialVelocity:{x:1,y:2,z:3}});
+  assert.deepEqual(born.transform.position,{x:12,y:23,z:34});
+  assert.deepEqual(born.behaviors.drift,{kind:'drift',vx:1,vy:2,vz:3});
+});
+for(const depth of [0,1])test('collapsed birth-parent depth admits only representable velocity '+depth,()=>{
+  const f=fixture();f.parent.transform.scale.y=0;
+  arm(f,{atOwner:true,parent:{kind:'name',value:'Parent'},initialVelocity:{x:1,y:depth,z:2}});
+  assert.equal(f.parent.children.length,depth===0?2:1);
+  if(depth===0){const born=f.parent.children[1];assert.equal(born.id,'spawn-1');
+    assert.equal(born.transform.position.y,7);assert.equal(born.behaviors.drift.vz,2);}
+});
