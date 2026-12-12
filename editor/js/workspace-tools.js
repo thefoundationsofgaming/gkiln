@@ -281,6 +281,8 @@ export function snapBounds(moving, targets, node, threshold, suppressed = false,
   function exclude(current) { excluded.add(current); current.children.forEach(exclude); }
   exclude(node);
   excludedRoots.forEach(exclude);
+  // Session-only source identity locates the guide on its native depth plane.
+  // It is diagnostic evidence, never an authored coordinate or persisted field.
   const guides = [], result = { dx: 0, dy: 0, guides };
   if (suppressed || threshold <= 0) return result;
   const ordered = targets.filter(row => !excluded.has(row.node) && row.node.shape)
@@ -290,7 +292,7 @@ export function snapBounds(moving, targets, node, threshold, suppressed = false,
     let best = null;
     for (const row of ordered) for (const target of anchors(nodeBounds(row))) for (const source of anchors(moving)) {
       const correction = target - source, distance = Math.abs(correction);
-      if (distance <= threshold && (!best || distance < best.distance)) best = { axis, value: target, targetId: row.node.id, correction, distance };
+      if (distance <= threshold && (!best || distance < best.distance)) best = { axis, value: target, sourceId:node.id, targetId: row.node.id, correction, distance };
     }
     if (best) { result[delta] = best.correction; guides.push(best); }
   }
