@@ -113,13 +113,14 @@ export function tilemapColliders(node) {
       const body=new Node(node.name+' / '+layer.name+' / '+i);
       body.shape={kind:'rect',w:m.tileWidth,h:m.tileHeight,color:'#ffffff'};
       body.transform.position.x=(i%m.columns+0.5)*m.tileWidth;
-      body.transform.position.y=(Math.floor(i/m.columns)+0.5)*m.tileHeight;
+      // Cell rows are raster-down. Only their authored collider placement is XZ.
+      body.transform.position.z=-(Math.floor(i/m.columns)+0.5)*m.tileHeight;
       result.push(body);
     });
   }
   caches.set(node,result);return result;
 }
-/** Invert the FULL composed affine matrix. Collapsed/nonfinite matrices cannot
+/** Invert the FULL projected affine matrix into asset-local raster cell XY. Collapsed/nonfinite matrices cannot
  * pick a unique cell; return null and let the editor explain no painting.
  */
 export function tileCellAt(node,matrix,x,y) {
@@ -154,7 +155,8 @@ export function visibleTiles(node,matrix,view,width,height) {
   }
   return result;
 }
-/** Render in node order and authored layer order using existing frameRect. */
+/** Render asset-local raster rows through the canonical projected node matrix.
+ * Cell indices, camera pixels and source atlas rectangles are not world vectors. */
 export function drawTilemap(ctx,node,image,iw,ih,matrix,view,width,height) {
   const m=node.tilemap;
   for(const tile of visibleTiles(node,matrix,view,width,height)) {
