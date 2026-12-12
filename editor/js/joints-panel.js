@@ -1,3 +1,4 @@
+import { stringifyProjectData } from '../../src/project-json.js';
 import { composeWorldTransform } from '../../src/transform.js';
 import { jointPoints, jointWarning, jointAxis, hingeAngles } from '../../src/joints.js';
 
@@ -63,7 +64,7 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
     content.replaceChildren();
     const list=state.root.joints??[], all=nodes();
     // Cache empty lists too, so idle frames never replace focused controls.
-    signature=JSON.stringify([all.map(n=>[n.id,n.name]),state.root.joints]);
+    signature=stringifyProjectData([all.map(n=>[n.id,n.name]),state.root.joints]);
     if(!list[selected]) selected=list.length?0:-1;
     select('Selected joint',[['-1','None'],...list.map((j,index)=>[String(index),j.name?.trim()?j.name:'Unnamed joint '+(index+1)])],String(selected),v=>{selected=Number(v);render();});
     button('Add distance joint',()=>{
@@ -178,19 +179,19 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
     }
     const warning=doc.createElement('p');warning.setAttribute('role','status');warning.textContent=jointWarning(j,state.root);
     content.append(warning);
-    const code=doc.createElement('pre');code.textContent="import { addJoint } from './src/joints.js';\naddJoint(world, "+JSON.stringify(j.kind==='HINGE'?{...j,
+    const code=doc.createElement('pre');code.textContent="import { addJoint } from './src/joints.js';\naddJoint(world, "+stringifyProjectData(j.kind==='HINGE'?{...j,
       ...(j.minAngle!==undefined&&{minAngle:j.minAngle*180/Math.PI}),
       ...(j.maxAngle!==undefined&&{maxAngle:j.maxAngle*180/Math.PI}),
       ...(j.motorSpeed!==undefined&&{motorSpeed:j.motorSpeed*180/Math.PI}),
       ...(j.motorStrength!==undefined&&{motorStrength:j.motorStrength*180/Math.PI})}:j,null,2)+');';
     code.style.whiteSpace='pre-wrap';code.style.overflowWrap='anywhere';content.append(code);
     button('Remove selected joint',()=>{state.setJoints(list.filter((old,index)=>index!==selected));selected=-1;commit();});
-    signature=JSON.stringify([all.map(n=>[n.id,n.name]),state.root.joints]);
+    signature=stringifyProjectData([all.map(n=>[n.id,n.name]),state.root.joints]);
   }
   render();
   return {draw(ctx) {
     panel.inert=!active();
-    const next=JSON.stringify([nodes().map(n=>[n.id,n.name]),state.root.joints]);
+    const next=stringifyProjectData([nodes().map(n=>[n.id,n.name]),state.root.joints]);
     if(next!==signature)render();
     if(!active())return;
     drawServoTarget(ctx,state.selection,view,state.root);
