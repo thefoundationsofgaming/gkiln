@@ -1995,7 +1995,7 @@ test('whole mount UI visibility removal capture '+JSON.stringify({mount,pitch}),
       s.setCameraConfig({enabled:true,pitch,offsetY:-0,offsetZ:-0});s.createVariable('clicks','','string');
       for(const [id,value] of [['lower','L'],['upper','U']]){
         s.putUI({kind:'button',id,offset:{x:60,y:60},size:{w:40,h:40},template:id});
-        s.addRule(s.root,{id:'click-'+id,when:{kind:'uiClick',id},then:{kind:'appendVariable',variable:'clicks',value}});
+        if(!s.addRule(n,{id:'click-'+id,when:{kind:'uiClick',id},then:{kind:'appendVariable',variable:'clicks',value}}))throw new Error('UI rule fixture was not admitted');
       }
       saveWorkspace('Whole UI',s.root);
       return {text:exportFile('Whole UI',s.root),authored:stringifyProjectData(serializeScene(s.root,'Whole UI'))};
