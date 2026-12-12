@@ -1,3 +1,4 @@
+import { stringifyProjectData } from '../../src/project-json.js';
 import { stepPlay } from '../../src/play-step.js';
 import { mountShareDialog } from './share-dialog.js';
 import { startInput, sampleInput, readInput, bindTouchInput } from '../../src/input.js';
@@ -92,7 +93,7 @@ function syncHistory() {
 /** Commit the complete workspace once, after a discrete edit or drag. */
 function workspaceChanged() {
   if (preview || gesture) return;
-  const next = JSON.stringify(serializeScene(state.root, projectName));
+  const next = stringifyProjectData(serializeScene(state.root, projectName));
   if (baseline !== undefined) history.record(baseline, next);
   baseline = next;
   syncHistory();
@@ -270,7 +271,7 @@ try {
   report('Could not restore the saved workspace: ' + error.message);
 }
 mount(initialWorld);
-baseline = JSON.stringify(serializeScene(state.root, projectName));
+baseline = stringifyProjectData(serializeScene(state.root, projectName));
 syncHistory();
 
 nameInput?.addEventListener('change', () => {
