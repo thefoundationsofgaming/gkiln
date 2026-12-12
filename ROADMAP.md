@@ -1907,3 +1907,61 @@ branch deployment. Migration did not land and no live proof was attempted.
 The third-run page-realm capture recipe remains the eventual proof recipe.
 If main remains the deployment route, that proof waits for the separately
 approved merge. Main is not touched or merged by this leg.
+
+
+## 2026-12-12: Run twenty-five per-surface continuation inventory
+
+This bounded source and mounted-acceptance leg does not open migration.
+Two real source seams change: tile metadata/capture ownership in
+editor/js/tiles-panel.js and paused owned-touch retirement in src/input.js.
+The complete pre-run mounted test file remains an exact prefix. No old test,
+frozen fixture or oracle arithmetic is removed, disabled or tolerance-relaxed.
+
+Current additions by surface:
+
+1. Tiles: 21 native rectangle cases at pitches 0, 0.4 and -0.6 exercise layer
+   rename/removal, grid resize, invalid viewport plus cancellation, explicit
+   cancellation/capture loss and panel disposal. Metadata closes the original
+   stroke before cloning, using its original layer/grid. Cancellation admits
+   no guessed event-zero cell. Remaining: real main-workspace tile Undo/Redo
+   across layer ordering/resize and combinations of selection, invalid layout,
+   capture and tool changes. The bounded count is not whole-panel certification.
+2. Touch: 18 native two-pointer paused cases span layout retained/lost and
+   end/cancel/capture-loss retirement. Paused begins and moves are ignored;
+   owned releases cancel at their last admitted screen samples with retained
+   target sets. Six actual standalone-player cases retire held touches through
+   Return or invalid import and prove fresh input on another Start. Remaining:
+   actual main-editor and detached preview pause/Resume/Stop multi-pointer
+   sequences, surface replacement and additional mixed-owner transitions.
+   No physical-phone proof is claimed.
+3. Camera: three actual main-editor Play tests drive 121 loop states at each
+   pitch through native follow, XYZ bounds and seeded shake, exact authored
+   signed camera data, Pause, Stop, Undo and Redo. Independent graph parity
+   runs the same production shared passes, not substitute physics. Remaining:
+   target removal/missing-target fallback, resize during follow and shake,
+   mixed camera action/zoom/history sequences and their detached/player mounts.
+   The new fixtures require real activation gestures and isolate only the
+   production frame callback; standing tests and audio guards stay intact.
+4. Grouped transforms: 18 new native Rotate/Scale cases span positive-zero,
+   negative-zero and subnormal parent inverses, three pitches and exact atomic
+   refusal. These extend inherited shear and finite-overflow coverage without
+   authoring Infinity/NaN or relaxing graph equality. Remaining: deeper nested,
+   mixed singular/nonfinite composed planes and gesture capture transitions.
+
+Inventory is not coherent enough to wire the production codec. Stop before
+editor/js/project.js publication 17 at line 98, unsupported-schema rejection at
+153 and normalization at 306/308. Its bytes remain equal to run start. The
+coordinated schema-less candidates remain deliberately unwired. The gated
+stage still needs one-time historical-chain migration through basis/authored
+transport, honest unknown-schema rejection and before/after goldens for every
+position-touching system, including the frozen standing project's identical
+zero-pitch trace. Existing projects never receive migration-authored ground or
+floor. New projects alone need removable authored-color Z=0 ground. Existing
+planar collider support carries through; no volumetric stacking solver is added.
+
+The inspected immutable workflow directory still contains only test-only
+ci.yml. Migration did not land; no branch live proof is attempted. The supplied
+third-run page-realm recipe remains the eventual deployed proof recipe. With
+main as the deployment route, live proof waits for separately approved merge.
+Main remains untouched. Final commit order, transient fixture failures and
+closing CI counts are recorded in the build PDF rather than predicted here.
