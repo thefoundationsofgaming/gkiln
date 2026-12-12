@@ -1,7 +1,7 @@
 name: Tests
 on:
   push:
-    branches: [main]
+    branches: [main, z-core-cutover]
 permissions:
   contents: read
 jobs:
