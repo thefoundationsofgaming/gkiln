@@ -1829,3 +1829,15 @@ Run twenty-three source-map clarification: canonical row selection in
 editor/js/editor-ui.js begins at :2099; the nearby :2104 location above is the
 shared pivot expression, not the row-selection statement. This correction is
 append-only and changes no acceptance or migration boundary.
+
+
+Run twenty-three final harness follow-up: b28986c31dcf81dc59f2766dc4a62853cca92282
+finished with one failure in 2,732 tests, specifically DevTools timed out:
+Browser.close. This was teardown, not a relaxed native assertion. The repaired
+code checkpoint d7ca1fd940a26ed24e0e136435a5267f8a091e3d observes real OS
+process exit without requiring an acknowledgement from a transport being closed.
+Run 48970684358 passes all 2,732 tests with zero fail/cancelled/skipped/todo.
+The forced-cleanup guard still fails if used. Test source locations above refer
+to the earlier 888149f code checkpoint; the shutdown intent comments add three
+lines before those current test definitions. No acceptance assertion or migration
+gate changed. Final HEAD and final raw CI counts are in the PDF.
