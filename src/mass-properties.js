@@ -34,7 +34,7 @@ export function usesMassCenter(node) {
  * Compose the active angular pivot with the full parent affine transform.
  * Origin mode returns the original matrix translation without new arithmetic.
  * @param {object} node Body. @param {number[]} matrix Its composed world matrix.
- * @returns {number[]} World pivot XY.
+ * @returns {number[]} Projected world pivot XY; screen Y is negative canonical Z.
  */
 export function angularPivot(node,matrix) {
   if (!usesMassCenter(node)) return [matrix[4],matrix[5]];
@@ -75,12 +75,14 @@ export function centerMoment(node,parent=[1,0,0,1,0,0]) {
  */
 export function rotateAboutMassCenter(node,angle) {
   if (!Number.isFinite(angle)) return false;
-  if (!usesMassCenter(node)) { node.transform.rotation.z = angle; return true; }
-  const c = centerOfMass(node), t = node.transform, old = t.rotation.z;
-  const x = c.x*t.scale.x, y = c.y*t.scale.y;
+  if (!usesMassCenter(node)) { node.transform.rotation.y = angle; return true; }
+  const c = centerOfMass(node), t = node.transform, old = t.rotation.y;
+  // Collider centers are asset-local raster points, not world vectors.
+  const x = c.x*t.scale.x, y = c.y*t.scale.z;
   const px = t.position.x+Math.cos(old)*x-Math.sin(old)*y-Math.cos(angle)*x+Math.sin(angle)*y;
-  const py = t.position.y+Math.sin(old)*x+Math.cos(old)*y-Math.sin(angle)*x-Math.cos(angle)*y;
+  const py = -t.position.z+Math.sin(old)*x+Math.cos(old)*y-Math.sin(angle)*x-Math.cos(angle)*y;
   if (![px,py].every(Number.isFinite)) return false;
-  t.position.x = px; t.position.y = py; t.rotation.z = angle;
+  // Preserve independent Y while moving the origin around the XZ pivot.
+  t.position.x = px; t.position.z = -py; t.rotation.y = angle;
   return true;
 }
