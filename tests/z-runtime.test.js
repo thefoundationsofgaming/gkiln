@@ -332,7 +332,7 @@ test('support uses inherited world Y scale and rejects a collapsed depth plane',
     update(world,0.3);
     assert.equal(readZState(body).grounded,scale!==0);
     assert.equal(readZState(body).landed,scale!==0);
-    if(scale) assert.equal(body.transform.position.y,0);
+    if(scale) assert.equal(body.transform.position.y,(5-5)/scale);
     else assert.equal(body.behaviors.drift.vy,-10);
   }
 });
@@ -348,3 +348,47 @@ test('native X support preserves tangential Z and independent Y motion', () => {
   assert.equal(body.behaviors.drift.vz,3);
   assert.equal(readZState(body).landed,true);
 });
+
+/**
+ * Independent old-depth reference, transcribed from immutable main
+ * 1fae8a6270eb61aef9c0caa482466457e603a7ea movement support arithmetic.
+ * Keep its evaluation order: sum then scale, direct inverse assignment, +0 stop.
+ * This is a before-trace oracle, never imported by production code.
+ */
+function oldDepthStep(state,scale,origin,height,dt,sensor=false) {
+  const before=origin+state.z*scale;
+  for(const mover of state.movers) state.z=state.z+mover.vz*dt;
+  const previous=state.grounded;
+  state.grounded=false;state.landed=false;
+  if(!Number.isFinite(height)||!scale||sensor) return;
+  const velocity=state.movers.reduce((v,b)=>v+(b.vz??0),0)*scale;
+  const z=origin+state.z*scale;
+  if(velocity<=0 && before>=height && z<=height) {
+    state.z=(height-origin)/scale;
+    for(const mover of state.movers) if(mover.vz!==undefined) mover.vz=0;
+    state.grounded=true;
+    state.landed=velocity<0 && before>height && !previous;
+  }
+}
+
+for(const scale of [1,-1,.3,-1.7,0,-0]) {
+  test('old depth floor every-step exact before and native Y after, scale '+String(scale),()=>{
+    const {world,body}=scene(0),origin=5.1,height=.1,dt=1/60;
+    world.transform.position.y=origin;world.transform.scale.y=scale;
+    // Independent support remains valid even if the unrelated plane collapses.
+    world.transform.scale.x=0;world.transform.rotation.y=.7;
+    body.transform.position.y=scale ? (height-origin+1)/scale : -0;
+    const speed=scale ? -3/scale : -0;
+    body.behaviors={physics:{kind:'physics',groundHeight:height,groundAxis:'y'},
+      drift:{kind:'drift',vx:0,vy:speed,vz:0},
+      extra:{kind:'drift',vx:0,vy:speed/3,vz:0}};
+    const old={z:body.transform.position.y,movers:[{vz:speed},{vz:speed/3}],grounded:false,landed:false};
+    for(let frame=0;frame<120;frame++) {
+      oldDepthStep(old,scale,origin,height,dt);
+      update(world,dt);
+      assert.deepEqual([body.transform.position.y,body.behaviors.drift.vy,body.behaviors.extra.vy,
+        readZState(body).grounded,readZState(body).landed],
+        [old.z,old.movers[0].vz,old.movers[1].vz,old.grounded,old.landed],'frame '+frame);
+    }
+  });
+}
