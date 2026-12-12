@@ -556,7 +556,7 @@ test('Chromium native palette '+JSON.stringify({door,pitch,collapsed}),{timeout:
       const state=createEditorState(),view={x:17,y:-13,zoom:1.25,pitch};state.root.id='creation-root';state.setEditorSettings({snapEnabled:false,nodeSnapThreshold:0});
       state.root.transform.position={x:23,y:19,z:-31};state.root.transform.rotation.y=.3;state.root.transform.scale={x:collapsed?0:-2,y:1,z:.5};
       const api=createEditorUI(doc,state,{view}),before=stringifyProjectData(serializeScene(state.root));
-      const events=[];for(const type of ['pointerdown','pointerup','click'])doc.addEventListener(type,event=>{const box=doc.querySelector('#viewport').getBoundingClientRect();events.push({type,detail:event.detail,target:event.target.dataset?.shape??event.target.id,x:(event.clientX-box.left)*806/box.width,y:(event.clientY-box.top)*606/box.height});},true);
+      const events=[];for(const type of ['pointerdown','pointerup','click','keydown','keyup'])doc.addEventListener(type,event=>{const box=doc.querySelector('#viewport').getBoundingClientRect();events.push({type,detail:event.detail,target:event.target.dataset?.shape??event.target.id,x:(event.clientX-box.left)*806/box.width,y:(event.clientY-box.top)*606/box.height});},true);
       const expected=point=>{const p=screenToWorld(view,point),world=composeWorldTransform([1,0,0,1,0,0],state.root.transform),[a,b,c,d,e,f]=projectWorldTransform(world,pitch),local=parentDelta({a,b,c,d},p.x-e,p.y-f);return local?{x:local.x,y:0,z:-local.y}:null;};
       globalThis.nativeCreation={state,api,events,before,expected,serializeScene,stringifyProjectData,frame};
       await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
@@ -565,7 +565,7 @@ test('Chromium native palette '+JSON.stringify({door,pitch,collapsed}),{timeout:
     }.toString()+')('+pitch+','+collapsed+')');
     if(door==='keyboard'){
       await session.browser.evaluate("nativeCreation.frame.contentWindow.focus();nativeCreation.frame.contentDocument.querySelector('[data-shape=rect]').focus()");
-      await session.browser.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+      await session.browser.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13,nativeVirtualKeyCode:13,text:'\r',unmodifiedText:'\r'});
       await session.browser.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
     }else{
       await session.browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',...prepared.button});
