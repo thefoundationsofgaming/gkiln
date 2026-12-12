@@ -4,6 +4,7 @@
  */
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { toZUpTransform } from '../src/z-up-authored.js';
 import { Transform, composeWorldTransform } from '../src/transform.js';
 import { Node } from '../src/node.js';
 import { copyBehavior, copyGravity, update, readZState, setZPosition, setZVelocity, setGroundHeight, applyVelocityAction } from '../src/systems/movement.js';
@@ -11,6 +12,8 @@ import { runRules } from '../src/systems/rules.js';
 import { serializeScene, deserializeScene, validateProject } from '../editor/js/project.js';
 import { finishSleepFrame, isSleeping } from '../src/sleep.js';
 
+/** Old geometry samples enter the canonical door once, not the runtime as XY. */
+function canonicalFixture(options){return new Transform(toZUpTransform(new Transform(options)));}
 const identity = () => [1,0,0,1,0,0];
 function scene(vz = 3) {
   const world = new Node('World'), body = new Node('Body');
@@ -21,8 +24,8 @@ function scene(vz = 3) {
 }
 
 test('Z chain composes parent translation and scale without changing Canvas entries', () => {
-  const parent = composeWorldTransform(identity(), new Transform({position:{x:3,y:5,z:7},scale:{z:2}}));
-  const child = composeWorldTransform(parent, new Transform({position:{x:11,y:13,z:17},scale:{z:3}}));
+  const parent = composeWorldTransform(identity(), canonicalFixture({position:{x:3,y:5,z:7},scale:{z:2}}));
+  const child = composeWorldTransform(parent, canonicalFixture({position:{x:11,y:13,z:17},scale:{z:3}}));
   assert.deepEqual([...child], [1,0,0,1,14,18]);
   assert.equal(child.z, 41);
   assert.equal(child.scaleZ, 6);
@@ -30,15 +33,15 @@ test('Z chain composes parent translation and scale without changing Canvas entr
 });
 
 test('zero Z scale is not replaced by identity', () => {
-  const parent = composeWorldTransform(identity(), new Transform({position:{z:7},scale:{z:0}}));
-  const child = composeWorldTransform(parent, new Transform({position:{z:17},scale:{z:3}}));
+  const parent = composeWorldTransform(identity(), canonicalFixture({position:{z:7},scale:{z:0}}));
+  const child = composeWorldTransform(parent, canonicalFixture({position:{z:17},scale:{z:3}}));
   assert.equal(child.z, 7);
   assert.equal(child.scaleZ, 0);
 });
 
 test('planar transform values and context operations stay identical', () => {
   const calls = [], context = Object.fromEntries(['translate','rotate','scale'].map(k=>[k,(...v)=>calls.push([k,...v])]));
-  const value = composeWorldTransform(identity(), new Transform({position:{x:2,y:3},scale:{x:4,y:5}}), context);
+  const value = composeWorldTransform(identity(), canonicalFixture({position:{x:2,y:3},scale:{x:4,y:5}}), context);
   assert.deepEqual(value, [4,0,0,5,2,3]);
   assert.equal(value.z, 0);
   assert.equal(value.scaleZ, 1);
@@ -212,15 +215,17 @@ test('Z writes reject nonfinite values atomically and detach read snapshots', ()
 });
 
 
-test('Z gravity remains representable when only the planar parent collapses', () => {
+test('independent depth gravity remains representable when the native XZ plane collapses', () => {
   const {world,body} = scene(0);
-  world.transform.scale.x=0;world.transform.scale.z=2;
-  world.gravity={x:7,y:8,z:-8};
+  world.transform.scale.x=0;world.transform.scale.y=2;
+  body.behaviors.drift={kind:'drift',vx:2,vy:0,vz:-4};
+  world.gravity={x:7,y:-8,z:-8};
   update(world,0.5);
   assert.equal(body.behaviors.drift.vx,2);
-  assert.equal(body.behaviors.drift.vy,4);
-  assert.equal(body.behaviors.drift.vz,-2);
-  assert.equal(body.transform.position.z,-1);
+  assert.equal(body.behaviors.drift.vy,-2);
+  assert.equal(body.behaviors.drift.vz,-4);
+  assert.equal(body.transform.position.y,-1);
+  assert.equal(body.transform.position.z,-2);
 });
 
 test('an explicitly authored floor does not respond to a sensor body', () => {
