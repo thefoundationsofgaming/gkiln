@@ -906,7 +906,7 @@ test('grouped native support edits retain distinct signed heights and collapsed 
     node.transform.scale[['x','y','z'][i]]=-0;
     ui.state.attachBehavior(node,{kind:'physics',groundAxis:'y',groundHeight:i===1?0:-0});
   });
-  const transforms=nodes.map(n=>structuredClone(n.transform));ui.api.refresh();
+  const transforms=nodes.map(n=>Object.assign(Object.create(Object.getPrototypeOf(n.transform)),structuredClone(n.transform)));ui.api.refresh();
   const axis=inspectorSelect(ui,'Ground axis');assert.equal(axis.value,'y');
   axis.value='x';axis.onchange();
   nodes.forEach((node,i)=>{
