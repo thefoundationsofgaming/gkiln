@@ -1,5 +1,5 @@
 import { wakeBody } from './sleep.js';
-import { Transform } from './transform.js';
+import { Transform, composeZUpWorldTransform, solveZUpVector } from './transform.js';
 
 /**
  * gKILN walking skeleton, pre-canon. The founding scene model ruling
@@ -39,17 +39,14 @@ export class Node {
 export function reparentNode(root, nodeId, parentId) {
   const rows = new Map();
   const byId = new Map();
-  function visit(node, parent, [a, b, c, d, x, y]) {
-    const { position: p, rotation, scale } = node.transform;
-    const u = Math.cos(rotation.z), v = Math.sin(rotation.z);
-    // Compose scale, rotation and translation in the renderer's order.
-    const world = [(a*u+c*v)*scale.x, (b*u+d*v)*scale.x,
-      (c*u-a*v)*scale.y, (d*u-b*v)*scale.y, a*p.x+c*p.y+x, b*p.x+d*p.y+y];
+  function visit(node, parent, inherited) {
+    // Parenting consumes the same full native hierarchy as the runtime.
+    const world = composeZUpWorldTransform(inherited, node.transform);
     rows.set(node, { parent, world });
     if (parent && typeof node.id === 'string') byId.set(node.id, node);
     for (const child of node.children) visit(child, node, world);
   }
-  visit(root, null, [1, 0, 0, 1, 0, 0]);
+  visit(root, null, null);
   const node = byId.get(nodeId);
   const destination = parentId === null ? root : byId.get(parentId);
   const unchanged = reason => ({ changed: false, reason });
@@ -59,16 +56,17 @@ export function reparentNode(root, nodeId, parentId) {
   }
   const { parent, world } = rows.get(node);
   if (parent === destination) return unchanged('Node already has that parent.');
-  const [a, b, c, d, x, y] = rows.get(destination).world;
-  const det = a*d-b*c;
-  if (!det) return unchanged('Cannot parent to a collapsed transform.');
-  const dx = world[4]-x, dy = world[5]-y;
-  const lx = (d*dx-c*dy)/det, ly = (a*dy-b*dx)/det;
-  if (![lx, ly].every(Number.isFinite)) return unchanged('Destination position is not finite.');
+  const target = rows.get(destination).world;
+  const solved = solveZUpVector(target, {
+    x: world[3]-target[3], y: world[7]-target[7], z: world[11]-target[11],
+  });
+  if (!solved.plane || solved.depth === null) return unchanged('Cannot parent to a collapsed transform.');
+  const position = { x: solved.plane.x, y: solved.depth, z: solved.plane.z };
+  if (!Object.values(position).every(Number.isFinite)) return unchanged('Destination position is not finite.');
   // Only mutate after all validation and coordinate conversion have succeeded.
   parent.children.splice(parent.children.indexOf(node), 1);
   destination.addChild(node);
-  Object.assign(node.transform.position, { x: lx, y: ly });
+  Object.assign(node.transform.position, position);
   return { changed: true, reason: '' };
 }
 
