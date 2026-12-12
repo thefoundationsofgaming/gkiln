@@ -382,3 +382,72 @@ test('mounted position Z destination dispatches and clears without touching dept
   assert.equal(v.node.transform.position.y,34);
   assert.deepEqual(v.errors,[]);
 });
+
+/** Independent optional-channel proof. Partial writes select data channels,
+ * never infer height from a variable name or silently require a depth output.
+ */
+test('native position partial XZ and Z-only destinations validate and persist atomically',()=>{
+  const {state,node,root}=fixture();for(const name of ['savedX','savedZ'])state.createVariable(name,99);
+  node.transform.position={x:-0,y:123,z:-42};
+  for(const then of [{kind:'copyPositionToVariables',nodeId:node.id,xVariable:'savedX',zVariable:'savedZ'},
+    {kind:'copyPositionToVariables',nodeId:node.id,zVariable:'savedZ'}]) {
+    assert.deepEqual(copyPositionReadAction(then),then);
+    assert.deepEqual(copyRule({when:start,then}).then,then);
+  }
+  assert.equal(copyPositionToVariables(root,node.id,'savedX',undefined,'savedZ'),true);
+  assert.ok(Object.is(getVariable(root,'savedX'),-0));assert.equal(getVariable(root,'savedZ'),-42);
+  assert.equal(copyPositionToVariables(root,node.id,undefined,undefined,'savedZ'),true);
+  setVariable(root,'savedX',77);
+  assert.equal(copyPositionToVariables(root,node.id,'savedX',undefined,'playerName'),false);
+  assert.equal(getVariable(root,'savedX'),77);
+  assert.equal(copyPositionToVariables(root,node.id),false);
+  assert.throws(()=>copyPositionReadAction({kind:'copyPositionToVariables',nodeId:node.id}));
+  assert.throws(()=>copyPositionReadAction({kind:'copyPositionToVariables',nodeId:node.id,xVariable:'savedX',zVariable:'savedX'}));
+});
+
+test('mounted partial position controls remove depth and preserve renamed native height references',()=>{
+  const v=visual();for(const name of ['savedX','savedY','savedZ'])v.state.createVariable(name,99);
+  v.node.transform.position={x:12,y:34,z:-56};
+  v.state.addRule(v.node,{id:'partial',when:start,then:{kind:'copyPositionToVariables',nodeId:v.node.id,xVariable:'savedX',yVariable:'savedY',zVariable:'savedZ'}});
+  v.controls.refresh();const depth=v.field('Y destination variable');depth.value='';depth.onchange();
+  assert.equal('yVariable' in v.node.rules[0].then,false);
+  assert.equal(v.state.renameVariable('savedZ','height'),true);
+  assert.equal(v.node.rules[0].then.zVariable,'height');
+  runRules(v.state.root,[],true);
+  assert.deepEqual(['savedX','savedY','height'].map(n=>getVariable(v.state.root,n)),[12,99,-56]);
+  const saved=serializeScene(v.state.root),restored=deserializeScene(saved,make);
+  assert.deepEqual(restored.children[0].rules[0].then,v.node.rules[0].then);
+  assert.deepEqual(v.errors,[]);
+});
+
+import { startInput,queueTouch,sampleInput } from '../src/input.js';
+test('mounted touch XZ controls reach the actual shared native rule pass and switch screen axes honestly',()=>{
+  const v=visual();for(const name of ['savedX','savedY','savedZ'])v.state.createVariable(name,99);
+  v.state.addRule(v.node,{id:'touch',when:{kind:'touchBegin',target:'screen'},then:{kind:'copyTouchToVariables',space:'world',xVariable:'savedX',yVariable:'savedY'}});
+  v.controls.refresh();let field=v.field('Touch Y destination');field.value='';field.onchange();
+  v.controls.refresh();field=v.field('Touch Z destination');field.value='savedZ';field.onchange();
+  assert.deepEqual(v.node.rules[0].then,{kind:'copyTouchToVariables',space:'world',xVariable:'savedX',zVariable:'savedZ'});
+  const stop=startInput(v.state.root);queueTouch(v.state.root,'begin',1,{x:12,y:34},960,600,{zoom:1,x:0,y:0});sampleInput(v.state.root);
+  runRules(v.state.root,[],true);
+  assert.deepEqual(['savedX','savedY','savedZ'].map(n=>getVariable(v.state.root,n)),[12,99,-34]);
+  v.controls.refresh();field=v.field('Touch coordinate space');field.value='screen';field.onchange();
+  assert.deepEqual(v.node.rules[0].then,{kind:'copyTouchToVariables',space:'screen',xVariable:'savedX',yVariable:'savedZ'});
+  v.controls.refresh();assert.equal(v.field('Touch Z destination'),undefined);
+  stop();assert.deepEqual(v.errors,[]);
+});
+
+import { runtimeCamera,executeCameraAction } from '../src/play-camera.js';
+for(const kind of ['cameraMoveTo','cameraSetOffset'])test('mounted native XYZ '+kind+' fields reach the real camera pass',()=>{
+  const v=visual();v.state.addRule(v.node,{id:'camera-xyz',when:start,then:{kind,x:1,y:2,z:3}});v.controls.refresh();
+  for(const [axis,value] of [['X',11],['Y',22],['Z',33]]) {
+    const input=v.field('Camera '+(kind==='cameraMoveTo'?'point ':'offset ')+axis);
+    assert.ok(input,axis);input.value=String(value);input.oninput();
+  }
+  const then=v.node.rules[0].then;
+  assert.deepEqual([then.x,then.y,then.z],[11,22,33]);
+  const other=new Node('Other');executeCameraAction(other,then);runRules(v.state.root,[],true);
+  const actual=runtimeCamera(v.state.root),expected=runtimeCamera(other);
+  assert.deepEqual(kind==='cameraMoveTo'?actual.position:[actual.offsetX,actual.offsetY,actual.offsetZ],
+    kind==='cameraMoveTo'?expected.position:[expected.offsetX,expected.offsetY,expected.offsetZ]);
+  assert.deepEqual(v.errors,[]);
+});
