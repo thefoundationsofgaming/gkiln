@@ -206,3 +206,67 @@ test('actual mounted group support edit retains collapsed signed graphs through 
     assert.equal(await session.browser.evaluate('gkilnCreation.inspect().workspace.canUndo'),false);
   });
 });
+
+/** Native DOM and trusted pointer input cover tilted mixed-parent group doors.
+ * This fixture mounts the production UI with an explicit view, not a second
+ * editor entry point or an alternate transform implementation.
+ */
+for(const pitch of [0,.4,-.6]) for(const collapsed of [false,true])
+test('Chromium mounted mixed-parent Move '+JSON.stringify({pitch,collapsed}),{timeout:120000},async()=>{
+  await withBrowser(async session=>{
+    const prepared=await session.browser.evaluate('(async()=>{const pitch='+pitch+',collapsed='+collapsed+';'+String.raw`
+      const {createEditorState}=await import('/editor/js/editor-state.js');
+      const {createEditorUI}=await import('/editor/js/editor-ui.js');
+      const {serializeScene,deserializeScene}=await import('/editor/js/project.js');
+      const {Node}=await import('/src/node.js');
+      const {stringifyProjectData}=await import('/src/project-json.js');
+      const {composeWorldTransform,projectWorldTransform,worldTransformAffine}=await import('/src/transform.js');
+      const {groupCenter,transformGroup}=await import('/editor/js/workspace-tools.js');
+      const frame=document.createElement('iframe');
+      frame.style.cssText='position:fixed;left:0;top:0;width:1000px;height:780px;border:0;z-index:99999';
+      document.body.append(frame);
+      const doc=frame.contentDocument;
+      doc.open();doc.write('<!doctype html><html><body style="margin:0"><div class="toolbar"><button data-tool="select">Select</button><button data-tool="move">Move</button><button data-tool="rotate">Rotate</button><button data-tool="scale">Scale</button></div><canvas id="viewport" width="806" height="606" style="display:block;width:806px;height:606px"></canvas><ul id="tree"></ul><div id="inspector"></div><div id="palette"></div><div id="tool-status"></div><div id="help"></div><div id="asset-list"></div></body></html>');doc.close();
+      const state=createEditorState(),view={x:0,y:0,zoom:1,pitch},errors=[];
+      state.root.id='tilted-root';state.setEditorSettings({snapEnabled:false,nodeSnapThreshold:0});
+      const a=state.addNode('rect',{x:120,y:100}),parent=state.addNode('rect',{x:400,y:300}),b=state.addNode('rect',{x:20,y:10},parent);
+      a.id='tilted-a';parent.id='tilted-parent';b.id='tilted-b';
+      a.transform.position.y=-0;b.transform.position.y=17;parent.transform.scale.x=collapsed?0:1;
+      state.selectNodes([a,b]);const api=createEditorUI(doc,state,{view,error:message=>errors.push(message)});
+      const rootWorld=composeWorldTransform([1,0,0,1,0,0],state.root.transform);
+      const parentWorld=composeWorldTransform(rootWorld,parent.transform);
+      const row=(node,pw)=>{
+        const world=composeWorldTransform(pw,node.transform),depth=worldTransformAffine(world)[7];
+        const matrix=values=>Object.fromEntries(['a','b','c','d','e','f'].map((k,i)=>[k,values[i]]));
+        const p=matrix(projectWorldTransform(pw,pitch));
+        if(pitch!==0)p.f=Math.sin(pitch)*depth-Math.cos(pitch)*worldTransformAffine(pw)[11];
+        return {node,matrix:matrix(projectWorldTransform(world,pitch)),parent:p,rotation:node.transform.rotation.y,scale:{...node.transform.scale}};
+      };
+      const poses=[row(a,rootWorld),row(b,parentWorld)],pivot=groupCenter(poses);
+      const before=stringifyProjectData(serializeScene(state.root));
+      const clone=deserializeScene(JSON.parse(before),name=>new Node(name));
+      const copies=new Map();function visit(n){copies.set(n.id,n);n.children.forEach(visit);}visit(clone);
+      const probe=createEditorState();Object.assign(probe.root,clone);
+      const accepted=transformGroup(probe,poses.map(p=>({...p,node:copies.get(p.node.id)})),pivot,{dx:13,dy:7,placement:{suppressed:false,entries:[],excludedRoots:[copies.get(a.id),copies.get(b.id)]}});
+      const expected=stringifyProjectData(serializeScene(probe.root));
+      doc.querySelector('[data-tool=move]').click();
+      const box=doc.querySelector('#viewport').getBoundingClientRect(),outer=frame.getBoundingClientRect();
+      globalThis.mountedPlane={state,errors,frame,api,before,expected,accepted,stringifyProjectData,serializeScene};
+      return {x:outer.left+box.left+poses[0].matrix.e+10,y:outer.top+box.top+poses[0].matrix.f+10,before,expected,accepted};
+    })()`);
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:prepared.x,y:prepared.y});
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mousePressed',x:prepared.x,y:prepared.y,button:'left',buttons:1,clickCount:1});
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:prepared.x+13,y:prepared.y+7,buttons:1});
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:prepared.x+13,y:prepared.y+7,button:'left',buttons:0,clickCount:1});
+    const result=await session.browser.evaluate(String.raw`(()=>{
+      const f=mountedPlane,nodes=f.state.root.children;
+      return {text:f.stringifyProjectData(f.serializeScene(f.state.root)),errors:f.errors,
+        signedDepth:Object.is(nodes[0].transform.position.y,-0)&&nodes[1].children[0].transform.position.y===17};
+    })()`);
+    assert.equal(prepared.accepted,!collapsed);
+    assert.equal(result.text,prepared.expected);
+    assert.equal(result.signedDepth,true);
+    if(collapsed){assert.equal(result.text,prepared.before);assert.deepEqual(result.errors,['Cannot transform a selection through a collapsed or nonfinite plane.']);}
+    else {assert.notEqual(result.text,prepared.before);assert.deepEqual(result.errors,[]);}
+  });
+});
