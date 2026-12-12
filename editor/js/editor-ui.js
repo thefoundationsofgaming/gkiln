@@ -277,7 +277,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
   function entries() {
     function local(parent, node) {
       const { position, rotation, scale } = node.transform;
-      return parent.translate(position.x, position.y).rotate(rotation.z * 180 / Math.PI).scale(scale.x, scale.y);
+      return parent.translate(position.x, position.y).rotate(rotation.y * 180 / Math.PI).scale(scale.x, scale.z);
     }
     const matrices = new Map([[state.root, local(new DOMMatrix(), state.root)]]);
     const rows = state.listNodes().map(row => {
@@ -899,8 +899,9 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         inspector.append(label);
       }
     } else {
-      field('X', 'number', pos.x, x => state.moveNode(node, { x, y: pos.y }));
-      field('Y', 'number', pos.y, y => state.moveNode(node, { x: pos.x, y }));
+      field('X', 'number', pos.x, x => state.moveNode(node, { x, y: -pos.z }));
+      field('Y', 'number', pos.y, y => state.setNodeDepth(node, y));
+      field('Z', 'number', pos.z, z => state.moveNode(node, { x: pos.x, y: -z }));
     }
     /**
      * Bind one shared field to the headless inspector operation.
@@ -935,14 +936,14 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     if (group) {
       groupField('rotation', 'Rotation (deg)', 'number');
       groupField('scaleX', 'Scale X', 'number');
-      groupField('scaleY', 'Scale Y', 'number');
+      groupField('scaleY', 'Scale Z', 'number');
       for (const [key, label, type] of [['w', 'Width', 'number'], ['h', 'Height', 'number'],
         ['r', 'Radius', 'number'], ['color', 'Color', 'color']]) groupField(key, label, type);
     } else {
       const { rotation, scale } = node.transform;
-      field('Rotation (deg)', 'number', rotation.z * 180 / Math.PI, value => state.rotateNode(node, value));
+      field('Rotation (deg)', 'number', rotation.y * 180 / Math.PI, value => state.rotateNode(node, value));
       field('Scale X', 'number', scale.x, value => state.scaleNode(node, value, scale.y));
-      field('Scale Y', 'number', scale.y, value => state.scaleNode(node, scale.x, value));
+      field('Scale Z', 'number', scale.y, value => state.scaleNode(node, scale.x, value));
 
       for (const [key, label] of [['w', 'Width'], ['h', 'Height'], ['r', 'Radius'], ['color', 'Color']]) {
         if (node.shape && Object.hasOwn(node.shape, key)) field(label, key === 'color' ? 'color' : 'number', node.shape[key],
@@ -2014,7 +2015,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     const pivot = chosen.size === 1 ? { x: row.matrix.e, y: row.matrix.f }
       : groupCenter(rows.filter(entry => chosen.has(entry.node)));
     const poses = rows.filter(entry => roots.has(entry.node)).map(entry => ({ ...entry,
-      rotation: entry.node.transform.rotation.z, scale: { ...entry.node.transform.scale } }));
+      rotation: entry.node.transform.rotation.y, scale: { ...entry.node.transform.scale } }));
     const radius = Math.hypot(p.x - pivot.x, p.y - pivot.y);
     if (tool !== 'move' && radius < 1e-6) return;
     canvas.setPointerCapture(e.pointerId);
@@ -2169,8 +2170,8 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     const node = state.selection;
     const delta = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, -1], ArrowDown: [0, 1] }[e.key];
     if (!node || !delta) return;
-    const { x, y } = node.transform.position;
-    state.moveNode(node, { x: x + delta[0], y: y + delta[1] });
+    const { x, z } = node.transform.position;
+    state.moveNode(node, { x: x + delta[0], y: -z + delta[1] });
     e.preventDefault();
     refresh();
   });
