@@ -78,7 +78,6 @@ export function copyUI(data = []) {
   return data.map(entry => { const e = copyUIElement(entry); if (ids.has(e.id)) throw new TypeError('Duplicate UI identity.'); ids.add(e.id); return e; });
 }
 
-/** Replace or append through the same atomic API used by the visual inspector. */
 /** Session-only button ownership never enters authored data or exact JSON. */
 const uiPressOwners = new WeakMap();
 /** Return one live token per root and button identity. */
@@ -91,6 +90,7 @@ function uiPressOwner(root,id) {
 /** Removal, replacement and hiding retire every held press on this identity. */
 function retireUIPress(root,id) { uiPressOwners.get(root)?.delete(id); }
 
+/** Replace or append atomically, retiring only this button's previous press owner. */
 export function putUI(root, data) {
   try {
     const e = copyUIElement(data), list = copyUI(root.ui), index = list.findIndex(item => item.id === e.id);
