@@ -2112,8 +2112,10 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     const delta = { x: p.x - start.x, y: p.y - start.y };
     // Freeze target matrices before this sample. Both code and pointer use the
     // same placement resolver, inside the already-open workspace transaction.
+    // Its candidate points are canonical local X/-Z, so target matrices must
+    // stay canonical too. Projected matrices belong only to gesture inversion.
     transformGroup(state, poses, pivot, { dx: delta.x, dy: delta.y,
-      placement: { suppressed: !!e.ctrlKey, entries: entries(), excludedRoots: poses.map(pose => pose.node) } });
+      placement: { suppressed: !!e.ctrlKey, entries: worldEntries(state.root), excludedRoots: poses.map(pose => pose.node) } });
   }
   doc.addEventListener('pointermove', e => {
     if (playing || drag?.id !== e.pointerId) return;
