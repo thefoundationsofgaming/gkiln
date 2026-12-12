@@ -4466,3 +4466,53 @@ flag or compatibility branch is introduced here. Existing planar support and
 exact signed zero contracts remain standing gates. No main edit or merge is
 authorized by these tests. The eventual live proof still uses the supplied
 third-run page-realm capture recipe and waits for an approved deployment gate.
+
+
+## 2026-12-12: Run twenty-five bounded surface ownership and integration
+
+Tile metadata owns a transaction boundary, not a deferred reinterpretation of
+an old stroke. mountTiles closes the owning stroke before cloning a map for
+layer or dimension changes. A pending rectangle writes to its original layer
+and original grid first. Cancellation and capture loss have no trustworthy new
+cell, so they retire at the last admitted sample. Another pointer cannot replace
+an open owner; blur and panel disposal retire it once. Existing selection-plane
+ownership is retained.
+
+A paused touch surface rejects new begin and move samples without stranding
+owned pointers. An owned end or cancellation retires at the last admitted sample
+as cancelled. This changes disposable input only, not authored project data,
+physics, coordinate semantics or a runtime compatibility mode.
+
+The appended mounted acceptance inventory adds 66 bounded cases: 21 tile
+metadata and retirement cases, 18 paused multi-touch cases, three actual
+main-editor camera Play/history traces, six actual standalone-player touch
+lifecycle cases and 18 grouped inverse-degeneracy cases. Pitches are 0, 0.4
+and -0.6. Whole graph comparisons use the exact serializer, including -0.
+The main-editor camera trace compares 121 actual loop states with independent
+complete-graph shared-step parity, including XYZ follow, bounds and seeded
+shake, then Pause, Stop, Undo and Redo. This is integration parity, not the
+still-gated historical migration golden or a live deployed proof.
+
+Browser activation is part of the acceptance contract. Actual Play and Start
+must receive trusted mouse gestures so browser audio unlock can finish. A
+synthetic click that leaves the production audio gate waiting is not a runtime
+failure. The camera fixture holds only the named production frame callback;
+unrelated UI frame callbacks retain native delivery. These repairs change only
+new fixtures, never a standing assertion or a production guard.
+
+The standalone player retires a two-touch input session on Return or invalid
+import and restores surface styles; a second Start owns a fresh world. The
+inverse matrix adds atomic grouped Rotate/Scale refusal with positive-zero,
+negative-zero and subnormal parent scales. No new source gap was asserted for
+those passing integration paths merely to justify a source edit.
+
+This leg does not certify every tile history, layer ordering and simultaneous
+viewport/capture transition, every paused editor/detached/player input sequence,
+every camera target-deletion/fallback/resize interaction, or every nested
+mixed-degeneracy group. Focused green matrices do not certify whole surfaces.
+Production codec wiring remains closed pending coherent inventory acceptance
+and complete before/after migration goldens. New projects alone may receive
+removable authored-color Z=0 ground; migration authors no ground for existing
+projects. Existing planar support remains unchanged. No schema publication,
+engine legacy flag, tolerance, zero normalization, dependency or main merge is
+part of this leg. Final immutable SHAs and exact CI results are in the PDF.
