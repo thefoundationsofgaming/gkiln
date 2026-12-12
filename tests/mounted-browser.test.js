@@ -744,9 +744,9 @@ test('Chromium camera controls XYZ shortcut and zoom '+pitch,{timeout:120000},as
     await edit('#camera-smoothingZ','0.5');
     const split=await session.browser.evaluate("({config:nativeCamera.camera.readCameraConfig(nativeCamera.state.root),quick:nativeCamera.host.querySelector('#play-cameraSmoothing').value})");
     assert.equal(split.config.smoothingZ,.5);assert.equal(split.config.smoothingX,.2);assert.equal(split.config.smoothingY,.2);assert.equal(split.quick,'');
-    await edit('#play-cameraSmoothing','0.75');
+    await edit('#play-cameraSmoothing','0.7');
     const equal=await session.browser.evaluate("nativeCamera.camera.readCameraConfig(nativeCamera.state.root)");
-    for(const key of ['smoothingX','smoothingY','smoothingZ'])assert.equal(equal[key],.75);
+    for(const key of ['smoothingX','smoothingY','smoothingZ'])assert.equal(equal[key],.7);
     const before=await session.browser.evaluate('nativeCamera.stringifyProjectData(nativeCamera.serializeScene(nativeCamera.state.root))');
     await session.browser.evaluate('nativeCamera.canvas.focus()');
     async function plus(){await session.browser.send('Input.dispatchKeyEvent',{type:'keyDown',key:'+',code:'Equal',modifiers:1});await session.browser.send('Input.dispatchKeyEvent',{type:'keyUp',key:'+',code:'Equal',modifiers:1});}
