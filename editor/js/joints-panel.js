@@ -183,7 +183,7 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
       ...(j.minAngle!==undefined&&{minAngle:j.minAngle*180/Math.PI}),
       ...(j.maxAngle!==undefined&&{maxAngle:j.maxAngle*180/Math.PI}),
       ...(j.motorSpeed!==undefined&&{motorSpeed:j.motorSpeed*180/Math.PI}),
-      ...(j.motorStrength!==undefined&&{motorStrength:j.motorStrength*180/Math.PI})}:j,null,2)+');';
+      ...(j.motorStrength!==undefined&&{motorStrength:j.motorStrength*180/Math.PI})}:j,2)+');';
     code.style.whiteSpace='pre-wrap';code.style.overflowWrap='anywhere';content.append(code);
     button('Remove selected joint',()=>{state.setJoints(list.filter((old,index)=>index!==selected));selected=-1;commit();});
     signature=stringifyProjectData([all.map(n=>[n.id,n.name]),state.root.joints]);
