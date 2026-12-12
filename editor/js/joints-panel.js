@@ -261,7 +261,7 @@ export function drawServoTarget(ctx,node,view,root=node) {
   const servo = node?.behaviors?.physics?.positionServo;
   if (!servo?.enabled) return;
   // Project native height only at the display boundary, never rewrite authored data.
-  let target={x:servo.target.x,y:-servo.target.z,z:servo.target.z};
+  let target={x:servo.target.x,y:-servo.target.z,z:servo.target.z},depth=servo.target.y ?? 0;
   if (servo.targetSpace === 'local') {
     // The coordinate frame is the parent, not the selected body or its COM.
     // Nodes store children only. Find the parent frame from the actual tree,
@@ -273,8 +273,13 @@ export function drawServoTarget(ctx,node,view,root=node) {
       return current.children.some(child=>find(child,world));
     }
     find(root,m);
+    depth=m.affine ? m.affine[7]+m.affine[5]*depth : depth;
     target={x:m[0]*target.x-m[2]*target.z+m[4],y:m[1]*target.x-m[3]*target.z+m[5]};
   }
+  // Preserve the frozen zero-pitch arithmetic. Tilt projects world depth only
+  // at this display boundary; no diagnostic writes a servo or node transform.
+  const pitch=view.pitch ?? 0;
+  if(pitch!==0)target.y=Math.sin(pitch)*depth-Math.cos(pitch)*-target.y;
   const x = view.x+target.x*view.zoom, y = view.y+target.y*view.zoom;
   ctx.save(); ctx.strokeStyle='#83f6ef'; ctx.fillStyle='rgba(131,246,239,0.16)'; ctx.lineWidth=2;
   ctx.beginPath(); ctx.arc(x,y,9,0,Math.PI*2); ctx.fill(); ctx.stroke();
