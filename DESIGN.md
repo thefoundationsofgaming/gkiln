@@ -2925,3 +2925,105 @@ soft shadows, depth sorting or tilted player-link proof was shipped. No canvas
 pixels, physical phone or physical gamepad were verified. The next dependency
 is still the coherent runtime and whole-project migration, not a schema-only
 increase. This is a partial delivery of the approved fifth-run mission.
+
+
+## Conjugated affine checkpoint, sixth run
+
+December 11, 2026. This is a partial geometry checkpoint, not the whole-world
+conversion or migration release. The owner preservation rulings remain binding.
+No new parity feature, camera pitch, floor default or deferred visual work ships.
+
+The production composeWorldTransform now computes a row-major 3 by 4 canonical
+Z-up affine chain through composeZUpWorldTransform. Z participates in the X/Z
+rotation, translation and scale geometry. Its six Canvas entries are the exact
+old-coordinate projection of that chain. The non-enumerable affine property is
+the full geometry; z and scaleZ retain the existing authored-boundary aliases.
+The planar angular axis transports to positive Y. Dormant angular components
+remain dormant; this does not introduce an Euler solver or volumetric stacking.
+
+The current authored boundary still converts old records by B(x,y,z)=(x,z,-y).
+That boundary must be replaced, not applied twice, at a coherent whole-runtime
+cutover. The new core is therefore not evidence that stored Z-up projects can
+already run. No schema flag or compatibility-mode branch was introduced.
+Composed spawn anchor and inverse coefficients now read the canonical chain;
+local offsets and birth velocity use its shared vector transform. Existing
+recipe fields and additive no-option spawning retain their prior semantics.
+This is not migrated XYZ spawn admission or a new authoring feature.
+
+Seven executable contracts in tests/z-conjugated-transform.test.js cover Z
+rotating into X, exact nested projected composition, depth and singular scale,
+nonmutation, production projection against independent frozen arithmetic,
+real spawn placement and velocity against a frozen parent inverse, and atomic
+rejection under a collapsed parent. The exact comparison includes a 120-level
+transported chain and a 180-level production chain. No pre-run test is edited.
+The frozen workspace baselines are unchanged. These tests do not prove every
+possible migrated project, a migrated schema project, or the full canon sweep.
+
+### Position inventory at this checkpoint
+
+Every row below remains a release dependency unless explicitly limited to a
+screen-only operation. Inheriting the shared composer is not whole-system
+conjugation. No positional subsystem is waived as merely visual.
+
+- Hierarchy and transforms: canonical arithmetic is in production; the authored
+  record adapter still needs the coordinated cutover.
+- Spawn and nested recipes: canonical composed geometry is used; public recipe
+  admission, nested payload remapping and the old additive placement contract
+  still require coordinated migration.
+- Collision and one-way faces: src/systems/collision.js and collision-parts.js
+  still consume projected XY shapes, angular frames and response data.
+- Joints, anchors and axes: src/joints.js inherits the composer but retains XY
+  endpoint, velocity and solver contracts.
+- Servos: src/servo-actions.js requires finite target X/Y; movement's servo
+  target, parent inverse and velocity remain in the current authored chart.
+- COM and torque: src/mass-properties.js still adjusts position.y and rotation.z;
+  the contact solver and angular response have not received the authored cutover.
+- Gravity, motion and glides: src/systems/movement.js still integrates vy into
+  position.y and additive vz into position.z. Queued transform endpoints and
+  action admission are not a converted Z-up world.
+- Sleep and islands: src/sleep.js observes all additive velocities and travel but
+  retains rotation.z and existing solver grouping; no migrated-island proof.
+- Animation keys and tweens: src/animation.js retains old property channels and
+  rotation.z. The detached authored transport is not runtime integration.
+- Tile grids: src/tilemap.js creates row geometry through position.y; rendering,
+  collision and inverse picking still need the same X/Z grid contract.
+- Rendering and picking: renderer2d.js and drawing.js share the new composer,
+  but projected shape traversal and inverse hit/tile mapping are not a complete
+  authored-basis conversion. Canvas translate/rotate/scale calls are screen
+  projection operations only; this narrow decision does not exempt those files.
+- Camera: playCameraView and src/play-camera.js still read old world position,
+  follow, offsets, bounds and shake. Screen viewport dimensions stay pixels;
+  their world-position inputs are not exempt. No pitch is added in this run.
+- Touch: src/input.js retains screen/world XY reads. Screen pixels stay pixels;
+  world input, inverse mapping and position-variable bridges remain positional.
+- Editor manipulation: editor-state.js, editor-main.js, workspace-tools.js,
+  node.js and tiles-panel.js retain drag, snap, reparent and paint coordinates.
+  Creation-painter raster pixels alone are asset-local pixels, not world points;
+  asset placement and world painting are not exempted by that distinction.
+- Rules, presets and position variables: rule-authoring.js, rules.js and
+  variables.js retain old typed position fields. Names, identities and scalar
+  variable definitions must not be rewritten as coordinates.
+- Persistence and links: project.js, workspace history and sharing.js retain the
+  current schema and old-coordinate records. Variable-only player-data slots
+  are not world snapshots; project history, saves, exports and packed links
+  still require the complete codec and golden round trips.
+
+Exact remaining boundary: src/systems/movement.js still integrates planar vy
+at line 375 and independent vz at line 377, while the transform authored adapter
+still maps old depth to canonical Y. A migrated old vertical stored in authored
+Z would be reinterpreted incorrectly by that adapter. The remaining coordinated
+replacement was not implemented in this run. There was no authentication or
+commit-route blocker. It would be false to call the whole inventory conjugated.
+
+Project publication remains schema 17 at project.js line 97; rejection remains
+at lines 145-146; normalization returns 17 at lines 299 and 301. Sharing retains
+its exact known-schema rejection. No migration to 18 is connected. Existing
+projects receive no ground or floor. New-project ground and authored color,
+per-surface migration goldens and the schema-17 golden project remain unshipped.
+Existing planar collider support is retained; no new volumetric solver appears.
+
+The conditional live migrated-workspace proof was not run. The standing stored
+workspace was not opened or modified. No pretest storage snapshot, mounted
+capture, instrumentation, restoration, reload hash or restart hash is claimed.
+No canvas appearance, physical phone or gamepad was verified. The third-run
+page-realm recipe remains the required live proof path after a coherent gate.
