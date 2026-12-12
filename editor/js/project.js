@@ -233,7 +233,7 @@ export function validateProject(project) {
         if (INPUT_TRIGGERS.includes(when.kind) ? false : ['overlapBegins', 'overlapEnds', 'collidesWith', 'separatesFrom'].includes(when.kind) ? typeof (when.name ?? '') !== 'string'
           : ['every', 'after'].includes(when.kind) ? !positive(when.seconds)
           : when.kind === 'uiClick' ? typeof when.id !== 'string' || !when.id
-          : when.kind === 'key' ? !validKey : when.kind !== 'worldStart'
+          : when.kind === 'key' ? !validKey : !['worldStart','landed'].includes(when.kind)
             && (when.kind !== 'touch' || typeof when.target !== 'string' || !when.target)) return false;
         if (then.kind === 'runPreset' && !presetIds.has(then.presetId)) return false;
         if (!['copyTouchToVariables','copyPositionToVariables', ...SAVE_ACTIONS, ...TILE_ACTIONS, ...ANIMATION_ACTIONS, ...TEXT_ACTIONS, ...CAMERA_ACTIONS, 'setServoSpeed', 'setServoStrength', 'setServoTarget', 'setJointMotorSpeed', 'runPreset', 'changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn', 'playSound', 'moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'cancelQueuedByLabel', 'dropThroughOneWay', 'setVariable', 'changeVariable', 'appendVariable'].includes(then.kind)) return false;
