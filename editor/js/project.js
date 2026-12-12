@@ -56,7 +56,7 @@ function copyRuleContents({ id, when, then, conditions, conditionMode: mode }) {
       : ['moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'cancelQueuedByLabel', 'dropThroughOneWay'].includes(then.kind) ? copyMoveAction(then)
       : ['setVariable', 'changeVariable', 'appendVariable'].includes(then.kind) ? variableAction(then.kind, then.variable, then.value, typeof then.value)
       : then.kind === 'runPreset' ? { kind: 'runPreset', presetId: then.presetId }
-      : then.kind === 'spawn' ? JSON.parse(JSON.stringify(then))
+      : then.kind === 'spawn' ? structuredClone(then)
       : then.kind === 'playSound' ? { kind: then.kind, soundId: then.soundId, cooldown: then.cooldown }
       : then.kind === 'push' ? { kind: then.kind, vx: then.vx, vy: then.vy, ...(then.vz !== undefined && {vz:then.vz}) }
       : then.kind === 'changeColor' ? { kind: then.kind, color: then.color } : { kind: then.kind, ...(then.kind === 'destroy' && then.target !== undefined && { target: copyActionTarget(then.target) }) } };
@@ -84,7 +84,7 @@ export function snapshotNode(node) {
       ...(rotation && { rotation: { ...rotation } }),
       ...(scale && { scale: { ...scale } }),
       ...(node.shape != null && { shape: { ...node.shape } }),
-      behaviors: Object.values(node.behaviors ?? {}).map(behavior => JSON.parse(JSON.stringify(behavior))),
+      behaviors: Object.values(node.behaviors ?? {}).map(behavior => structuredClone(behavior)),
       ...(node.sprite !== undefined && {sprite:copySprite(node.sprite)}),
       ...(node.id !== undefined && { id: node.id }),
       ...(node.assetId !== undefined && { assetId: node.assetId }),
@@ -322,7 +322,7 @@ export function deserializeScene(json, nodeFactory) {
     if (data.shape) node.shape = { ...data.shape };
     if (data.collisionParts !== undefined) node.collisionParts = copyCollisionParts(data.collisionParts);
     if (data.behaviors.length) {
-      node.behaviors = Object.fromEntries(data.behaviors.map(behavior => [behavior.kind, JSON.parse(JSON.stringify(behavior))]));
+      node.behaviors = Object.fromEntries(data.behaviors.map(behavior => [behavior.kind, structuredClone(behavior)]));
     }
     // Use the engine API so decoded and freshly made trees behave alike.
     for (const child of data.children) node.addChild(decode(child));
@@ -349,8 +349,8 @@ export function deserializeScene(json, nodeFactory) {
   // Missing or stale ids leave older projects and deleted targets unfollowed.
   setCameraTarget(root, project.cameraTargetId);
   // Preserve default-only live trees while exporting one complete authored config.
-  if (JSON.stringify(project.camera) !== JSON.stringify(readCameraConfig({}))
-      || JSON.stringify(project.camera) !== JSON.stringify(readCameraConfig(root))) root.camera = readCameraConfig(project);
+  if (stringifyProjectData(project.camera) !== stringifyProjectData(readCameraConfig({}))
+      || stringifyProjectData(project.camera) !== stringifyProjectData(readCameraConfig(root))) root.camera = readCameraConfig(project);
   if (project.assets.length) root.assets = listAssets(project);
   if (project.sounds.length) root.sounds = listSounds(project);
   return root;
