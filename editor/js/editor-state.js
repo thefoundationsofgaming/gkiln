@@ -254,8 +254,8 @@ export function createEditorState() {
         if (goal) {
           const [a,b,c,d,e,f] = p, det = a*d-b*c, dx = goal.x-e, dy = goal.y-f;
           const x = (d*dx-c*dy)/det, y = (a*dy-b*dx)/det;
-          if (Math.abs(node.transform.position.x-x) > 1e-10 || Math.abs(node.transform.position.y-y) > 1e-10) {
-            Object.assign(node.transform.position, { x, y }); changed = true;
+          if (Math.abs(node.transform.position.x-x) > 1e-10 || Math.abs(-node.transform.position.z-y) > 1e-10) {
+            Object.assign(node.transform.position, { x, z: y === 0 ? 0 : -y }); changed = true;
           }
         }
         updated.set(node, composeWorldTransform(p, node.transform));
