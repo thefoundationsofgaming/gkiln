@@ -14,6 +14,7 @@
  * payloads. They must be rebuilt by the matching runtime, not copied here.
  */
 import { toZUpVector, toZUpScale, toZUpBounds } from './z-up-basis.js';
+import { validVariableName } from './variables.js';
 import { copyBehavior, copyGravity, copyMoveAction, copyServoTargetAction, copyJoints, copyClips, copyAnimationAction, readCameraConfig, copyCameraAction } from './schema17-authored-codec.js';
 
 /** Transport an old gravity vector, keeping an absent world field absent.
@@ -161,4 +162,39 @@ export function toZUpCameraAction(value) {
     return {...rest,...toZUpVector({x,y})};
   }
   return accepted;
+}
+
+/** Validate the old explicit two-destination scalar-read contract.
+ * A variable name is scalar data, not an axis to rename globally. Its old
+ * numeric value must survive transport even though authored height changes sign.
+ * @param {object} value Old read leaf. @returns {object} Detached destination pair.
+ */
+function oldReadDestinations(value) {
+  if(!value || !validVariableName(value.xVariable) || !validVariableName(value.yVariable)
+      || value.xVariable===value.yVariable)throw new TypeError('Old position reads require distinct X and Y destinations.');
+  return {xVariable:value.xVariable,yVariable:value.yVariable};
+}
+
+/** Transport an old local position read while preserving arbitrary scalar uses.
+ * Native height is negative old vertical. An ordinary authored unit multiplier
+ * reverses that sign at the scalar destination, with no legacy engine branch.
+ * @param {object} value Old position-copy leaf, without rule envelope metadata.
+ * @returns {object} Native XZ read preserving both old scalar values exactly.
+ */
+export function toZUpPositionReadAction(value) {
+  const pair=oldReadDestinations(value);
+  if(value.kind!=='copyPositionToVariables' || typeof value.nodeId!=='string' || !value.nodeId)throw new TypeError('Invalid old position read.');
+  return {kind:value.kind,nodeId:value.nodeId,xVariable:pair.xVariable,zVariable:pair.yVariable,multipliers:{z:-1}};
+}
+
+/** Transport world touch destinations but never rotate canvas pixel channels.
+ * This is a one-time authored admission helper, not automatic codec migration.
+ * @param {object} value Old explicit touch-copy leaf.
+ * @returns {object} Native world read or unchanged screen-space destination pair.
+ */
+export function toZUpTouchReadAction(value) {
+  const pair=oldReadDestinations(value);
+  if(value.kind!=='copyTouchToVariables' || !['world','screen'].includes(value.space))throw new TypeError('Invalid old touch read.');
+  return value.space==='screen' ? {kind:value.kind,space:value.space,...pair}
+    : {kind:value.kind,space:value.space,xVariable:pair.xVariable,zVariable:pair.yVariable,multipliers:{z:-1}};
 }
