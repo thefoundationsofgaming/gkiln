@@ -65,7 +65,7 @@ export function mountPlaySettings(host, state) {
     fieldset.append(label);
   }
   const help = document.createElement('p');
-  help.textContent = 'Catch-up shortcut sets both axes; a blank means they differ. Higher catch-up is lazier. Play zoom: wheel or + and -. Stop restores the project starting zoom.';
+  help.textContent = 'Catch-up shortcut sets X, Y and Z together. Higher catch-up is lazier. Play zoom: wheel or + and -. Stop restores the project starting zoom.';
   fieldset.append(help);
   host.append(fieldset);
   if (host.ownerDocument) mountCameraInspector(fieldset,state);
