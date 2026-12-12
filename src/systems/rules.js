@@ -16,7 +16,7 @@ import { copyPositionToVariables, resetVariableValues, conditionsPass, setVariab
 import { startMove, cancelMove, retireMove, applyVelocityAction, readZState } from './movement.js';
 import { forgetOverlaps, matchesOverlap } from './collision.js';
 import { Node, copyTags } from '../node.js';
-import { composeWorldTransform } from '../transform.js';
+import { composeWorldTransform, transformZUpPoint } from '../transform.js';
 
 /** Maximum births per play tree, including children and destroyed births. */
 export const SPAWN_CAP = 500;
@@ -178,16 +178,24 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
     if (composed || then.initialVelocity !== undefined) {
       const origin = matrixOf(anchor), matrix = matrixOf(parent), actor = matrixOf(owner);
       if (!origin || !matrix || !actor) return;
-      const [a, b, c, d, x, y] = matrix;
+      // Resolve admission against the same conjugated geometry as hierarchy.
+      // The public recipe is still in the current authored chart. Conjugate
+      // at this boundary, not by renaming its serialized fields prematurely.
+      const basis = matrix.affine;
+      const a = basis[0], b = -basis[8], c = -basis[2], d = basis[10];
+      const x = basis[3], y = -basis[11];
       const det = a*d-b*c;
       // Like reparenting, a collapsed parent cannot honestly represent a landing.
       if (!det) return;
       // Points receive translation; vectors never do. Full chains retain shear.
-      const vector = (vx, vy) => then.space === 'local'
-        ? [actor[0]*vx + actor[2]*vy, actor[1]*vx + actor[3]*vy] : [vx, vy];
+      const vector = (vx, vy) => {
+        if (then.space !== 'local') return [vx,vy];
+        const world = transformZUpPoint(actor.affine,{x:vx,y:0,z:-vy},true);
+        return [world.x,-world.z];
+      };
       if (composed) {
         const [ox, oy] = vector(then.x ?? 0, then.y ?? 0);
-        const dx = origin[4] + ox - x, dy = origin[5] + oy - y;
+        const dx = origin.affine[3] + ox - x, dy = -origin.affine[11] + oy - y;
         landing = { x: (d*dx-c*dy)/det, y: (a*dy-b*dx)/det };
         if (![landing.x, landing.y].every(Number.isFinite)) return;
       }
