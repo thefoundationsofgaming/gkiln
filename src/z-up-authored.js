@@ -14,9 +14,8 @@
  * payloads. They must be rebuilt by the matching runtime, not copied here.
  */
 import { toZUpVector, toZUpScale, toZUpBounds } from './z-up-basis.js';
-import { copyClips, copyAnimationAction } from './animation.js';
 import { readCameraConfig, copyCameraAction } from './play-camera.js';
-import { copyBehavior, copyGravity, copyMoveAction, copyServoTargetAction, copyJoints } from './schema17-authored-codec.js';
+import { copyBehavior, copyGravity, copyMoveAction, copyServoTargetAction, copyJoints, copyClips, copyAnimationAction } from './schema17-authored-codec.js';
 
 /** Transport an old gravity vector, keeping an absent world field absent.
  * @param {object|undefined} value Old authored gravity.
