@@ -92,7 +92,8 @@ export function mountCameraInspector(host,state) {
     body.replaceChildren();
     const c=readCameraConfig(state.root);
     const quick=host.querySelector('#play-cameraSmoothing');
-    if(quick) { quick.value=c.smoothingX===c.smoothingY ? c.smoothingX : ''; quick.placeholder='Axes differ'; }
+    // The shortcut represents all three native axes, never only the drawing pair.
+    if(quick) { quick.value=c.smoothingX===c.smoothingY && c.smoothingY===c.smoothingZ ? c.smoothingX : ''; quick.placeholder='Axes differ'; }
     const zoom=host.querySelector('#play-defaultPlayZoom');
     if(zoom) zoom.value=c.zoom;
     function write(patch) {
