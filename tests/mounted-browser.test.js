@@ -2015,6 +2015,7 @@ test('whole mount UI visibility removal capture '+JSON.stringify({mount,pitch}),
       await session.browser.send('Input.dispatchMouseEvent',{type:'mousePressed',...point,button:'left',buttons:1,clickCount:1});
       await session.browser.send('Input.dispatchMouseEvent',{type:'mouseReleased',...point,button:'left',buttons:0,clickCount:1});
     };await activate();
+    await session.browser.evaluate('new Promise(resolve=>setTimeout(resolve,100))');
     assert.equal(await session.browser.evaluate('(async()=>{for(let i=0;i<300;i++){if('+(mount==='editor'?'gkilnRest':'gkilnPlayer')+'.inspect().playing)return true;await new Promise(r=>setTimeout(r,20));}return false;})()'),true);
     const result=await session.browser.evaluate('('+async function(mount){
       const {Node}=await import('/src/node.js');Node.prototype.addChild=uiAdd;
@@ -2045,8 +2046,9 @@ test('whole mount UI visibility removal capture '+JSON.stringify({mount,pitch}),
       assert.equal(await session.browser.evaluate(capture),fixture.authored);
       assert.deepEqual(await session.browser.evaluate('gkilnCreation.inspect().workspace'),history);
     }else assert.equal(await session.browser.evaluate('(async()=>{const {stringifyProjectData}=await import("/src/project-json.js");return stringifyProjectData(gkilnPlayer.inspect().project);})()'),fixture.authored);
-    await session.browser.evaluate('(async()=>{acceptanceFrames.length=0;const {Node}=await import("/src/node.js");Node.prototype.addChild=function(child){const result=uiAdd.call(this,child);if(this.id==="whole-ui-root")globalThis.wholeUIRoot=this;return result;};})()');
+    await session.browser.evaluate('(async()=>{if(globalThis.gkilnPlayer)acceptanceFrames.length=0;const {Node}=await import("/src/node.js");Node.prototype.addChild=function(child){const result=uiAdd.call(this,child);if(this.id==="whole-ui-root")globalThis.wholeUIRoot=this;return result;};})()');
     await activate();
+    await session.browser.evaluate('new Promise(resolve=>setTimeout(resolve,100))');
     assert.equal(await session.browser.evaluate('(async()=>{for(let i=0;i<300;i++){if('+(mount==='editor'?'gkilnRest':'gkilnPlayer')+'.inspect().playing)return true;await new Promise(r=>setTimeout(r,20));}return false;})()'),true);
     const restarted=await session.browser.evaluate('(async()=>{const {Node}=await import("/src/node.js");Node.prototype.addChild=uiAdd;const {getVariable}=await import("/src/variables.js");const c=document.querySelector("#viewport"),r=c.getBoundingClientRect();acceptanceFrames.splice(0).forEach(f=>f(0));c.dispatchEvent(new PointerEvent("pointerup",{pointerId:11,pointerType:"touch",clientX:r.left+80*r.width/c.width,clientY:r.top+80*r.height/c.height,bubbles:true}));acceptanceFrames.splice(0).forEach(f=>f(1000/60));return getVariable(wholeUIRoot,"clicks");})()');
     assert.equal(restarted,'');
