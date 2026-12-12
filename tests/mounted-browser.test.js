@@ -128,6 +128,7 @@ test('actual mounted editor restores exact native graphs after a browser process
       const {saveWorkspace,serializeScene,WORKSPACE_KEY}=await import('/editor/js/project.js');
       const {stringifyProjectData}=await import('/src/project-json.js');
       const root=new Node('Scene'), parent=new Node('Parent'), body=new Node('Body');
+      root.id='restart-root';parent.id='restart-parent';body.id='restart-body';
       root.addChild(parent);parent.addChild(body);
       parent.transform.position={x:-0,y:13,z:-19};parent.transform.rotation.y=.4;
       parent.transform.scale={x:-2,y:0,z:.5};
