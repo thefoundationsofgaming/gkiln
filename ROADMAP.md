@@ -1177,3 +1177,58 @@ The third-run capture recipe was read, not re-derived. The standing workspace
 was not opened or changed. No migrated live state trace, key jump, one-shot
 landing, storage restoration or restart hash verification is claimed. Canvas
 appearance was not verified; no physical phone or gamepad was exercised.
+
+
+## 2026-12-11: Twelfth-run branch production flip, merge gate closed
+
+The owner chose green main with an isolated z-core-cutover working branch.
+Main and Pages remain at 1fae8a6270eb61aef9c0caa482466457e603a7ea.
+No branch code is live. Merge requires the coherent canonical runtime, codec
+migration, adapted acceptance harness and goldens to pass together.
+
+Branch implementation checkpoints, each one-file with complete readback:
+- aa00ec3f25dcc965e6e6260439cfd4c7498673ee: production transform flip.
+- bbc7f2a22d9758b0b72c2db1a67cca81f4b71ffd: canonical servo target reads.
+- cbcedd483838ddd36f52680b8556fb36401774c7: direct canonical gravity.
+- f48bcbc1568246538816c2436147985621ab0f8d: movement behaviors/glides/floor.
+- 1a633aa859709852a85f2179b34669e751edb134: enable full branch Actions tests.
+- 84a146d3dbd6cffc6243720ef7eb5455864433f9: ten production-path contracts.
+- 4b14f922c32c3ed96ba8a713a4b39507cfca04da: typed XYZ servo actions.
+
+Source-checkpoint Actions 48924552941 failed: 2483 tests, 1875 pass, 608 fail,
+0 cancelled, 0 skipped, 0 todo. All ten new contracts passed in that raw log.
+https://github.com/thefoundationsofgaming/gkiln/actions/runs/48924552941
+This is not full native runtime acceptance or a zero-pitch identity proof.
+All existing tests, frozen data and oracle arithmetic remain unchanged.
+The frozen production harness still needs the owner-approved canonical-fixture
+re-homing plus old-chart schema 17 acceptance equivalence. Nothing was removed.
+
+Leg 1 production flip landed on branch, but whole typed admission is unfinished.
+Legs 2 through 4 have source checkpoints, not complete coherent acceptance.
+Leg 5 has ten narrow contracts; old-schema/rejection/whole-record contracts remain.
+Leg 6 inventory remains open, including collision/one-way planar support,
+joints/axes/motors, authored servos, COM/inertia/torque, spin, sleep/islands,
+animation/tweens, tiles, rendering/picking, camera, touch/world bridges, editor
+manipulation, nested rules/spawn/presets, typed position variables and
+persistence/history/saves/links. The full current list is appended in DESIGN.
+No whole positional surface was waived or declared complete.
+
+Concrete next repairs: mass-properties rotateAboutMassCenter still reads/writes
+old rotation Z and position Y; canonical spin cannot be claimed. Old-schema
+validation in z-up-authored and project must be separated from runtime copiers
+that now expect canonical servo targets and glide payloads. Never solve this
+with a legacy runtime flag or engine compatibility branch.
+
+Leg 7 codec migration and new-project ground are not wired. project.js still
+publishes and normalizes 17 and rejects unsupported data. Leg 8 migrated golden
+traces and the live proof remain gated. Existing projects get no authored floor;
+only new projects get ordinary removable Z=0 ground with authored color.
+Existing planar body-on-body support survives; only a new volumetric stacking
+solver is excluded. Screen, world and asset-local raster pixels stay distinct.
+
+The third-run capture recipe was retained, not re-derived. The standing workspace
+was not opened or changed. No storage backup/restore, mounted migrated trace,
+key jump, landing proof, reload/restart fingerprint or visual canvas acceptance
+is claimed. No physical phone or gamepad was exercised. No shell or local Node
+was used. No dependency, schema flag or genre knowledge was introduced.
+Continue the isolated branch. Main must stay untouched until the full gate passes.
