@@ -27,7 +27,7 @@ function fixture(anchor='com',space='world',extra={}) {
   n.collisionParts=[{x:40,y:0,w:10,h:10,mass:3}];
   n.behaviors={physics:copyBehavior({kind:'physics',mass:1,gravityScale:0,
     angularResponse:true,centerOfMass:true,spin:2,
-    positionServo:{enabled:true,target:{x:0,y:0},speed:120,strength:360,
+    positionServo:{enabled:true,target:{x:0,y:0,z:-(0)},speed:120,strength:360,
       ...(anchor!==undefined && {targetAnchor:anchor}),targetSpace:space},...extra})};
   n.transform.position.x=-30;
   return {w,p,n};
@@ -62,10 +62,10 @@ for(const schedule of schedules) {
   for(const anchor of ['origin','com'])for(const space of ['world','local'])
     test('independent anchor and space '+anchor+' '+space+' '+schedule,()=>{
       const f=fixture(anchor,space,{spin:0});
-      f.w.transform.scale.x=2;f.w.transform.rotation.z=.2;
-      Object.assign(f.p.transform.position,{x:10,y:-7});f.p.transform.rotation.z=.7;
-      Object.assign(f.p.transform.scale,{x:-2,y:3});
-      f.n.behaviors.physics.positionServo.target={x:4,y:8};run(f,schedule);
+      f.w.transform.scale.x=2;f.w.transform.rotation.y=.2;
+      Object.assign(f.p.transform.position,{x:10,y:0,z:-(-7)});f.p.transform.rotation.y=.7;
+      Object.assign(f.p.transform.scale,{x:-2,y:1,z:3});
+      f.n.behaviors.physics.positionServo.target={x:4,y:0,z:-(8)};run(f,schedule);
       const m=composeWorldTransform(composeWorldTransform(I,f.w.transform),f.p.transform);
       const target=space==='local'?[m[0]*4+m[2]*8+m[4],m[1]*4+m[3]*8+m[5]]:[4,8];
       const q=observe(f)[anchor];near(q[0],target[0]);near(q[1],target[1]);
@@ -84,31 +84,31 @@ for(const schedule of schedules) {
     for(let i=0;i<600;i++){update(a.w,schedule[i%schedule.length]);update(b.w,schedule[i%schedule.length]);assert.deepEqual(a.n.transform,b.n.transform);assert.deepEqual(a.n.behaviors.drift,b.n.behaviors.drift);}
   });
   test('moving parent COM local mark rides beyond corrective speed '+schedule,()=>{
-    const f=fixture('com','local');f.p.behaviors={drift:{kind:'drift',vx:1000,vy:-500}};
+    const f=fixture('com','local');f.p.behaviors={drift:{kind:'drift',vx:1000,vy:0,vz:-(-500)}};
     f.n.behaviors.physics.positionServo.speed=1;
     for(let i=0;i<900;i++){
       update(f.w,schedule[i%schedule.length]);const q=observe(f).com;
-      near(q[0],f.p.transform.position.x);near(q[1],f.p.transform.position.y);
-      assert.ok(Math.hypot(f.n.behaviors.drift.vx,f.n.behaviors.drift.vy)<=1+1e-7);
+      near(q[0],f.p.transform.position.x);near(q[1],(-f.p.transform.position.z));
+      assert.ok(Math.hypot(f.n.behaviors.drift.vx,(-f.n.behaviors.drift.vz))<=1+1e-7);
     }
     assert.ok(f.p.transform.position.x>1000);near(f.n.behaviors.physics.spin,2);
   });
   test('anchor replay and saved resumption identical '+schedule,()=>{
-    function trace(){const f=fixture();f.n.behaviors.physics.positionServo.target={x:100,y:30};const out=[];
+    function trace(){const f=fixture();f.n.behaviors.physics.positionServo.target={x:100,y:0,z:-(30)};const out=[];
       for(let i=0;i<180;i++){if(i===40)f.n.behaviors.physics.positionServo.targetAnchor='origin';if(i===80)f.n.behaviors.physics.positionServo.targetAnchor='com';update(f.w,schedule[i%schedule.length]);out.push(JSON.stringify(serializeScene(f.w)));}return out;}
     assert.deepEqual(trace(),trace());
-    const f=fixture();f.n.behaviors.physics.positionServo.target={x:150,y:-20};run(f,schedule,30);
+    const f=fixture();f.n.behaviors.physics.positionServo.target={x:150,y:0,z:-(-20)};run(f,schedule,30);
     const saved=serializeScene(f.w),w=deserializeScene(saved,name=>new Node(name));
     for(let i=30;i<180;i++){update(f.w,schedule[i%schedule.length]);update(w,schedule[i%schedule.length]);assert.deepEqual(serializeScene(f.w),serializeScene(w));}
   });
 }
 test('COM distance feeds unchanged desired velocity envelope and acceleration cap without torque',()=>{
   for(const [distance,speed,strength,dt] of [[.01,120,360,.1],[1000,3,360,.1],[20,120,2,.1]]){
-    const f=fixture();f.n.behaviors.physics.positionServo={enabled:true,target:{x:distance,y:0},targetAnchor:'com',speed,strength};
+    const f=fixture();f.n.behaviors.physics.positionServo={enabled:true,target:{x:distance,y:0,z:-(0)},targetAnchor:'com',speed,strength};
     const k=strength*dt,E=2*strength*distance,approach=Math.min(speed,E/(Math.sqrt(E+k*k)+k));
-    update(f.w,dt);near(f.n.behaviors.drift.vx,Math.min(k,approach));near(f.n.behaviors.drift.vy,0);
+    update(f.w,dt);near(f.n.behaviors.drift.vx,Math.min(k,approach));near((-f.n.behaviors.drift.vz),0);
     near(observe(f).com[0],Math.min(k,approach)*dt);near(f.n.behaviors.physics.spin,2);
-    near(f.n.transform.rotation.z,2*dt);
+    near(f.n.transform.rotation.y,2*dt);
   }
 });
 test('anchor-only rule tuning and direct tuning never wake; retarget wakes; active prevents sleep',()=>{
@@ -120,7 +120,7 @@ test('anchor-only rule tuning and direct tuning never wake; retarget wakes; acti
   setNodeServoTarget(f.n,setServoTargetAction(target,{targetAnchor:'com'}));
   assert.equal(readSleepState(f.n).asleep,true);step();assert.equal(readSleepState(f.n).asleep,true);
   f.n.behaviors.physics.positionServo.targetAnchor='origin';step();assert.equal(readSleepState(f.n).asleep,true);
-  setNodeServoTarget(f.n,setServoTargetAction({x:10,y:0},{targetAnchor:'com',on:true}));
+  setNodeServoTarget(f.n,setServoTargetAction({x:10,y:0,z:-(0)},{targetAnchor:'com',on:true}));
   assert.equal(readSleepState(f.n).asleep,false);for(let i=0;i<15;i++){step();assert.equal(readSleepState(f.n).asleep,false);}
 });
 test('mid-chase anchor changes aimed point next pass with same Drift channel',()=>{
@@ -130,23 +130,23 @@ test('mid-chase anchor changes aimed point next pass with same Drift channel',()
   assert.ok(f.n.behaviors.drift.vx<0);near(f.n.behaviors.physics.spin,0);
 });
 for(const bad of [null,'COM','center',1,false,{},[]])test('invalid anchor rejects '+JSON.stringify(bad),()=>{
-  assert.equal(copyBehavior({kind:'physics',positionServo:{target:{x:0,y:0},targetAnchor:bad}}),null);
-  assert.throws(()=>setServoTargetAction({x:0,y:0},{targetAnchor:bad}),/origin or com/);
+  assert.equal(copyBehavior({kind:'physics',positionServo:{target:{x:0,y:0,z:-(0)},targetAnchor:bad}}),null);
+  assert.throws(()=>setServoTargetAction({x:0,y:0,z:-(0)},{targetAnchor:bad}),/origin or com/);
   const s=createEditorState(),n=s.addNode('rect'),before=serializeScene(s.root);
-  assert.equal(s.attachBehavior(n,{kind:'physics',positionServo:{target:{x:0,y:0},targetAnchor:bad}}),false);
+  assert.equal(s.attachBehavior(n,{kind:'physics',positionServo:{target:{x:0,y:0,z:-(0)},targetAnchor:bad}}),false);
   assert.deepEqual(serializeScene(s.root),before);
-  const data=structuredClone(before);data.world.children[0].behaviors=[{kind:'physics',positionServo:{target:{x:0,y:0},targetAnchor:bad}}];
+  const data=structuredClone(before);data.world.children[0].behaviors=[{kind:'physics',positionServo:{target:{x:0,y:0,z:-(0)},targetAnchor:bad}}];
   assert.throws(()=>validateProject(data));
 });
 test('rules anchor and Leave preserve identity order and preview persistence',()=>{
   const f=fixture(),servo=f.n.behaviors.physics.positionServo,keys=Object.keys(servo);
   const fire=action=>{f.n.rules=[{id:'write',when:{kind:'worldStart'},then:action}];runRules(f.w,[],true);};
-  fire(setServoTargetAction({x:3,y:4}));assert.equal(servo.targetAnchor,'com');
-  fire(setServoTargetAction({x:8,y:9},{targetAnchor:'origin',targetSpace:'local'}));
+  fire(setServoTargetAction({x:3,y:0,z:-(4)}));assert.equal(servo.targetAnchor,'com');
+  fire(setServoTargetAction({x:8,y:0,z:-(9)},{targetAnchor:'origin',targetSpace:'local'}));
   assert.equal(f.n.behaviors.physics.positionServo,servo);assert.deepEqual(Object.keys(servo),keys);
   assert.equal(servo.targetAnchor,'origin');assert.equal(servo.targetSpace,'local');near(servo.speed,120);near(servo.strength,360);
   const authored=serializeScene(f.w),play=deserializeScene(authored,name=>new Node(name));
-  setNodeServoTarget(play.children[0].children[0],setServoTargetAction({x:1,y:2},{targetAnchor:'com'}));
+  setNodeServoTarget(play.children[0].children[0],setServoTargetAction({x:1,y:0,z:-(2)},{targetAnchor:'com'}));
   assert.deepEqual(serializeScene(f.w),authored);
   const resumed=deserializeScene(serializeScene(play),name=>new Node(name));
   assert.equal(resumed.children[0].children[0].behaviors.physics.positionServo.targetAnchor,'com');
@@ -154,8 +154,8 @@ test('rules anchor and Leave preserve identity order and preview persistence',()
 });
 test('recipes round-trip anchor as detached plain data with no ID remap',()=>{
   const s=createEditorState(),source=s.addNode('rect');source.id='source';
-  s.attachBehavior(source,{kind:'physics',positionServo:{enabled:true,target:{x:3,y:4},targetAnchor:'com',targetSpace:'local'}});
-  s.addRule(source,{when:{kind:'worldStart'},then:setServoTargetAction({x:3,y:4},{targetAnchor:'com'})});
+  s.attachBehavior(source,{kind:'physics',positionServo:{enabled:true,target:{x:3,y:0,z:-(4)},targetAnchor:'com',targetSpace:'local'}});
+  s.addRule(source,{when:{kind:'worldStart'},then:setServoTargetAction({x:3,y:0,z:-(4)},{targetAnchor:'com'})});
   const captured=s.makeSpawnAction(source),saved=serializeScene(s.root);
   assert.deepEqual(serializeScene(deserializeScene(saved,name=>new Node(name))),saved);
   const w=new Node('World'),owner=new Node('Owner');w.addChild(owner);
