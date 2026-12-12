@@ -381,7 +381,7 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
         if (Z_ACTIONS.includes(then.kind)) executeZAction(world,node,then);
         else if (then.kind === 'copyPositionToVariables') copyPositionToVariables(world,then.nodeId,then.xVariable,then.yVariable,then.zVariable,then.multipliers);
         else if (SAVE_ACTIONS.includes(then.kind)) executeSaveAction(world,then);
-        else if (then.kind === 'copyTouchToVariables') copyTouchToVariables(world,then.space,then.xVariable,then.yVariable,then.zVariable);
+        else if (then.kind === 'copyTouchToVariables') copyTouchToVariables(world,then.space,then.xVariable,then.yVariable,then.zVariable,then.multipliers);
         else if (TILE_ACTIONS.includes(then.kind)) executeTileAction(world,then,(name,value)=>setVariable(world,name,value));
         else if (ANIMATION_ACTIONS.includes(then.kind)) executeAnimationAction(world,node,then);
         else if (TEXT_ACTIONS.includes(then.kind)) executeTextAction(world,then);
