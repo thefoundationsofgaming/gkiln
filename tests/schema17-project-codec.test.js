@@ -83,3 +83,54 @@ test('frozen admission and production gate both reject unsupported schemas hones
     assert.throws(()=>validateSchema17Project(p));assert.throws(()=>validateProject(p));
   }
 });
+
+import { prepareZUpAuthoredProject } from '../src/z-up-authored.js';
+
+test('whole-envelope preparation coordinates old gravity camera clips joints and unused births once',()=>{
+  const p=project();p.gravity={x:-0,y:9,z:-0};
+  p.camera={enabled:true,followTarget:'old',smoothingX:1,smoothingY:2,offsetX:-0,offsetY:0,zoom:1,
+    bounds:{minY:-4,maxY:7},shake:{strength:0,duration:0,seed:1}};
+  p.clips=[{name:'rise',loop:false,tracks:[{property:'y',keys:[{time:0,value:0,easing:'linear'},{time:1,value:-3,easing:'linear'}]}]}];
+  p.joints=[{id:'j',kind:'DISTANCE',a:{nodeId:'old',x:-0,y:0},b:{x:5,y:6},length:4}];
+  p.sequencePresets=[{id:'unused',name:'Unused',actions:[{kind:'spawn',template:node('birth'),y:0}]}];
+  const before=structuredClone(p),out=prepareZUpAuthoredProject(freeze(p)),q=out.payload;
+  assert.equal(out.sourceSchemaVersion,17);assert.equal(Object.hasOwn(q,'schemaVersion'),false);
+  assert.deepEqual(q.gravity,{x:-0,y:-0,z:-9});
+  assert.equal(q.camera.pitch,0);assert.ok(Object.is(q.camera.offsetZ,-0));
+  assert.deepEqual(q.camera.bounds,{minZ:-7,maxZ:4});
+  assert.equal(q.clips[0].tracks[0].property,'z');
+  assert.ok(Object.is(q.clips[0].tracks[0].keys[0].value,-0));
+  assert.equal(q.clips[0].tracks[0].keys[1].value,3);
+  assert.equal(q.joints[0].b.z,-6);assert.ok(Object.is(q.joints[0].a.z,-0));
+  assert.ok(Object.is(q.sequencePresets[0].actions[0].z,-0));
+  assert.deepEqual(p,before);assert.throws(()=>validateProject(q));
+  assert.equal(Object.hasOwn(q,'ground'),false);assert.equal(Object.hasOwn(q,'floor'),false);
+});
+test('whole-envelope preparation retains optional catalog absence and source isolation',()=>{
+  const p=project();const q=prepareZUpAuthoredProject(freeze(p)).payload;
+  for (const key of ['gravity','joints','sequencePresets']) assert.equal(Object.hasOwn(q,key),false);
+  q.world.position.x=9;q.variables.push({name:'new',start:1,type:'number'});
+  assert.ok(Object.is(p.world.position.x,-0));assert.equal(p.variables.length,0);
+});
+test('whole-envelope preparation validates dormant old records before producing output',()=>{
+  const p=project();p.sequencePresets=[{id:'unused',name:'Unused',actions:[{kind:'moveTo',x:1,y:NaN,seconds:0,easing:'linear'}]}];
+  assert.throws(()=>prepareZUpAuthoredProject(p));
+});
+for (const kind of ['setZPosition','setZVelocity','setGroundHeight','clearGroundHeight','copyZStateToVariable']) {
+  test('old height extension is admitted but not silently reinterpreted: '+kind,()=>{
+    const p=project();const then=kind==='copyZStateToVariable'
+      ? {kind,nodeId:'old',field:'z',variable:'height'} : {kind,...(kind!=='clearGroundHeight'&&{value:-0})};
+    p.sequencePresets=[{id:'unused',name:'Unused',actions:[then]}];
+    assert.doesNotThrow(()=>validateSchema17Project(freeze(p)));
+    assert.throws(()=>prepareZUpAuthoredProject(p),/Unsettled old Z-state transport at sequencePresets\[0\]/);
+  });
+}
+test('old depth-floor and landing semantics fail closed even inside captured births',()=>{
+  const p=project(),birth=node('birth');birth.behaviors=[{kind:'physics',groundHeight:-0}];
+  p.world.rules=[rule({kind:'spawn',template:birth,initialVelocity:{x:1,y:2}})];
+  assert.doesNotThrow(()=>validateSchema17Project(freeze(p)));
+  assert.throws(()=>prepareZUpAuthoredProject(p),/Unsettled old ground-height transport/);
+  const landing=project();landing.world.rules=[{id:'landing',when:{kind:'landed'},then:{kind:'stop'}}];
+  assert.doesNotThrow(()=>validateSchema17Project(landing));
+  assert.throws(()=>prepareZUpAuthoredProject(landing),/Unsettled old landing transport/);
+});
