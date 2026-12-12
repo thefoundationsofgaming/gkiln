@@ -1120,7 +1120,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
 
         // Plain nested data, shared with attachBehavior and project validation.
         // Read the latest record on every edit: sibling fields remain mounted.
-        const servo = behavior.positionServo ?? {enabled:false,target:{x:0,y:0},speed:120,strength:360};
+        const servo = behavior.positionServo ?? {enabled:false,target:{x:0,y:0,z:0},speed:120,strength:360};
         const servoLabel = doc.createElement('label'), servoToggle = doc.createElement('input');
         servoToggle.type = 'checkbox'; servoToggle.checked = servo.enabled;
         servoToggle.setAttribute('aria-label','Position servo'); servoToggle.disabled = playing;
@@ -1144,13 +1144,13 @@ export function createEditorUI(doc, state, assetHooks = {}) {
                 positionServo:{...node.behaviors[kind].positionServo,targetAnchor}});
               refresh(); return accepted;
             });
-          for (const axis of ['x','y']) field('Servo target '+axis.toUpperCase()+' '+(servo.targetSpace ?? 'world'), 'number', servo.target[axis], value =>
+          for (const axis of ['x','y','z']) field('Servo target '+axis.toUpperCase()+' '+(servo.targetSpace ?? 'world'), 'number', servo.target[axis], value =>
             api.attachBehavior(node,{...node.behaviors[kind],positionServo:{...node.behaviors[kind].positionServo,target:{...node.behaviors[kind].positionServo.target,[axis]:value}}}),section);
           for (const key of ['speed','strength']) field('Servo '+key,'number',servo[key],value =>
             api.attachBehavior(node,{...node.behaviors[kind],positionServo:{...node.behaviors[kind].positionServo,[key]:value}}),section);
         }
         const servoHelp = doc.createElement('p');
-        servoHelp.textContent = 'Target in transform units: Origin aims the origin; Center of mass aims the active COM, or origin when COM is off. Space and anchor are independent. The cyan target is the destination of the chosen point; the COM crosshair shows the current COM. World is fixed; Local uses the full parent frame (rotation and scale included). Parentless Local equals World. Changing space reinterprets the same numbers. Speed in units per second (120), strength in units per second squared (360). A moving parent carries the child first; the servo corrects relative Drift within its caps. A fast parent is not clamped by servo speed. Excess pushes yield then return. No torque. Position glides win. Code: state.attachBehavior(node, {...node.behaviors.physics, positionServo:{enabled:true,target:{x:300,y:200},targetSpace:"local",speed:120,strength:360}}); The selected target marker is display-only, like hinge gizmos.';
+        servoHelp.textContent = 'Target in transform units: Origin aims the origin; Center of mass aims the active COM, or origin when COM is off. Space and anchor are independent. The cyan target is the destination of the chosen point; the COM crosshair shows the current COM. World is fixed; Local uses the full parent frame (rotation and scale included). Parentless Local equals World. Changing space reinterprets the same numbers. Speed in units per second (120), strength in units per second squared (360). A moving parent carries the child first; the servo corrects relative Drift within its caps. A fast parent is not clamped by servo speed. Excess pushes yield then return. No torque. Position glides win. Code: state.attachBehavior(node, {...node.behaviors.physics, positionServo:{enabled:true,target:{x:300,y:0,z:-200},targetSpace:"local",speed:120,strength:360}}); The selected target marker is display-only, like hinge gizmos.';
         section.append(servoHelp);
         // Both authoring doors replace the same validated behavior atomically.
         const angularLabel = doc.createElement('label'), angular = doc.createElement('input');
@@ -1356,7 +1356,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         : kind === 'spawn' ? api.makeSpawnAction(node)
         : kind === 'setServoSpeed' ? setServoSpeedAction(120)
         : kind === 'setServoStrength' ? setServoStrengthAction(360)
-        : kind === 'setServoTarget' ? setServoTargetAction({x:700,y:300})
+        : kind === 'setServoTarget' ? setServoTargetAction({x:700,y:0,z:-300})
         : kind === 'setJointMotorSpeed' ? jointMotorSpeedAction(90)
         : kind === 'playSound' ? { kind, soundId: sounds[0]?.id ?? 'missing' }
         : ['setVariable', 'changeVariable', 'appendVariable'].includes(kind) ? { kind, variable: firstVariable(kind), value: literal(firstVariable(kind)) }
@@ -1503,7 +1503,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
             return edit({then:setServoTargetAction(leaf.target,{on:leaf.on,targetSpace:leaf.targetSpace,
               ...(value !== 'unchanged' && {targetAnchor:value})})});
           });
-        for (const axis of ['x','y']) field('Servo target '+axis.toUpperCase()+' '+(rule.then.targetSpace ?? 'unchanged space'), 'number', rule.then.target[axis], value => {
+        for (const axis of ['x','y','z']) field('Servo target '+axis.toUpperCase()+' '+(rule.then.targetSpace ?? 'unchanged space'), 'number', rule.then.target[axis], value => {
           if (!Number.isFinite(value)) return;
           const leaf = current().then;
           edit({then:setServoTargetAction({...leaf.target,[axis]:value},{on:leaf.on,targetSpace:leaf.targetSpace,targetAnchor:leaf.targetAnchor})});
