@@ -1,3 +1,4 @@
+import { stringifyProjectData } from './project-json.js';
 import { composeWorldTransform } from './transform.js';
 
 /**
@@ -125,11 +126,12 @@ export function countSleepWork(world,node) {
 /** Small deterministic write stamp. Color, timers and rules are not motion. */
 function stamp(node) {
   const behaviors = node.behaviors, servo = behaviors?.physics?.positionServo;
-  if (!servo) return JSON.stringify([node.transform,behaviors,node.collisionParts]);
+  // Authored signatures distinguish sign-only edits without changing solver math.
+  if (!servo) return stringifyProjectData([node.transform,behaviors,node.collisionParts]);
   // Tuning is not motion. Exclude caps and anchor from the wake signature;
   // target, enabled, space, mass, Drift and every other write remain observable.
   const {speed,strength,targetAnchor,...motionServo} = servo;
-  return JSON.stringify([node.transform,{...behaviors,physics:{...behaviors.physics,
+  return stringifyProjectData([node.transform,{...behaviors,physics:{...behaviors.physics,
     positionServo:motionServo}},node.collisionParts]);
 }
 function speed(node,parent) {
@@ -195,7 +197,7 @@ export function beginSleepFrame(world,dt,hasGlide=()=>false) {
   for (const [a,b] of f.previous) for (const [m,n] of [[a,b],[b,a]]) {
     const r=byNode.get(m), other=byNode.get(n);
     // Removal or an instantaneous support edit invalidates a sleeping rest.
-    if (other && (!present.has(m) || previous?.poses?.get(m)!==JSON.stringify(m.transform))) wakeBody(n,'contact support changed');
+    if (other && (!present.has(m) || previous?.poses?.get(m)!==stringifyProjectData(m.transform))) wakeBody(n,'contact support changed');
     if (other && !isSleeping(m) && (r?.s.active || speed(m,r?.parent ?? [1,0,0,1,0,0])>other.s.policy.linearThreshold
       || Math.abs(m.behaviors?.physics?.spin ?? 0)>other.s.policy.angularThreshold)) wakeBody(n,'moving contact');
   }
@@ -275,5 +277,5 @@ export function finishSleepFrame(world,finalContacts=[]) {
       if(canSleep){s.reason='island settled';f.awake.delete(n);}else if(dynamic(n))f.awake.add(n);
     }
   }
-  f.poses=new Map(f.contacts.flatMap(pair=>pair.map(node=>[node,JSON.stringify(node.transform)])));
+  f.poses=new Map(f.contacts.flatMap(pair=>pair.map(node=>[node,stringifyProjectData(node.transform)])));
 }
