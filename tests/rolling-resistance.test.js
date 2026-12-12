@@ -19,14 +19,14 @@ const near=(a,b,e=1e-8)=>assert.ok(Math.abs(a-b)<=e,a+' != '+b);
 function fixture(options={}) {
   const wheel=new Node('Wheel');wheel.id='wheel';wheel.shape={kind:'circle',r:1,color:'#ffffff'};
   wheel.behaviors={physics:copyBehavior({kind:'physics',angularResponse:true,traction:true,
-    friction:1,spin:2,rollingResistance:.5,...options}),drift:{kind:'drift',vx:2,vy:0}};
+    friction:1,spin:2,rollingResistance:.5,...options}),drift:{kind:'drift',vx:2,vy:0,vz:0}};
   const floor=new Node('Floor');floor.id='floor';floor.shape={kind:'rect',w:100000,h:2,color:'#ffffff'};
-  floor.transform.position.y=2;const root=new Node('World');root.id='world';root.addChild(wheel);root.addChild(floor);
+  floor.transform.position.z=-(2);const root=new Node('World');root.id='world';root.addChild(wheel);root.addChild(floor);
   return {wheel,floor,root};
 }
 const step=(w,dt)=>{update(w,dt);collectTouches(w,dt);};
-const state=n=>[n.transform.position.x,n.transform.position.y,n.transform.rotation.z,
-  n.behaviors.drift?.vx ?? 0,n.behaviors.drift?.vy ?? 0,n.behaviors.physics.spin ?? 0];
+const state=n=>[n.transform.position.x,(-n.transform.position.z),n.transform.rotation.y,
+  n.behaviors.drift?.vx ?? 0,-(n.behaviors.drift?.vz ?? 0),n.behaviors.physics.spin ?? 0];
 const vx=n=>n.behaviors.drift?.vx ?? 0;
 const spin=n=>n.behaviors.physics.spin ?? 0;
 const energy=n=>n.behaviors.physics.mass*vx(n)**2/2+momentOfInertia(n)*spin(n)**2/2;
@@ -101,7 +101,7 @@ test('larger coefficient stops faster without adding a default to code data',()=
 });
 test('inverse mass and inertia shares preserve linear momentum with rolling couples',()=>{
   const {wheel,floor,root}=fixture({mass:2});floor.shape={kind:'circle',r:1,color:'#ffffff'};
-  floor.behaviors={physics:copyBehavior({kind:'physics',angularResponse:true,mass:4,friction:1,spin:0}),drift:{kind:'drift',vx:0,vy:0}};
+  floor.behaviors={physics:copyBehavior({kind:'physics',angularResponse:true,mass:4,friction:1,spin:0}),drift:{kind:'drift',vx:0,vy:0,vz:0}};
   const before=energy(wheel)+energy(floor);collectTouches(root,.25);
   near(vx(wheel),2-1/12);near(vx(floor),1/24);
   near(spin(wheel),2-1/12);near(spin(floor),-1/24);
@@ -110,7 +110,7 @@ test('inverse mass and inertia shares preserve linear momentum with rolling coup
 });
 test('off-origin COM uses the two-unit patch arm, not the five-unit origin arm',()=>{
   const {wheel,floor,root}=fixture({centerOfMass:true,spin:2});wheel.shape={kind:'rect',w:2,h:2,color:'#ffffff'};
-  wheel.collisionParts=[{x:0,y:4,w:2,h:2,mass:3}];floor.transform.position.y=6;
+  wheel.collisionParts=[{x:0,y:4,w:2,h:2,mass:3}];floor.transform.position.z=-(6);
   wheel.behaviors.drift.vx=4;collectTouches(root,.25);
   near(vx(wheel),3.875);near(spin(wheel),1.9375);near(vx(wheel)-2*spin(wheel),0);
 });
@@ -123,7 +123,7 @@ for(const sign of [-1,1])test('motor-driven wheel overcomes rolling resistance '
   assert.ok(sign*vx(wheel)>1);assert.ok(sign*wheel.transform.position.x>20);
 });
 test('uphill gravity kick is unchanged and torque-free; resistance only decays',()=>{
-  const a=fixture(),b=fixture({rollingResistance:false});a.root.gravity=b.root.gravity={x:-.2,y:0};
+  const a=fixture(),b=fixture({rollingResistance:false});a.root.gravity=b.root.gravity={x:-.2,y:0,z:0};
   update(a.root,.25);update(b.root,.25);assert.deepEqual(state(a.wheel),state(b.wheel));
   near(vx(a.wheel),1.95);near(spin(a.wheel),2);
   collectTouches(a.root,.25);collectTouches(b.root,.25);
@@ -132,7 +132,7 @@ test('uphill gravity kick is unchanged and torque-free; resistance only decays',
 });
 for(const sensor of [true,false])test('sensors and bypassed upward one-way contacts exempt '+sensor,()=>{
   const {wheel,floor,root}=fixture();floor.behaviors={physics:copyBehavior({kind:'physics',...(sensor?{sensor:true}:{oneWay:true})})};
-  if(!sensor){wheel.transform.position.y=3;wheel.behaviors.drift.vy=-1;}
+  if(!sensor){wheel.transform.position.z=-(3);wheel.behaviors.drift.vz=-(-1);}
   step(root,.1);near(vx(wheel),2);near(spin(wheel),2);
 });
 test('capture and independent newborns retain only detached plain physics coefficient',()=>{
@@ -154,7 +154,7 @@ test('capture and independent newborns retain only detached plain physics coeffi
 /** Numerical settling is only for an already matched rolling contact. */
 for (const schedule of [[1/60],[1/20,1/240,1/90]]) test('pushed wheel reaches exact rest and holds '+schedule,()=>{
   const {wheel,floor,root}=fixture({spin:0,rollingResistance:12});
-  wheel.shape.r=20;floor.transform.position.y=21;wheel.behaviors.drift.vx=90;
+  wheel.shape.r=20;floor.transform.position.z=-(21);wheel.behaviors.drift.vx=90;
   let stopped=false;
   for(let i=0;i<3600;i++){
     step(root,schedule[i%schedule.length]);
@@ -187,18 +187,18 @@ for (const schedule of [[1/60],[1/120,1/90,1/240]]) test('tilted uphill contact 
     const dt=schedule[i%schedule.length],initial=2-i*.01;
     const a=fixture({spin:initial}),b=fixture({spin:initial,rollingResistance:false});
     for(const f of [a,b]){
-      f.floor.transform.rotation.z=angle;
+      f.floor.transform.rotation.y=angle;
       f.wheel.transform.position.x=2*Math.sin(angle);
-      f.wheel.transform.position.y=2-2*Math.cos(angle);
-      f.wheel.behaviors.drift.vx=initial*t[0];f.wheel.behaviors.drift.vy=initial*t[1];
-      f.root.gravity={x:0,y:.9};
+      f.wheel.transform.position.z=-(2-2*Math.cos(angle));
+      f.wheel.behaviors.drift.vx=initial*t[0];f.wheel.behaviors.drift.vz=-(initial*t[1]);
+      f.root.gravity={x:0,y:0,z:-.9};
       const old={...f.wheel.behaviors.drift};update(f.root,dt);
       near(f.wheel.behaviors.drift.vx,old.vx);
-      near(f.wheel.behaviors.drift.vy,old.vy+.9*dt);
+      near((-f.wheel.behaviors.drift.vz),-old.vz+.9*dt);
       near(spin(f.wheel),initial);collectTouches(f.root,dt);
     }
-    const tangent=n=>n.behaviors.drift.vx*t[0]+n.behaviors.drift.vy*t[1];
-    const kinetic=n=>n.behaviors.physics.mass*Math.hypot(n.behaviors.drift.vx,n.behaviors.drift.vy)**2/2
+    const tangent=n=>n.behaviors.drift.vx*t[0]+(-n.behaviors.drift.vz)*t[1];
+    const kinetic=n=>n.behaviors.physics.mass*Math.hypot(n.behaviors.drift.vx,(-n.behaviors.drift.vz))**2/2
       +momentOfInertia(n)*spin(n)**2/2;
     assert.ok(tangent(a.wheel)>=0 && tangent(a.wheel)<tangent(b.wheel));
     assert.ok(kinetic(a.wheel)<kinetic(b.wheel));
@@ -215,15 +215,15 @@ test('incline normal impacts retain old torque while resistance itself adds no e
   const angle=-.2,t=[Math.cos(angle),Math.sin(angle)];
   const a=fixture(),b=fixture({rollingResistance:false});
   for(const f of [a,b]){
-    f.floor.transform.rotation.z=angle;
+    f.floor.transform.rotation.y=angle;
     f.wheel.transform.position.x=2*Math.sin(angle);
-    f.wheel.transform.position.y=2-2*Math.cos(angle);
-    f.wheel.behaviors.drift.vx=2*t[0];f.wheel.behaviors.drift.vy=2*t[1];
-    f.root.gravity={x:0,y:.9};update(f.root,1/60);
+    f.wheel.transform.position.z=-(2-2*Math.cos(angle));
+    f.wheel.behaviors.drift.vx=2*t[0];f.wheel.behaviors.drift.vz=-(2*t[1]);
+    f.root.gravity={x:0,y:0,z:-.9};update(f.root,1/60);
     near(spin(f.wheel),2);collectTouches(f.root,1/60);
   }
-  const tangent=n=>n.behaviors.drift.vx*t[0]+n.behaviors.drift.vy*t[1];
-  const kinetic=n=>n.behaviors.physics.mass*Math.hypot(n.behaviors.drift.vx,n.behaviors.drift.vy)**2/2
+  const tangent=n=>n.behaviors.drift.vx*t[0]+(-n.behaviors.drift.vz)*t[1];
+  const kinetic=n=>n.behaviors.physics.mass*Math.hypot(n.behaviors.drift.vx,(-n.behaviors.drift.vz))**2/2
     +momentOfInertia(n)*spin(n)**2/2;
   // Normal gravity can trigger the existing sweep at time zero. That solver
   // discards all residual travel, including tangent travel, and its correction
