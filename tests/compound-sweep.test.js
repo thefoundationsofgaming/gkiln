@@ -1041,7 +1041,7 @@ test('drop clears a geometryless recipient on the next collision pass',()=>{
  * Fixed poses and authored order make all replays deterministic in ordinary CI.
  */
 function partLayerScene() {
-  const a=drift(solid(box(),0),30), b=box(), w=world(a,b);
+  const a=canonicalDrift(solid(canonicalBox(),0),30), b=canonicalBox(), w=world(a,b);
   a.name='Actor'; b.name='Compound';
   for(const name of ['Actor','Hidden','Shield']) addCollisionLayer(w,name);
   setCollisionFilter(a,{collisionLayer:'Actor',collidesWithLayers:['Shield']});
@@ -1111,17 +1111,17 @@ test('filtered initial penetration does not suppress a later admitted sweep',()=
   collisionStep(w,1,true); near(a.transform.position.x,13); near(getVariable(w,'hits'),1);
 });
 for(const admitted of [false,true]) test('one-way top uses effective part layer '+admitted,()=>{
-  const {a,b,w}=partLayerScene(); a.behaviors.drift={kind:'drift',vx:0,vy:30};
+  const {a,b,w}=partLayerScene(); a.behaviors.drift={kind:'drift',vx:0,vy:0,vz:-30};
   setCollisionParts(b,[{...part(0,5,20,2),oneWay:true},
     {...part(0,15,20,2),oneWay:true,layer:admitted?'Shield':'Hidden'}]);
-  collisionStep(w,1,true); near(a.transform.position.y,admitted?13:30);
-  near(a.behaviors.drift.vy,admitted?0:30); near(getVariable(w,'hits'),admitted?1:0);
+  collisionStep(w,1,true); near((-a.transform.position.z),admitted?13:30);
+  near((-a.behaviors.drift.vz),admitted?0:30); near(getVariable(w,'hits'),admitted?1:0);
 });
 test('admitted one-way underside passes but still detects its part team',()=>{
-  const {a,b,w}=partLayerScene(); a.transform.position.y=30;
-  a.behaviors.drift={kind:'drift',vx:0,vy:-30};
+  const {a,b,w}=partLayerScene(); a.transform.position.z=-(30);
+  a.behaviors.drift={kind:'drift',vx:0,vy:0,vz:30};
   setCollisionParts(b,[{...part(0,15,20,2),oneWay:true,layer:'Shield'}]);
-  collisionStep(w,1,true); near(a.transform.position.y,0); near(getVariable(w,'hits'),1);
+  collisionStep(w,1,true); near((-a.transform.position.z),0); near(getVariable(w,'hits'),1);
 });
 test('unknown part layer fails closed with a precise warning and survives codec',()=>{
   const {a,b,w}=partLayerScene(); b.collisionParts[1].layer='Missing';
@@ -1159,7 +1159,7 @@ test('base primitive keeps body membership when there are no parts',()=>{
   collisionStep(fresh.w,1,true); near(fresh.a.transform.position.x,13);
 });
 test('part layers validate atomically detach and preserve omission in snapshots',()=>{
-  const n=box(); const input=[{...part(),layer:'Shield'},part()];
+  const n=canonicalBox(); const input=[{...part(),layer:'Shield'},part()];
   assert.equal(setCollisionParts(n,input),true); input[0].layer='Other';
   assert.equal(n.collisionParts[0].layer,'Shield'); assert.equal('layer' in n.collisionParts[1],false);
   const before=JSON.stringify(n.collisionParts);
@@ -1190,7 +1190,7 @@ test('mounted part layer selector inherits overrides warns and matches code API'
   button('Add collision part').onclick(); assert.equal(field().value,'');
   assert.equal('layer' in node.collisionParts[0],false);
   field().value='Shield';field().onchange();
-  const code=box();setCollisionParts(code,[{...part(0,0,100,64),layer:'Shield'}]);
+  const code=canonicalBox();setCollisionParts(code,[{...part(0,0,100,64),layer:'Shield'}]);
   assert.deepEqual(node.collisionParts,code.collisionParts);
   button('Remove layer Shield').onclick();
   assert.ok(doc.all().some(e=>e.role==='status'&&e.textContent.includes('part 1')&&e.textContent.includes('Shield')));
