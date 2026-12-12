@@ -525,3 +525,20 @@ test('native camera rejects degenerate pitch and retains signed authored offsets
   for(const pitch of [NaN,Infinity,-Infinity,Math.PI/2,-Math.PI/2,Math.PI]) assert.throws(()=>setCameraConfig(root,{pitch}));
   for(const patch of [{smoothingZ:-1},{offsetZ:Infinity},{bounds:{minZ:2,maxZ:1}}]) assert.throws(()=>setCameraConfig(root,patch));
 });
+
+/** Shared shortcut parity includes native height, not just stored shortcut text. */
+test('actual camera shortcut controls and direct setters update XYZ and authored zoom identically',()=>browser(()=>{
+  const visual=createEditorState(),code=createEditorState();
+  for(const state of [visual,code])state.setCameraConfig({smoothingX:0.1,smoothingY:0.2,smoothingZ:0.3,zoom:1.25});
+  const panel=mountPlaySettings(new Element(),visual);
+  const inputs=panel.children.filter(child=>child.children?.length).map(label=>label.children[0]);
+  inputs[0].value='1.5';send(inputs[0],'change',{});
+  inputs[1].value='2';send(inputs[1],'change',{});
+  setCameraSmoothing(code.root,1.5);setDefaultPlayZoom(code.root,2);
+  assert.deepEqual(readCameraConfig(visual.root),readCameraConfig(code.root));
+  const c=readCameraConfig(code.root);assert.deepEqual([c.smoothingX,c.smoothingY,c.smoothingZ,c.zoom],[1.5,1.5,1.5,2]);
+  code.setCameraConfig({smoothingZ:9});assert.equal(setCameraSmoothing(code.root,1.5),true);
+  assert.equal(readCameraConfig(code.root).smoothingZ,1.5);assert.equal(setCameraSmoothing(code.root,1.5),false);
+  const before=serializeScene(code.root);assert.throws(()=>setCameraSmoothing(code.root,-1));
+  assert.deepEqual(serializeScene(code.root),before);
+}));
