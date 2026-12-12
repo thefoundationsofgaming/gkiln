@@ -249,7 +249,7 @@ const collideRule = (id,kind='collidesWith',filter={filter:'any'},value=1) => ({
   id,when:{kind,...filter},then:{kind:'changeVariable',variable:'hits',value}
 });
 function collisionScene(physics=false) {
-  const a=drift(physics?solid(box(),0):box(),10), b=box(5,0,2,100), w=world(a,b);
+  const a=canonicalDrift(physics?solid(canonicalBox(),0):canonicalBox(),10), b=canonicalBox(5,0,2,100), w=world(a,b);
   a.name='Actor';b.name='Floor';b.tags=['wall'];
   createVariable(w,'hits',0);a.rules=[collideRule('begin')];
   return {a,b,w};
@@ -306,11 +306,11 @@ test('destroyed collision partners cannot fire their own later queued rules',()=
   a.rules=[{id:'retire',when:{kind:'collidesWith',filter:'any'},then:{kind:'destroy',target:{kind:'name',value:'Floor'}}}];
   b.rules=[collideRule('late')];collisionStep(w,0.3,true);
   assert.equal(w.children.includes(b),false);near(getVariable(w,'hits'),0);
-  assert.equal(startMove(b,{kind:'moveBy',dx:1,dy:0,seconds:1}),false);
+  assert.equal(startMove(b,{kind:'moveBy',dx:1,dz:0,seconds:1}),false);
 });
 test('collision event queue is not generated for a rules-pass birth',()=>{
   const {a,w}=collisionScene();a.behaviors.drift.vx=0;
-  const source=box();source.rules=[collideRule('born')];
+  const source=canonicalBox();source.rules=[collideRule('born')];
   a.rules=[{id:'spawn',when:{kind:'worldStart'},then:spawnAction(snapshotNode(source),{atOwner:true})}];
   collisionStep(w,0.1,true);near(getVariable(w,'hits'),0);
   collisionStep(w,0.1);near(getVariable(w,'hits'),0);
@@ -326,35 +326,35 @@ test('absent and zero gravity preserve complete old scene snapshots bit for bit'
     for(let i=0;i<10;i++)step(w,0.01);return JSON.stringify(snapshotNode(w));
   }
   assert.equal(sample(),sample({x:0,y:0}));
-  const w=world(solid(box()));step(w);assert.equal(w.children[0].behaviors.drift,undefined);
+  const w=world(solid(canonicalBox()));step(w);assert.equal(w.children[0].behaviors.drift,undefined);
 });
 test('gravity accelerates only physics bodies before movement and scale zero floats',()=>{
-  const a=solid(box()),b=box(),c=solid(box());c.behaviors.physics.gravityScale=0;
-  const w=world(a,b,c);setGravity(w,{x:2,y:10});update(w,0.5);
-  near(a.behaviors.drift.vx,1);near(a.behaviors.drift.vy,5);
-  near(a.transform.position.x,0.5);near(a.transform.position.y,2.5);
+  const a=solid(canonicalBox()),b=canonicalBox(),c=solid(canonicalBox());c.behaviors.physics.gravityScale=0;
+  const w=world(a,b,c);setGravity(w,{x:2,y:0,z:-(10)});update(w,0.5);
+  near(a.behaviors.drift.vx,1);near((-a.behaviors.drift.vz),5);
+  near(a.transform.position.x,0.5);near((-a.transform.position.z),2.5);
   assert.equal(b.behaviors,undefined);assert.equal(c.behaviors.drift,undefined);
-  update(w,0.5);near(a.behaviors.drift.vy,10);near(a.transform.position.y,7.5);
+  update(w,0.5);near((-a.behaviors.drift.vz),10);near((-a.transform.position.z),7.5);
 });
 test('gravity scale changes acceleration without changing mass',()=>{
-  const a=solid(box());a.behaviors.physics.gravityScale=3;
-  const w=world(a);setGravity(w,{x:0,y:4});update(w,0.5);
-  near(a.behaviors.drift.vy,6);near(a.behaviors.physics.mass,1);
+  const a=solid(canonicalBox());a.behaviors.physics.gravityScale=3;
+  const w=world(a);setGravity(w,{x:0,y:0,z:-(4)});update(w,0.5);
+  near((-a.behaviors.drift.vz),6);near(a.behaviors.physics.mass,1);
 });
 test('gravity flows through swept bounce and tangent friction unchanged',()=>{
-  const a=drift(solid(box(),0.5,0.7),4,0),b=box(0,5,100,2),w=world(a,b);
-  setGravity(w,{x:0,y:100});const pairs=step(w,1);
-  near(a.transform.position.y,3);near(a.behaviors.drift.vy,-50);
+  const a=canonicalDrift(solid(canonicalBox(),0.5,0.7),4,0),b=canonicalBox(0,5,100,2),w=world(a,b);
+  setGravity(w,{x:0,y:0,z:-(100)});const pairs=step(w,1);
+  near((-a.transform.position.z),3);near((-a.behaviors.drift.vz),-50);
   near(a.behaviors.drift.vx,4*Math.exp(-0.7));assert.equal(pairs.collisionEdges.begins.length,1);
 });
 test('world gravity inverts the full parent transform before changing Drift',()=>{
-  const parent=new Node('Parent'),a=solid(box());parent.transform.rotation.z=Math.PI/2;
+  const parent=new Node('Parent'),a=solid(canonicalBox());parent.transform.rotation.y=Math.PI/2;
   parent.transform.scale.x=2;parent.addChild(a);const w=world(parent);
-  setGravity(w,{x:0,y:10});update(w,1);near(a.behaviors.drift.vx,5);near(a.behaviors.drift.vy,0);
+  setGravity(w,{x:0,y:0,z:-(10)});update(w,1);near(a.behaviors.drift.vx,5);near((-a.behaviors.drift.vz),0);
 });
 test('invalid gravity and scales reject atomically and singular parents stay finite',()=>{
-  const w=world(solid(box()));setGravity(w,{x:1,y:2});
-  assert.throws(()=>setGravity(w,{x:NaN,y:0}));assert.deepEqual(w.gravity,{x:1,y:2});
+  const w=world(solid(canonicalBox()));setGravity(w,{x:1,y:0,z:-(2)});
+  assert.throws(()=>setGravity(w,{x:NaN,y:0,z:-(0)}));assert.deepEqual(w.gravity,{x:1,y:0,z:-2});
   assert.throws(()=>copyGravity(null));assert.equal(copyBehavior({kind:'physics',gravityScale:Infinity}),null);
   w.transform.scale.x=0;update(w,1);assert.equal(w.children[0].behaviors.drift,undefined);
 });
@@ -370,7 +370,7 @@ test('collision gravity serialization roundtrip preserves absence and detached s
   saved.gravity.y=NaN;assert.throws(()=>validateProject(saved));
 });
 test('gravity collision deterministic replay includes event counts and all body data',()=>{
-  function sample(){const {w}=collisionScene(true);setGravity(w,{x:5,y:0});
+  function sample(){const {w}=collisionScene(true);setGravity(w,{x:5,y:0,z:-(0)});
     for(let i=0;i<60;i++)collisionStep(w,1/60,i===0);
     return JSON.stringify(serializeScene(w));}
   assert.equal(sample(),sample());
@@ -407,7 +407,7 @@ test('mounted collision and gravity controls produce identical code authored dat
 });
 
 test('a later collision event is skipped if an earlier firing retires its partner',()=>{
-  const {a,b,w}=collisionScene();const c=box(5,0,2,100);c.tags=['wall'];w.addChild(c);
+  const {a,b,w}=collisionScene();const c=canonicalBox(5,0,2,100);c.tags=['wall'];w.addChild(c);
   a.rules=[{id:'retire-all',when:{kind:'collidesWith',filter:'tag',tag:'wall'},then:{kind:'sequence',actions:[
     {kind:'changeVariable',variable:'hits',value:1},
     {kind:'destroy',target:{kind:'tag',value:'wall'}}]}}];
@@ -418,8 +418,8 @@ test('a later collision event is skipped if an earlier firing retires its partne
 test('collision actions obey existing running-excluded queue admission limits',()=>{
   const {a,w}=collisionScene();setQueueDepthLimit(a,0);
   a.rules=[{id:'queue',when:{kind:'collidesWith',filter:'any'},then:{kind:'sequence',actions:[
-    {kind:'moveBy',dx:1,dy:0,seconds:1,easing:'linear'},
-    {kind:'moveBy',dx:100,dy:0,seconds:1,easing:'linear',queued:true}]}}];
+    {kind:'moveBy',dx:1,dz:0,seconds:1,easing:'linear'},
+    {kind:'moveBy',dx:100,dz:0,seconds:1,easing:'linear',queued:true}]}}];
   collisionStep(w,0.3,true);a.behaviors.drift.vx=0;update(w,1);near(a.transform.position.x,4);
   update(w,1);near(a.transform.position.x,4);
 });
@@ -431,13 +431,13 @@ test('collision actions obey existing running-excluded queue admission limits',(
  */
 const sensorBody = n => { n.behaviors.physics.sensor=true; return n; };
 for (const mode of ['body','part','two sensors','nonphysics part']) test('sensor passes freely: '+mode,()=>{
-  const a=drift(solid(box(),1,1),10,2), b=box(5,0,2,100), w=world(a,b);
+  const a=canonicalDrift(solid(canonicalBox(),1,1),10,2), b=canonicalBox(5,0,2,100), w=world(a,b);
   if(mode==='body'||mode==='two sensors') sensorBody(a);
   if(mode==='part') setCollisionParts(a,[{...part(),sensor:true}]);
   if(mode==='two sensors') sensorBody(solid(b));
   if(mode==='nonphysics part') setCollisionParts(b,[{...part(0,0,2,100),sensor:true}]);
-  const pairs=step(w,1);near(a.transform.position.x,10);near(a.transform.position.y,2);
-  near(a.behaviors.drift.vx,10);near(a.behaviors.drift.vy,2);near(b.transform.position.x,5);
+  const pairs=step(w,1);near(a.transform.position.x,10);near((-a.transform.position.z),2);
+  near(a.behaviors.drift.vx,10);near((-a.behaviors.drift.vz),2);near(b.transform.position.x,5);
   assert.equal(pairs.collisionEdges.begins.length,1);
 });
 test('sensor entering touching and leaving dispatch both partners independently',()=>{
@@ -451,24 +451,24 @@ test('sensor entering touching and leaving dispatch both partners independently'
   assert.equal(isTouching(w,a),false);
 });
 test('mixed compound resolves only its solid parts and ignores shallower sensor',()=>{
-  const a=drift(solid(box(),0.5,0),4),b=box(1,0,2,100);
+  const a=canonicalDrift(solid(canonicalBox(),0.5,0),4),b=canonicalBox(1,0,2,100);
   setCollisionParts(a,[{...part(-0.5),sensor:true},part()]);
   const pairs=collectTouches(world(a,b),1);
   near(a.transform.position.x,-1);near(a.behaviors.drift.vx,-2);assert.equal(pairs.length,1);
 });
 test('overlapping sensor part never suppresses a later solid sweep',()=>{
-  const a=drift(solid(box(),0),10),b=box(5,0,2,100);
+  const a=canonicalDrift(solid(canonicalBox(),0),10),b=canonicalBox(5,0,2,100);
   setCollisionParts(a,[{...part(5),sensor:true},part()]);
   step(world(a,b),1);near(a.transform.position.x,3);near(a.behaviors.drift.vx,0);
 });
 test('mixed compound sensor extension overlaps floor while solid foot lands',()=>{
-  const a=drift(solid(box(),0),0,10),b=box(0,5,100,2);
+  const a=canonicalDrift(solid(canonicalBox(),0),0,10),b=canonicalBox(0,5,100,2);
   setCollisionParts(a,[{...part(0,4),sensor:true},part()]);
-  const w=world(a,b);step(w,1);near(a.transform.position.y,3);near(a.behaviors.drift.vy,0);
+  const w=world(a,b);step(w,1);near((-a.transform.position.z),3);near((-a.behaviors.drift.vz),0);
   assert.equal(isTouching(w,a),true);
 });
 for(const behind of [false,true]) test('sensor sweep respects realized blocking path '+behind,()=>{
-  const a=drift(solid(box(),0),100),wall=box(10,0,2,100),s=box(behind?20:5,0,2,100);
+  const a=canonicalDrift(solid(canonicalBox(),0),100),wall=canonicalBox(10,0,2,100),s=canonicalBox(behind?20:5,0,2,100);
   setCollisionParts(s,[{...part(0,0,2,100),sensor:true}]);
   const pairs=step(world(a,wall,s),1);near(a.transform.position.x,8);
   assert.equal(pairs.collisionEdges.begins.some(p=>p.includes(a)&&p.includes(s)),!behind);
@@ -481,16 +481,16 @@ test('fast sensor crossing fires once without latching touching or a synthetic e
   near(getVariable(w,'hits'),1);
 });
 test('gravity falls through a sensor floor and collision rule recolors during overlap',()=>{
-  const a=solid(box()),b=sensorBody(solid(box(0,5,100,2))),w=world(a,b);
+  const a=solid(canonicalBox()),b=sensorBody(solid(canonicalBox(0,5,100,2))),w=world(a,b);
   a.rules=[{id:'color',when:{kind:'collidesWith'},then:{kind:'changeColor',color:'#00ff00'}}];
   b.behaviors.physics.gravityScale=0; // A stationary trigger floor still owns physics data.
-  setGravity(w,{x:0,y:10});collisionStep(w,0.6,true);
-  near(a.transform.position.y,3.6);near(a.behaviors.drift.vy,6);
+  setGravity(w,{x:0,y:0,z:-(10)});collisionStep(w,0.6,true);
+  near((-a.transform.position.z),3.6);near((-a.behaviors.drift.vz),6);
   assert.equal(a.shape.color,'#00ff00');assert.equal(isTouching(w,a),true);
-  collisionStep(w,0.6);near(a.transform.position.y,10.8);near(a.behaviors.drift.vy,12);
+  collisionStep(w,0.6);near((-a.transform.position.z),10.8);near((-a.behaviors.drift.vz),12);
 });
 test('false and absent sensor flags retain exact legacy numerical response',()=>{
-  function sample(flag){const a=drift(solid(box(),0.5,0.7),10,2),b=box(5,0,2,100);
+  function sample(flag){const a=canonicalDrift(solid(canonicalBox(),0.5,0.7),10,2),b=canonicalBox(5,0,2,100);
     if(flag!==undefined){a.behaviors.physics.sensor=flag;setCollisionParts(b,[{...part(0,0,2,100),sensor:flag}]);}
     step(world(a,b),1);return [a.transform.position,a.behaviors.drift,b.transform.position];}
   assert.deepEqual(sample(false),sample());
@@ -508,12 +508,12 @@ test('sensor validation rejects malformed flags and codec preserves absence and 
   assert.equal(a.collisionParts[0].sensor,false);
 });
 test('sensor collision events retain queue cap and retired partner protection',()=>{
-  const {a,b,w}=collisionScene(true);sensorBody(a);const c=box(5,0,2,100);c.tags=['wall'];w.addChild(c);
+  const {a,b,w}=collisionScene(true);sensorBody(a);const c=canonicalBox(5,0,2,100);c.tags=['wall'];w.addChild(c);
   setQueueDepthLimit(a,0);
   a.rules=[{id:'bounded',when:{kind:'collidesWith',filter:'tag',tag:'wall'},then:{kind:'sequence',actions:[
     {kind:'changeVariable',variable:'hits',value:1},
-    {kind:'moveBy',dx:1,dy:0,seconds:1,easing:'linear'},
-    {kind:'moveBy',dx:100,dy:0,seconds:1,easing:'linear',queued:true},
+    {kind:'moveBy',dx:1,dz:0,seconds:1,easing:'linear'},
+    {kind:'moveBy',dx:100,dz:0,seconds:1,easing:'linear',queued:true},
     {kind:'destroy',target:{kind:'tag',value:'wall'}}]}}];
   collisionStep(w,0.4,true);near(getVariable(w,'hits'),1);
   assert.equal(w.children.includes(b),false);assert.equal(w.children.includes(c),false);
@@ -522,7 +522,7 @@ test('sensor collision events retain queue cap and retired partner protection',(
 });
 test('sensor replay is deterministic across mixed contacts gravity and event rules',()=>{
   function replay(){const {a,b,w}=collisionScene(true);setCollisionParts(b,[{...part(0,0,2,100),sensor:true}]);
-    setGravity(w,{x:0,y:2});for(let i=0;i<60;i++)collisionStep(w,1/60,i===0);
+    setGravity(w,{x:0,y:0,z:-(2)});for(let i=0;i<60;i++)collisionStep(w,1/60,i===0);
     return JSON.stringify(serializeScene(w));}
   assert.equal(replay(),replay());
 });
@@ -636,7 +636,7 @@ for(const [speed,threshold,expected] of [[20,10,1],[4,10,0],[4,undefined,1],[4,4
   });
 }
 test('impact speed is relative symmetric normal speed not tangential speed',()=>{
-  const {a,b,w}=collisionScene(true);drift(a,20,30);drift(b,5,30);
+  const {a,b,w}=collisionScene(true);canonicalDrift(a,20,30);canonicalDrift(b,5,30);
   const pairs=collisionStep(w,0.3,true);near(pairs.collisionEdges.begins[0].impactSpeed,15);
   assert.equal(Object.keys(pairs.collisionEdges.begins[0]).length,2);
 });
@@ -656,8 +656,8 @@ test('sensor crossing reports realized normal approach speed but stationary over
   pairs=collectTouches(s.w);assert.equal(pairs.collisionEdges.begins.length,0);
 });
 test('gravity fall strength scales with fall height and hard threshold rejects soft drop',()=>{
-  function fall(height){const a=solid(box(0,0)),b=box(0,height+2,100,2),w=world(a,b);
-    createVariable(w,'hits',0);a.rules=[collideRule('drop','collidesWith',{minImpactSpeed:8})];setGravity(w,{x:0,y:10});
+  function fall(height){const a=solid(canonicalBox(0,0)),b=canonicalBox(0,height+2,100,2),w=world(a,b);
+    createVariable(w,'hits',0);a.rules=[collideRule('drop','collidesWith',{minImpactSpeed:8})];setGravity(w,{x:0,y:0,z:-(10)});
     for(let i=0;i<300;i++){const pairs=collisionStep(w,0.02,i===0);if(pairs.collisionEdges.begins.length)return {speed:pairs.collisionEdges.begins[0].impactSpeed,hits:getVariable(w,'hits')};}
     assert.fail('fall never landed');}
   const soft=fall(1),hard=fall(10);assert.ok(hard.speed>soft.speed*2);
