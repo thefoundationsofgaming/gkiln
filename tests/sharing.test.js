@@ -13,7 +13,7 @@ import { serializeScene, deserializeScene, exportFile } from '../editor/js/proje
 import { createKeyState } from '../src/key-state.js';
 import { stepPlay } from '../src/play-step.js';
 import { preparePlayerData, playerSlotCount, clearPlayerData } from '../src/player-data.js';
-import { packProject, unpackProject, makePlayLink, readSharedProject, LINK_BYTES, TOO_LARGE, BAD_LINK } from '../editor/js/sharing.js';
+import { packProject, unpackProject, makePlayLink, readSharedProject, admitSharedProject, LINK_BYTES, TOO_LARGE, BAD_LINK } from '../editor/js/sharing.js';
 import { mountPlayer, preventDropNavigation } from '../player/player.js';
 import { mountShareDialog } from '../editor/js/share-dialog.js';
 
@@ -298,4 +298,61 @@ test('native signed zero camera channels and authored read maps survive actual p
     assert.ok(Object.is(restored.children[0].transform.position.z,-0));
   }
   assert.equal(exportFile('Native link exactness',root),text);
+});
+
+/** Every portable door carries native support geometry and state channels. */
+function nativeSupportFixture() {
+  const {root}=fixture(),body=root.children[0];
+  body.transform.position={x:-0,y:-0,z:-0};
+  body.behaviors={physics:{kind:'physics',mass:1,bounce:0,friction:0,groundHeight:-0,groundAxis:'y'}};
+  body.rules=[{id:'native',when:{kind:'worldStart'},then:{kind:'setZPosition',value:-0,axis:'y'}}];
+  root.sequencePresets=[{id:'unused',name:'Unused',actions:[{kind:'spawn',template:serializeScene(root).world.children[0],initialVelocity:{x:-0,y:-0,z:-0}}]}];
+  return {root,text:exportFile('Native support doors',root),project:serializeScene(root,'Native support doors')};
+}
+
+test('structured shared admission detaches native support graphs and rejects unknown schemas',()=>{
+  const {project}=nativeSupportFixture(),copy=admitSharedProject(project);
+  assert.deepEqual(copy,project);assert.notEqual(copy.world,project.world);
+  copy.sequencePresets[0].actions[0].template.behaviors[0].groundHeight=99;
+  assert.ok(Object.is(project.sequencePresets[0].actions[0].template.behaviors[0].groundHeight,-0));
+  for(const schemaVersion of [1,16,18,99,'17',null]) assert.throws(()=>admitSharedProject({...project,schemaVersion}),/unsupported project schema/);
+  const bad=structuredClone(project);bad.sequencePresets[0].actions[0].template.behaviors[0].groundHeight=Infinity;
+  assert.throws(()=>admitSharedProject(bad));
+});
+
+test('file raw hash and gzip hash players admit the identical native support graph',async()=>{
+  const data=nativeSupportFixture();
+  for(const route of ['file','raw','gzip']) {
+    const f=playerFixture();
+    if(route==='file') await f.file(data.text);
+    else await f.player.loadHash(await packProject(data.text,{Compression:route==='raw'?null:globalThis.CompressionStream}));
+    assert.deepEqual(f.player.inspect().project,data.project);
+    await f.start();
+    const before=f.player.inspect().project.world.children[0];
+    assert.ok(Object.is(before.position.y,-0));assert.equal(before.behaviors[0].groundAxis,'y');
+    assert.ok(Object.is(before.behaviors[0].groundHeight,-0));
+    assert.equal(before.rules[0].then.axis,'y');
+    f.tick(0);
+    assert.ok(Object.is(f.player.inspect().project.world.children[0].position.y,-0));
+    f.player.dispose();
+  }
+});
+
+test('actual share dialog retains native support data in both file and copied link',async()=>{
+  const doc=new Document(),data=nativeSupportFixture();let downloaded,copied;
+  const dispose=mountShareDialog(doc,{getText:()=>data.text,download(){downloaded=data.text;},
+    editorURL:'https://example.org/gkiln/editor/',clipboard:{async writeText(text){copied=text;}}});
+  doc.querySelector('#share-file').click();
+  assert.deepEqual(readSharedProject(downloaded),data.project);
+  await doc.querySelector('#share-link').click();
+  assert.deepEqual(await unpackProject(new URL(copied).hash),data.project);
+  dispose();
+});
+
+test('detached receive source shares native admission without JSON rewriting',()=>{
+  const source=readFileSync(new URL('../editor/play.html',import.meta.url),'utf8');
+  assert.match(source,/import \{ admitSharedProject \} from '\.\/js\/sharing.js'/);
+  assert.match(source,/admitSharedProject\(event.data.project\)/);
+  assert.match(source,/deserializeScene\(project, name => new Node\(name\)\)/);
+  assert.doesNotMatch(source,/JSON.stringify\(event.data.project\)/);
 });
