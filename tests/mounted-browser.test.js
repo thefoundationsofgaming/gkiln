@@ -1215,7 +1215,7 @@ test('Chromium main workspace tile history '+mode,{timeout:120000},async()=>{
     assert.equal(await session.browser.evaluate('gkilnCreation.inspect().workspace.gesture'),true);
     const expected=await session.browser.evaluate('('+async function(fixture,mode){
       const {stringifyProjectData}=await import('/src/project-json.js');
-      const project=JSON.parse(fixture),map=project.scene.children.find(n=>n.id==='tile-history-map').tilemap;
+      const project=JSON.parse(fixture),map=project.world.children.find(n=>n.id==='tile-history-map').tilemap;
       for(let y=0;y<=1;y++)for(let x=0;x<=2;x++)map.layers[0].cells[y*6+x]=0;
       const stroke=stringifyProjectData(project);
       if(mode==='reorder')[map.layers[0],map.layers[1]]=[map.layers[1],map.layers[0]];
