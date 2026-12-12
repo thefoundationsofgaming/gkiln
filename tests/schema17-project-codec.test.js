@@ -134,3 +134,24 @@ test('old depth-floor and landing semantics fail closed even inside captured bir
   assert.doesNotThrow(()=>validateSchema17Project(landing));
   assert.throws(()=>prepareZUpAuthoredProject(landing),/Unsettled old landing transport/);
 });
+
+/** Frozen envelope rejection remains independent of canonical runtime growth. */
+for (const [name,change] of [
+  ['empty sequence',p=>{p.world.rules=[rule({kind:'sequence',actions:[]})];}],
+  ['nested sequence',p=>{p.world.rules=[rule({kind:'sequence',actions:[{kind:'sequence',actions:[move()]}]})];}],
+  ['duplicate preset IDs',p=>{p.sequencePresets=[{id:'same',name:'First',actions:[move()]},{id:'same',name:'Second',actions:[move()]}];}],
+  ['preset references in presets',p=>{p.sequencePresets=[{id:'p',name:'P',actions:[{kind:'runPreset',presetId:'p'}]}];}],
+  ['zero axis threshold',p=>{p.world.rules=[{...rule(move()),when:{kind:'gamepadAxis',axis:0,threshold:0}}];}],
+  ['out of range button',p=>{p.world.rules=[{...rule(move()),when:{kind:'gamepadButton',button:17}}];}],
+]) test('frozen old graph rejects '+name,()=>{
+  const p=project();change(p);assert.throws(()=>validateSchema17Project(freeze(p)));
+});
+test('frozen old input edges and signed preset captures remain accepted without expansion',()=>{
+  const p=project();p.world.rules=[{...rule(move()),when:{kind:'gamepadAxis',axis:3,threshold:.5,direction:-1}}];
+  p.sequencePresets=[{id:'p',name:'P',actions:[move()]}];
+  p.world.children=[{...node('child'),rules:[rule({kind:'runPreset',presetId:'p'})]}];
+  const out=validateSchema17Project(freeze(p));
+  assert.deepEqual(out.world.rules,p.world.rules);
+  assert.ok(Object.is(out.sequencePresets[0].actions[0].dx,-0));
+  assert.deepEqual(out.world.children[0].rules[0].then,{kind:'runPreset',presetId:'p'});
+});
