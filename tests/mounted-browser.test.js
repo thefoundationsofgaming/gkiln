@@ -839,3 +839,53 @@ test('Chromium mounted inherited shear or overflow '+JSON.stringify({tool,pitch,
   });
 });
 
+
+/** Native tile strokes keep their owning inherited plane across selection edits.
+ * Trusted pointer delivery covers pitched shear/reflection and collapsed refusal.
+ * Exact whole-map expectations use authored integer cells, not a second inverse.
+ */
+for(const pitch of [0,.4,-.6]) for(const collapsed of [false,true]) for(const tool of ['erase','flood','eyedropper'])
+test('Chromium native tile effect tools '+JSON.stringify({pitch,collapsed,tool}),{timeout:120000},async()=>{
+  await withBrowser(async session=>{
+    const prepared=await session.browser.evaluate('('+async function(pitch,collapsed,tool){
+      const {createEditorState}=await import('/editor/js/editor-state.js');
+      const {mountTiles}=await import('/editor/js/tiles-panel.js');
+      const {composeWorldTransform,projectWorldTransform}=await import('/src/transform.js');
+      const {serializeScene}=await import('/editor/js/project.js');
+      const {stringifyProjectData}=await import('/src/project-json.js');
+      const frame=document.createElement('iframe');frame.style.cssText='position:fixed;left:0;top:0;width:1000px;height:780px;border:0;z-index:99999';
+      const loaded=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
+      frame.srcdoc='<!doctype html><body style="margin:0"><canvas id="viewport" width="806" height="606" style="display:block;width:806px;height:606px"></canvas><button id="tab-tiles">Tiles</button><div id="dock-tiles"></div>';
+      document.body.append(frame);await loaded;const doc=frame.contentDocument,state=createEditorState(),view={x:0,y:0,zoom:1,pitch};
+      state.root.transform.position={x:400,y:19,z:-110};state.root.transform.rotation.y=.2;state.root.transform.scale={x:1.3,y:1,z:.8};
+      const node=state.addNode('tilemap'),other=state.addNode('tilemap',{x:90,y:50});
+      node.transform.position.y=-0;node.transform.rotation.y=-.4;node.transform.scale={x:collapsed?0:-.8,y:1,z:1.1};
+      for(const n of [node,other])state.setTilemap(n,{...n.tilemap,grid:{columns:2,rows:1},columns:6,rows:4,layers:[{name:'Ground',solid:false,solidTiles:[],cells:Array(24).fill(tool==='erase'?0:tool==='eyedropper'?1:-1)}]});
+      state.selectNode(node);const hooks={begin:0,end:0},errors=[],events=[],controller=new AbortController();
+      doc.addEventListener('pointerup',e=>events.push({x:e.clientX,y:e.clientY}),true);
+      const api=mountTiles(doc,state,{active:()=>true,refresh:()=>{},report:message=>errors.push(message),signal:controller.signal,view,beginGesture:()=>hooks.begin++,endGesture:()=>hooks.end++});
+      [...doc.querySelectorAll('button')].find(b=>b.textContent===tool).click();
+      const parent=composeWorldTransform([1,0,0,1,0,0],state.root.transform),m=projectWorldTransform(composeWorldTransform(parent,node.transform),pitch);
+      const outer=frame.getBoundingClientRect(),box=doc.querySelector('canvas').getBoundingClientRect();
+      const screen=(x,y)=>({x:outer.left+box.left+m[0]*x+m[2]*y+m[4],y:outer.top+box.top+m[1]*x+m[3]*y+m[5]});
+      const before=stringifyProjectData(serializeScene(state.root));
+      globalThis.nativeTiles={state,node,other,api,controller,hooks,errors,events,before,stringifyProjectData,serializeScene,chosen:()=>Number(doc.querySelector('[aria-label="Chosen tile index"]').value)};
+      return {start:screen(16,16),end:screen(144,80)};
+    }.toString()+')('+pitch+','+collapsed+','+JSON.stringify(tool)+')');
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',...prepared.start});
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mousePressed',...prepared.start,button:'left',buttons:1,clickCount:1});
+    await session.browser.evaluate('nativeTiles.state.selectNode(nativeTiles.other)');
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',...prepared.end,button:'left',buttons:1});
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mouseReleased',...prepared.end,button:'left',buttons:0,clickCount:1});
+    const result=await session.browser.evaluate('(()=>{const f=nativeTiles;return {cells:f.node.tilemap.layers[0].cells,other:f.other.tilemap.layers[0].cells,hooks:f.hooks,errors:f.errors,events:f.events,chosen:f.chosen(),before:f.before,after:f.stringifyProjectData(f.serializeScene(f.state.root))};})()');
+    assert.equal(result.events.length,1);assert.deepEqual(result.other,Array(24).fill(tool==='erase'?0:tool==='eyedropper'?1:-1));
+    const expected=Array(24).fill(tool==='erase'?0:tool==='eyedropper'?1:-1);
+    if(!collapsed){if(tool==='flood')expected.fill(0);if(tool==='erase')for(const [x,y] of [[0,0],[1,1],[2,1],[3,2],[4,2]])expected[y*6+x]=-1;}
+    assert.equal(result.chosen,!collapsed&&tool==='eyedropper'?1:0);
+    assert.deepEqual(result.cells,expected);assert.deepEqual(result.hooks,collapsed||tool==='eyedropper'?{begin:0,end:0}:{begin:1,end:1});
+    if(collapsed||tool==='eyedropper')assert.equal(result.after,result.before);
+    if(collapsed)assert.equal(result.errors.length,1);else assert.deepEqual(result.errors,[]);
+    await session.browser.evaluate('nativeTiles.controller.abort()');
+  });
+});
+
