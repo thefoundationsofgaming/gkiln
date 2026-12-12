@@ -20,9 +20,9 @@ test('add, select, move, rename and edit a shape', () => {
   assert.deepEqual(state.listNodes(), [{ node, parent: state.root, depth: 0 }]);
   assert.equal(state.selectNode(node), true);
   assert.equal(state.selection, node);
-  node.transform.position.z = 7;
+  node.transform.position.y = 7;
   assert.equal(state.moveNode(node, { x: 0, y: -5 }), true);
-  assert.deepEqual(node.transform.position, { x: 0, y: -5, z: 7 });
+  assert.deepEqual(node.transform.position, { x: 0, y: 7, z: 5 });
   assert.equal(state.renameNode(node, 'Platform'), true);
   assert.equal(node.name, 'Platform');
   assert.equal(state.setShapeProperty(node, 'w', 55), true);
@@ -48,7 +48,7 @@ test('tree order and parenting survive edits and subtree removal', () => {
     { node: child, parent, depth: 1 },
     { node: sibling, parent: state.root, depth: 0 },
   ]);
-  assert.deepEqual(child.transform.position, { x: 3, y: 4, z: 0 });
+  assert.deepEqual(child.transform.position, { x: 3, y: 0, z: -4 });
   assert.equal(state.deleteNode(parent), true);
   assert.equal(state.selection, null);
   assert.equal(state.selectNode(child), false);
@@ -92,13 +92,13 @@ test('rotate and scale edit only the supported axes', () => {
   const state = freeEditorState();
   const node = state.addNode('rect');
   node.transform.rotation.x = 2;
-  node.transform.scale.z = 3;
+  node.transform.scale.y = 3;
   assert.equal(state.rotateNode(node, 90), true);
   assert.equal(state.scaleNode(node, 2, -.5), true);
   assert.equal(state.rotateNode(node, NaN), false);
   assert.equal(state.scaleNode(node, 1, Infinity), false);
-  assert.deepEqual(node.transform.rotation, { x: 2, y: 0, z: Math.PI / 2 });
-  assert.deepEqual(node.transform.scale, { x: 2, y: -.5, z: 3 });
+  assert.deepEqual(node.transform.rotation, { x: 2, y: Math.PI / 2, z: 0 });
+  assert.deepEqual(node.transform.scale, { x: 2, y: 3, z: -.5 });
   state.deleteNode(node);
   assert.equal(state.rotateNode(node, 0), false);
   assert.equal(state.scaleNode(node, 1, 1), false);
@@ -216,9 +216,9 @@ test('transformed selection picks the topmost shape in node space', () => {
 // Use the same world-space operations as the editor without a canvas or DOM.
 
 const groupMatrix = (e = 0, f = 0) => ({ a: 1, b: 0, c: 0, d: 1, e, f });
-const position = node => [node.transform.position.x, node.transform.position.y];
+const position = node => [node.transform.position.x, -node.transform.position.z];
 const pose = node => ({ node, parent: groupMatrix(), matrix: groupMatrix(...position(node)),
-  rotation: node.transform.rotation.z, scale: { ...node.transform.scale } });
+  rotation: node.transform.rotation.y, scale: { ...node.transform.scale } });
 
 test('marquee encloses full world bounds under pan and zoom in either direction', () => {
   const state = freeEditorState();
@@ -258,10 +258,10 @@ test('group move, rotation and scale use frozen poses and the shared bounds cent
   assert.deepEqual([position(a), position(b)], [[60, 45], [160, 45]]);
   transformGroup(state, poses, pivot, { angle: Math.PI / 2 });
   assert.deepEqual([position(a), position(b)], [[100, 0], [100, 100]]);
-  assert.equal(a.transform.rotation.z, Math.PI / 2);
+  assert.equal(a.transform.rotation.y, Math.PI / 2);
   transformGroup(state, poses, pivot, { factor: 2 });
   assert.deepEqual([position(a), position(b)], [[0, 50], [200, 50]]);
-  assert.deepEqual(b.transform.scale, { x: 2, y: 2, z: 1 });
+  assert.deepEqual(b.transform.scale, { x: 2, y: 1, z: 2 });
 });
 
 test('copy freezes subtrees, offsets roots, assigns fresh identities and keeps reference ids', () => {
@@ -271,7 +271,7 @@ test('copy freezes subtrees, offsets roots, assigns fresh identities and keeps r
   a.id = 'parent'; b.id = 'child'; b.assetId = 'sprite';
   b.behaviors = { custom: { kind: 'custom', rate: 3 } };
   b.rules = [{ id: 'touch', when: { kind: 'touch', target: 'parent' }, then: { kind: 'playSound', soundId: 'beep', cooldown: 1 } }];
-  b.transform.rotation.z = .5;
+  b.transform.rotation.y = .5;
   state.selectAll();
   assert.equal(state.copySelection(), true);
   b.behaviors.custom.rate = 9;
@@ -320,7 +320,7 @@ function parentingFixture() {
   const child = scene.addNode('circle', { x: 3, y: -4 }, from);
   from.id = 'from'; to.id = 'to'; child.id = 'child';
   from.transform.scale.x = 2;
-  to.transform.scale.y = 2;
+  to.transform.scale.z = 2;
   return { scene, from, to, child };
 }
 
@@ -336,10 +336,10 @@ test('snapped group movement keeps relative world arrangement', () => {
   const b = state.addNode('circle', { x: 9, y: -2 });
   const parent = { a: 1, b: 0, c: 0, d: 1, e: 0, f: 0 };
   const poses = [a, b].map(node => ({ node, parent, matrix: { e: node.transform.position.x,
-    f: node.transform.position.y }, rotation: 0, scale: { x: 1, y: 1 } }));
+    f: -node.transform.position.z }, rotation: 0, scale: { x: 1, y: 1, z: 1 } }));
   transformGroup(state, poses, { x: 0, y: 0 }, snapMove({ x: 7, y: -10 }, 6));
-  assert.deepEqual(a.transform.position, { x: 8, y: -9, z: 0 });
-  assert.deepEqual(b.transform.position, { x: 15, y: -14, z: 0 });
+  assert.deepEqual(a.transform.position, { x: 8, y: 0, z: 9 });
+  assert.deepEqual(b.transform.position, { x: 15, y: 0, z: 14 });
 });
 
 test('reparent keeps world position across non-origin scaled parents', () => {
@@ -347,14 +347,14 @@ test('reparent keeps world position across non-origin scaled parents', () => {
   assert.equal(scene.reparent('child', 'to').changed, true);
   assert.deepEqual(from.children, []);
   assert.deepEqual(to.children, [child]);
-  assert.deepEqual(child.transform.position, { x: 21, y: 4, z: 0 });
+  assert.deepEqual(child.transform.position, { x: 21, y: 0, z: -4 });
 });
 
 test('detach to the root keeps world position', () => {
   const { scene, child } = parentingFixture();
   assert.equal(scene.reparent('child', null).changed, true);
   assert.equal(scene.root.children.at(-1), child);
-  assert.deepEqual(child.transform.position, { x: 16, y: 16, z: 0 });
+  assert.deepEqual(child.transform.position, { x: 16, y: 0, z: -16 });
 });
 
 test('descendant and self drops are rejected without modifying the tree', () => {
@@ -367,7 +367,7 @@ test('descendant and self drops are rejected without modifying the tree', () => 
 
 test('reparent is one history step restoring the exact local transform', () => {
   const { scene, to, child } = parentingFixture();
-  child.transform.rotation.z = 0.7;
+  child.transform.rotation.y = 0.7;
   child.transform.scale.x = -3;
   const history = createHistory();
   const before = JSON.stringify(serializeScene(scene.root));
@@ -427,8 +427,8 @@ test('absolute inspector edits detect mixed values, isolate targets and survive 
     assert.equal(state.applyInspectorProperty(pair, key, value), true);
     assert.equal(state.readInspectorProperty(pair, key).value, value);
   }
-  assert.deepEqual([other.shape.w, other.shape.h, other.transform.rotation.z, c.transform.rotation.z], [100, 64, 0, 0]);
-  assert.deepEqual([a, b, c].map(({ transform }) => [transform.position.x, transform.position.y]), [[5, 10], [25, 40], [45, 60]]);
+  assert.deepEqual([other.shape.w, other.shape.h, other.transform.rotation.y, c.transform.rotation.y], [100, 64, 0, 0]);
+  assert.deepEqual([a, b, c].map(({ transform }) => [transform.position.x, -transform.position.z]), [[5, 10], [25, 40], [45, 60]]);
   const restored = deserializeScene(JSON.parse(snap()), name => new Node(name));
   assert.deepEqual(serializeScene(restored), JSON.parse(snap()));
 });
