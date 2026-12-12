@@ -707,42 +707,42 @@ test('mounted layer picker multiselect threshold and project controls equal code
  * mass sharing. No test replaces collision math or relies on canvas snapshots.
  */
 function oneWayFloor(x=0,y=0,w=20,h=2) {
-  const n=box(x,y,w,h); n.name='Platform';
+  const n=canonicalBox(x,y,w,h); n.name='Platform';
   setCollisionParts(n,[{x:0,y:0,w,h,oneWay:true}]); return n;
 }
-const fallingBox = (x,y,vx,vy) => drift(solid(box(x,y),0),vx,vy);
+const fallingBox = (x,y,vx,vy) => canonicalDrift(solid(canonicalBox(x,y),0),vx,vy);
 for(const fast of [false,true]) test('one-way rising '+(fast?'sweep':'overlap')+' leaves position and Drift untouched',()=>{
   const a=fallingBox(0,5,0,fast?-100:-4),p=oneWayFloor(),w=world(a,p);
   a.behaviors.physics.bounce=1;a.behaviors.physics.friction=1;
-  step(w);near(a.transform.position.y,fast?-95:1);near(a.behaviors.drift.vy,fast?-100:-4);
+  step(w);near((-a.transform.position.z),fast?-95:1);near((-a.behaviors.drift.vz),fast?-100:-4);
   near(a.transform.position.x,0);near(a.behaviors.drift.vx,0);
 });
 for(const speed of [4,100]) test('one-way downward first impact '+speed+' and gravity rest stability',()=>{
   const a=fallingBox(0,-5,0,speed),p=oneWayFloor(),w=world(a,p);
-  step(w);near(a.transform.position.y,-2);near(a.behaviors.drift.vy,0);
-  setGravity(w,{x:0,y:10});
-  for(let i=0;i<120;i++){step(w,1/60);near(a.transform.position.y,-2);near(a.behaviors.drift.vy,0);}
-  near(p.transform.position.y,0);
+  step(w);near((-a.transform.position.z),-2);near((-a.behaviors.drift.vz),0);
+  setGravity(w,{x:0,y:0,z:-10});
+  for(let i=0;i<120;i++){step(w,1/60);near((-a.transform.position.z),-2);near((-a.behaviors.drift.vz),0);}
+  near((-p.transform.position.z),0);
 });
 for(const x of [-20,20]) test('one-way horizontal side passage '+x,()=>{
   const a=fallingBox(x,0,-2*x,0),p=oneWayFloor(),w=world(a,p);
-  step(w);near(a.transform.position.x,-x);near(a.behaviors.drift.vx,-2*x);near(a.transform.position.y,0);
+  step(w);near(a.transform.position.x,-x);near(a.behaviors.drift.vx,-2*x);near((-a.transform.position.z),0);
 });
 for(const y of [0,0.5,1.5]) test('one-way initially overlapping below or side is not corrected '+y,()=>{
   const a=fallingBox(0,y,0,-0.1),w=world(a,oneWayFloor());
-  step(w);near(a.transform.position.y,y-0.1);near(a.behaviors.drift.vy,-0.1);
+  step(w);near((-a.transform.position.z),y-0.1);near((-a.behaviors.drift.vz),-0.1);
 });
 for(const angle of [0.3,Math.PI/2,Math.PI]) test('one-way rotated composed local top '+angle,()=>{
   for(const direction of [-1,1]) {
-    const parent=new Node('Rotated parent');parent.transform.rotation.z=angle;
+    const parent=new Node('Rotated parent');parent.transform.rotation.y=angle;
     const p=oneWayFloor();parent.addChild(p);
     // Local up transformed through the ancestor, not a world-Y exception.
     const up=[Math.sin(angle),-Math.cos(angle)],a=fallingBox(up[0]*5*direction,up[1]*5*direction,-up[0]*10*direction,-up[1]*10*direction);
-    a.transform.rotation.z=angle;const w=world(a,parent);step(w);
+    a.transform.rotation.y=angle;const w=world(a,parent);step(w);
     near(a.transform.position.x,up[0]*(direction===1?2:5));
-    near(a.transform.position.y,up[1]*(direction===1?2:5));
+    near((-a.transform.position.z),up[1]*(direction===1?2:5));
     near(a.behaviors.drift.vx,direction===1?0:up[0]*10);
-    near(a.behaviors.drift.vy,direction===1?0:up[1]*10);
+    near((-a.behaviors.drift.vz),direction===1?0:up[1]*10);
   }
 });
 test('one-way resting body walking off matches ordinary solid exactly',()=>{
@@ -750,14 +750,14 @@ test('one-way resting body walking off matches ordinary solid exactly',()=>{
     p.collisionParts[0].oneWay=flag;const trace=[];
     // Walk tangentially at rest, then apply gravity after leaving the footprint.
     // Ordinary first-impact response still discards residual frame travel.
-    for(let i=0;i<80;i++){if(i===30)setGravity(w,{x:0,y:10});step(w,0.1);trace.push([a.transform.position.x,a.transform.position.y,a.behaviors.drift.vy]);}
-    assert.ok(a.transform.position.y>10);return trace;}
+    for(let i=0;i<80;i++){if(i===30)setGravity(w,{x:0,y:0,z:-10});step(w,0.1);trace.push([a.transform.position.x,(-a.transform.position.z),(-a.behaviors.drift.vz)]);}
+    assert.ok((-a.transform.position.z)>10);return trace;}
   assert.deepEqual(replay(true),replay(false));
 });
 test('one-way landing keeps ordinary bounce and tangent friction',()=>{
   function replay(flag){const a=fallingBox(0,-5,1,10),p=oneWayFloor(),w=world(a,p);
     p.collisionParts[0].oneWay=flag;a.behaviors.physics.bounce=0.5;a.behaviors.physics.friction=0.5;
-    step(w);return [a.transform.position.x,a.transform.position.y,a.behaviors.drift.vx,a.behaviors.drift.vy];}
+    step(w);return [a.transform.position.x,(-a.transform.position.z),a.behaviors.drift.vx,(-a.behaviors.drift.vz)];}
   assert.deepEqual(replay(true),replay(false));near(replay(true)[3],-5);
 });
 test('one-way passed geometry fires begin and separation independently on both partners',()=>{
@@ -765,7 +765,7 @@ test('one-way passed geometry fires begin and separation independently on both p
   for(const n of [a,p])n.rules=[collideRule('begin'),collideRule('end','separatesFrom',{},10)];
   let pairs=collisionStep(w,1,true);near(getVariable(w,'hits'),2);assert.equal(isTouching(w,a),true);
   pairs=collisionStep(w,1);near(getVariable(w,'hits'),22);assert.equal(pairs.collisionEdges.ends.length,1);
-  assert.equal(isTouching(w,a),false);near(a.behaviors.drift.vy,-4);
+  assert.equal(isTouching(w,a),false);near((-a.behaviors.drift.vz),-4);
 });
 test('one-way full upward crossing begins without touching latch or synthetic later end',()=>{
   const a=fallingBox(0,5,0,-100),w=world(a,oneWayFloor());
@@ -774,38 +774,38 @@ test('one-way full upward crossing begins without touching latch or synthetic la
   pairs=step(w);assert.equal(pairs.collisionEdges.begins.length,0);assert.equal(pairs.collisionEdges.ends.length,0);
 });
 test('one-way crossing beyond a solid wall is absent on realized path',()=>{
-  const a=fallingBox(0,10,0,-100),wall=box(0,5,30,2),p=oneWayFloor(),w=world(a,wall,p);
-  const pairs=step(w);near(a.transform.position.y,7);
+  const a=fallingBox(0,10,0,-100),wall=canonicalBox(0,5,30,2),p=oneWayFloor(),w=world(a,wall,p);
+  const pairs=step(w);near((-a.transform.position.z),7);
   assert.equal(pairs.collisionEdges.begins.some(pair=>pair.includes(a)&&pair.includes(p)),false);
 });
 for(const sensor of ['body','part']) test('one-way '+sensor+' sensor remains pure detection on downward travel',()=>{
   const a=fallingBox(0,-5,0,100),p=oneWayFloor(),w=world(a,p);
   if(sensor==='body')a.behaviors.physics.sensor=true;else p.collisionParts[0].sensor=true;
-  const pairs=step(w);near(a.transform.position.y,95);near(a.behaviors.drift.vy,100);
+  const pairs=step(w);near((-a.transform.position.z),95);near((-a.behaviors.drift.vz),100);
   assert.equal(pairs.collisionEdges.begins.length,1);assert.equal(pairs.length,0);
 });
 for(const speed of [-100,100]) test('one-way filtered pairs are invisible '+speed,()=>{
   const a=fallingBox(0,speed>0?-5:5,0,speed),p=oneWayFloor(),w=world(a,p);
   w.collisionLayers=['Default','Ghost'];a.collisionLayer='Ghost';p.collidesWithLayers=['Default'];
   const pairs=step(w);assert.equal(pairs.length,0);assert.equal(pairs.collisionEdges.begins.length,0);
-  assert.equal(isTouching(w,a),false);near(a.behaviors.drift.vy,speed);
+  assert.equal(isTouching(w,a),false);near((-a.behaviors.drift.vz),speed);
 });
 test('mixed one-way overlap cannot suppress solid trailing part sweep',()=>{
-  const a=fallingBox(0,0,0,-20),p=box(),w=world(a,p);
+  const a=fallingBox(0,0,0,-20),p=canonicalBox(),w=world(a,p);
   setCollisionParts(p,[{x:0,y:0,w:20,h:2,oneWay:true},{x:0,y:-10,w:20,h:2}]);
-  step(w);near(a.transform.position.y,-8);near(a.behaviors.drift.vy,0);
+  step(w);near((-a.transform.position.z),-8);near((-a.behaviors.drift.vz),0);
 });
 test('body one-way default and explicit part false keep mixed compounds independent',()=>{
-  const p=solid(box(),0);p.behaviors.physics.oneWay=true;
+  const p=solid(canonicalBox(),0);p.behaviors.physics.oneWay=true;
   setCollisionParts(p,[{...part(),oneWay:false},{...part(10)}]);
   const ss=shapes(p);assert.equal(ss[0].oneWay,undefined);near(ss[1].oneWay[0],0);near(ss[1].oneWay[1],-1);
   setCollisionParts(p,[{...part(),oneWay:true}]);p.behaviors.physics.oneWay=false;
   near(shapes(p)[0].oneWay[0],0);near(shapes(p)[0].oneWay[1],-1);
 });
 test('one-way physics body uses ordinary inverse mass response',()=>{
-  const p=solid(box(0,0,20,2),0),a=fallingBox(0,-5,0,10),w=world(a,p);
+  const p=solid(canonicalBox(0,0,20,2),0),a=fallingBox(0,-5,0,10),w=world(a,p);
   p.behaviors.physics.oneWay=true;step(w);
-  near(a.transform.position.y,1.5);near(p.transform.position.y,3.5);near(a.behaviors.drift.vy,0);
+  near((-a.transform.position.z),1.5);near((-p.transform.position.z),3.5);near((-a.behaviors.drift.vz),0);
 });
 test('one-way validators reject nonbooleans and preserve absent and explicit false',()=>{
   for(const value of [null,0,1,'true',{},[]]){
@@ -818,9 +818,9 @@ test('one-way validators reject nonbooleans and preserve absent and explicit fal
   assert.equal(copyCollisionParts([{...part(),oneWay:false}])[0].oneWay,false);
 });
 test('absent and false one-way fields are numerically bit-identical for old compound motion',()=>{
-  function replay(explicit){const a=fallingBox(0,-5,1,20),p=box(0,0,30,2),w=world(a,p);
+  function replay(explicit){const a=fallingBox(0,-5,1,20),p=canonicalBox(0,0,30,2),w=world(a,p);
     setCollisionParts(a,[part(),part(4)]);if(explicit){a.behaviors.physics.oneWay=false;a.collisionParts.forEach(p=>p.oneWay=false);}
-    const trace=[];for(let i=0;i<20;i++){const pairs=step(w,0.1);trace.push([a.transform.position.x,a.transform.position.y,a.behaviors.drift.vx,a.behaviors.drift.vy,pairs.length]);}return trace;}
+    const trace=[];for(let i=0;i<20;i++){const pairs=step(w,0.1);trace.push([a.transform.position.x,(-a.transform.position.z),a.behaviors.drift.vx,(-a.behaviors.drift.vz),pairs.length]);}return trace;}
   assert.deepEqual(replay(true),replay(false));
 });
 test('one-way project roundtrip spawn detachment queue cap and destroy retirement',()=>{
@@ -832,12 +832,12 @@ test('one-way project roundtrip spawn detachment queue cap and destroy retiremen
   owner.rules=[{id:'birth',when:{kind:'worldStart'},then:spawnAction(snapshotNode(source),{atOwner:true,space:'local'})}];
   runRules(w,[],true);const born=w.children.at(-1);assert.equal(born.behaviors.physics.oneWay,true);
   assert.deepEqual(born.collisionParts,source.collisionParts);assert.notEqual(born.collisionParts,source.collisionParts);
-  startMove(born,{kind:'moveBy',dx:1,dy:0,seconds:1});
-  assert.equal(enqueueMove(born,{kind:'moveBy',dx:1,dy:0,seconds:1,queued:true}).accepted,false);
-  executeNodeAction(w,born,{kind:'destroy'});assert.equal(startMove(born,{kind:'moveBy',dx:1,dy:0,seconds:1}),false);
+  startMove(born,{kind:'moveBy',dx:1,dz:0,seconds:1});
+  assert.equal(enqueueMove(born,{kind:'moveBy',dx:1,dz:0,seconds:1,queued:true}).accepted,false);
+  executeNodeAction(w,born,{kind:'destroy'});assert.equal(startMove(born,{kind:'moveBy',dx:1,dz:0,seconds:1}),false);
 });
 test('one-way deterministic gravity replay survives serialization',()=>{
-  function replay(){const w=world(fallingBox(0,5,0,-20),oneWayFloor());setGravity(w,{x:0,y:10});
+  function replay(){const w=world(fallingBox(0,5,0,-20),oneWayFloor());setGravity(w,{x:0,y:0,z:-10});
     const c=deserializeScene(serializeScene(w),name=>new Node(name)),trace=[];
     for(let i=0;i<240;i++){const pairs=step(c,1/60);trace.push([c.children[0].transform.position.y,c.children[0].behaviors.drift.vy,pairs.length,pairs.collisionEdges.begins.length]);}return trace;}
   assert.deepEqual(replay(),replay());
