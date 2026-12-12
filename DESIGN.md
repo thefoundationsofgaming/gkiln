@@ -3129,3 +3129,89 @@ re-derived. Since migration is not live, the standing workspace was not opened
 or modified. No pretest backup, mounted-state capture, key jump proof,
 instrumentation, restoration, reload equality or restart hash is claimed.
 No canvas appearance, physical phone or gamepad was verified.
+
+
+## 2026-12-11: Ninth-run staged integration checkpoint, migration still closed
+
+Movement stage 1 is implemented as integrateZUpVelocity in
+src/systems/movement.js. It accepts canonical parent-local position and velocity,
+returns detached canonical position, and preserves conjugated arithmetic order.
+It does not integrate a world displacement into a local position. The canonical
+result composes through the existing affine chain without a second geometry.
+
+Stage 2 arithmetic routing is production: linear Drift and Bounce call that
+shared core. The currently published authored chart is still explicitly mapped
+at admission and mapped back on write. This is not native canonical authored
+movement acceptance. That final boundary removal must coincide with the authored
+cutover. Pursuit, wander, Bounce wall dimensions, spin, glides, servo targets and
+floor authoring are not converted by sharing the integrator. No schema switch,
+legacy flag or compatibility branch was added.
+
+Stage 3 integration contracts are in tests/z-core-integration.test.js. Five new
+contracts cover every standing-fixture step through frame 120, all six frozen
+samples, nested affine equivalence, signed zeros, deterministic 240-step
+nonzero-Z ballistic arcs under reflected nested parents, detached output and
+frozen input preservation. These contracts execute in ordinary Actions CI. The
+ballistic oracle is independent old arithmetic, not a replacement physics pass.
+They do not claim a whole migrated scene, collision support or landing proof.
+
+Adapter stage 4 has a transform-only slice in src/transform.js:
+composeCanonicalWorldTransform accepts canonical position, rotation and scale
+directly, with authored Z read as height and rotation Y as the planar axis.
+Transform construction, cloning and JSON roundtrip retain these vectors without
+transporting them again. Three new tests in
+ tests/z-core-canonical-transform.test.js cover that door, 180-level reflected
+geometry and matching Canvas commands, nonmutation, and collapsed scales.
+The old composeWorldTransform door and its production callers are unchanged.
+Full stage 4 whole-record acceptance is NOT delivered: physics state, gravity,
+vertical animation, nested rule actions and variables, tile grids, joints,
+servos and COM still require coordinated authored admission. Stages 5 and 6 are
+not delivered. Both requested whole-runtime cutovers remain partial.
+
+No pre-run test file or frozen baseline was edited or removed. Eight new tests
+are added; the final expected count is 2465, subject to the actual Actions log.
+No local Node, shell or alternate test runner was used. Every committed source
+and test file is read back completely at its immutable commit, with exact
+content comparison. Full-file web-editor replacement is the write route.
+
+### Position inventory after ninth-run staged work
+
+- Hierarchy and transforms: canonical affine geometry remains production. A
+  direct canonical transform consumer door is now staged and tested, but the
+  old authored composeWorldTransform mapping at lines 120-123 is still live.
+- Movement integration: one canonical local arithmetic core now serves
+  production Drift and Bounce. Current-chart admission remains at the call
+  site. Native canonical authored velocity and position are not yet published.
+- Collision and one-way geometry: old-chart faces, projected shape response and
+  angular contracts remain open, including preserved planar body support.
+- Joints and axes: authored endpoints, velocity, limits, motors and axes remain
+  open. Canonical geometry alone does not close their authored contracts.
+- Servos and COM/torque: force inverse geometry is canonical from the prior
+  checkpoint; authored targets, mass offsets, aims and torque remain open.
+- Pursuit, wander, Bounce walls, spin and glides: old-chart logic remains open.
+- Sleep and islands: no new migrated-island golden proof; status remains open.
+- Animation and tweens: authored vertical channels and angular reads remain open.
+- Tile rendering, picking and collision: coherent canonical grid admission and
+  X/Z placement remain open. Asset-local raster pixels are not world positions.
+- General rendering and picking: the direct canonical transform door is tested;
+  production consumer selection, drawing and complete picking remain open.
+- Camera world surfaces: follow, offsets, bounds, shake and pitch remain open.
+- Touch and position bridges: world-coordinate admission remains open. Screen
+  touch pixels stay screen pixels, not transported world vectors.
+- Editor drag, snap, reparent, painting and asset placement: world-position
+  conversion remains open; this run did not exercise the live editor.
+- Nested rules, spawn and presets: canonical spawn geometry remains partial;
+  typed recursive authored recipes and all variable doors remain open.
+- Typed position variables: explicit type-aware remapping remains open; arbitrary
+  names and scalar variables must never be transported by property-name guessing.
+- Persistence, history, saves and links: current schema remains unchanged. No
+  automatic project migration, schema-18 acceptance or link conversion shipped.
+
+The migration gate stays closed. No default ground was authored and no existing
+workspace was opened or changed. Migration must author no floor for existing
+projects; only new projects receive removable Z=0 ground with authored color.
+Existing planar body-on-body vertical support survives; only a new volumetric
+stacking solver is excluded. No subsystem above is waived as positionless.
+No mounted-editor proof, instrumentation, workspace backup/restore, canvas
+appearance, physical phone or gamepad acceptance is claimed. The third-run
+page-realm capture recipe remains the required proof route after migration.
