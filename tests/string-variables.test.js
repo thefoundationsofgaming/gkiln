@@ -362,3 +362,23 @@ test('position variable bridge copies XYZ and rejects partial invalid writes', (
   assert.equal(copyPositionToVariables(root,node.id,'savedX','savedY','savedY'),false);
   assert.throws(()=>copyPositionReadAction({...action,zVariable:'savedY'}));
 });
+
+/** Mounted selection and the shared pass must agree on the native height channel. */
+test('mounted position Z destination dispatches and clears without touching depth', () => {
+  const v=visual();
+  for(const name of ['savedX','savedY','savedZ']) v.state.createVariable(name,0);
+  Object.assign(v.node.transform.position,{x:12,y:34,z:-56});
+  v.state.addRule(v.node,{id:'position',when:start,then:{kind:'copyPositionToVariables',nodeId:v.node.id,xVariable:'savedX',yVariable:'savedY'}});
+  v.controls.refresh();
+  const height=v.field('Z destination variable');
+  height.value='savedZ';height.onchange();
+  assert.equal(v.node.rules[0].then.zVariable,'savedZ');
+  runRules(v.state.root,[],true);
+  assert.deepEqual(['savedX','savedY','savedZ'].map(name=>getVariable(v.state.root,name)),[12,34,-56]);
+  v.controls.refresh();
+  const clear=v.field('Z destination variable');
+  clear.value='';clear.onchange();
+  assert.equal('zVariable' in v.node.rules[0].then,false);
+  assert.equal(v.node.transform.position.y,34);
+  assert.deepEqual(v.errors,[]);
+});
