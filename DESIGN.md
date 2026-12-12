@@ -3769,3 +3769,55 @@ immutable readback. No unresolved source, sign-in or commit permission blocker
 is claimed. Work remains unfinished within run capacity, not prevented by GitHub.
 Continue the smaller remaining editor and exact-trace knots, then the full
 inventory and migration gates. Merge remains a separate owner decision.
+
+## December 12, 2026: run fifteen native editor and exact persistence checkpoint
+
+The original eight failing cases are repaired on z-core-cutover. Placement writes
+projected vertical back to native Z, preserving Y depth. The standing baseline
+admits disposable old authored data at the test boundary without rewriting its
+frozen bytes or expected traces. Independent affine depth and plane coefficients
+use their structural zero arithmetic rather than zero normalization or tolerance.
+
+Native editor source now uses rotation Y and scale XZ for planar gestures,
+projected drag/paste deltas, explicit native Y depth, XYZ mounted channels and
+canonical reparenting with collapsed-depth rejection. Mounted picking translates
+negative Z. Existing planar support is not replaced by a volumetric solver.
+
+Exact project JSON retains signed-zero tokens through export, workspace history
+and detached behavior cloning. Player slots use the same exact writer. Position
+variable reads expose optional native Z in the code API, shared rules and mounted
+authoring, with atomic destination validation and independent native Y. Required
+X/Y destinations remain; partial XZ mapping and old authored-leaf remapping remain
+open. No legacy engine flag or compatibility runtime branch is introduced.
+
+Per-surface inventory, not inferred complete from focused passing tests:
+- Editor placement, planar gestures, native depth and canonical reparent source:
+  converted in this checkpoint; the whole manipulation/caller inventory still
+  needs review rather than a blanket completion claim.
+- Exact project/history/behavior and player-slot persistence: converted at the
+  named boundaries; whole saves, exports, links and inherited snapshots remain
+  subject to full-tree review.
+- Typed position variables: optional Z channel converted; full authored mapping
+  and touch bridges remain open.
+- Renderer/picking: shared canonical zero-pitch geometry and mounted translation
+  are covered; full pitch, depth sorting and inverse picking remain open.
+- Camera: full world XYZ, offsets, bounds, shake, pitch and inverse remain open.
+- Remaining authored inventory and whole-tree inherited conjugation remain open.
+
+Schema remains 17. No automatic migration to 18 or inventory migration goldens
+are claimed. Existing projects receive no ground. New-project removable authored
+Z=0 ground is still pending. Frozen oracle bytes/arithmetic and exact comparisons
+remain binding. All tests remain enabled. Main is not edited or merged.
+
+The standing workspace was not opened or modified. The branch workflow directory
+contains only ci.yml and provides tests, not a branch deployment. Live migrated
+proof waits for the separately approved merge if no valid branch deployment is
+provided. No canvas visual, physical phone or gamepad verification is claimed.
+
+Full immutable readback follows every accepted commit. A helper truncation was
+resolved by reading immutable raw bytes, not by treating a 500-character excerpt
+as the whole file. Earlier repeated joint fixture substring replacements touched
+other snapshots before the intended motor snapshot was anchored and repaired.
+Residual mounted scale reads were repaired and covered. An incorrect player-slot
+writer import was exposed by CI and repaired to the actual shared export. None
+of these intermediate failures is hidden as acceptance. No shell/local Node ran.
