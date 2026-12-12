@@ -762,11 +762,7 @@ export function createEditorState() {
     /** Set project catch-up seconds through the shared camera API. */
     setCameraConfig(patch) { return setCameraConfig(root,patch); },
     readCameraConfig() { return readCameraConfig(root); },
-    setCameraSmoothing(seconds) {
-      const changed=setCameraSmoothing(root,seconds);
-      if(root.camera) return setCameraConfig(root,{smoothingX:seconds,smoothingY:seconds}) || changed;
-      return changed;
-    },
+    setCameraSmoothing(seconds) { return setCameraSmoothing(root,seconds); },
     /** Set the selected node cap with the same validation as runtime code. */
     setQueueDepthLimit(node, limit) {
       if (!contains(node)) return false;
