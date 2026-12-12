@@ -116,7 +116,7 @@ export function composeWorldTransform(parent, transform, context) {
   }
   // Canvas is a projection at this API boundary, not the affine world itself.
   // B maps old authored Y to negative world Z and old depth to world Y.
-  const basis = parent.affine ?? [a,0,-c,x, 0,parent.scaleZ ?? 1,0,parent.z ?? 0, -b,0,d,-y];
+  const basis = worldTransformAffine(parent);
   const affine = composeZUpWorldTransform(basis, {
     position:{x:p.x,y:p.z ?? 0,z:-p.y},
     rotation:{y:rotation.z}, scale:{x:scale.x,y:scale.z ?? 1,z:scale.y},
@@ -184,4 +184,36 @@ export function transformZUpPoint(matrix, point, displacement = false) {
     return displacement ? linear : linear + matrix[i+3];
   };
   return {x:row(0),y:row(4),z:row(8)};
+}
+
+/**
+ * Solve an acceleration or velocity in the canonical parent's local frame.
+ * The 2.5D affine contract couples X/Z and carries Y independently. A collapsed
+ * plane or depth returns null for that subspace, never a fabricated inverse.
+ * Callers decide whether partial representability is allowed before writing.
+ * The sign order matches composition so old projected arithmetic stays exact.
+ * @param {number[]} matrix Canonical row-major 3 by 4 parent affine matrix.
+ * @param {{x:number,y:number,z:number}} vector Canonical world displacement.
+ * @returns {{plane:object|null,depth:number|null}} Detached subspace solutions.
+ */
+export function solveZUpVector(matrix, vector) {
+  const a = matrix[0], b = -matrix[8], c = -matrix[2], d = matrix[10];
+  const det = a*d-b*c;
+  const x = vector.x, y = -vector.z;
+  return {
+    plane: det ? {x:(d*x-c*y)/det,z:-((a*y-b*x)/det)} : null,
+    depth: matrix[5] ? vector.y/matrix[5] : null,
+  };
+}
+
+/**
+ * Read the canonical geometry behind a projected consumer matrix.
+ * The fallback is only the unannotated root/consumer matrix boundary. Authored
+ * records still enter through composeWorldTransform until the whole cutover.
+ * @param {number[]} matrix Six projected entries with optional affine geometry.
+ * @returns {number[]} Canonical affine geometry, without mutating the input.
+ */
+export function worldTransformAffine(matrix) {
+  const [a,b,c,d,x,y] = matrix;
+  return matrix.affine ?? [a,0,-c,x, 0,matrix.scaleZ ?? 1,0,matrix.z ?? 0, -b,0,d,-y];
 }
