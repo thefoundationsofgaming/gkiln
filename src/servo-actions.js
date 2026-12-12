@@ -7,15 +7,15 @@ import { wakeBody } from './sleep.js';
 
 /**
  * Validate and detach a stored servo action before copying or firing it.
- * Like copyPositionServo, both coordinates must be finite numeric values.
+ * Like copyPositionServo, all three canonical coordinates must be finite numeric values.
  * @param {object} action Serializable leaf, with required target and optional on.
  * @returns {object} Detached action with no implicit enabled-state override.
  * @throws {TypeError} Invalid coordinates or a nonboolean explicit on flag.
  */
 export function copyServoTargetAction(action) {
   if (action?.kind !== 'setServoTarget' || !action.target
-      || ![action.target.x,action.target.y].every(Number.isFinite)) {
-    throw new TypeError('Position servo target requires finite X and Y.');
+      || ![action.target.x,action.target.y,action.target.z].every(Number.isFinite)) {
+    throw new TypeError('Position servo target requires finite X, Y and Z.');
   }
   if (action.on !== undefined && typeof action.on !== 'boolean') {
     throw new TypeError('Position servo action requires optional boolean on.');
@@ -26,7 +26,7 @@ export function copyServoTargetAction(action) {
   if (action.targetAnchor !== undefined && !['origin','com'].includes(action.targetAnchor)) {
     throw new TypeError('Position servo action requires origin or com targetAnchor.');
   }
-  return {kind:'setServoTarget',target:{x:action.target.x,y:action.target.y},
+  return {kind:'setServoTarget',target:{x:action.target.x,y:action.target.y,z:action.target.z},
     ...(action.on !== undefined && {on:action.on}),
     ...(action.targetSpace !== undefined && {targetSpace:action.targetSpace}),
     ...(action.targetAnchor !== undefined && {targetAnchor:action.targetAnchor})};
@@ -36,7 +36,7 @@ export function copyServoTargetAction(action) {
  * Build the same leaf as the Rules panel. Local coordinates use the parent frame.
  * Omitted targetSpace preserves an existing space; first use defaults to world.
  * Omitted on preserves an existing enabled state; first use opts in, like motors.
- * @param {{x:number,y:number}} target Required finite target coordinates.
+ * @param {{x:number,y:number,z:number}} target Required finite target coordinates.
  * Anchor chooses the body point independently of the target coordinate frame.
  * Omitted anchor leaves it unchanged, defaulting to origin on first use.
  * @param {{on?:boolean,targetSpace?:'world'|'local',targetAnchor?:'origin'|'com'}} [options] Explicit overrides only.
@@ -73,7 +73,7 @@ export function setNodeServoTarget(actor,action) {
   // for ordinary target actions, including a deliberately repeated target.
   const old = physics.positionServo;
   const anchorOnly = old && accepted.targetAnchor !== undefined
-    && old.target.x === accepted.target.x && old.target.y === accepted.target.y
+    && old.target.x === accepted.target.x && old.target.y === accepted.target.y && old.target.z === accepted.target.z
     && (accepted.on === undefined || accepted.on === old.enabled)
     && (accepted.targetSpace === undefined || accepted.targetSpace === old.targetSpace);
   if (!physics.positionServo) {
