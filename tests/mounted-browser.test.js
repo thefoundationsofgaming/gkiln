@@ -2136,3 +2136,77 @@ test('Chromium mounted valid changing parent inverse '+JSON.stringify({tool,pitc
 });
 
 
+
+/** A real workspace history edge is the source for every runtime mount.
+ * Exact snapshots cross editor Play, one-shot detached receiveWorld and signed
+ * standalone links without letting a disposable session enter undo or storage.
+ */
+for(const pitch of [0,.4,-.6])test('workspace history crosses three real mounts '+pitch,{timeout:120000},async()=>{
+  await withBrowser(async session=>{
+    const fixture=await session.browser.evaluate('('+async function(pitch){
+      const {createEditorState}=await import('/editor/js/editor-state.js');const {saveWorkspace,serializeScene}=await import('/editor/js/project.js');const {stringifyProjectData}=await import('/src/project-json.js');
+      const s=createEditorState();s.root.id='history-mount-root';const p=s.addNode('rect'),n=s.addNode('rect',{x:20,y:30},p);p.id='history-parent';n.id='history-body';
+      p.transform.rotation.y=.4;p.transform.scale.x=-2;p.transform.position.y=17;n.transform.position.y=-0;n.transform.scale.y=-0;
+      s.attachBehavior(n,{kind:'drift',vx:7,vy:3,vz:-11});s.setCameraConfig({enabled:true,followTarget:n.id,pitch,offsetY:5,offsetZ:2});
+      saveWorkspace('History mounts',s.root);return stringifyProjectData(serializeScene(s.root,'History mounts'));
+    }.toString()+')('+pitch+')');
+    await session.browser.send('Page.addScriptToEvaluateOnNewDocument',{source:'globalThis.acceptanceFrames=[];const platformFrame=requestAnimationFrame.bind(window);requestAnimationFrame=callback=>callback.name==="frame"?acceptanceFrames.push(callback):platformFrame(callback);cancelAnimationFrame=()=>{};'});
+    await session.browser.open(session.origin+'/editor/');assert.equal(await session.browser.evaluate(capture),fixture);
+    const edges=[fixture];
+    for(const [id,value] of [['#camera-offsetY','-0'],['#camera-offsetZ','-17']]){
+      await session.browser.evaluate('(()=>{const e=document.querySelector('+JSON.stringify(id)+');e.value='+JSON.stringify(value)+';e.dispatchEvent(new Event("change"));})()');edges.push(await session.browser.evaluate(capture));
+    }
+    assert.notEqual(edges[0],edges[1]);assert.notEqual(edges[1],edges[2]);
+    for(const [turn,index] of [2,1,0,1,2].entries()){
+      if(turn)await session.browser.evaluate('document.querySelector(' + JSON.stringify(turn<=2?'#workspace-undo':'#workspace-redo') + ').click()');
+      assert.equal(await session.browser.evaluate(capture),edges[index]);
+      const authored=await session.browser.evaluate(capture),history=await session.browser.evaluate('gkilnCreation.inspect().workspace');
+      const result=await session.browser.evaluate('('+async function(authored,index){
+        const {Node}=await import('/src/node.js');const {deserializeScene,serializeScene}=await import('/editor/js/project.js');const {stringifyProjectData}=await import('/src/project-json.js');
+        const {stepPlay}=await import('/src/play-step.js');const {createKeyState}=await import('/src/key-state.js');const {packProject}=await import('/editor/js/sharing.js');
+        const project=JSON.parse(authored),original=Node.prototype.addChild;
+        Node.prototype.addChild=function(child){const value=original.call(this,child);if(this.id==='history-mount-root')globalThis.historyPlayRoot=this;return value;};
+        acceptanceFrames.length=0;document.querySelector('#play-toggle').click();
+        for(let i=0;i<300&&!gkilnRest.inspect().playing;i++)await new Promise(r=>setTimeout(r,10));
+        const actual=historyPlayRoot;Node.prototype.addChild=original;
+        const expected=[];const reference=deserializeScene(project,name=>new Node(name));let keys=createKeyState();
+        for(let frame=0;frame<=120;frame++){
+          const callbacks=acceptanceFrames.splice(0);if(callbacks.length!==1)throw new Error('History main frame ownership');callbacks[0](frame*1000/60);
+          keys=stepPlay(reference,frame?1/60:0,{first:frame===0,keys,schedule:()=>{},camera:()=>{}});
+          expected.push(stringifyProjectData(serializeScene(reference,project.name)));
+          if(stringifyProjectData(serializeScene(actual,project.name))!==expected[frame])throw new Error('History main graph '+frame);
+        }
+        document.querySelector('#play-toggle').click();
+        const counts=[];
+        for(const mount of ['detached','player']){
+          let popup;let ready;
+          if(mount==='detached')ready=new Promise(resolve=>{const listener=e=>{if(e.source===popup&&e.origin===location.origin&&e.data?.type==='gkiln-play-ready'){removeEventListener('message',listener);resolve();}};addEventListener('message',listener);});
+          const hash=mount==='player'?await packProject(authored,{Compression:index%2?CompressionStream:null}):'';
+          popup=window.open(mount==='detached'?'/editor/play.html':'/player/#'+hash,'history-'+mount+'-'+index);
+          if(!popup)throw new Error('History popup unavailable');
+          try{
+            if(mount==='detached')await ready;else{for(let i=0;i<300&&!popup.gkilnPlayer?.inspect().name;i++)await new Promise(r=>setTimeout(r,10));if(!popup.gkilnPlayer?.inspect().name)throw new Error('History player admission');}
+            await popup.eval('('+async function(mount){
+              const {Node}=await import(mount==='detached'?'/src/node.js?b=2026-12-07':'/src/node.js');
+              const original=Node.prototype.addChild,request=requestAnimationFrame,cancel=cancelAnimationFrame;let world=null,serial=0;const queue=new Map();
+              Node.prototype.addChild=function(child){const value=original.call(this,child);if(this.id==='history-mount-root')world=this;return value;};
+              requestAnimationFrame=callback=>{const id=++serial;queue.set(id,callback);return id;};cancelAnimationFrame=id=>queue.delete(id);
+              globalThis.historyProbe={get world(){return world;},frame(now){const callbacks=[...queue.values()];queue.clear();for(const callback of callbacks)callback(now);},restore(){Node.prototype.addChild=original;requestAnimationFrame=request;cancelAnimationFrame=cancel;}};
+            }.toString()+')('+JSON.stringify(mount)+')');
+            if(mount==='detached')popup.postMessage({type:'gkiln-play-world',project},location.origin);else popup.document.querySelector('#start').click();
+            for(let i=0;i<300&&!popup.historyProbe.world;i++)await new Promise(r=>setTimeout(r,10));if(!popup.historyProbe.world)throw new Error('History world not captured');
+            for(let frame=0;frame<=120;frame++){
+              popup.historyProbe.frame(frame*1000/60);
+              if(stringifyProjectData(serializeScene(popup.historyProbe.world,project.name))!==expected[frame])throw new Error('History '+mount+' graph '+frame);
+            }
+            if(mount==='detached')popup.document.querySelector('#stop').click();else popup.document.querySelector('#return-start').click();
+            counts.push(121);
+          }finally{popup.historyProbe?.restore();popup.close();}
+        }
+        return {counts,authored:stringifyProjectData(project)};
+      }.toString()+')('+JSON.stringify(authored)+','+index+')');
+      assert.deepEqual(result.counts,[121,121]);assert.equal(result.authored,authored);assert.equal(await session.browser.evaluate(capture),authored);assert.deepEqual(await session.browser.evaluate('gkilnCreation.inspect().workspace'),history);
+    }
+    await session.restart();assert.equal(await session.browser.evaluate(capture),edges[2]);
+  });
+});
