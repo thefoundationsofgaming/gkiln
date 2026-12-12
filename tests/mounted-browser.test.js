@@ -1582,3 +1582,60 @@ test('Chromium mounted live parent inverse retirement '+JSON.stringify({tool,pit
     else {assert.notEqual(result.text,prepared.before);assert.deepEqual(result.errors,[]);}
   });
 });
+
+
+/** Actual pitched workspace strokes retain original layer ownership through
+ * repeated reorder, resize and removal. Exact graph edges, not screenshots,
+ * prove every stroke and metadata edit through Undo, Redo and process restart.
+ */
+for(const pitch of [0,.4,-.6])
+test('Chromium pitched workspace repeated tile metadata '+pitch,{timeout:120000},async()=>{
+  await withBrowser(async session=>{
+    const fixture=await session.browser.evaluate('('+async function(pitch){
+      const {createEditorState}=await import('/editor/js/editor-state.js');
+      const {saveWorkspace,serializeScene}=await import('/editor/js/project.js');
+      const {stringifyProjectData}=await import('/src/project-json.js');
+      const s=createEditorState();s.root.id='repeated-tile-root';const n=s.addNode('tilemap');n.id='repeated-tile-map';n.transform.position={x:40,y:17,z:-40};
+      s.setTilemap(n,{...n.tilemap,tileWidth:16,tileHeight:16,columns:6,rows:4,layers:['Ground','Other','Spare'].map(name=>({name,solid:false,solidTiles:[],cells:Array(24).fill(-1)}))});
+      const signed=s.addNode('rect');signed.transform.position={x:-0,y:-0,z:-0};signed.transform.scale.y=-0;
+      s.setCameraConfig({pitch});saveWorkspace('Repeated tiles',s.root);return stringifyProjectData(serializeScene(s.root,'Repeated tiles'));
+    }.toString()+')('+pitch+')');
+    await session.browser.open(session.origin+'/editor/');
+    assert.equal(await session.browser.evaluate(capture),fixture);
+    assert.equal(await session.browser.evaluate('gkilnCreation.inspect().view.pitch'),pitch);
+    const edges=[fixture];let current=fixture;
+    for(const [turn,layer] of ['Ground','Other','Ground','Spare'].entries()){
+      const points=await session.browser.evaluate('('+function(pitch,layer,turn){
+        document.querySelector('[data-node-id="repeated-tile-map"] .tree-label').click();document.querySelector('#tab-tiles').click();
+        const select=document.querySelector('[aria-label="Tile layer"]');select.value=layer;select.dispatchEvent(new Event('change'));
+        [...document.querySelectorAll('#dock-tiles button')].find(b=>b.textContent===(turn===2?'erase':'rectangle')).click();
+        const c=document.querySelector('#viewport'),r=c.getBoundingClientRect(),v=gkilnCreation.inspect().view;
+        return [0,1].map(i=>({x:r.left+((48+i*32)*v.zoom+v.x)*r.width/c.width,y:r.top+((Math.sin(pitch)*17+Math.cos(pitch)*(48+i*16))*v.zoom+v.y)*r.height/c.height}));
+      }.toString()+')('+pitch+','+JSON.stringify(layer)+','+turn+')');
+      await session.browser.send('Input.dispatchMouseEvent',{type:'mousePressed',...points[0],button:'left',buttons:1,clickCount:1});
+      await session.browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',...points[1],button:'left',buttons:1});
+      assert.equal(await session.browser.evaluate('gkilnCreation.inspect().workspace.gesture'),true);
+      const expected=await session.browser.evaluate('('+async function(current,turn,layer){
+        const {stringifyProjectData}=await import('/src/project-json.js');const p=JSON.parse(current),m=p.world.children[0].tilemap;
+        for(let y=0;y<=1;y++)for(let x=0;x<=2;x++)m.layers.find(l=>l.name===layer).cells[y*m.columns+x]=turn===2?-1:0;
+        const stroke=stringifyProjectData(p);
+        if(turn===0)[m.layers[0],m.layers[1]]=[m.layers[1],m.layers[0]];
+        if(turn===1){for(const l of m.layers)l.cells=Array.from({length:16},(_,i)=>l.cells[Math.floor(i/4)*6+i%4]);m.columns=4;}
+        if(turn===2)m.layers=m.layers.filter(l=>l.name!==layer);
+        if(turn===3){for(const l of m.layers)l.cells=l.cells.slice(0,12);m.rows=3;}
+        return {stroke,final:stringifyProjectData(p)};
+      }.toString()+')('+JSON.stringify(current)+','+turn+','+JSON.stringify(layer)+')');
+      await session.browser.evaluate('('+function(turn){
+        if(turn===0||turn===2)[...document.querySelectorAll('#dock-tiles button')].find(b=>b.textContent===(turn===0?'Layer up':'Remove tile layer')).click();
+        else {const f=document.querySelector('[aria-label="'+(turn===1?'Map columns':'Map rows')+'"]');f.value=turn===1?'4':'3';f.dispatchEvent(new Event('change'));}
+      }.toString()+')('+turn+')');
+      await session.browser.send('Input.dispatchMouseEvent',{type:'mouseReleased',...points[1],button:'left',buttons:0,clickCount:1});
+      assert.equal(await session.browser.evaluate('gkilnCreation.inspect().workspace.gesture'),false);
+      assert.equal(await session.browser.evaluate(capture),expected.final);
+      edges.push(expected.stroke,expected.final);current=expected.final;
+    }
+    for(const expected of edges.slice(0,-1).reverse()){await session.browser.evaluate('document.querySelector("#workspace-undo").click()');assert.equal(await session.browser.evaluate(capture),expected);assert.equal(await session.browser.evaluate('gkilnCreation.inspect().view.pitch'),pitch);}
+    for(const expected of edges.slice(1)){await session.browser.evaluate('document.querySelector("#workspace-redo").click()');assert.equal(await session.browser.evaluate(capture),expected);}
+    await session.restart();assert.equal(await session.browser.evaluate(capture),current);assert.equal(await session.browser.evaluate('gkilnCreation.inspect().view.pitch'),pitch);
+  });
+});
