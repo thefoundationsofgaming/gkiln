@@ -1,3 +1,4 @@
+import { Z_ACTIONS, executeZAction } from '../z-state-actions.js';
 import { INPUT_TRIGGERS, inputTriggerEvents, copyTouchToVariables } from '../input.js';
 import { SAVE_ACTIONS, executeSaveAction } from '../player-data.js';
 import { TILE_ACTIONS, executeTileAction, copyTilemap } from '../tilemap.js';
@@ -135,10 +136,13 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
   let pendingJoints = 0;
   let reserved;
   const positions = new Map();
+  // Snapshot all landing edges before any rule can jump or change a floor.
+  const landings = new Set();
   function locate(node, x, y) {
     const pos = node.transform.position;
     const here = { x: x + pos.x, y: y + pos.y };
     positions.set(node, here);
+    if (readZState(node).landed) landings.add(node);
     for (const child of node.children) locate(child, here.x, here.y);
   }
   locate(world, 0, 0);
@@ -255,6 +259,7 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
       // Remap only this recipe's internal joint references. Nested spawn templates
       // own their own namespaces and must not be traversed at this birth.
       for (const rule of node.rules) for (const action of actionEntries(rule.then)) {
+        if (action.kind === 'copyZStateToVariable' && ids.has(action.nodeId)) action.nodeId=ids.get(action.nodeId);
         if (TILE_ACTIONS.includes(action.kind) && ids.has(action.map)) action.map=ids.get(action.map);
         if (action.kind === 'setJointMotorSpeed' && jointNames.has(action.jointName))
           action.jointName = jointNames.get(action.jointName);
@@ -309,7 +314,7 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
         ? Number(keys?.held.has(when.code) ?? false) : taps.get(when.code) ?? 0) : Number(Boolean(matches));
       // Floor contact is a fixed-step edge. Sibling rules read the same edge,
       // and failed conditions consume their firing just like collision begins.
-      if (when.kind === 'landed') count = Number(readZState(node).landed);
+      if (when.kind === 'landed') count = Number(landings.has(node));
       if (when.kind === 'uiClick') count = (keys?.uiClicks ?? []).filter(id=>id===when.id).length;
       if (INPUT_TRIGGERS.includes(when.kind)) count = inputTriggerEvents(world,when).length;
       let collisionEvents;
@@ -368,7 +373,8 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
         // Sleep pauses movement, not rule evaluation or same-value motion writes.
         if (['push','stop','reverse'].includes(then.kind)) wakeBody(node,'rule motion write');
         // Save primitives are global leaves, once per consumed event, never per target.
-        if (then.kind === 'copyPositionToVariables') copyPositionToVariables(world,then.nodeId,then.xVariable,then.yVariable);
+        if (Z_ACTIONS.includes(then.kind)) executeZAction(world,node,then);
+        else if (then.kind === 'copyPositionToVariables') copyPositionToVariables(world,then.nodeId,then.xVariable,then.yVariable);
         else if (SAVE_ACTIONS.includes(then.kind)) executeSaveAction(world,then);
         else if (then.kind === 'copyTouchToVariables') copyTouchToVariables(world,then.space,then.xVariable,then.yVariable);
         else if (TILE_ACTIONS.includes(then.kind)) executeTileAction(world,then,(name,value)=>setVariable(world,name,value));
