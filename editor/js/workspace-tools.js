@@ -106,8 +106,11 @@ export function groupCenter(entries) {
 
 /** Convert a world vector into parent space without including translation. */
 export function parentDelta({ a, b, c, d }, x, y) {
+  if (![a,b,c,d,x,y].every(Number.isFinite)) return null;
   const det = a * d - b * c;
-  return det ? { x: (d * x - c * y) / det, y: (a * y - b * x) / det } : null;
+  if (!det || !Number.isFinite(det)) return null;
+  const local = { x: (d * x - c * y) / det, y: (a * y - b * x) / det };
+  return [local.x,local.y].every(Number.isFinite) ? local : null;
 }
 
 /**
@@ -119,21 +122,31 @@ export function parentDelta({ a, b, c, d }, x, y) {
  * @param {object} change Optional world translation, radians and uniform scale.
  */
 export function transformGroup(state, poses, pivot, { dx = 0, dy = 0, angle = 0, factor = 1, placement = false, rotationGesture = false } = {}) {
-  const c = Math.cos(angle), s = Math.sin(angle);
+  if (![pivot.x,pivot.y,dx,dy,angle,factor].every(Number.isFinite)) return false;
+  const c = Math.cos(angle), s = Math.sin(angle), prepared = [];
+  // Prepare every selected root before the first write. A collapsed or
+  // nonfinite parent must never leave a partially transformed selection.
   for (const { node, matrix, parent, rotation, scale } of poses) {
     const x = matrix.e - pivot.x, y = matrix.f - pivot.y;
     const local = parentDelta(parent, pivot.x + dx + factor * (c * x - s * y) - parent.e,
       pivot.y + dy + factor * (s * x + c * y) - parent.f);
-    if (!local) continue;
-    // Only Move gestures quantize positions; rotating and scaling keep their pivot.
-    state.moveNode(node, local, placement);
+    if (!local) return false;
     // A rotated axis stays representable even if inherited shear does not.
     const u = parent.a * Math.cos(rotation) + parent.c * Math.sin(rotation);
     const v = parent.b * Math.cos(rotation) + parent.d * Math.sin(rotation);
     const axis = parentDelta(parent, c * u - s * v, s * u + c * v);
-    state.rotateNode(node, (angle ? Math.atan2(axis.y, axis.x) : rotation) * 180 / Math.PI, rotationGesture);
-    state.scaleNode(node, scale.x * factor, scale.z * factor);
+    const degrees = (angle && axis ? Math.atan2(axis.y, axis.x) : rotation) * 180 / Math.PI;
+    const sx = scale.x * factor, sz = scale.z * factor;
+    if (!axis || ![degrees,sx,sz].every(Number.isFinite)) return false;
+    prepared.push({node,local,degrees,sx,sz});
   }
+  for (const {node,local,degrees,sx,sz} of prepared) {
+    // Only Move gestures quantize positions; rotating and scaling keep their pivot.
+    state.moveNode(node, local, placement);
+    state.rotateNode(node, degrees, rotationGesture);
+    state.scaleNode(node, sx, sz);
+  }
+  return true;
 }
 
 /**
