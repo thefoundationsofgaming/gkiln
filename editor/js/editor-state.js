@@ -1,3 +1,4 @@
+import { Z_ACTIONS } from '../../src/z-state-actions.js';
 import { SAVE_ACTIONS } from '../../src/player-data.js';
 import { createTilemap, copyTilemap, setTilemap, getTile, paintTiles, TILE_ACTIONS } from '../../src/tilemap.js';
 import { setClips, listClips, setSprite, ANIMATION_ACTIONS } from '../../src/animation.js';
@@ -629,7 +630,7 @@ export function createEditorState() {
      */
     addRule(node, rule) {
       if (!contains(node) || !rule?.when || !rule.then) return false;
-      if (['gamepadButton','gamepadRelease','gamepadAxis','touchBegin','touchEnd'].includes(rule.when.kind) || rule.then.kind === 'copyTouchToVariables' || rule.then.kind === 'copyPositionToVariables' || SAVE_ACTIONS.includes(rule.then.kind) || TILE_ACTIONS.includes(rule.then.kind) || ANIMATION_ACTIONS.includes(rule.then.kind) || rule.when.kind === 'uiClick' || TEXT_ACTIONS.includes(rule.then.kind) || CAMERA_ACTIONS.includes(rule.then.kind) || rule.then.kind === 'sequence' || rule.then.kind === 'runPreset' || rule.then.target !== undefined) {
+      if (rule.when.kind === 'landed' || Z_ACTIONS.includes(rule.then.kind) || rule.then.kind === 'push' || ['gamepadButton','gamepadRelease','gamepadAxis','touchBegin','touchEnd'].includes(rule.when.kind) || rule.then.kind === 'copyTouchToVariables' || rule.then.kind === 'copyPositionToVariables' || SAVE_ACTIONS.includes(rule.then.kind) || TILE_ACTIONS.includes(rule.then.kind) || ANIMATION_ACTIONS.includes(rule.then.kind) || rule.when.kind === 'uiClick' || TEXT_ACTIONS.includes(rule.then.kind) || CAMERA_ACTIONS.includes(rule.then.kind) || rule.then.kind === 'sequence' || rule.then.kind === 'runPreset' || rule.then.target !== undefined) {
         if (rule.id !== undefined && (typeof rule.id !== 'string' || !rule.id)) return false;
         try {
           // Reuse complete import validation, including captured spawn templates.
