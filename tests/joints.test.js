@@ -1,3 +1,4 @@
+import { stringifyProjectData } from '../src/project-json.js';
 /**
  * Distance joint contracts run under the ordinary CI node:test discovery.
  * Every simulation uses deterministic 1/60-second inputs, real motion and
@@ -241,7 +242,7 @@ test('slider composed zero axis warns suspends and resumes after transform recov
 });
 for(const mode of ['RIGID','SPRING'])test('slider '+mode+' codec preserves axes signed limits offsets and spring parameters',()=>{
   const w=world(body('b'));slider(w,{mode,axis:{x:2,y:0,z:-(-3)},a:{x:5,y:0,z:-(6)},b:{nodeId:'b',x:7,y:0,z:-(-8)},minTravel:-20,maxTravel:40,stiffness:18,damping:2});
-  const p=serializeScene(w),c=deserializeScene(JSON.stringify(p),n=>new Node(n));assert.deepEqual(serializeScene(c),p);assert.deepEqual(c.joints,w.joints);
+  const p=serializeScene(w),c=deserializeScene(stringifyProjectData(p),n=>new Node(n));assert.deepEqual(serializeScene(c),p);assert.deepEqual(c.joints,w.joints);
   c.joints[0].axis.x=99;assert.equal(w.joints[0].axis.x,2);assert.equal(p.schemaVersion, 17);
   const invalid=structuredClone(p);invalid.joints[0].axis.x=null;assert.throws(()=>validateProject(invalid));
 });
