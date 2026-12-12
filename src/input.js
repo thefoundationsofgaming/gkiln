@@ -4,7 +4,7 @@
  * until that boundary, so a short begin/end pair is not lost between steps.
  * Runtime state lives outside project data and never survives Stop.
  */
-import { composeWorldTransform } from './transform.js';
+import { composeWorldTransform, projectWorldTransform, inverseProjectedPoint } from './transform.js';
 import { textPickBounds } from './text-ui.js';
 import { runtimeCameraView } from './play-camera.js';
 import { validVariableName, variableType, setVariable } from './variables.js';
@@ -57,13 +57,15 @@ export function touchWorldPosition(root,screen,width,height,view=runtimeCameraVi
 /** Full ancestor matrices match rendering, including shear and mirrored scale.
  * Every intersected shaped node is a target. A singular node cannot be hit.
  */
-export function hitTouchNodes(root,point,{textBounds,zoom=1}={}) {
+export function hitTouchNodes(root,point,{textBounds,zoom=1,pitch=0}={}) {
   const hits=[];
   if (!point) return hits;
   function visit(node,parent) {
-    const m=composeWorldTransform(parent,node.transform),[a,b,c,d,tx,ty]=m,det=a*d-b*c;
-    if (Number.isFinite(det) && Math.abs(det)>1e-12) {
-      const dx=point.x-tx,dy=point.y-ty,x=(d*dx-c*dy)/det,y=(a*dy-b*dx)/det,s=node.shape;
+    const m=composeWorldTransform(parent,node.transform);
+    // Invert the complete projected drawing plane, never a projected parent.
+    const local=inverseProjectedPoint(projectWorldTransform(m,pitch),point);
+    if (local) {
+      const {x,y}=local,s=node.shape;
       const map=node.kind==='tilemap'?node.tilemap:null;
       const bounds=s?.kind==='text'?textBounds?.(s,root,zoom):null;
       const inside=map?x>=0 && y>=0 && x<=map.columns*map.tileWidth && y<=map.rows*map.tileHeight
@@ -86,7 +88,7 @@ export function queueTouch(root,type,pointerId,screen,width=960,height=600,view)
   const old=s.pointers.get(pointerId);
   if(type==='begin' ? !!old : !old)return false;
   const world=touchWorldPosition(root,screen,width,height,view);
-  const event={type:type==='cancel'?'end':type,pointerId,screen:{...screen},world,targets:type==='begin'?hitTouchNodes(root,world,{textBounds:s.textBounds,zoom:(view??runtimeCameraView(root,width,height)).zoom}):old.targets.slice(),cancelled:type==='cancel'};
+  const event={type:type==='cancel'?'end':type,pointerId,screen:{...screen},world,targets:type==='begin'?hitTouchNodes(root,world,{textBounds:s.textBounds,zoom:(view??runtimeCameraView(root,width,height)).zoom,pitch:(view??runtimeCameraView(root,width,height)).pitch??0}):old.targets.slice(),cancelled:type==='cancel'};
   if(type==='end' || type==='cancel')s.pointers.delete(pointerId);else s.pointers.set(pointerId,event);
   s.pending.push(event);return true;
 }
