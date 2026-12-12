@@ -94,13 +94,20 @@ async function launchBrowser(profile) {
       assert.equal(await evaluate('(async()=>{for(let i=0;i<300;i++){if('+ready+')return true;await new Promise(r=>setTimeout(r,50));}return false;})()'), true, 'Actual page entry point mounted');
     },
     async close() {
-      // Await real process termination before another process touches this profile.
-      if (child.exitCode === null && child.signalCode === null) {
-        await send('Browser.close'); await exited;
+      // A wedged DevTools target must not leave an OS process holding the profile.
+      // Forced cleanup is observable as failure, never a passing restart proof.
+      let forced = false;
+      const timer = setTimeout(() => { forced = true; child.kill('SIGKILL'); }, 5000);
+      try {
+        if (child.exitCode === null && child.signalCode === null) {
+          await send('Browser.close'); await exited;
+        }
+      } finally {
+        clearTimeout(timer); socket.close();
+        for (const entry of pending.values()) { clearTimeout(entry.timer); entry.reject(new Error('Browser closed')); }
+        pending.clear();
       }
-      socket.close();
-      for (const entry of pending.values()) { clearTimeout(entry.timer); entry.reject(new Error('Browser closed')); }
-      pending.clear();
+      assert.equal(forced, false, 'Chromium must terminate gracefully before profile reuse');
     }
   };
 }
@@ -114,7 +121,11 @@ async function withBrowser(run) {
     async restart() { const pid = browser.pid; await browser.close(); await this.start(); assert.notEqual(browser.pid, pid, 'A different OS browser process restored the profile'); }
   };
   try { await session.start(); await run(session); }
-  finally { if (browser) await browser.close(); await server.close(); await rm(profile, { recursive: true, force: true }); }
+  catch (error) { console.error('Mounted browser failure:', error.stack); throw error; }
+  finally {
+    try { if (browser) await browser.close(); }
+    finally { await server.close(); await rm(profile, { recursive: true, force: true }); }
+  }
 }
 
 /** Capture with the production exact serializer in the mounted page realm. */
