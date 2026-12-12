@@ -3908,3 +3908,60 @@ retained an old prefix; immutable readback detected it and an exact replacement
 repaired it. The first mapped mounted test used a sequence API while asserting a
 single leaf; its setup was repaired with the existing single-action API. No test
 was removed, disabled, normalized to zero, or relaxed with a new tolerance.
+
+## December 12, 2026: run seventeen native source continuation
+
+The renderer updatePlay and drawPlay paths now delegate every play session to
+the same native XYZ camera source, including scenes without authored cameras.
+The shared session retains fixed-center zoom and invalidates authored target
+state honestly. Two pre-existing camera loop X expectations now describe the
+native viewport center rather than the former projected-origin fallback.
+
+Real tile editor grid and pointer callers use the projected plane inverse.
+Mounted selection and translation use canonical planes and preserve independent
+child depth. Servo target diagnostics carry native depth. These source changes
+have focused actual-caller tests; they do not certify every pitched creation,
+snap, rotation, scale, reparent or joint diagnostic path.
+
+Preset snapshots and recursive recipe copies, captured spawn behavior/rules,
+and inherited inspector batch comparisons retain signed numeric data. Shared
+presets admit native height and ground action kinds. Sign-only inherited edits
+are recognized without changing siblings. Actual birth and preset-tree tests
+cover these paths, not complete old-authored whole-tree conjugation.
+
+The ordinary JSON clone/comparison audit covered 52 production JS/HTML files
+excluding tests and the frozen old authored codec. The identified numeric seams
+now use the exact project-data writer: editor rule/condition/code observations,
+movement queue snapshots/rejections, sleep authored/support signatures, drawing
+draft history/publish, retained asset snapshots/detach, joint code/signatures,
+and editor settings comparisons. The text UI clone helper was made exact but
+is currently unused; no live text-copy effect is claimed for that helper.
+String-only tile CSS escaping and the exact writer's own platform JSON calls
+remain intentional. This scan is not certification of all persistence semantics.
+
+New tests exercise signed drawing undo/redo, publish/catalog versions, save,
+export, history, and queue snapshot/rejection detachment. The joint code writer
+initially retained the platform writer's three-argument indentation call; five
+existing mounted tests exposed missing formatting. The source call now uses
+the exact writer's two-argument API. Assertions were not weakened. An earlier
+added servo fixture needed a real Transform clone to retain its prototype.
+No tests were removed or disabled, no new tolerance or zero normalization was
+introduced, and the frozen oracle arithmetic and fixture data were not edited.
+
+Remaining inventory: complete pitched creation/grid/snapping/rotation/scale/
+reparent callers and joint endpoint/hinge/slider diagnostics; recursive old
+authored trees, presets and spawn-template conjugation; full persistence audit.
+The main editor view remains a zero-pitch view; focused injected-view tests do
+not establish exposed live pitch controls. editor/js/project.js remains schema
+17. Automatic migration, whole-inventory before/after goldens, migrated standing
+workspace equivalence, and new-project-only removable authored-color Z=0 ground
+remain closed. Migrated projects have received no floor. Existing planar body
+support is unchanged; no volumetric stacking solver or runtime legacy flag was
+added. No dependency or genre-specific engine path was added.
+
+Only the working branch was edited. Main remains protected from this run.
+The workflow directory contains only ci.yml and no branch deployment. No live
+proof was attempted; it waits for the separately approved merge if that stays
+the deployment route. The third-run page-realm recipe is retained without
+re-derivation. Standing workspace storage was not opened or instrumented.
+Final ordered immutable commits and raw Actions counts belong to the report.
