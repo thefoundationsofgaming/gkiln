@@ -551,7 +551,7 @@ test('Chromium native palette '+JSON.stringify({door,pitch,collapsed}),{timeout:
       const {parentDelta,screenToWorld}=await import('/editor/js/workspace-tools.js');
       const frame=document.createElement('iframe');frame.style.cssText='position:fixed;left:0;top:0;width:1000px;height:780px;border:0;z-index:99999';
       const loaded=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
-      frame.srcdoc='<!doctype html><html><body style="margin:0"><div class="toolbar"><button data-tool="select">Select</button><button data-tool="move">Move</button></div><canvas id="viewport" width="806" height="606" style="display:block;width:806px;height:606px"></canvas><ul id="tree"></ul><div id="inspector"></div><div id="palette"><button data-shape="rect">Rectangle</button></div><div id="tool-status"></div><div id="help"></div><div id="asset-list"></div></body></html>';
+      frame.srcdoc='<!doctype html><html><body style="margin:0"><div class="toolbar"><button data-tool="select">Select</button><button data-tool="move">Move</button></div><canvas id="viewport" width="806" height="606" style="display:block;width:806px;height:606px"></canvas><ul id="tree"></ul><div id="inspector"></div><div id="palette" style="position:fixed;left:180px;top:0"><button data-shape="rect">Rectangle</button></div><div id="tool-status"></div><div id="help"></div><div id="asset-list"></div></body></html>';
       document.body.append(frame);await loaded;const doc=frame.contentDocument;
       const state=createEditorState(),view={x:17,y:-13,zoom:1.25,pitch};state.root.id='creation-root';state.setEditorSettings({snapEnabled:false,nodeSnapThreshold:0});
       state.root.transform.position={x:23,y:19,z:-31};state.root.transform.rotation.y=.3;state.root.transform.scale={x:collapsed?0:-2,y:1,z:.5};
@@ -564,7 +564,7 @@ test('Chromium native palette '+JSON.stringify({door,pitch,collapsed}),{timeout:
       return {button:{x:outer.left+button.left+button.width/2,y:outer.top+button.top+button.height/2},drop:{x:outer.left+box.left+423,y:outer.top+box.top+323}};
     }.toString()+')('+pitch+','+collapsed+')');
     if(door==='keyboard'){
-      await session.browser.evaluate("nativeCreation.frame.contentDocument.querySelector('[data-shape=rect]').focus()");
+      await session.browser.evaluate("nativeCreation.frame.contentWindow.focus();nativeCreation.frame.contentDocument.querySelector('[data-shape=rect]').focus()");
       await session.browser.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
       await session.browser.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
     }else{
@@ -575,7 +575,7 @@ test('Chromium native palette '+JSON.stringify({door,pitch,collapsed}),{timeout:
     }
     const result=await session.browser.evaluate('('+function(door){const f=nativeCreation,up=f.events.find(e=>e.type==='pointerup'),click=f.events.find(e=>e.type==='click');const point=door==='keyboard'?{x:403,y:303}:up;return {count:f.state.root.children.length,position:f.state.root.children[0]?.transform.position??null,expected:f.expected(point),before:f.before,after:f.stringifyProjectData(f.serializeScene(f.state.root)),activated:door==='keyboard'?click?.detail===0:!!up,events:f.events};}.toString()+')('+JSON.stringify(door)+')');
     assert.equal(result.activated,true,JSON.stringify(result.events));
-    assert.equal(result.count,collapsed?0:1);assert.deepEqual(result.position,result.expected);
+    assert.equal(result.count,collapsed?0:1,JSON.stringify(result.events));assert.deepEqual(result.position,result.expected);
     if(collapsed)assert.equal(result.after,result.before);
   });
 });
