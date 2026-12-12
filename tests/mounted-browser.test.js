@@ -1733,6 +1733,7 @@ test('Chromium native detached fullscreen and world replacement '+JSON.stringify
       let p;const ready=new Promise(resolve=>{function receive(e){if(e.source===p&&e.data?.type==='gkiln-play-ready'){removeEventListener('message',receive);resolve();}}addEventListener('message',receive);});
       globalThis.nativePopupStage='waiting-ready';p=window.open('/editor/play.html','native-input-popup');globalThis.nativePopup=p;
       await Promise.race([ready,new Promise((_,reject)=>setTimeout(()=>reject(new Error('Popup ready timeout: '+p.location.href+' '+p.document.body.textContent.slice(-200))),5000))]);globalThis.nativePopupStage='instrumenting';
+      globalThis.armNativePopup=async()=>{
       await p.eval('('+async function(){
         const {Node}=await import('/src/node.js?b=2026-12-07');const input=await import('/src/input.js');const original=Node.prototype.addChild;
         const queue=new Map();let serial=0,world=null;
@@ -1743,6 +1744,7 @@ test('Chromium native detached fullscreen and world replacement '+JSON.stringify
       globalThis.nativePopupStage='admitting';p.postMessage({type:'gkiln-play-world',project:nativePopupProject},location.origin);
       for(let i=0;i<300&&(!p.nativeEvidence.world||p.document.querySelector('#viewport').hidden);i++)await new Promise(r=>setTimeout(r,10));
       if(!p.nativeEvidence.world)throw new Error('Native popup world not admitted');
+      };await armNativePopup();
       return stringifyProjectData(nativePopupProject);
     }.toString()+')('+pitch+')').catch(async error=>{throw new Error(error.message+' stage '+await session.browser.evaluate('globalThis.nativePopupStage'));});
     const targets=await session.browser.send('Target.getTargets');const target=targets.targetInfos.find(t=>t.url===session.origin+'/editor/play.html');assert.ok(target,'Actual popup target exists');
@@ -1766,13 +1768,18 @@ test('Chromium native detached fullscreen and world replacement '+JSON.stringify
       await deliver('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:point.x+2,y:point.y+2,id:23}]});assert.equal((await read('nativeEvidence.sample()')).activeCount,2);
       await read('document.querySelector("#stop").click()');const retired=await read('nativeEvidence.read()');assert.equal(retired.activeCount,0);assert.deepEqual(retired.events,[]);
       await deliver('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
-      await session.browser.evaluate('(async()=>{nativePopup.postMessage({type:"gkiln-play-world",project:nativePopupProject},location.origin);for(let i=0;i<300&&nativePopup.document.querySelector("#stop").disabled;i++)await new Promise(r=>setTimeout(r,10));})()');
+      // receiveWorld is intentionally one-shot. A replacement is a new page,
+      // not an ignored second message to a retired module realm.
+      await session.browser.evaluate('globalThis.nativePopupReady=new Promise(resolve=>{function ready(e){if(e.source===nativePopup&&e.data?.type==="gkiln-play-ready"){removeEventListener("message",ready);resolve();}}addEventListener("message",ready);})');
+      await deliver('Page.reload');
+      await session.browser.evaluate('(async()=>{await nativePopupReady;await armNativePopup();})()');
       await read('nativeEvidence.frame(10000)');const fresh=await read('nativeEvidence.sample()');assert.equal(fresh.activeCount,0);assert.deepEqual(fresh.events,[]);
-      await deliver('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...point,id:24}]});assert.equal((await read('nativeEvidence.sample()')).activeCount,1);
+      const replacementPoint=await read('(()=>{const r=document.querySelector("#viewport").getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()');
+      await deliver('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...replacementPoint,id:24}]});assert.equal((await read('nativeEvidence.sample()')).activeCount,1);
       await read('document.querySelector("#stop").click()');assert.equal((await read('nativeEvidence.read()')).activeCount,0);
       const graph=await read('(async()=>{const {serializeScene}=await import("/editor/js/project.js");const {stringifyProjectData}=await import("/src/project-json.js");return stringifyProjectData(serializeScene(nativeEvidence.world,"Native popup"));})()');assert.equal(graph,fixture);
       assert.deepEqual(await read('(()=>{const c=document.querySelector("#viewport");return {touchAction:c.style.touchAction,userSelect:c.style.userSelect};})()'),{touchAction:'',userSelect:''});
-    }finally{await session.browser.send('Target.detachFromTarget',{sessionId:attached.sessionId});await session.browser.evaluate('nativePopup.close()');}
+    }finally{await session.browser.send('Target.detachFromTarget',{sessionId:attached.sessionId});await session.browser.send('Target.closeTarget',{targetId:target.targetId});}
   });
 });
 
