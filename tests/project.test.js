@@ -298,7 +298,9 @@ test('legacy sound projects migrate all sounds as recipes', () => {
 test('project JSON preserves signed zeros and collision-shaped authored strings', () => {
   const data={positive:0,negative:-0,values:[-0,0,1,-1],nested:{value:-0},
     text:'\u0000gkiln-negative-zero',other:'\u0000gkiln-negative-zero:',
-    escaped:'"\\u0000gkiln-negative-zero"',ordinary:'-0'};
+    escaped:'"\\u0000gkiln-negative-zero"',ordinary:'-0',
+    literal:String.fromCharCode(92)+'u0000gkiln-negative-zero',
+    collision:String.fromCharCode(92)+'u0000gkiln-negative-zero:'};
   for(const space of [undefined,2,'  ']) {
     const text=stringifyProjectData(data,space);
     assert.deepEqual(JSON.parse(text),data);
@@ -313,4 +315,19 @@ test('project JSON leaves ordinary payload formatting and input unchanged', () =
   const data=Object.freeze({name:'quoted "name"',array:[1,null,true,'line\ntext'],value:1.25});
   for(const space of [undefined,2]) assert.equal(stringifyProjectData(data,space),JSON.stringify(data,null,space));
   assert.equal(stringifyProjectData(undefined),undefined);
+});
+
+/** The real file, storage and codec doors retain authored numerical signs. */
+test('project exports workspace saves and behavior copies retain native signed zero', () => {
+  const root=make('Scene'),child=make('Signed');root.addChild(child);
+  child.transform.position={x:-0,y:0,z:-0};
+  child.behaviors={drift:{kind:'drift',vx:-0,vy:0,vz:-0}};
+  const expected=serializeScene(root,'Signs');
+  const text=exportFile('Signs',root);
+  assert.deepEqual(JSON.parse(text),expected);
+  assert.deepEqual(serializeScene(deserializeScene(text,make),'Signs'),expected);
+  const values=new Map(),storage={getItem:key=>values.get(key)??null,setItem:(key,value)=>values.set(key,value)};
+  saveWorkspace('Signs',root,storage);
+  assert.deepEqual(loadWorkspace(storage),expected);
+  assert.ok(Object.is(loadWorkspace(storage).world.children[0].behaviors[0].vz,-0));
 });
