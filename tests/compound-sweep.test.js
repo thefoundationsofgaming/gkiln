@@ -19,20 +19,20 @@ import { snapshotNode, serializeScene, deserializeScene, validateProject } from 
 const identity = [1,0,0,1,0,0];
 const near = (a,b,e=1e-8) => assert.ok(Math.abs(a-b)<=e,a+' != '+b);
 const part = (x=0,y=0,w=2,h=2) => ({x,y,w,h});
-function box(x=0,y=0,w=2,h=2) {
+function canonicalBox(x=0,y=0,w=2,h=2) {
   const n = new Node('Box'); n.shape={kind:'rect',w,h,color:'#ffffff'};
-  Object.assign(n.transform.position,{x,y}); return n;
+  Object.assign(n.transform.position,{x,y:0,z:-y}); return n;
 }
 function solid(n,bounce=1,friction=0,mass=1) {
   n.behaviors={physics:{kind:'physics',mass,bounce,friction}}; return n;
 }
-function drift(n,vx,vy=0) { n.behaviors ??= {}; n.behaviors.drift={kind:'drift',vx,vy}; return n; }
+function canonicalDrift(n,vx,vy=0) { n.behaviors ??= {}; n.behaviors.drift={kind:'drift',vx,vy:0,vz:-vy}; return n; }
 function world(...nodes) { const n=new Node('World'); nodes.forEach(x=>n.addChild(x)); return n; }
 function step(w,dt=1) { update(w,dt); return collectTouches(w,dt); }
 const shapes = n => collisionShapes(n,composeWorldTransform(identity,n.transform));
 
 test('parts validate atomically and detach every record',()=>{
-  const n=box(), input=[part(3,4)]; assert.equal(setCollisionParts(n,input),true);
+  const n=canonicalBox(), input=[part(3,4)]; assert.equal(setCollisionParts(n,input),true);
   input[0].x=900; near(n.collisionParts[0].x,3);
   for(const bad of [null,{},[part(0,0,0)], [part(NaN)], [part(0,Infinity)]]) {
     assert.equal(setCollisionParts(n,bad),false); near(n.collisionParts[0].x,3);
@@ -42,8 +42,8 @@ test('parts validate atomically and detach every record',()=>{
 });
 for (const angle of [0,0.3,Math.PI/2]) test('single origin part is identical to legacy rectangle '+angle,()=>{
   function sample(compound) {
-    const a=drift(solid(box(),0.7,0.4),4,2), b=box(1,0,2,10);
-    a.transform.rotation.z=b.transform.rotation.z=angle;
+    const a=canonicalDrift(solid(canonicalBox(),0.7,0.4),4,2), b=canonicalBox(1,0,2,10);
+    a.transform.rotation.y=b.transform.rotation.y=angle;
     a.transform.scale.x=1.3;
     if(compound) setCollisionParts(a,[part()]);
     collectTouches(world(a,b),0.25);
@@ -52,18 +52,18 @@ for (const angle of [0,0.3,Math.PI/2]) test('single origin part is identical to 
   assert.deepEqual(sample(true),sample(false));
 });
 test('absent and empty lists retain the exact primitive geometry',()=>{
-  const n=box(); const a=shapes(n); n.collisionParts=[];
+  const n=canonicalBox(); const a=shapes(n); n.collisionParts=[];
   assert.deepEqual(shapes(n),a); delete n.collisionParts;
   n.shape={kind:'circle',r:3,color:'#ffffff'};
   const circle=shapes(n); n.collisionParts=[]; assert.deepEqual(shapes(n),circle);
 });
 test('part offset includes rotated scaled and reflected ancestors',()=>{
-  const n=box(); setCollisionParts(n,[part(3,4,6,8)]);
+  const n=canonicalBox(); setCollisionParts(n,[part(3,4,6,8)]);
   const m=[0,2,3,0,10,20], s=collisionShapes(n,m)[0];
   near(s.x,22); near(s.y,26); assert.deepEqual(s.u,[0,6]); assert.deepEqual(s.v,[12,0]);
 });
 test('compound pair chooses smallest penetration and separates only once',()=>{
-  const a=solid(box()), b=box();
+  const a=solid(canonicalBox()), b=canonicalBox();
   setCollisionParts(a,[part(),part(0,10)]);
   setCollisionParts(b,[part(1.5,0),part(0.5,10)]);
   near(compoundContact(shapes(a),shapes(b)).depth,0.5);
@@ -74,87 +74,87 @@ test('compound pair chooses smallest penetration and separates only once',()=>{
   assert.ok(shapes(a).some(x=>compoundContact([x],[shapes(b)[1]])?.depth>0.9));
 });
 test('compound protruding part owns normal bounce friction and immovable wall',()=>{
-  const a=drift(solid(box(),0.5,0.7),4,2), b=box(5.5,0,2,100);
+  const a=canonicalDrift(solid(canonicalBox(),0.5,0.7),4,2), b=canonicalBox(5.5,0,2,100);
   setCollisionParts(a,[part(),part(4,0)]);
   collectTouches(world(a,b),0.5);
   near(a.transform.position.x,-0.5); near(b.transform.position.x,5.5);
-  near(a.behaviors.drift.vx,-2); near(a.behaviors.drift.vy,2*Math.exp(-0.35));
+  near(a.behaviors.drift.vx,-2); near((-a.behaviors.drift.vz),2*Math.exp(-0.35));
 });
 test('compound mass is whole node and duplicate parts do not multiply pushes',()=>{
-  const a=solid(box(),0,0,3),b=solid(box(1,0),0,0,1);
+  const a=solid(canonicalBox(),0,0,3),b=solid(canonicalBox(1,0),0,0,1);
   setCollisionParts(a,[part(),part()]); setCollisionParts(b,[part()]);
   collectTouches(world(a,b),1); near(a.transform.position.x,-0.25); near(b.transform.position.x,1.75);
 });
 test('nonphysics compound is an immovable wall and detection has one node pair',()=>{
-  const a=solid(box(4.5,0)),b=box(); setCollisionParts(b,[part(),part(4,0)]);
+  const a=solid(canonicalBox(4.5,0)),b=canonicalBox(); setCollisionParts(b,[part(),part(4,0)]);
   const hits=collectTouches(world(a,b),1); near(a.transform.position.x,6); near(b.transform.position.x,0);
   assert.equal(hits.length,1);
 });
 for(const axis of ['x','y']) test('fast rectangle thin wall first impact '+axis,()=>{
-  const a=drift(solid(box()),axis==='x'?100:0,axis==='y'?100:0);
-  const wall=axis==='x'?box(5,0,2,100):box(0,5,100,2);
-  const hits=step(world(a,wall)); near(a.transform.position[axis],3);
-  near(a.behaviors.drift[axis==='x'?'vx':'vy'],-100); assert.equal(hits.length,1);
+  const a=canonicalDrift(solid(canonicalBox()),axis==='x'?100:0,axis==='y'?100:0);
+  const wall=axis==='x'?canonicalBox(5,0,2,100):canonicalBox(0,5,100,2);
+  const hits=step(world(a,wall)); near(axis==='x'?a.transform.position.x:-a.transform.position.z,3);
+  near(axis==='x'?a.behaviors.drift.vx:-a.behaviors.drift.vz,-100); assert.equal(hits.length,1);
 });
 test('sweep ignores near misses and slow no-hit bodies stay bit-identical',()=>{
-  const a=drift(solid(box(0,20)),1,2), w=world(a,box(5,0));
-  step(w,0.1); near(a.transform.position.x,0.1); near(a.transform.position.y,20.2);
-  assert.deepEqual(a.behaviors.drift,{kind:'drift',vx:1,vy:2});
-  assert.equal(sweepTranslation(shapes(box())[0],shapes(box(5,20))[0],[100,0]),null);
+  const a=canonicalDrift(solid(canonicalBox(0,20)),1,2), w=world(a,canonicalBox(5,0));
+  step(w,0.1); near(a.transform.position.x,0.1); near((-a.transform.position.z),20.2);
+  assert.deepEqual(a.behaviors.drift,{kind:'drift',vx:1,vy:0,vz:-2});
+  assert.equal(sweepTranslation(shapes(canonicalBox())[0],shapes(canonicalBox(5,20))[0],[100,0]),null);
 });
 test('relative sweep catches two fast moving bodies and preserves inverse mass split',()=>{
-  const a=drift(solid(box(-10),1,0,3),100), b=drift(solid(box(10)), -100);
+  const a=canonicalDrift(solid(canonicalBox(-10),1,0,3),100), b=canonicalDrift(solid(canonicalBox(10)), -100);
   step(world(a,b),0.2);
   near(a.transform.position.x,4.5); near(b.transform.position.x,6.5);
   near(a.behaviors.drift.vx,-100); near(b.behaviors.drift.vx,100);
 });
 test('first wall wins independent of wall tree order',()=>{
   for(const reverse of [false,true]) {
-    const a=drift(solid(box()),100), walls=[box(5,0,2,100),box(20,0,2,100)];
+    const a=canonicalDrift(solid(canonicalBox()),100), walls=[canonicalBox(5,0,2,100),canonicalBox(20,0,2,100)];
     step(world(a,...(reverse?walls.reverse():walls))); near(a.transform.position.x,3);
   }
 });
 test('incoming edge remains solid while outgoing edge can leave',()=>{
-  const a=drift(solid(box(3)),100), wall=box(5,0,2,100), w=world(a,wall);
+  const a=canonicalDrift(solid(canonicalBox(3)),100), wall=canonicalBox(5,0,2,100), w=world(a,wall);
   step(w); near(a.transform.position.x,3); near(a.behaviors.drift.vx,-100);
   step(w,0.01); near(a.transform.position.x,2);
 });
 test('penetrating frame start retains legacy shortest separation',()=>{
-  const a=solid(box()),b=box(1); step(world(a,b),0.1); near(a.transform.position.x,-1);
+  const a=solid(canonicalBox()),b=canonicalBox(1); step(world(a,b),0.1); near(a.transform.position.x,-1);
 });
 test('relative sweep includes parent drift plus queued child movement',()=>{
-  const parent=drift(new Node('Parent'),30),a=drift(solid(box()),4),wall=box(5,0,2,100);
+  const parent=canonicalDrift(new Node('Parent'),30),a=canonicalDrift(solid(canonicalBox()),4),wall=canonicalBox(5,0,2,100);
   parent.addChild(a); const w=world(parent,wall);
-  startMove(a,{kind:'moveBy',dx:40,dy:0,seconds:1,queued:true});
-  startMove(a,{kind:'moveBy',dx:40,dy:0,seconds:1,queued:true});
+  startMove(a,{kind:'moveBy',dx:40,dz:0,seconds:1,queued:true});
+  startMove(a,{kind:'moveBy',dx:40,dz:0,seconds:1,queued:true});
   step(w,1);
   near(parent.transform.position.x+a.transform.position.x,3); near(a.behaviors.drift.vx,-4);
   // Position ownership remains unchanged: active glides suppress own Drift.
 });
 test('rect sweep under rotated parent uses composed translation',()=>{
-  const parent=new Node('Parent'); parent.transform.rotation.z=Math.PI/2;
-  const a=drift(solid(box()),0,-100);parent.addChild(a);
-  const w=world(parent,box(5,0,2,100)); step(w);
-  near(a.transform.position.y,-3); near(a.behaviors.drift.vy,100);
+  const parent=new Node('Parent'); parent.transform.rotation.y=Math.PI/2;
+  const a=canonicalDrift(solid(canonicalBox()),0,-100);parent.addChild(a);
+  const w=world(parent,canonicalBox(5,0,2,100)); step(w);
+  near((-a.transform.position.z),-3); near((-a.behaviors.drift.vz),100);
 });
 test('true circles use first quadratic impact',()=>{
-  const a=drift(solid(box()),100),b=box(5);
+  const a=canonicalDrift(solid(canonicalBox()),100),b=canonicalBox(5);
   a.shape=b.shape={kind:'circle',r:1,color:'#ffffff'};
   step(world(a,b));near(a.transform.position.x,3);near(a.behaviors.drift.vx,-100);
 });
 test('ellipse and box use support-distance sweep rather than bounds',()=>{
-  const a=drift(solid(box()),100),b=box(5,0,2,100);
+  const a=canonicalDrift(solid(canonicalBox()),100),b=canonicalBox(5,0,2,100);
   a.shape={kind:'circle',r:1,color:'#ffffff'};a.transform.scale.x=2;
   step(world(a,b));near(a.transform.position.x,2,1e-6);near(a.behaviors.drift.vx,-100,1e-6);
 });
 test('sweeping a compound stops at its protruding part',()=>{
-  const a=drift(solid(box()),100);setCollisionParts(a,[part(),part(4)]);
-  step(world(a,box(10,0,2,100)));near(a.transform.position.x,4);near(a.behaviors.drift.vx,-100);
+  const a=canonicalDrift(solid(canonicalBox()),100);setCollisionParts(a,[part(),part(4)]);
+  step(world(a,canonicalBox(10,0,2,100)));near(a.transform.position.x,4);near(a.behaviors.drift.vx,-100);
 });
 test('repeated identical inputs replay identical complete snapshots',()=>{
   function sample() {
-    const a=drift(solid(box()),100,1);setCollisionParts(a,[part(),part(0,4)]);
-    const w=world(a,box(5,0,2,100)); for(let i=0;i<10;i++) step(w,0.1);
+    const a=canonicalDrift(solid(canonicalBox()),100,1);setCollisionParts(a,[part(),part(0,4)]);
+    const w=world(a,canonicalBox(5,0,2,100)); for(let i=0;i<10;i++) step(w,0.1);
     return JSON.stringify(snapshotNode(w));
   }
   assert.equal(sample(),sample());
@@ -171,16 +171,23 @@ test('compound codec round trip is detached and legacy data adds no parts',()=>{
   saved.world.children[0].collisionParts[0].w=0;assert.throws(()=>validateProject(saved));
 });
 test('spawn detaches parts and destroy retirement and queue caps still apply',()=>{
-  const source=solid(box()),owner=new Node('Owner'),w=world(owner,box(5,0,2,100));
+  const source=solid(canonicalBox()),owner=new Node('Owner'),w=world(owner,canonicalBox(5,0,2,100));
   setCollisionParts(source,[part()]);setQueueDepthLimit(source,0);
   owner.rules=[{id:'birth',when:{kind:'worldStart'},then:spawnAction(snapshotNode(source),
     {atOwner:true,space:'local',initialVelocity:{x:100,y:0}})}];
   runRules(w,[],true);const born=w.children.at(-1);step(w);near(born.transform.position.x,3);
   assert.notEqual(born.collisionParts,source.collisionParts);
-  startMove(born,{kind:'moveBy',dx:1,dy:0,seconds:1});
-  assert.equal(enqueueMove(born,{kind:'moveBy',dx:1,dy:0,seconds:1,queued:true}).accepted,false);
-  executeNodeAction(w,born,{kind:'destroy'});assert.equal(startMove(born,{kind:'moveBy',dx:1,dy:0,seconds:1}),false);
+  startMove(born,{kind:'moveBy',dx:1,dz:0,seconds:1});
+  assert.equal(enqueueMove(born,{kind:'moveBy',dx:1,dz:0,seconds:1,queued:true}).accepted,false);
+  executeNodeAction(w,born,{kind:'destroy'});assert.equal(startMove(born,{kind:'moveBy',dx:1,dz:0,seconds:1}),false);
 });
+
+/** Inherited fixtures below remain an explicit pending conversion boundary. */
+function box(x=0,y=0,w=2,h=2) {
+  const n = new Node('Box'); n.shape={kind:'rect',w,h,color:'#ffffff'};
+  Object.assign(n.transform.position,{x,y}); return n;
+}
+function drift(n,vx,vy=0) { n.behaviors ??= {}; n.behaviors.drift={kind:'drift',vx,vy}; return n; }
 
 class Element {
   constructor(tag) { this.tag = tag; this.children = []; this.style = {}; this.dataset = {}; this.value = ''; this._text = ''; }
