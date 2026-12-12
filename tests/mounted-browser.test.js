@@ -1075,9 +1075,12 @@ test('Chromium standalone native touch lifecycle '+JSON.stringify({pitch,retirem
       const transfer=new DataTransfer();transfer.items.add(new File([text],'touch.gkiln'));const field=document.querySelector('#game-file');field.files=transfer.files;field.dispatchEvent(new Event('change',{bubbles:true}));
       for(let i=0;i<300&&!gkilnPlayer.inspect().name;i++)await new Promise(resolve=>setTimeout(resolve,20));
       globalThis.playerTouchStyle={touchAction:document.querySelector('canvas').style.touchAction,userSelect:document.querySelector('canvas').style.userSelect};
-      document.querySelector('#start').click();for(let i=0;i<300&&!gkilnPlayer.inspect().playing;i++)await new Promise(resolve=>setTimeout(resolve,20));
     }.toString()+')('+JSON.stringify(text)+')');
-    assert.equal(await session.browser.evaluate('gkilnPlayer.inspect().playing'),true);
+    const start=await session.browser.evaluate('(()=>{const r=document.querySelector("#start").getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()');
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mousePressed',...start,button:'left',buttons:1,clickCount:1});
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mouseReleased',...start,button:'left',buttons:0,clickCount:1});
+    assert.equal(await session.browser.evaluate('(async()=>{for(let i=0;i<300;i++){if(gkilnPlayer.inspect().playing)return true;await new Promise(r=>setTimeout(r,20));}return document.querySelector("#status").textContent;})()'),true);
+
     const point=await session.browser.evaluate('(async()=>{const camera=await import("/src/play-camera.js");const c=document.querySelector("canvas"),v=camera.runtimeCameraView(playerTouchRoot,c.width,c.height),box=c.getBoundingClientRect();const y=Math.sin('+pitch+')*20-Math.cos('+pitch+')*(-300);return {x:box.left+(480*v.zoom+v.x)*box.width/c.width,y:box.top+(y*v.zoom+v.y)*box.height/c.height};})()');
     await session.browser.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:2});
     await session.browser.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...point,id:7},{x:point.x+1,y:point.y+1,id:8}]});
@@ -1088,7 +1091,11 @@ test('Chromium standalone native touch lifecycle '+JSON.stringify({pitch,retirem
     const end=await session.browser.evaluate('(async()=>{const input=await import("/src/input.js"),c=document.querySelector("canvas");return {input:input.readInput(retiredPlayerRoot),playing:gkilnPlayer.inspect().playing,style:{touchAction:c.style.touchAction,userSelect:c.style.userSelect},before:playerTouchStyle};})()');
     assert.equal(end.playing,false);assert.equal(end.input.activeCount,0);assert.equal(end.input.steps,0);assert.deepEqual(end.input.events,[]);assert.deepEqual(end.style,end.before);
     if(retirement==='return'){
-      await session.browser.evaluate('(async()=>{document.querySelector("#start").click();for(let i=0;i<300&&!gkilnPlayer.inspect().playing;i++)await new Promise(resolve=>setTimeout(resolve,20));})()');
+    const restart=await session.browser.evaluate('(()=>{const r=document.querySelector("#start").getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()');
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mousePressed',...restart,button:'left',buttons:1,clickCount:1});
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mouseReleased',...restart,button:'left',buttons:0,clickCount:1});
+    assert.equal(await session.browser.evaluate('(async()=>{for(let i=0;i<300;i++){if(gkilnPlayer.inspect().playing)return true;await new Promise(r=>setTimeout(r,20));}return document.querySelector("#status").textContent;})()'),true);
+
       const restarted=await session.browser.evaluate('(async()=>{const input=await import("/src/input.js");return {fresh:playerTouchRoot!==retiredPlayerRoot,input:input.sampleInput(playerTouchRoot)};})()');
       assert.equal(restarted.fresh,true);assert.equal(restarted.input.activeCount,0);assert.deepEqual(restarted.input.events,[]);
       await session.browser.evaluate('document.querySelector("#return-start").click()');
