@@ -3821,3 +3821,90 @@ other snapshots before the intended motor snapshot was anchored and repaired.
 Residual mounted scale reads were repaired and covered. An incorrect player-slot
 writer import was exposed by CI and repaired to the actual shared export. None
 of these intermediate failures is hidden as acceptance. No shell/local Node ran.
+
+## December 12, 2026: sixteenth Z core source leg, migration still gated
+
+This leg remains on z-core-cutover. Main is not edited or merged. A green source
+checkpoint is not certification of the complete authored inventory or migration.
+The native read checkpoint f523d0d483fea5d3dfed34cb6ee7345b0bc31495 has
+2,521 tests, 2,521 pass, zero fail, cancelled, skipped or todo in Actions.
+Subsequent shortcut and link acceptance belongs to the final run report.
+
+### Real source work delivered
+
+- src/transform.js projects the complete canonical affine chain into an oblique
+  orthographic view. Zero pitch returns the exact existing projected record,
+  including its signed zeros. Projection never changes distance scale or world
+  geometry. The plane inverse rejects singular/nonfinite values. Quarter-turn
+  view collapse fails explicitly. unprojectWorldPoint requires an explicit Y
+  reference plane, default zero, because a screen point has no unique XYZ inverse.
+- src/renderer2d.js renders tilted canonical matrices and stable global world
+  view-depth order, while retaining the existing exact zero-pitch Canvas path.
+  UI stays in the final screen pass. src/input.js picks the complete projected
+  node plane after the full ancestor chain, including mirrored scale.
+- src/play-camera.js has native XYZ target, follow, offsets, moves and bounds,
+  pitch, and deterministic X/Z shake. Existing two-sample seeded shake order is
+  retained. The native Z row evaluates in conjugated frozen arithmetic order;
+  no rounding tolerance or zero normalization is introduced. Authored camera
+  equality uses the exact writer. The existing editor camera group and action
+  fields expose XYZ/pitch. Shortcut setters update native XYZ and authored zoom
+  through the same public source functions as mounted controls.
+- src/input.js exposes touch world XYZ on the explicit reference plane. Projected
+  picking remains separate from that reference point and does not claim a hit
+  node's depth. Screen pixels remain XY. Position and touch reads support any
+  nonempty distinct subset of their native channels and validate all writes
+  before mutating a variable. Missing channels remain absent in authored data.
+- src/variables.js provides shared atomic coordinate read-unit multipliers.
+  These are ordinary authored numeric mapping, never a runtime schema flag.
+  Nonfinite inputs/products and overflow reject the entire write set. Z variable
+  references rename with X/Y references. Shared rules and mounted controls carry
+  the same mappings and remove a mapping when its source axis is removed.
+- src/z-up-authored.js now transports old position-read and world-touch-read
+  destinations to XZ with a native Z multiplier of negative one. Arbitrary scalar
+  variable uses therefore retain the old numeric value and signed zero rather
+  than receiving a negated height. Screen-touch destinations stay XY. These
+  typed leaves are not yet whole-tree authored admission or codec migration.
+- New actual-source acceptance covers multi-angle renderer/picking and touch
+  queues, exact 121-step camera follow/shake samples, independent camera depth,
+  native mounted fields, partial writes, scalar mapping signs and overflow.
+  Raw and gzip play-link acceptance exercises exact native signs and read maps.
+  Existing fixture data, goldenProject, goldenTrace and frozen arithmetic remain
+  unchanged. Only the current neutral camera-envelope comparison was adapted.
+
+### Updated remaining inventory, not certified complete
+
+1. Renderer/picking: pitched production drawing and touch inverse now exist.
+   Complete tilted tile, mounted editor manipulation/picking, diagnostics and
+   visual acceptance remain to audit; focused geometry tests are not completion.
+2. Camera: the first-class camera is native XYZ. renderer2d.js updatePlay/drawPlay
+   still has the no-authored-camera projected helper route, and playCameraSession
+   still has that separate projected session. Complete caller unification remains
+   open before the coherent single-contract runtime can be certified.
+3. Touch/position reads: native partial channels, atomic mapped writes and old
+   scalar-preserving typed leaves exist. Complete inherited recursive authored
+   traversal, presets, captured spawn templates and every consumer remain open.
+4. Editor/authored callers: named XYZ, camera and destination controls are done.
+   Full caller/manipulation, authored leaf and inherited whole-tree conjugation
+   review remains open. A successful leaf test does not certify a whole surface.
+5. Persistence: prior exact writer boundaries remain. Actual link raw/gzip paths
+   retain signed numeric tokens. Complete history/snapshot/save/export/inherited
+   data audit and tilted mounted player/link acceptance remain open.
+
+project.js still publishes 17 at line 98, rejects unknown schemas at 146-147,
+and returns normalized 17 at 300/302 in this source checkpoint. No automatic
+17-and-older chain to 18, full inventory migration goldens, or migrated project
+identical-state proof is claimed. No project received a floor. New-project-only
+removable authored-color ground at Z=0 remains pending. Existing planar body
+support is untouched; no new volumetric stacking solver or dependency is added.
+
+Workflow directory was freshly read: only ci.yml, test-only on main and the
+working branch, no branch deployment. Live migration proof waits for the
+separately approved merge if that remains the deployment route. The standing
+workspace and third-run page-realm capture recipe were not opened or changed.
+No canvas visual or physical phone/gamepad proof is claimed.
+
+Full immutable text comparison follows each commit. The initial renderer edit
+retained an old prefix; immutable readback detected it and an exact replacement
+repaired it. The first mapped mounted test used a sequence API while asserting a
+single leaf; its setup was repaired with the existing single-action API. No test
+was removed, disabled, normalized to zero, or relaxed with a new tolerance.
