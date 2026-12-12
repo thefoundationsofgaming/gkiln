@@ -2333,3 +2333,22 @@ No merge or main edit is authorized. Live proof is conditional on a branch
 migration deployment and is not supplied by ordinary test CI. If main remains
 the deployment route, the retained third-run page-realm recipe waits for the
 separately approved merge. The closing report states the verified deployment gate.
+
+
+### Run thirty-one continuation: repeat-sample contracts and fixture admission
+
+Two focused magnetic cases supplement the mounted matrices by repeating identical
+absolute candidates on square and isometric grids through a mirrored, rotated
+parent. Stationary targets and independent signed depth remain exact. These do
+not substitute for native input or whole-runtime composition proofs.
+
+The new preset fixture initially supplied scaleBy X=-1, which is invalid:
+multiplicative factors must be finite and positive. Only that new factor becomes
+0.75. The existing mirrored authored parent scale remains. No production rule,
+standing test, frozen oracle, tolerance or signed-zero policy is relaxed.
+
+The first source-repair checkpoint after absolute magnetic bounds is green:
+3,068 tests pass, zero fail, cancelled, skipped or todo. Earlier red checkpoints
+are retained in the build report. Later preset and closing-head results are
+reported there from actual CI, never inferred from this checkpoint. The overall
+inventory and migration gates above remain closed.
