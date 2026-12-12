@@ -201,3 +201,18 @@ test('position-to-variable bridge copies local XY before saving through rules an
   assert.equal(copyPositionToVariables(b.root,b.actor.id,'savedX','name'),false);assert.deepEqual([getVariable(b.root,'savedX'),getVariable(b.root,'savedY')],before);
   const project=serializeScene(b.root,'Position');assert.deepEqual(serializeScene(deserializeScene(project,name=>new Node(name)),'Position'),project);
 });
+
+/** Position-derived scalar signs survive a fresh storage input boundary. */
+test('player slots retain native signed zero and literal token-shaped text',()=>{
+  const f=fixture();
+  setVariable(f.root,'score',-0);
+  setVariable(f.root,'name','-0 [0] {"value":0}');
+  assert.equal(saveToSlot(f.root,'native'),true);
+  const raw=[...f.storage.values.values()][0];
+  assert.equal(Object.is(JSON.parse(raw).variables[0].value,-0),true);
+  setVariable(f.root,'score',1);setVariable(f.root,'name','changed');
+  assert.equal(preparePlayerData(f.root,{storage:f.storage}),true);
+  assert.equal(loadFromSlot(f.root,'native'),true);
+  assert.equal(Object.is(getVariable(f.root,'score'),-0),true);
+  assert.equal(getVariable(f.root,'name'),'-0 [0] {"value":0}');
+});
