@@ -266,7 +266,7 @@ import { listSequencePresets, putSequencePreset, deleteSequencePreset,
 import { cancelInspectorQueue, mountQueueInspector } from '../editor/js/editor-ui.js';
 import { createLoop } from '../src/loop.js';
 
-const segment = (label = 'first', extra = {}) => ({ kind: 'moveBy', dx: 8, dy: 0,
+const segment = (label = 'first', extra = {}) => ({ kind: 'moveBy', dx: 8, dz: 0,
   seconds: 2, easing: 'linear', queued: true, label, ...extra });
 function queueFixture() {
   const root = new Node('Scene'), actor = new Node('Actor'), other = new Node('Other');
@@ -407,7 +407,7 @@ test('preset enqueue order equals handwritten sequence and references are not co
 for (const selector of [undefined, { kind: 'name', value: 'Other' }, { kind: 'tag', value: 'cast' }, { kind: 'name', value: 'missing' }]) {
   test('spanning step resolves deterministically: ' + JSON.stringify(selector), () => {
     const { root, actor, other } = queueFixture();
-    actor.transform.rotation.z = Math.PI / 2; other.transform.rotation.z = 0.75;
+    actor.transform.rotation.y = Math.PI / 2; other.transform.rotation.y = 0.75;
     actor.transform.scale.x = 3; const transforms = [actor, other].map(node => structuredClone(node.transform));
     actor.rules = [{ id: 'span', when: start, then: { kind: 'sequence', actions: [
       segment('a', selector === undefined ? {} : { target: selector }),
@@ -429,7 +429,7 @@ for (const selector of [undefined, { kind: 'name', value: 'Other' }, { kind: 'ta
 
 test('cross-node order enqueues immediately, respects recipient cap, and keeps parent transforms local', () => {
   const { root, actor, other } = queueFixture(); root.children.splice(1, 1); actor.addChild(other);
-  actor.transform.rotation.z = 1; actor.transform.position.x = 100; setQueueDepthLimit(other, 0);
+  actor.transform.rotation.y = 1; actor.transform.position.x = 100; setQueueDepthLimit(other, 0);
   actor.rules = [{ id: 'span', when: start, then: { kind: 'sequence', actions: [
     segment('parent', { target: { kind: 'name', value: 'Actor' } }),
     segment('child', { target: { kind: 'name', value: 'Other' } }),
@@ -441,7 +441,7 @@ test('cross-node order enqueues immediately, respects recipient cap, and keeps p
   assert.equal(readQueueState(other).channels.position.queued.length, 0);
   assert.match(readQueueState(other).rejections.position.reason, /limit/);
   advanceQueues(root, 1); assert.equal(actor.transform.position.x, 104); assert.equal(other.transform.position.x, 4);
-  assert.equal(actor.transform.rotation.z, 1);
+  assert.equal(actor.transform.rotation.y, 1);
 });
 
 test('general leaf targets survive codec and color/stop use exact recipients', () => {
@@ -499,7 +499,7 @@ test('mounted inspector renders the shared snapshot and its actual cancel contro
   panel.dispose(); assert.equal(host.children[0].removed, true);
 });
 
-for (const action of [segment('moveBy'), { ...segment('moveTo'), kind: 'moveTo', x: 8, y: 0 },
+for (const action of [segment('moveBy'), { ...segment('moveTo'), kind: 'moveTo', x: 8, z: 0 },
   { kind: 'rotateBy', degrees: 45, seconds: 2, easing: 'linear', queued: true },
   { kind: 'rotateTo', degrees: 45, seconds: 2, easing: 'linear', queued: true },
   { kind: 'scaleTo', x: 2, y: 2, seconds: 2, easing: 'linear', queued: true },
