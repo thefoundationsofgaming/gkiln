@@ -3283,3 +3283,65 @@ migration did not go live, the standing workspace was not opened or changed.
 No storage backup, instrumentation, mounted trace, key jump, arc, landing,
 restoration, reload equality or restart hash verification is claimed. No canvas
 appearance was visually verified. No physical phone or gamepad was exercised.
+
+
+## 2026-12-11: Eleventh-run direct integration, native admission still open
+
+The two complete cutovers were not delivered. The opening implementation commit
+9be1d032ad0e4e959249c3529ed2238d981ca7a2 removes the local integrator's
+current-chart map-in/map-out. Production Drift and Bounce now pass position and
+velocity in the same parent-local XYZ frame to integrateZUpVelocity and write
+the returned XYZ directly. No new tests preceded this source commit. The entire
+48088-character committed file matched the intended full-file replacement.
+Actions Tests run 48922516535 passed all 2473 existing tests. No existing test,
+including all 2396 originals and frozen baselines, was edited or removed. No
+new test was added. Passing the unchanged suite is not migrated acceptance.
+
+This removes one explicit boundary, not native canonical movement end to end.
+The published records and surrounding consumers have not crossed together.
+steerPosition still reads planar Y at movement.js lines 142-167; gravity still
+transports current-chart vectors at lines 206-222. Bounce walls, pursuit, spin,
+glides and floor geometry have not been coherently conjugated. No adapter
+production flip was committed. transform.js lines 120-123 still map old records,
+and composeCanonicalWorldTransform remains a transform-only candidate door.
+Whole typed canonical authored admission for physics state, gravity, vertical
+keyframes, recursive rules/actions/variables, tiles, joints, servos and COM is
+not complete. Adapter stages 5 and 6 remain unimplemented. This is an incomplete
+implementation, not an authentication, source-access or commit-permission failure.
+
+### Position inventory after eleventh-run direct integration
+
+- Movement: map-in/map-out removed only at the linear integrator call; full
+  native canonical authored admission and surrounding movement remain open.
+- Collision and one-way geometry: open, preserving existing planar body support.
+- Joints and axes: open for endpoints, limits, motors and velocity.
+- Authored servos and COM/torque: open beyond canonical inverse geometry.
+- Pursuit, wander, Bounce walls, spin and glides: old-chart assumptions open.
+- Sleep and islands: migrated-state golden acceptance open.
+- Animation and tweens: canonical vertical admission open.
+- Tile rendering, picking and collision: coherent X/Z admission open.
+- General rendering and picking: production canonical door selection open.
+- Camera world surfaces: follow, offsets, bounds, shake and pitch open.
+- Touch and position bridges: world-coordinate admission open.
+- Editor drag, snap, reparent, painting and asset placement: conversion open.
+- Nested rules, spawn and presets: full typed recursive admission open.
+- Typed position variables: open; arbitrary scalar names are not coordinates.
+- Persistence, history, saves and links: migration and golden acceptance open.
+
+The inherited open inventory is not a new complete subsystem audit. No whole
+positional surface is closed or waived as positionless. Screen projection,
+screen pixels and asset-local raster pixels remain distinct from world positions.
+
+The schema gate remains closed. project.js still publishes 17 at line 97,
+rejects unsupported data near lines 145-146 and normalizes at lines 299/301.
+No automatic migration, new-project floor or migration golden traces shipped.
+Migration must author no floor for existing projects. Only new projects receive
+ordinary removable Z=0 ground with authored color. Existing planar body-on-body
+vertical support must survive; only a new volumetric stacking solver is excluded.
+No dependency, engine compatibility flag, genre rule or schema branch was added.
+
+Both supplied reports were read, including the third-run mounted-page capture
+recipe. The standing workspace was not opened or changed. No new storage backup,
+instrumentation, live migrated trace, jump, landing, restore, reload equality or
+restart hash verification is claimed. Canvas appearance was not verified and no
+physical phone or gamepad was exercised. No shell or local Node was used.
