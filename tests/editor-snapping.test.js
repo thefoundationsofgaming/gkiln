@@ -430,7 +430,7 @@ test('group edits round trip without changing schema or untouched older input', 
 
 
 /** Exercise the real action selector and factor controls, not a substitute API. */
-test('scale by visual controls share factors by default and expose separate XY', () => {
+test('scale by visual controls share factors by default and expose separate XZ', () => {
   const errors = [], ui = uiFixture(undefined, errors), node = ui.activate('rect');
   ui.state.addRule(node, { id: 'scale-ui', when: { kind: 'worldStart' }, then: { kind: 'stop' } });
   ui.api.refresh();
@@ -440,9 +440,9 @@ test('scale by visual controls share factors by default and expose separate XY',
   const names = then.children.map(option => option.value);
   assert.equal(names[names.indexOf('scaleTo') + 1], 'scaleBy');
   then.value = 'scaleBy'; then.onchange();
-  assert.deepEqual(node.rules[0].then, { kind: 'scaleBy', x: 1, y: 1, seconds: 1, easing: 'linear' });
+  assert.deepEqual(node.rules[0].then, { kind: 'scaleBy', x: 1, z: 1, seconds: 1, easing: 'linear' });
   const factor = ui.field('Factor'); factor.value = '1.5'; factor.oninput();
-  assert.deepEqual([node.rules[0].then.x, node.rules[0].then.y], [1.5, 1.5]);
+  assert.deepEqual([node.rules[0].then.x, node.rules[0].then.z], [1.5, 1.5]);
   for (const value of ['0', '-2']) {
     const bad = ui.field('Factor'); bad.value = value; bad.oninput();
     assert.match(errors.at(-1), /Scale by factor X must be a finite positive number greater than zero/);
@@ -450,25 +450,25 @@ test('scale by visual controls share factors by default and expose separate XY',
   }
   const toggle = ui.field('Separate factors'); toggle.checked = true; toggle.emit('change');
   const x = ui.field('Factor X'); x.value = '2'; x.oninput();
-  const y = ui.field('Factor Y'); y.value = '0.5'; y.oninput();
-  assert.deepEqual([node.rules[0].then.x, node.rules[0].then.y], [2, 0.5]);
+  const y = ui.field('Factor Z'); y.value = '0.5'; y.oninput();
+  assert.deepEqual([node.rules[0].then.x, node.rules[0].then.z], [2, 0.5]);
   const seconds = ui.field('Seconds'); seconds.value = '2'; seconds.oninput();
   const easing = select('Easing'); easing.value = 'ease-in'; easing.onchange();
   const saved = serializeScene(ui.state.root), play = deserializeScene(saved, make);
   runRules(play, [], true); update(play, 1);
-  assert.deepEqual(play.children[0].transform.scale, { x: 1.25, y: 0.875, z: 1 });
+  assert.deepEqual(play.children[0].transform.scale, { x: 1.25, y: 1, z: 0.875 });
   assert.deepEqual(serializeScene(deserializeScene(saved, make)), saved);
 });
 
 
 test('separate scale factors can return immediately to the uniform field', () => {
   const ui = uiFixture(), node = ui.activate('rect');
-  ui.state.addRule(node, { when: { kind: 'worldStart' }, then: { kind: 'scaleBy', x: 2, y: 3, seconds: 1, easing: 'linear' } });
+  ui.state.addRule(node, { when: { kind: 'worldStart' }, then: { kind: 'scaleBy', x: 2, z: 3, seconds: 1, easing: 'linear' } });
   ui.api.refresh(); const toggle = ui.field('Separate factors');
   toggle.checked = false; toggle.emit('change');
   assert.equal(ui.field('Factor').value, 2);
   assert.equal(ui.field('Factor X'), undefined);
-  assert.deepEqual([node.rules[0].then.x, node.rules[0].then.y], [2, 2]);
+  assert.deepEqual([node.rules[0].then.x, node.rules[0].then.z], [2, 2]);
 });
 
 /** Creation workshop contracts use actual editor pointer handlers and shared math. */
