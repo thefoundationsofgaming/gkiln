@@ -468,3 +468,60 @@ test('fixed clock initialization and resume do not replay zero-time rules',()=> 
   loop.pause();tick(5000);loop.resume();tick(6000);assert.deepEqual(steps,[0]);
   tick(6010);assert.deepEqual(steps,[0,1/60]);loop.stop();
 });
+
+/** Independent native camera proof. Expected screen arithmetic is deliberately
+ * written from the frozen planar equations, not from production projection.
+ * No fixture bytes, tolerance or zero normalization participate in this trace.
+ */
+test('native XYZ camera preserves every zero-pitch follow and shake sample exactly',()=> {
+  const root=new Node('World'),target=new Node('Target');target.id='native-target';root.addChild(target);
+  setCameraConfig(root,{enabled:true,followTarget:target.id,smoothingX:0.3,smoothingY:0,smoothingZ:0.6,
+    offsetX:3,offsetY:7,offsetZ:-4,zoom:2,shake:{strength:8,duration:3,seed:42}});
+  runtimeCamera(root,0,0);executeCameraAction(root,{kind:'cameraShake'});
+  const before={x:0,y:0};let seed=42,time=0;
+  for(let i=0;i<121;i++) {
+    const old={x:100+i/7,y:-40+i/9};target.transform.position={x:old.x,y:50+i,z:-old.y};
+    const dt=1/60;
+    before.x+=(old.x+3-before.x)*-Math.expm1(-dt/0.3);
+    before.y+=(old.y+4-before.y)*-Math.expm1(-dt/0.6);
+    const s=updateCamera(root,dt);time=Math.min(3,time+dt);
+    seed=(Math.imul(1664525,seed)+1013904223)>>>0;
+    const shakeX=(seed/4294967296*2-1)*(8*(1-time/3));
+    seed=(Math.imul(1664525,seed)+1013904223)>>>0;
+    const shakeY=(seed/4294967296*2-1)*(8*(1-time/3));
+    assert.equal(s.position.x,before.x);assert.equal(-s.position.z,before.y);
+    assert.equal(s.position.y,57+i);assert.equal(s.seed,seed);
+    assert.equal(s.shakeOffset.x,shakeX);assert.equal(-s.shakeOffset.z,shakeY);
+    assert.deepEqual(runtimeCameraView(root,960,600),{zoom:2,x:480-(before.x+shakeX)*2,y:300-(before.y+shakeY)*2});
+  }
+});
+
+test('native camera independent depth height bounds pitch and XYZ actions share code parity',()=> {
+  const make=()=>{const root=new Node('World'),target=new Node('Target');target.id='native';root.addChild(target);
+    target.transform.position={x:30,y:40,z:50};
+    setCameraConfig(root,{enabled:true,followTarget:'native',offsetX:1,offsetY:2,offsetZ:3,pitch:0.4,
+      bounds:{minX:0,maxX:20,minY:0,maxY:25,minZ:0,maxZ:35}});return {root,target};};
+  const a=make(),b=make();
+  const first=updateCamera(a.root,1/60);assert.deepEqual(first.position,{x:20,y:25,z:35});
+  const snapshot={...first.position},view=runtimeCameraView(a.root,960,600);
+  assert.deepEqual(view,{zoom:1,x:460,y:300-(Math.sin(0.4)*25-Math.cos(0.4)*35),pitch:0.4});
+  runtimeCameraView(a.root,400,300);assert.deepEqual(first.position,snapshot);
+  for(const then of [{kind:'cameraSetOffset',x:-2,y:8,z:11},{kind:'cameraMoveTo',x:9,y:12,z:15,duration:0.5,easing:'linear'}]) {
+    a.target.rules=[{id:'native-camera',when:{kind:'worldStart'},then}];
+    // Each comparison starts from the same native center, including signed zero.
+    Object.assign(runtimeCamera(b.root),structuredClone(runtimeCamera(a.root)));
+    runRules(a.root,[],true,undefined,0);executeCameraAction(b.root,then);
+    updateCamera(a.root,0.25);updateCamera(b.root,0.25);
+    assert.deepEqual(runtimeCamera(a.root),runtimeCamera(b.root));
+  }
+  assert.deepEqual(a.target.transform.position,{x:30,y:40,z:50});
+});
+
+test('native camera rejects degenerate pitch and retains signed authored offsets through exact persistence',()=> {
+  const root=new Node('World');setCameraConfig(root,{offsetZ:0});
+  assert.equal(setCameraConfig(root,{offsetZ:-0}),true);assert.ok(Object.is(readCameraConfig(root).offsetZ,-0));
+  const saved=serializeScene(root),restored=deserializeScene(saved,name=>new Node(name));
+  assert.ok(Object.is(readCameraConfig(restored).offsetZ,-0));
+  for(const pitch of [NaN,Infinity,-Infinity,Math.PI/2,-Math.PI/2,Math.PI]) assert.throws(()=>setCameraConfig(root,{pitch}));
+  for(const patch of [{smoothingZ:-1},{offsetZ:Infinity},{bounds:{minZ:2,maxZ:1}}]) assert.throws(()=>setCameraConfig(root,patch));
+});
