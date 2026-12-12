@@ -383,13 +383,12 @@ export function update(world, dt) {
         applyBehavior(node, behavior, dt, targets, parentX, parentY);
         continue;
       }
-      // Current authored records still enter in the published chart. The one
-      // canonical local integrator owns arithmetic; this boundary disappears
-      // with authored admission, not through a schema flag in the engine.
-      const next = integrateZUpVelocity({x:p.x,y:p.z,z:-p.y}, {
-        vx:behavior.vx,vy:behavior.vz ?? 0,vz:-behavior.vy,
+      // Positions and velocities share one parent-local XYZ contract here.
+      // Authored chart transport belongs at admission, never inside movement.
+      const next = integrateZUpVelocity(p, {
+        vx:behavior.vx,vy:behavior.vy,vz:behavior.vz ?? 0,
       },dt);
-      p.x = next.x; p.y = -next.z; p.z = next.y;
+      p.x = next.x; p.y = next.y; p.z = next.z;
       if (behavior.kind === 'bounce') {
         const shape = node.shape;
         const rx = shape?.kind === 'circle' ? shape.r : (shape?.w ?? 0) / 2;
