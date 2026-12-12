@@ -101,27 +101,33 @@ export function playCameraView(root, width, height) {
  * @param {number[]} parent Canvas affine matrix [a,b,c,d,x,y].
  * @param {object} transform Local Transform data, with rotation in radians.
  * @param {object} [context] Canvas-compatible transform sink for rendering.
- * Z translation and scale travel as non-enumerable z and scaleZ properties.
- * The six Canvas entries stay byte-for-byte compatible with planar consumers.
- * @returns {number[]} Detached composed affine matrix with Z chain metadata.
+ * The authoritative affine property is a conjugated Z-up 3 by 4 matrix.
+ * The six Canvas entries remain its exact old-coordinate projection.
+ * z and scaleZ are retained read aliases for the current authored boundary.
+ * @returns {number[]} Detached Canvas projection with the full affine chain.
  */
 export function composeWorldTransform(parent, transform, context) {
   const { position: p, rotation, scale } = transform;
   const [a,b,c,d,x,y] = parent;
-  const u = Math.cos(rotation.z), v = Math.sin(rotation.z);
   if (context) {
     context.translate(p.x, p.y);
     context.rotate(rotation.z);
     context.scale(scale.x, scale.y);
   }
-  // Postmultiplication matches Canvas: local scale, rotation, translation.
-  const matrix = [(a*u+c*v)*scale.x, (b*u+d*v)*scale.x,
-    (c*u-a*v)*scale.y, (d*u-b*v)*scale.y,
-    a*p.x+c*p.y+x, b*p.x+d*p.y+y];
-  // A missing parent Z chain is the identity, including a valid zero scale.
+  // Canvas is a projection at this API boundary, not the affine world itself.
+  // B maps old authored Y to negative world Z and old depth to world Y.
+  const basis = parent.affine ?? [a,0,-c,x, 0,parent.scaleZ ?? 1,0,parent.z ?? 0, -b,0,d,-y];
+  const affine = composeZUpWorldTransform(basis, {
+    position:{x:p.x,y:p.z ?? 0,z:-p.y},
+    rotation:{y:rotation.z}, scale:{x:scale.x,y:scale.z ?? 1,z:scale.y},
+  });
+  const matrix = [affine[0],-affine[8],-affine[2],affine[10],affine[3],-affine[11]];
+  // Existing consumers retain their exact projection while the complete chain
+  // remains available. These aliases are not the source of world geometry.
   Object.defineProperties(matrix, {
-    z: { value: (parent.z ?? 0) + (parent.scaleZ ?? 1) * (p.z ?? 0) },
-    scaleZ: { value: (parent.scaleZ ?? 1) * (scale.z ?? 1) },
+    affine: { value: affine },
+    z: { value: affine[7] },
+    scaleZ: { value: affine[5] },
   });
   return matrix;
 }
@@ -144,18 +150,19 @@ export function composeZUpWorldTransform(parent, transform) {
   const local = [u*sx, 0, v*sz, p.x ?? 0,
     0, sy, 0, p.y ?? 0,
     -v*sx, 0, u*sz, p.z ?? 0];
-  if (!parent) return local;
+  parent ??= [1,0,-0,0, 0,1,0,0, -0,0,1,-0];
   const out = [];
-  // Rotate before scaling, as in the old Canvas chain. Distributing a scale
-  // across the sum would change rounding and invalidate frozen state traces.
+  // Evaluate conjugated rows in the original multiply/add order. The sign
+  // changes are exact, including signed zero; scales stay outside each sum.
   for (let r = 0; r < 3; r++) {
-    const i = r*4;
-    out[i] = (parent[i]*u - parent[i+2]*v)*sx;
+    const i = r*4, sign = r === 2 ? -1 : 1;
+    const a = sign*parent[i], c = -sign*parent[i+2];
+    out[i] = sign*((a*u+c*v)*sx);
     out[i+1] = parent[i+1]*sy;
-    out[i+2] = (parent[i+2]*u + parent[i]*v)*sz;
-    const planar = parent[i]*local[3] + parent[i+2]*local[11] + parent[i+3];
-    const depth = parent[i+1]*local[7];
-    out[i+3] = depth === 0 ? planar : planar + depth;
+    out[i+2] = -sign*((c*u-a*v)*sz);
+    const planar = a*local[3]+c*(-local[11])+sign*parent[i+3];
+    const depth = sign*parent[i+1]*local[7];
+    out[i+3] = sign*(depth === 0 ? planar : planar+depth);
   }
   return out;
 }
