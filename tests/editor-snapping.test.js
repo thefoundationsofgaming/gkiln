@@ -738,3 +738,27 @@ test('collapsed authored root plane refuses both palette creation doors',()=>{
  ui.drop('circle',100,120);ui.activate('rect');
  assert.equal(ui.state.listNodes().length,count);
 });
+
+/** Camera pitch changes rays, never the authored rotation/scale metric. */
+for(const pitch of [0,.4,-.6]) for(const tool of ['rotate','scale'])
+ test('mounted '+tool+' uses canonical inherited poses '+pitch,()=>{
+  const view={x:20,y:30,zoom:2,pitch},errors=[],ui=uiFixture(view,errors),s=ui.state;
+  s.setEditorSettings({snapEnabled:false,nodeSnapThreshold:0});
+  const parent=s.addNode('rect',{x:100,y:70}),node=s.addNode('rect',{x:30,y:40},parent);
+  Object.assign(parent.transform.position,{y:13});parent.transform.rotation.y=.2;
+  parent.transform.scale.x=1.5;parent.transform.scale.z=.8;
+  node.transform.position.y=17;node.transform.rotation.y=.1;s.selectNode(node);ui.api.refresh();
+  const row=worldEntries(s.root).find(r=>r.node===node),pivot={x:row.matrix.e,y:row.matrix.f};
+  const native=composeWorldTransform(composeWorldTransform(composeWorldTransform([1,0,0,1,0,0],s.root.transform),parent.transform),node.transform),depth=worldTransformAffine(native)[7];
+  const m=projectWorldTransform(native,pitch),start={x:view.x+(m[4]+m[0]*10)*2,y:view.y+(m[5]+m[1]*10)*2};
+  const end={x:start.x+13,y:start.y+19};
+  const ray=p=>{const x=(p.x-view.x)/2,y=(p.y-view.y)/2;return {x,y:pitch===0?y:(y-Math.sin(pitch)*depth)/Math.cos(pitch)};};
+  const a=ray(start),b=ray(end),radius=Math.hypot(a.x-pivot.x,a.y-pivot.y);
+  const change=tool==='rotate'?{angle:Math.atan2(b.y-pivot.y,b.x-pivot.x)-Math.atan2(a.y-pivot.y,a.x-pivot.x)}:
+   {factor:Math.max(.01,Math.hypot(b.x-pivot.x,b.y-pivot.y)/radius)};
+  const expected=[],actual=[],methods=['moveNode','rotateNode','scaleNode'],probe={};
+  for(const method of methods){probe[method]=(...args)=>expected.push([method,...args]);const original=s[method];s[method]=(...args)=>{actual.push([method,...args]);return original(...args);};}
+  transformGroup(probe,[{...row,rotation:node.transform.rotation.y,scale:{...node.transform.scale}}],pivot,{...change,rotationGesture:tool==='rotate'});
+  ui.choose(tool);ui.pointer(ui.canvas,'pointerdown',start.x,start.y);ui.pointer(ui.doc,'pointermove',end.x,end.y);ui.pointer(ui.doc,'pointerup',end.x,end.y);
+  assert.deepEqual(actual,expected);assert.equal(node.transform.position.y,17);assert.deepEqual(errors,[]);
+ });
