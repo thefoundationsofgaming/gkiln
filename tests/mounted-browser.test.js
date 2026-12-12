@@ -1731,7 +1731,8 @@ test('Chromium native detached fullscreen and world replacement '+JSON.stringify
       s.setCameraConfig({enabled:true,followTarget:n.id,pitch,offsetY:-0,offsetZ:-0});
       globalThis.nativePopupProject=serializeScene(s.root,'Native popup');
       let p;const ready=new Promise(resolve=>{function receive(e){if(e.source===p&&e.data?.type==='gkiln-play-ready'){removeEventListener('message',receive);resolve();}}addEventListener('message',receive);});
-      p=window.open('/editor/play.html','native-input-popup');globalThis.nativePopup=p;await ready;
+      globalThis.nativePopupStage='waiting-ready';p=window.open('/editor/play.html','native-input-popup');globalThis.nativePopup=p;
+      await Promise.race([ready,new Promise((_,reject)=>setTimeout(()=>reject(new Error('Popup ready timeout: '+p.location.href+' '+p.document.body.textContent.slice(-200))),5000))]);globalThis.nativePopupStage='instrumenting';
       await p.eval('('+async function(){
         const {Node}=await import('/src/node.js?b=2026-12-07');const input=await import('/src/input.js');const original=Node.prototype.addChild;
         const queue=new Map();let serial=0,world=null;
@@ -1739,15 +1740,15 @@ test('Chromium native detached fullscreen and world replacement '+JSON.stringify
         requestAnimationFrame=f=>{const id=++serial;queue.set(id,f);return id;};cancelAnimationFrame=id=>queue.delete(id);
         globalThis.nativeEvidence={get world(){return world;},sample:()=>input.sampleInput(world),read:()=>input.readInput(world),frame(now){const callbacks=[...queue.values()];queue.clear();callbacks.forEach(f=>f(now));}};
       }.toString()+')()');
-      p.postMessage({type:'gkiln-play-world',project:nativePopupProject},location.origin);
+      globalThis.nativePopupStage='admitting';p.postMessage({type:'gkiln-play-world',project:nativePopupProject},location.origin);
       for(let i=0;i<300&&(!p.nativeEvidence.world||p.document.querySelector('#viewport').hidden);i++)await new Promise(r=>setTimeout(r,10));
       if(!p.nativeEvidence.world)throw new Error('Native popup world not admitted');
       return stringifyProjectData(nativePopupProject);
-    }.toString()+')('+pitch+')');
+    }.toString()+')('+pitch+')').catch(async error=>{throw new Error(error.message+' stage '+await session.browser.evaluate('globalThis.nativePopupStage'));});
     const targets=await session.browser.send('Target.getTargets');const target=targets.targetInfos.find(t=>t.url===session.origin+'/editor/play.html');assert.ok(target,'Actual popup target exists');
     const attached=await session.browser.send('Target.attachToTarget',{targetId:target.targetId,flatten:false});let serial=0;
-    const deliver=async(method,params={})=>{await session.browser.send('Target.sendMessageToTarget',{sessionId:attached.sessionId,message:JSON.stringify({id:++serial,method,params})});await session.browser.evaluate('new Promise(r=>setTimeout(r,30))');};
-    const read=async expression=>session.browser.evaluate('nativePopup.eval('+JSON.stringify(expression)+')');
+    const deliver=async(method,params={})=>{await session.browser.send('Target.sendMessageToTarget',{sessionId:attached.sessionId,message:JSON.stringify({id:++serial,method,params})});await session.browser.evaluate('new Promise(r=>setTimeout(r,30))').catch(error=>{throw new Error('Native delivery '+method+': '+error.message);});};
+    const read=async expression=>session.browser.evaluate('nativePopup.eval('+JSON.stringify(expression)+')').catch(error=>{throw new Error('Popup read '+expression+': '+error.message);});
     try{
       await deliver('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:3});
       await read('nativeEvidence.frame(0)');assert.equal((await read('nativeEvidence.sample()')).activeCount,0);
