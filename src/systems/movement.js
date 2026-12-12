@@ -286,7 +286,9 @@ function resolveGround(node, parent, before) {
     p.z = (height-origin)/scaleZ;
     for (const mover of movers) if (mover.vz !== undefined) mover.vz = 0;
     contact.grounded = true;
-    contact.landed = velocity < 0 && !previous?.grounded;
+    // A gravity kick on a newly created resting body is support, not a fall.
+    // The edge requires travel from strictly above the authored floor.
+    contact.landed = velocity < 0 && before > height && !previous?.grounded;
   }
 }
 
