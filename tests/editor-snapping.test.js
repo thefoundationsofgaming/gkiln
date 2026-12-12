@@ -712,3 +712,29 @@ for(const pitch of [0,.4,-.6]) test('mounted selection and movement keep the inh
  ui.pointer(ui.doc,'pointermove',x+24,y+18);ui.pointer(ui.doc,'pointerup',x+24,y+18);
  assert.deepEqual(child.transform.position,{x:expected.x,y:depth,z:-expected.y});assert.deepEqual(errors,[]);
 });
+
+/** Creation uses the same root plane as rendering, not a screen XY guess. */
+for(const pitch of [0,.4,-.6]) for(const door of ['drop','keyboard'])
+ test('mounted palette inverts the pitched authored root '+[pitch,door],()=>{
+  const view={x:20,y:30,zoom:2,pitch},errors=[],ui=uiFixture(view,errors),s=ui.state;
+  s.setEditorSettings({snapEnabled:false,nodeSnapThreshold:0});
+  Object.assign(s.root.transform.position,{x:11,y:7,z:-13});
+  s.root.transform.rotation.y=.2;s.root.transform.scale.x=1.5;s.root.transform.scale.z=.8;
+  const pixel=door==='drop'?{x:254,y:192}:{x:403,y:303};
+  const world=composeWorldTransform([1,0,0,1,0,0],s.root.transform);
+  const [a,b,c,d,e,f]=projectWorldTransform(world,pitch);
+  const expected=parentDelta({a,b,c,d},(pixel.x-view.x)/view.zoom-e,(pixel.y-view.y)/view.zoom-f);
+  const node=door==='drop'?ui.drop('rect',pixel.x,pixel.y):ui.activate('rect');
+  assert.deepEqual(node.transform.position,{x:expected.x,y:0,z:-expected.y});
+  const m=projectWorldTransform(composeWorldTransform(world,node.transform),pitch);
+  close(view.x+m[4]*view.zoom,pixel.x);close(view.y+m[5]*view.zoom,pixel.y);
+  assert.deepEqual(errors,[]);
+ });
+
+test('collapsed authored root plane refuses both palette creation doors',()=>{
+ const ui=uiFixture({x:0,y:0,zoom:1,pitch:.4});
+ ui.state.root.transform.scale.z=0;
+ const count=ui.state.listNodes().length;
+ ui.drop('circle',100,120);ui.activate('rect');
+ assert.equal(ui.state.listNodes().length,count);
+});
