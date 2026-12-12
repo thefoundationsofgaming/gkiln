@@ -1745,3 +1745,81 @@ The freshly enumerated workflow directory still contains only ci.yml and no
 branch deployment. No live proof was attempted. It waits for the separately
 approved merge if main remains the deployment route. Main was not touched and
 no merge is authorized by this leg's green acceptance checkpoint.
+
+
+## 2026-12-12: Run twenty-three acceptance continuation map
+
+Code checkpoint 888149f872c46f343cfa6f063e279f14fb22de20 is green with
+2,732 tests, 2,732 pass and zero fail/cancelled/skipped/todo. The 36 added tests
+are actual Chromium acceptance, with no existing test assertions removed or
+changed. Final canon HEAD, ordered full SHAs and raw CI totals belong in the PDF.
+This is still a partial cutover, not a migration or release.
+
+Fresh source and acceptance map:
+1. editor/play.html receiveWorld is exercised through a real popup, actual opener
+   ready handshake and same-origin structured-clone message. The source already
+   uses admitSharedProject and shared stepPlay. tests/mounted-browser.test.js:336
+   now records 121 exact complete graphs through zero initialization and 120
+   actual loop updates, at pitches 0, 0.4 and -0.6. Pause, Resume rebase, Stop
+   retirement and untouched opener authored data pass. The platform queue alone
+   is controlled; these are genuinely stepped runtime traces, not admission.
+2. editor/js/editor-ui.js:294 gesturePoint and :2104 canonical pose selection
+   feed :2118 applyGroupSample and workspace-tools.js:124 transformGroup.
+   tests/mounted-browser.test.js:404 adds twelve native grouped Rotate/Scale
+   cases for three pitches and valid/collapsed mixed parents. Exact expected
+   arithmetic uses actual delivered pointer coordinates. The whole selection
+   refuses together with one message. Signed independent depth remains intact.
+3. player/player.js start/update remains the actual file/raw/gzip runtime door.
+   tests/mounted-browser.test.js:473 adds three stepped standalone tests: 121
+   exact graphs and update counts, followed by real Return and bad-import
+   retirement. The earlier step-zero admission tests remain untouched.
+4. editor/js/editor-ui.js:282 creationPoint, palette pointerup and keyboard click
+   now have twelve native acceptance cases at tests/mounted-browser.test.js:539.
+   Translated/rotated/mirrored roots invert through real projected geometry;
+   collapsed roots create nothing and retain exact complete state. Visible
+   palette placement and the actual native Enter character are fixture repairs,
+   not engine changes or relaxed assertions.
+5. editor/js/editor-ui.js:2179 Alt-drop calls state.reparentSelection. Six native
+   cases at tests/mounted-browser.test.js:583 cover three pitches, valid full
+   poses and atomic descendant-cycle rejection. These are explicit-view native
+   DOM fixtures, not a second full editor-main mount or a pixel certificate.
+6. The browser harness enables real popups, bounds teardown and reports errors
+   immediately. Forced process cleanup fails the test rather than satisfying
+   restart acceptance. The superseded stalled workflow 48969086086 was cancelled.
+   Later complete checkpoints pass every grouped case. Tests, source and frozen
+   arithmetic were not altered to hide its timeout.
+
+Production sources listed above were already canonical. This leg adds bounded
+acceptance, not a fresh source conversion and not a claim that their whole
+surfaces are complete. Only tests/mounted-browser.test.js and append-only canon
+are changed. No schema, default ground, source runtime, README or main change.
+
+Next acceptance boundary before migration:
+- Broader actual tilted/degenerate native tile strokes and panel integration
+  (editor/js/tiles-panel.js), touch inverse/control integration (src/input.js),
+  play-camera control integration (editor/js/play-camera-controls.js), and the
+  remaining shear/nonfinite mounted permutations. These sources were inspected,
+  but this run's finite case matrix does not certify every path through them.
+- Retain the complete frozen canonical-door arithmetic and schema 17 old-door
+  equivalence contracts. Signed zero stays an exact JSON -0 token, never a
+  normalization or a tolerance. Existing planar support is not a new volumetric
+  stacking solver and must carry through.
+
+Only after whole-inventory coherence and green acceptance: wire the existing
+historical chain once through frozen admission, committed basis/authored transport
+and schema-less candidate codecs. editor/js/project.js remains exactly unchanged,
+publishes 17 at :98, rejects unsupported at :153 and normalizes at :306/:308.
+Unknown-schema rejection must stay honest; no engine legacy flag or compatibility
+branch is allowed. Do not infer migration readiness from the focused tests here.
+
+Still required in that gated migration stage: full before/after traces for every
+position-touching system, using frozen standing baselines as before traces, and
+the migrated schema 17 standing project's identical zero-pitch trace. New projects
+alone need removable authored-color ground at Z=0. Existing projects receive no
+migration-authored ground or floor, ever.
+
+The freshly inspected workflow directory still has only test-only ci.yml, no
+branch deployment. Migration did not land and live proof was not attempted. It
+waits for the separately approved merge if main remains the deployment route.
+The supplied third-run page-realm capture recipe remains the eventual live-proof
+recipe. Main stays 1fae8a6270eb61aef9c0caa482466457e603a7ea, with no merge.
