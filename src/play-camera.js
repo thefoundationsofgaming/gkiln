@@ -35,9 +35,12 @@ export function readPlaySettings(root) {
  */
 export function setCameraSmoothing(root, seconds) {
   const next = readPlaySettings({ playSettings: { ...readPlaySettings(root), cameraSmoothing: seconds } });
-  if (readPlaySettings(root).cameraSmoothing === seconds) return false;
-  root.playSettings = next;
-  return true;
+  const changed=!Object.is(readPlaySettings(root).cameraSmoothing,next.cameraSmoothing);
+  // A shortcut changes the same native authored channels as individual fields.
+  // Validate the complete camera candidate before changing the scalar shortcut.
+  const cameraChanged=root.camera ? setCameraConfig(root,{smoothingX:seconds,smoothingY:seconds,smoothingZ:seconds}) : false;
+  if(changed)root.playSettings=next;
+  return changed || cameraChanged;
 }
 
 /** Set the creator's starting zoom, not an active player's temporary zoom.
@@ -46,9 +49,10 @@ export function setCameraSmoothing(root, seconds) {
  */
 export function setDefaultPlayZoom(root, value) {
   const next = { ...readPlaySettings(root), defaultPlayZoom: clampPlayZoom(value) };
-  if (readPlaySettings(root).defaultPlayZoom === next.defaultPlayZoom) return false;
-  root.playSettings = next;
-  return true;
+  const changed=!Object.is(readPlaySettings(root).defaultPlayZoom,next.defaultPlayZoom);
+  const cameraChanged=root.camera ? setCameraConfig(root,{zoom:next.defaultPlayZoom}) : false;
+  if(changed)root.playSettings=next;
+  return changed || cameraChanged;
 }
 
 /** Pure follow integration. A null target immediately restores the fixed view.
