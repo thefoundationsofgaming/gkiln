@@ -77,7 +77,15 @@ export function mountTiles(doc,state,{active,refresh,report,signal,view,beginGes
     const x=((event.clientX-r.left)*canvas.width/r.width-view.x)/view.zoom,y=((event.clientY-r.top)*canvas.height/r.height-view.y)/view.zoom;
     return tileCellAt(node,m,x,y);
   }
+  /** Metadata edits close the old grid transaction before cloning its cells.
+   * A rectangle belongs to its original layer and dimensions, never the next.
+   */
+  function retireStroke() {
+    if(!stroke)return;
+    stroke.end();stroke=null;strokeNode=null;pointer=null;
+  }
   function change(fn) {
+    retireStroke();
     const node=map();if(!node)return;const m=copyTilemap(node.tilemap);fn(m);
     state.setTilemap(node,m);render();refresh();
   }
@@ -134,7 +142,7 @@ export function mountTiles(doc,state,{active,refresh,report,signal,view,beginGes
   const on=(target,type,fn,options={})=>target.addEventListener(type,fn,{...options,signal});
   on(doc.querySelector('#tab-tiles'),'click',render);
   on(canvas,'pointerdown',event=>{
-    if(!armed()||event.button!==0)return;event.preventDefault();event.stopImmediatePropagation();
+    if(stroke||!armed()||event.button!==0)return;event.preventDefault();event.stopImmediatePropagation();
     const p=point(event);if(!p){report('No paint: pointer is outside the map or its transform is collapsed.');return;}
     if(tool==='eyedropper'){const value=paintTiles(map(),layerName,tool,p.x,p.y,chosen);if(value>=0)chosen=value;render();return;}
     pointer=event.pointerId;canvas.setPointerCapture(pointer);
@@ -142,10 +150,13 @@ export function mountTiles(doc,state,{active,refresh,report,signal,view,beginGes
     strokeNode=map();stroke=createTileStroke(state,strokeNode,layerName,tool,chosen,{beginGesture,endGesture});stroke.begin(p);
   },{capture:true});
   on(doc,'pointermove',event=>{if(!armed()&&!stroke)return;hover=point(event);if(stroke&&event.pointerId===pointer){event.preventDefault();event.stopImmediatePropagation();stroke.move(hover);}},{capture:true});
-  const finish=event=>{if(!stroke||event.pointerId!==pointer)return;event.preventDefault();event.stopImmediatePropagation();stroke.end(point(event)??undefined);stroke=null;strokeNode=null;pointer=null;refresh();};
+  const finish=event=>{if(!stroke||event.pointerId!==pointer)return;event.preventDefault();event.stopImmediatePropagation();// Cancellation carries no trustworthy new cell, only the last admitted one.
+    if(event.type==='pointerup')stroke.end(point(event)??undefined);
+    retireStroke();refresh();};
   on(doc,'pointerup',finish,{capture:true});on(doc,'pointercancel',finish,{capture:true});
   on(canvas,'lostpointercapture',finish);
-  on(globalThis,'blur',()=>{if(stroke){stroke.end();stroke=null;strokeNode=null;pointer=null;}});
+  on(globalThis,'blur',retireStroke);
+  signal?.addEventListener('abort',retireStroke,{once:true});
   render();
   return {draw(ctx){
     if(selected!==map()&&!stroke)render();if(!armed())return;
