@@ -8,8 +8,8 @@
 import { Z_ACTIONS, copyZAction, copyTouchAction, copyPositionReadAction,
   copyClips, copyAnimationAction, copyServoTargetAction, copyJoints,
   copyGravity, readPlaySettings, readCameraConfig, copyCameraAction,
-  CAMERA_ACTIONS, copyMoveAction, scaleByError, copyBehavior } from './schema17-authored-codec.js';
-import { INPUT_TRIGGERS, copyInputTrigger } from './input.js';
+  CAMERA_ACTIONS, copyMoveAction, scaleByError, copyBehavior,
+  INPUT_TRIGGERS, copyInputTrigger, actionEntries, listSequencePresets } from './schema17-authored-codec.js';
 import { SAVE_ACTIONS, copySaveAction } from './player-data.js';
 import { copyTilemap, TILE_ACTIONS, copyTileAction } from './tilemap.js';
 import { copySprite, ANIMATION_ACTIONS } from './animation.js';
@@ -19,7 +19,6 @@ import { copyJointMotorAction } from './joints.js';
 import { copyCollisionLayers, copyCollisionFilter } from './collision-layers.js';
 import { copyCollisionParts } from './collision-parts.js';
 import { validateDrawing } from './drawing.js';
-import { actionEntries, listSequencePresets } from './rule-authoring.js';
 import { readEditorSettings } from '../editor/js/workspace-tools.js';
 import { copyActionTarget, TARGETED_ACTIONS } from './systems/action-targets.js';
 import { copyTags } from './node.js';
