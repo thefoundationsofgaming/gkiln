@@ -762,3 +762,23 @@ for(const pitch of [0,.4,-.6]) for(const tool of ['rotate','scale'])
   ui.choose(tool);ui.pointer(ui.canvas,'pointerdown',start.x,start.y);ui.pointer(ui.doc,'pointermove',end.x,end.y);ui.pointer(ui.doc,'pointerup',end.x,end.y);
   assert.deepEqual(actual,expected);assert.equal(node.transform.position.y,17);assert.deepEqual(errors,[]);
  });
+
+/** Pitched rays invert locally; snapping still compares canonical world units. */
+for(const pitch of [0,.4,-.6]) for(const gridType of ['square','isometric'])
+ test('mounted pitched Move uses canonical snap targets '+[pitch,gridType],()=>{
+  const view={x:20,y:30,zoom:2,pitch},errors=[],ui=uiFixture(view,errors),s=ui.state;
+  s.setEditorSettings({snapEnabled:false,nodeSnapThreshold:0});
+  const target=s.addNode('rect',{x:100,y:100}),moving=s.addNode('rect',{x:210,y:205});
+  s.root.transform.position.y=15;target.transform.position.y=-31;moving.transform.position.y=8;
+  s.setEditorSettings({snapEnabled:true,nodeSnapThreshold:6,gridType,gridSize:10});s.selectNode(moving);ui.api.refresh();
+  const pw=composeWorldTransform([1,0,0,1,0,0],s.root.transform),world=composeWorldTransform(pw,moving.transform),m=projectWorldTransform(world,pitch);
+  const values=projectWorldTransform(pw,pitch),plane=Object.fromEntries(['a','b','c','d','e','f'].map((k,i)=>[k,values[i]]));
+  if(pitch!==0)plane.f=Math.sin(pitch)*worldTransformAffine(world)[7]-Math.cos(pitch)*worldTransformAffine(pw)[11];
+  const delta={x:-6,y:-5},x=view.x+m[4]*2,y=view.y+m[5]*2;
+  const dx=(x+delta.x*2-view.x)/2-(x-view.x)/2,dy=(y+delta.y*2-view.y)/2-(y-view.y)/2;
+  const candidate=parentDelta(plane,m[4]+dx-plane.e,m[5]+dy-plane.f);
+  const expected=snapNodePlacement(s.root,moving,candidate,{entries:worldEntries(s.root),excludedRoots:[moving]});
+  ui.choose('move');ui.pointer(ui.canvas,'pointerdown',x,y);ui.pointer(ui.doc,'pointermove',x+delta.x*2,y+delta.y*2);ui.pointer(ui.doc,'pointerup',x+delta.x*2,y+delta.y*2);
+  assert.deepEqual(moving.transform.position,{x:expected.position.x,y:8,z:-expected.position.y});
+  assert.deepEqual(s.snapGuides,expected.guides);assert.deepEqual(errors,[]);
+ });
