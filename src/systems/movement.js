@@ -383,10 +383,13 @@ export function update(world, dt) {
         applyBehavior(node, behavior, dt, targets, parentX, parentY);
         continue;
       }
-      p.x += behavior.vx * dt;
-      p.y += behavior.vy * dt;
-      // Optional Z velocity preserves the exact planar path when absent.
-      p.z += (behavior.vz ?? 0) * dt;
+      // Current authored records still enter in the published chart. The one
+      // canonical local integrator owns arithmetic; this boundary disappears
+      // with authored admission, not through a schema flag in the engine.
+      const next = integrateZUpVelocity({x:p.x,y:p.z,z:-p.y}, {
+        vx:behavior.vx,vy:behavior.vz ?? 0,vz:-behavior.vy,
+      },dt);
+      p.x = next.x; p.y = -next.z; p.z = next.y;
       if (behavior.kind === 'bounce') {
         const shape = node.shape;
         const rx = shape?.kind === 'circle' ? shape.r : (shape?.w ?? 0) / 2;
