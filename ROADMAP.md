@@ -2084,3 +2084,67 @@ The inspected workflow directory still contains only test-only ci.yml. No branch
 migration deployment or live proof is attempted. The supplied third-run page-
 realm recipe remains the eventual deployed proof path. With main as deployment
 route, live proof waits for the separately approved merge. Main is untouched.
+
+
+## December 12, 2026: run twenty-eight bounded acceptance inventory
+
+This leg repairs actual source gaps rather than promoting a focused matrix to
+whole-surface completion. Grouped pointer samples previously checked current
+parents but still applied a frozen inverse. workspace-tools now distinguishes
+frozen angular source axes from the parent used for inverse conversion, and the
+actual editor UI supplies each current parent after atomic preflight. The
+standalone player now publishes UI clicks into its consumable runtime key
+snapshot, matching the existing editor and detached mount contract.
+
+Thirty new mounted cases extend the inventory. The closing build PDF records
+immutable commit order and actual full-suite outcome; this entry does not
+predict green. All pre-run mounted test bytes remain an exact prefix. Only this
+leg's added fixtures are repaired. No standing assertion, frozen oracle data or
+arithmetic is removed, disabled, tolerance-adjusted or zero-normalized.
+
+1. Detached camera: three receiveWorld cases at pitches 0, 0.4 and -0.6 compare
+   121 exact complete graph/session/view states. Late follow-target destruction,
+   real wheel adapters, resize, admitted authored zoom and seeded shake share
+   production passes with an independent graph. Pause/Resume rebases and Stop
+   retirement remain asserted. New fixture rules must be accepted on editable
+   scene nodes, not silently rejected on the noneditable Scene root.
+2. Whole runtime UI: six editor/player cases at the same three pitches combine
+   overlapping buttons, runtime visibility, removal/re-addition, capture loss,
+   pointercancel and Stop/restart with a held identity. Editor Pause/Resume is
+   included. Fresh hits fire only the topmost admitted owner. Exact authored
+   snapshots and editor history remain protected. Start uses native Chromium
+   activation; the UI sequences themselves use dispatched DOM PointerEvents.
+3. Group transforms: eighteen native Rotate/Scale cases change valid ancestor
+   translation, rotation or scale after pointerdown across the three pitches.
+   Mixed nested compositions retain external edits, signed independent depth
+   support and frozen requested world origins/source axes while converting
+   through current inverses. Existing invalid-transition refusal cases remain.
+4. Cross-mount history: three cases traverse three exact authored camera-history
+   states with five Undo/Redo visits. Each visit enters actual editor Play and a
+   fresh one-shot detached page, comparing 121 complete graphs per runtime.
+   Three captured edges then enter actual standalone raw/gzip links with native
+   Start. A real process restart retains the latest authored graph. Standalone
+   replay follows the editor itinerary so its separate document cannot erase
+   the history being measured. Instrumentation is rearmed in the new process.
+
+This remains a bounded inventory, not a coherent production cutover. Remaining
+boundaries include valid-changing-parent Move and valid reparent transitions,
+broader depth/shear/scale compositions with mixed ancestor edits, UI visibility
+and removal with native multi-contact capture across detached and whole mounts,
+and richer editing/history interleavings beyond the captured camera edges.
+Physical-phone, physical-wheel and hardware fullscreen proof is not claimed.
+
+Production editor/js/project.js stays unchanged. Its publication, unsupported
+schema rejection and normalization gate remain at the historical contract. The
+schema-less coordinated candidates remain unwired. No automatic migration,
+whole-inventory historical authored vertical remap, new-project ground or
+before/after migration goldens are delivered. Existing projects never acquire
+migration-authored ground or floor. New projects alone require removable
+authored-color Z=0 ground. Existing planar support remains untouched; no new
+volumetric stacking solver, dependency or alternate engine runtime is added.
+
+The current workflow directory contains only test-only ci.yml, not a branch
+migration deployment. No live migration proof is attempted. The supplied
+third-run page-realm recipe remains the eventual proof path after the separately
+approved merge if main is still the deployment route. Main is untouched and
+merge authorization remains a separate owner decision after all gates are green.
