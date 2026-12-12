@@ -1182,3 +1182,64 @@ test('Chromium mounted degenerate parent inverse '+JSON.stringify({tool,pitch,mo
 });
 
 
+
+/** Actual workspace tile transactions survive metadata, owner and layout changes.
+ * Trusted mouse samples open the production stroke. DOM commands exercise the
+ * mounted dock while capture is held; every undo edge compares the whole graph.
+ * This is zero-pitch workspace acceptance, not a tilted-view certification.
+ */
+for(const mode of ['reorder','resize','mixed'])
+test('Chromium main workspace tile history '+mode,{timeout:120000},async()=>{
+  await withBrowser(async session=>{
+    const fixture=await session.browser.evaluate('('+async function(){
+      const {createEditorState}=await import('/editor/js/editor-state.js');
+      const {saveWorkspace,serializeScene}=await import('/editor/js/project.js');
+      const {stringifyProjectData}=await import('/src/project-json.js');
+      const state=createEditorState();state.root.id='tile-history-root';
+      const node=state.addNode('tilemap');node.id='tile-history-map';node.transform.position={x:40,y:-0,z:-40};
+      state.setTilemap(node,{...node.tilemap,tileWidth:16,tileHeight:16,columns:6,rows:4,layers:['Ground','Other'].map(name=>({name,solid:false,solidTiles:[],cells:Array(24).fill(-1)}))});
+      const other=state.addNode('tilemap');other.id='tile-history-other';other.transform.position={x:220,y:17,z:-80};
+      saveWorkspace('Tile history',state.root);return stringifyProjectData(serializeScene(state.root,'Tile history'));
+    }.toString()+')()');
+    await session.browser.open(session.origin+'/editor/');
+    assert.equal(await session.browser.evaluate(capture),fixture);
+    const points=await session.browser.evaluate(String.raw`(()=>{
+      document.querySelector('[data-node-id="tile-history-map"] .tree-label').click();document.querySelector('#tab-tiles').click();
+      [...document.querySelectorAll('#dock-tiles button')].find(b=>b.textContent==='rectangle').click();
+      const canvas=document.querySelector('#viewport');canvas.addEventListener('pointerdown',e=>globalThis.tilePointer=e.pointerId,{capture:true});
+      const r=canvas.getBoundingClientRect(),v=gkilnCreation.inspect().view;
+      return [48,80].map((x,i)=>({x:r.left+(x*v.zoom+v.x)*r.width/canvas.width,y:r.top+((i?64:48)*v.zoom+v.y)*r.height/canvas.height}));
+    })()`);
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mousePressed',...points[0],button:'left',buttons:1,clickCount:1});
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',...points[1],button:'left',buttons:1});
+    assert.equal(await session.browser.evaluate('gkilnCreation.inspect().workspace.gesture'),true);
+    const expected=await session.browser.evaluate('('+async function(fixture,mode){
+      const {stringifyProjectData}=await import('/src/project-json.js');
+      const project=JSON.parse(fixture),map=project.scene.children.find(n=>n.id==='tile-history-map').tilemap;
+      for(let y=0;y<=1;y++)for(let x=0;x<=2;x++)map.layers[0].cells[y*6+x]=0;
+      const stroke=stringifyProjectData(project);
+      if(mode==='reorder')[map.layers[0],map.layers[1]]=[map.layers[1],map.layers[0]];
+      else {for(const layer of map.layers)layer.cells=Array.from({length:16},(_,i)=>layer.cells[Math.floor(i/4)*6+i%4]);map.columns=4;}
+      return {stroke,final:stringifyProjectData(project)};
+    }.toString()+')('+JSON.stringify(fixture)+','+JSON.stringify(mode)+')');
+    await session.browser.evaluate('('+function(mode){
+      const field=(label,value)=>{const e=document.querySelector('[aria-label="'+label+'"]');e.value=value;e.dispatchEvent(new Event('change'));};
+      if(mode==='mixed'){
+        document.querySelector('[data-node-id="tile-history-other"] .tree-label').click();
+        [...document.querySelectorAll('#dock-tiles button')].find(b=>b.textContent==='erase').click();
+        const canvas=document.querySelector('#viewport');canvas.style.width='0px';canvas.style.height='0px';
+        canvas.dispatchEvent(new PointerEvent('lostpointercapture',{pointerId:tilePointer}));
+        canvas.style.width='';canvas.style.height='';
+        document.querySelector('[data-node-id="tile-history-map"] .tree-label').click();document.querySelector('#tab-tiles').click();
+      }
+      if(mode==='reorder')[...document.querySelectorAll('#dock-tiles button')].find(b=>b.textContent==='Layer up').click();
+      else field('Map columns','4');
+    }.toString()+')('+JSON.stringify(mode)+')');
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mouseReleased',...points[1],button:'left',buttons:0,clickCount:1});
+    assert.equal(await session.browser.evaluate('gkilnCreation.inspect().workspace.gesture'),false);
+    assert.equal(await session.browser.evaluate(capture),expected.final);
+    for(const text of [expected.stroke,fixture]){await session.browser.evaluate('document.querySelector("#workspace-undo").click()');assert.equal(await session.browser.evaluate(capture),text);}
+    for(const text of [expected.stroke,expected.final]){await session.browser.evaluate('document.querySelector("#workspace-redo").click()');assert.equal(await session.browser.evaluate(capture),text);}
+    await session.restart();assert.equal(await session.browser.evaluate(capture),expected.final);
+  });
+});
