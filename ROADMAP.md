@@ -1598,3 +1598,78 @@ to real RIGID/distance fields without assertion changes. Each transient run had
 one failure. Final counts and immutable readback evidence are in the build PDF.
 No automatic migration, floor default, whole-inventory completion or live proof
 is claimed. Main, README, account settings and standing storage were untouched.
+
+
+### December 12, 2026: run twenty-one continuation after native support semantics
+
+The height-state knot now has ordinary native axis data. Old depth remains native
+Y; old Z-state actions select Y; authored old depth floors select world Y. Landed
+is the falling-contact edge of that selected plane. Exact independent affine
+arithmetic and old admission remain separate from native runtime validation.
+The whole-envelope candidate accepts these semantics without a schema marker.
+It is deliberately still not wired into production project migration.
+
+Source continuation map after this leg:
+1. src/systems/movement.js:245 selected state reads, :278 selected world support
+   writes, :296 supportCoordinate and :308 resolveGround. The independent Y
+   subspace retains old scalar evaluation order and signed inverse results.
+   Native planar support is separate from the existing collider solver.
+2. src/z-state-actions.js:18 copyZAction and :40 executeZAction preserve ordinary
+   optional axis data. src/z-up-authored.js:212 action, :253 tree and :283
+   prepareZUpAuthoredProject coordinate old admitted depth exactly once.
+   The old codec modules are unchanged by this leg.
+3. editor/js/workspace-tools.js:15 createHistory accepts preparation callbacks
+   before stack mutation. editor/js/editor-main.js:104 restore uses complete
+   native validation/decode there, then remounts and autosaves.
+4. editor/js/sharing.js:30 admitSharedProject is common native admission;
+   :36 readSharedProject feeds files and :77 unpackProject feeds raw/gzip hashes.
+   editor/play.html receiveWorld uses the same gate on structured clone before
+   deserialize. player/player.js file/hash routes and share-dialog file/clipboard
+   source paths were inspected. Current strict known schema remains 17.
+5. editor/js/editor-ui.js:1126 exposes selected support normal and :1461 exposes
+   selected state channel. Existing defaults still mean Z without materializing
+   absent axis fields. Grouped edits retain each other field and its zero sign.
+
+Added acceptance spans exact 120-step old-depth floor traces for scales 1, -1,
+0.3, -1.7, 0 and -0; real landed rules; recursive captured/dormant floor/state
+transport; native state code/rule/project parity; prepared history; actual file,
+raw/gzip, clipboard and detached admission; and real single/group axis inspector
+handlers with collapsed transforms. The code-close suite has 2,678 pass and zero
+fail, cancelled, skipped or todo. Final documentation HEAD proof and full ordered
+SHAs belong in this run's PDF report, not a premature release declaration.
+
+Private mounted evidence was obtained from immutable branch source at 92b494e:
+actual palette creation, mounted undo and redo, localStorage save/load and fresh
+module reload all preserved exact project strings and signed support data. This
+is not browser-process restart or live deployment acceptance. The standing live
+workspace was never opened, changed or instrumented.
+
+Remaining work, not discharged by focused tests:
+- Verify storage through an actual browser-process restart on an approved branch
+  environment. Preserve the supplied standing-workspace capture recipe.
+- Complete the broader tilted/grouped/degenerate surface inventory, including
+  actual detached and tilted link runtime acceptance. Source gates are unified,
+  but that is not full visual/device or migrated-project certification.
+- Keep production editor/js/project.js unchanged until the inventory is coherent.
+  It still publishes 17 at :98, rejects unsupported at :153 and normalizes 17 at
+  :306/:308. The next implementation boundary is wiring the existing historical
+  chain through frozen old admission and committed basis/authored preparation,
+  once, then publishing 18 with honest unknown-schema rejection.
+- Implement full all-system migration goldens and a migrated schema 17 standing
+  project with identical zero-pitch state traces. Frozen fixture arithmetic and
+  canonical-door/old acceptance proof stay intact, without tolerances.
+- Add removable authored-color Z=0 ground to new projects only. Migration must
+  never create ground or a floor for existing projects. No new volumetric
+  stacking solver, genre-aware engine or runtime compatibility flag is allowed.
+
+The inspected .github/workflows directory still contains only ci.yml, which
+runs tests and does not deploy this branch. No live migration proof was attempted.
+It waits for a separately approved merge if main remains the deployment route.
+No merge is authorized by this green leg. Main was freshly verified unchanged at
+1fae8a6270eb61aef9c0caa482466457e603a7ea.
+
+Test changes are explicit: six obsolete unsettled-height refusal cases became
+positive exact transport contracts. One new signed-zero expectation and one new
+Transform prototype fixture were corrected without loosening their assertions.
+No existing frozen test was changed, removed or disabled. This leg remains a
+partial whole-build delivery despite its green code boundary.
