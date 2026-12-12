@@ -495,7 +495,7 @@ test('mounted authored read multipliers reach shared rules and clear with their 
   v.controls.refresh();control=v.field('Z destination variable');control.value='';control.onchange();
   assert.equal('zVariable' in v.node.rules[0].then,false);assert.equal('multipliers' in v.node.rules[0].then,false);
   const touch=toZUpTouchReadAction({kind:'copyTouchToVariables',space:'world',xVariable:'readX',yVariable:'readZ'});
-  v.state.setRuleActions(v.node,'mapped-ui',[touch]);v.controls.refresh();
+  v.state.addRule(v.node,{...v.node.rules[0],then:touch});v.controls.refresh();
   control=v.field('Touch coordinate space');control.value='screen';control.onchange();
   assert.deepEqual(v.node.rules[0].then.multipliers,{y:-1});
   assert.equal(v.node.rules[0].then.yVariable,'readZ');assert.equal('zVariable' in v.node.rules[0].then,false);
