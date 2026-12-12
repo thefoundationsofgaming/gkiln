@@ -67,7 +67,7 @@ test('wander changes heading while maintaining travel speed', () => {
   update(world, 0.25);
   assert.ok(Math.abs(Math.hypot(x, z) - 5) < 1e-9);
   assert.ok(Math.abs(Math.hypot(p.x - x, p.z - z) - 5) < 1e-9);
-  assert.notEqual(p.y - y, y);
+  assert.notEqual(p.z - z, z);
 });
 
 test('seek uses a target ID, caps travel and ignores missing targets', () => {
