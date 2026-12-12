@@ -198,3 +198,46 @@ test('spawn remaps internal Z read identities but leaves external sources alone'
   runRules(world,[],true);const born=world.children[0];
   assert.notEqual(born.id,body.id);assert.equal(born.rules[0].then.nodeId,born.id);assert.equal(born.rules[1].then.nodeId,'external');
 });
+
+/** Ordinary axis data drives the same visual and direct-code state core. */
+for(const axis of ['x','y','z']) {
+  test('state action channel '+axis+' retains direct rule and project parity',()=>{
+    const code=scene(),visual=scene();
+    for(const [kind,write] of [['setZPosition',setZPosition],['setZVelocity',setZVelocity],['setGroundHeight',setGroundHeight]]) {
+      assert.equal(write(code.body,-0,axis),true);
+      visual.body.rules=[rule('write-'+kind,'worldStart',{kind,value:-0,axis})];
+      runRules(visual.world,[],true);
+      assert.deepEqual(visual.body.transform,code.body.transform);
+      assert.deepEqual(visual.body.behaviors,code.body.behaviors);
+    }
+    for(const field of ['z','velocity','grounded','groundHeight']) {
+      const type=field==='grounded'?'boolean':'number';
+      const variable='result_'+field;
+      createVariable(visual.world,variable,type==='boolean'?true:99,type);
+      assert.equal(executeZAction(visual.world,visual.body,{...read(visual.body,field,variable),axis}),1);
+      assert.equal(getVariable(visual.world,variable),readZState(visual.body,axis)[field]);
+    }
+    const saved=serializeScene(visual.world,'Axis data');
+    const loaded=deserializeScene(saved,name=>new Node(name));
+    assert.deepEqual(loaded.children[0].behaviors,visual.body.behaviors);
+    assert.equal(loaded.children[0].rules[0].then.axis,axis);
+    assert.ok(Object.is(loaded.children[0].rules[0].then.value,-0));
+  });
+}
+
+test('invalid state axes reject atomically and default channel stays absent',()=>{
+  const {world,body}=scene(),before=structuredClone(body.behaviors);
+  for(const axis of ['depth','',null,0]) {
+    for(const kind of Z_ACTIONS) {
+      const action=kind==='copyZStateToVariable' ? {...read(body,'z','value'),axis}
+        : {kind,value:3,axis};
+      assert.throws(()=>copyZAction(action),TypeError);
+      assert.equal(executeZAction(world,body,action),0);
+    }
+    assert.equal(setZPosition(body,9,axis),false);
+    assert.equal(setZVelocity(body,9,axis),false);
+    assert.equal(setGroundHeight(body,9,axis),false);
+  }
+  assert.deepEqual(body.behaviors,before);
+  assert.equal(Object.hasOwn(copyZAction({kind:'setZPosition',value:-0}),'axis'),false);
+});
