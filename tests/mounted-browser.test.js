@@ -2009,7 +2009,11 @@ test('whole mount UI visibility removal capture '+JSON.stringify({mount,pitch}),
     await session.browser.evaluate('(async()=>{const {Node}=await import("/src/node.js");globalThis.uiAdd=Node.prototype.addChild;Node.prototype.addChild=function(child){const result=uiAdd.call(this,child);if(this.id==="whole-ui-root")globalThis.wholeUIRoot=this;return result;};})()');
     const history=mount==='editor'?await session.browser.evaluate('gkilnCreation.inspect().workspace'):null;
     const start=mount==='editor'?'#play-toggle':'#start',stop=mount==='editor'?'#play-toggle':'#return-start';
-    await session.browser.evaluate('document.querySelector('+JSON.stringify(start)+').click()');
+    const activate=async()=>{
+      const point=await session.browser.evaluate('(()=>{const r=document.querySelector('+JSON.stringify(start)+').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()');
+      await session.browser.send('Input.dispatchMouseEvent',{type:'mousePressed',...point,button:'left',buttons:1,clickCount:1});
+      await session.browser.send('Input.dispatchMouseEvent',{type:'mouseReleased',...point,button:'left',buttons:0,clickCount:1});
+    };await activate();
     assert.equal(await session.browser.evaluate('(async()=>{for(let i=0;i<300;i++){if('+(mount==='editor'?'gkilnRest':'gkilnPlayer')+'.inspect().playing)return true;await new Promise(r=>setTimeout(r,20));}return false;})()'),true);
     const result=await session.browser.evaluate('('+async function(mount){
       const {Node}=await import('/src/node.js');Node.prototype.addChild=uiAdd;
@@ -2040,7 +2044,8 @@ test('whole mount UI visibility removal capture '+JSON.stringify({mount,pitch}),
       assert.equal(await session.browser.evaluate(capture),fixture.authored);
       assert.deepEqual(await session.browser.evaluate('gkilnCreation.inspect().workspace'),history);
     }else assert.equal(await session.browser.evaluate('(async()=>{const {stringifyProjectData}=await import("/src/project-json.js");return stringifyProjectData(gkilnPlayer.inspect().project);})()'),fixture.authored);
-    await session.browser.evaluate('(async()=>{acceptanceFrames.length=0;const {Node}=await import("/src/node.js");Node.prototype.addChild=function(child){const result=uiAdd.call(this,child);if(this.id==="whole-ui-root")globalThis.wholeUIRoot=this;return result;};document.querySelector('+JSON.stringify(start)+').click();})()');
+    await session.browser.evaluate('(async()=>{acceptanceFrames.length=0;const {Node}=await import("/src/node.js");Node.prototype.addChild=function(child){const result=uiAdd.call(this,child);if(this.id==="whole-ui-root")globalThis.wholeUIRoot=this;return result;};})()');
+    await activate();
     assert.equal(await session.browser.evaluate('(async()=>{for(let i=0;i<300;i++){if('+(mount==='editor'?'gkilnRest':'gkilnPlayer')+'.inspect().playing)return true;await new Promise(r=>setTimeout(r,20));}return false;})()'),true);
     const restarted=await session.browser.evaluate('(async()=>{const {Node}=await import("/src/node.js");Node.prototype.addChild=uiAdd;const {getVariable}=await import("/src/variables.js");const c=document.querySelector("#viewport"),r=c.getBoundingClientRect();acceptanceFrames.splice(0).forEach(f=>f(0));c.dispatchEvent(new PointerEvent("pointerup",{pointerId:11,pointerType:"touch",clientX:r.left+80*r.width/c.width,clientY:r.top+80*r.height/c.height,bubbles:true}));acceptanceFrames.splice(0).forEach(f=>f(1000/60));return getVariable(wholeUIRoot,"clicks");})()');
     assert.equal(restarted,'');
