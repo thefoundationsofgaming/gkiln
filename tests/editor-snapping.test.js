@@ -816,3 +816,23 @@ for(const pitch of [0,.4,-.6]) for(const collapsed of [false,true])
    assert.deepEqual([after[3],after[7],after[11]],[before[3],before[7],before[11]]);assert.deepEqual(errors,[]);
   }
  });
+
+/** Guides display canonical alignment on the moving body's native depth plane. */
+for(const pitch of [0,.4,-.6]) test('mounted magnetic guide retains source depth '+pitch,()=>{
+ const view={x:20,y:30,zoom:2,pitch},errors=[],ui=uiFixture(view,errors),s=ui.state;
+ s.setEditorSettings({snapEnabled:false,nodeSnapThreshold:0});
+ const target=s.addNode('rect',{x:100,y:100}),moving=s.addNode('rect',{x:210,y:205});
+ s.root.transform.position.y=15;target.transform.position.y=-31;moving.transform.position.y=8;
+ s.setEditorSettings({snapEnabled:true,nodeSnapThreshold:6,gridSize:10});s.selectNode(moving);ui.api.refresh();
+ const m=projectWorldTransform(composeWorldTransform(composeWorldTransform([1,0,0,1,0,0],s.root.transform),moving.transform),pitch);
+ const x=view.x+m[4]*2,y=view.y+m[5]*2;
+ ui.choose('move');ui.pointer(ui.canvas,'pointerdown',x,y);ui.pointer(ui.doc,'pointermove',x-12,y-10);
+ const guide=s.snapGuides.find(g=>g.axis==='y');assert.ok(guide);assert.equal(guide.sourceId,moving.id);
+ const saved=serializeScene(s.root),calls=[],ctx=new Proxy({moveTo:(...p)=>calls.push(['move',...p]),lineTo:(...p)=>calls.push(['line',...p])},{get:(o,k)=>o[k]??(()=>{})});
+ ui.api.drawSelection(ctx);
+ const height=pitch===0?guide.value:Math.sin(pitch)*23+Math.cos(pitch)*guide.value,screenY=view.y+height*view.zoom;
+ assert.ok(calls.some(c=>c[0]==='move'&&c[1]===0&&Object.is(c[2],screenY)));
+ assert.ok(calls.some(c=>c[0]==='line'&&c[1]===ui.canvas.width&&Object.is(c[2],screenY)));
+ assert.deepEqual(serializeScene(s.root),saved);assert.deepEqual(errors,[]);
+ ui.pointer(ui.doc,'pointerup',x-12,y-10);
+});
