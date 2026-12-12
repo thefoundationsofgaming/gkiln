@@ -632,3 +632,21 @@ test('local target crosshair composes full ancestors each draw without mutating 
   parent.transform.position.x+=10;drawServoTarget(ctx,n,{x:5,y:7,zoom:2},root);close(arcs[1][0],51);
   const solo=new Node('Solo');solo.behaviors=n.behaviors;drawServoTarget(ctx,solo,{x:0,y:0,zoom:1});close(arcs[2][0],3);close(arcs[2][1],4);
 });
+
+for(const pitch of [0,.4,-.6]) for(const targetSpace of ['world','local']) test('servo diagnostic projects inherited native depth '+targetSpace+' '+pitch,()=>{
+ const root=new Node('Root'),parent=new Node('Parent'),node=new Node('Body');root.addChild(parent);parent.addChild(node);
+ Object.assign(root.transform.position,{x:12,y:7,z:-20});root.transform.scale.y=2;
+ Object.assign(parent.transform.position,{x:3,y:9,z:5});parent.transform.scale.y=-3;parent.transform.rotation.y=.3;
+ const target={x:4,y:11,z:-8};node.behaviors={physics:{kind:'physics',positionServo:{enabled:true,targetSpace,target}}};
+ const before=structuredClone({root:root.transform,parent:parent.transform,node:node.transform,behaviors:node.behaviors});
+ let p={x:target.x,y:-target.z},depth=target.y;
+ if(targetSpace==='local'){
+  const m=composeWorldTransform(composeWorldTransform([1,0,0,1,0,0],root.transform),parent.transform);
+  p={x:m[0]*target.x-m[2]*target.z+m[4],y:m[1]*target.x-m[3]*target.z+m[5]};depth=m.affine[7]+m.affine[5]*target.y;
+ }
+ const screenY=pitch===0?p.y:Math.sin(pitch)*depth-Math.cos(pitch)*-p.y;
+ const calls=[],ctx=new Proxy({arc(...a){calls.push(a);}},{get:(o,k)=>o[k]??(()=>{})});
+ drawServoTarget(ctx,node,{x:5,y:7,zoom:2,pitch},root);
+ assert.deepEqual(calls,[[5+p.x*2,7+screenY*2,9,0,Math.PI*2]]);
+ assert.deepEqual({root:root.transform,parent:parent.transform,node:node.transform,behaviors:node.behaviors},before);
+});
