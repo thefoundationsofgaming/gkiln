@@ -64,7 +64,7 @@ test('schema 1 imports and upgrades without inventing behaviors', () => {
   const legacy = { kind: 'gkiln-project', schemaVersion: 1, name: 'Workshop', world };
   const upgraded = validateProject(legacy);
   assert.equal(legacy.schemaVersion, 1);
-  assert.deepEqual(upgraded, { ...legacy, schemaVersion: 17, clips: [], ui: [], camera: {enabled:false,followTarget:null,smoothingX:0,smoothingY:0,offsetX:0,offsetY:0,zoom:1,bounds:null,shake:{strength:8,duration:0.3,seed:1}}, editorSettings: { snapEnabled: true, gridSize: 10, rotationStep: 15, gridType: 'square', nodeSnapThreshold: 6 }, variables: [], playSettings: { cameraSmoothing: 0, defaultPlayZoom: 1 }, sounds: [], assets: [],
+  assert.deepEqual(upgraded, { ...legacy, schemaVersion: 17, clips: [], ui: [], camera: {enabled:false,followTarget:null,smoothingX:0,smoothingY:0,smoothingZ:0,offsetX:0,offsetY:0,offsetZ:0,pitch:0,zoom:1,bounds:null,shake:{strength:8,duration:0.3,seed:1}}, editorSettings: { snapEnabled: true, gridSize: 10, rotationStep: 15, gridType: 'square', nodeSnapThreshold: 6 }, variables: [], playSettings: { cameraSmoothing: 0, defaultPlayZoom: 1 }, sounds: [], assets: [],
     world: { ...world, tags: [], behaviors: [], rules: [], children: [{ ...child, tags: [], behaviors: [], rules: [] }] } });
   const restored = deserializeScene(JSON.stringify(legacy), make);
   assert.equal(restored.children[0].name, child.name);
