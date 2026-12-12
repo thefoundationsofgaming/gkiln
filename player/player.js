@@ -90,7 +90,8 @@ export function mountPlayer({ doc = document, win = window,
       const activeWorld = world, renderer = rendererFactory(canvas);
       let keys = createKeyState(), first = true;
       cleanup.push(inputStart(world), touchBind(canvas, world, () => !!loop),
-        uiBind(canvas, world, () => !!loop), armKeys(win, world, update => { keys = update(keys); }),
+        // UI joins the same consumable key snapshot as keyboard input.
+        uiBind(canvas, world, () => !!loop, update => { keys = update(keys); }), armKeys(win, world, update => { keys = update(keys); }),
         zoomBind(canvas, world));
       // Both calls above and unlock begin in the actual click's gesture stack.
       try { await audio.unlock(); } catch { report('Audio unavailable. The game can still play.'); }
