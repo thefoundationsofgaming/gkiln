@@ -327,17 +327,13 @@ export function restoreCapturedVariables(root, entries) {
  * @param {string} [zVariable] Optional distinct numeric height destination.
  * @returns {boolean} Whether every selected value was copied.
  */
-export function copyPositionToVariables(root,nodeId,xVariable,yVariable,zVariable) {
+export function copyPositionToVariables(root,nodeId,xVariable,yVariable,zVariable,multipliers) {
   let found;
   function visit(node){if(node.id===nodeId)found=node;for(const child of node.children??[])visit(child);}
   visit(root);
   const point=found?.transform?.position;
   const channels=[['x',xVariable],['y',yVariable],['z',zVariable]].filter(([,name])=>name!==undefined);
-  // Validate the entire write set before changing any variable. Y remains depth.
-  if (!point || !channels.length || new Set(channels.map(([,name])=>name)).size!==channels.length
-      || channels.some(([axis,name])=>!Number.isFinite(point[axis]) || variableType(root,name)!=='number')) return false;
-  for (const [axis,name] of channels) setVariable(root,name,point[axis]);
-  return true;
+  return copyPointToVariables(root,point,channels,multipliers);
 }
 
 /** Validate the explicit position-copy leaf shared by both authoring doors. */
@@ -353,5 +349,41 @@ export function copyPositionReadAction(action) {
     names.push(name);out[key]=name;
   }
   if(!names.length) throw new TypeError('Choose at least one position destination.');
+  const multipliers=copyReadMultipliers(action.multipliers,['x','y','z'].filter(axis=>out[axis+'Variable']!==undefined));
+  return {...out,...(multipliers===undefined?{}:{multipliers})};
+}
+
+/** Detach optional read-unit multipliers for selected native data channels.
+ * This is ordinary authored numeric mapping, never a schema or legacy switch.
+ * @param {object|undefined} value Per-axis finite multipliers.
+ * @param {string[]} axes Selected source axes.
+ * @returns {object|undefined} Detached validated mapping, preserving signed zero.
+ */
+export function copyReadMultipliers(value,axes) {
+  if(value===undefined)return undefined;
+  if(!value || typeof value!=='object' || Array.isArray(value))throw new TypeError('Read multipliers must be an object.');
+  const out={};
+  for(const axis of Object.keys(value)) {
+    if(!['x','y','z'].includes(axis) || !axes.includes(axis) || !Number.isFinite(value[axis]))throw new TypeError('Read multipliers need selected finite channels.');
+    out[axis]=value[axis];
+  }
   return out;
+}
+
+/** Atomically copy selected native channels into typed scalar destinations.
+ * Unit conversion belongs in authored data. Validate source, mapping, products
+ * and every destination before mutation, so overflow never leaves a partial copy.
+ * @param {object} root World. @param {object} point Native or screen point.
+ * @param {Array} channels Selected [axis,variable] pairs.
+ * @param {object|undefined} multipliers Optional per-axis unit multipliers.
+ * @returns {boolean} Whether the complete write set was committed.
+ */
+export function copyPointToVariables(root,point,channels,multipliers) {
+  let factors;try{factors=copyReadMultipliers(multipliers,channels.map(([axis])=>axis));}catch{return false;}
+  if(!point || !channels.length || new Set(channels.map(([,name])=>name)).size!==channels.length)return false;
+  const writes=channels.map(([axis,name])=>[name,point[axis]*(factors?.[axis]??1)]);
+  if(channels.some(([axis,name])=>!['x','y','z'].includes(axis) || !Number.isFinite(point[axis]) || variableType(root,name)!=='number')
+      || writes.some(([,value])=>!Number.isFinite(value)))return false;
+  for(const [name,value] of writes)setVariable(root,name,value);
+  return true;
 }
