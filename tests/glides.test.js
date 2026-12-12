@@ -1,5 +1,9 @@
 /**
  * Deterministic headless proofs for timed local movement, authoring and lifecycle.
+ * Broken assumption: local vertical channels now use Z, rotation uses Y.
+ * These are local interpolation fixtures, not projected or migration traces.
+ * Numeric scalar samples, durations, queue semantics and independent-axis values
+ * are retained while fixture coordinate labels follow the canonical contract.
  * The fake frame scheduler supplies exact play-clock times, never wall sleeps.
  */
 import test from 'node:test';
@@ -16,7 +20,7 @@ function scene() {
   const world = new Node('World'), parent = new Node('Parent'), node = new Node('Mover');
   parent.transform.position.x = 200;
   node.id = 'mover';
-  Object.assign(node.transform.position, { x: 10, y: 20 });
+  Object.assign(node.transform.position, { x: 10, z: 20 });
   world.addChild(parent); parent.addChild(node);
   return { world, node };
 }
@@ -29,25 +33,25 @@ const samples = {
 for (const [easing, values] of Object.entries(samples)) {
   for (const kind of ['moveBy', 'moveTo']) test(kind + ' exact clock samples: ' + easing, () => {
     const { world, node } = scene();
-    const action = kind === 'moveBy' ? { kind, dx: 80, dy: -40, seconds: 2, easing }
-      : { kind, x: 90, y: -20, seconds: 2, easing };
+    const action = kind === 'moveBy' ? { kind, dx: 80, dz: -40, seconds: 2, easing }
+      : { kind, x: 90, z: -20, seconds: 2, easing };
     assert.equal(startMove(node, action), true);
     update(world, 0);
     assert.equal(node.transform.position.x, 10);
     for (const u of values) {
       update(world, 0.5);
-      assert.deepEqual(node.transform.position, { x: 10 + 80*u, y: 20 - 40*u, z: 0 });
+      assert.deepEqual(node.transform.position, { x: 10 + 80*u, z: 20 - 40*u, y: 0 });
     }
     update(world, 0.5);
-    assert.deepEqual(node.transform.position, { x: 90, y: -20, z: 0 });
+    assert.deepEqual(node.transform.position, { x: 90, z: -20, y: 0 });
     update(world, 10);
     assert.equal(node.transform.position.x, 90);
   });
 }
 for (const kind of ['moveBy', 'moveTo']) test(kind + ' rule and by-ID API share identical movement', () => {
   const a = scene(), b = scene();
-  const options = kind === 'moveBy' ? { dx: 80, dy: -40, seconds: 2, easing: 'smooth' }
-    : { x: 90, y: -20, seconds: 2, easing: 'smooth' };
+  const options = kind === 'moveBy' ? { dx: 80, dz: -40, seconds: 2, easing: 'smooth' }
+    : { x: 90, z: -20, seconds: 2, easing: 'smooth' };
   a.node.rules = [{ when: { kind: 'key', mode: 'tapped', code: 'KeyG' }, then: { kind, ...options } }];
   runRules(a.world, [], true, { held: new Set(), taps: ['KeyG'] });
   assert.equal((kind === 'moveBy' ? moveBy : moveTo)(b.world, 'mover', options), true);
@@ -63,7 +67,7 @@ test('pause freezes a glide and resume discards paused wall time', () => {
   let frame;
   const loop = createLoop({ update: dt => update(world, dt), draw() {},
     requestFrame: callback => { frame = callback; return 1; }, cancelFrame() {} });
-  moveBy(world, 'mover', { dx: 80, dy: 0, seconds: 2, easing: 'smooth' });
+  moveBy(world, 'mover', { dx: 80, dz: 0, seconds: 2, easing: 'smooth' });
   loop.start(); frame(0); frame(500);
   assert.equal(node.transform.position.x, 22.5);
   loop.pause(); frame(1000); frame(9000);
@@ -76,7 +80,7 @@ test('pause freezes a glide and resume discards paused wall time', () => {
 
 test('Stop rule cancels a glide at its current position', () => {
   const { world, node } = scene();
-  moveBy(world, 'mover', { dx: 80, dy: 0, seconds: 2 }); update(world, 0.5);
+  moveBy(world, 'mover', { dx: 80, dz: 0, seconds: 2 }); update(world, 0.5);
   node.rules = [{ when: { kind: 'worldStart' }, then: { kind: 'stop' } }];
   runRules(world, [], true); update(world, 10);
   assert.equal(node.transform.position.x, 30);
@@ -86,7 +90,7 @@ test('stopping a play loop discards pending movement with its disposable world',
   const { world, node } = scene(); let frame;
   const loop = createLoop({ update: dt => update(world, dt), draw() {},
     requestFrame: callback => { frame = callback; return 1; }, cancelFrame() {} });
-  moveBy(world, 'mover', { dx: 80, dy: 0, seconds: 2 });
+  moveBy(world, 'mover', { dx: 80, dz: 0, seconds: 2 });
   loop.start(); frame(0); frame(500); loop.stop(); frame(5000);
   assert.equal(node.transform.position.x, 30);
   assert.equal(scene().node.transform.position.x, 10);
@@ -94,29 +98,29 @@ test('stopping a play loop discards pending movement with its disposable world',
 
 test('replacement starts from current interpolated position without queueing', () => {
   const { world, node } = scene();
-  moveBy(world, 'mover', { dx: 80, dy: 0, seconds: 2 }); update(world, 0.5);
+  moveBy(world, 'mover', { dx: 80, dz: 0, seconds: 2 }); update(world, 0.5);
   assert.equal(node.transform.position.x, 30);
-  moveTo(world, 'mover', { x: 70, y: 40, seconds: 1 }); update(world, 0.5);
-  assert.deepEqual(node.transform.position, { x: 50, y: 30, z: 0 });
+  moveTo(world, 'mover', { x: 70, z: 40, seconds: 1 }); update(world, 0.5);
+  assert.deepEqual(node.transform.position, { x: 50, z: 30, y: 0 });
   update(world, 0.5); update(world, 4);
-  assert.deepEqual(node.transform.position, { x: 70, y: 40, z: 0 });
+  assert.deepEqual(node.transform.position, { x: 70, z: 40, y: 0 });
 });
 
 for (const kind of ['moveBy', 'moveTo']) test(kind + ' zero seconds replaces immediately', () => {
   const { world, node } = scene();
-  moveBy(world, 'mover', { dx: 800, dy: 0, seconds: 8 }); update(world, 1);
-  const options = kind === 'moveBy' ? { dx: 5, dy: -5, seconds: 0 } : { x: 115, y: 15, seconds: 0 };
+  moveBy(world, 'mover', { dx: 800, dz: 0, seconds: 8 }); update(world, 1);
+  const options = kind === 'moveBy' ? { dx: 5, dz: -5, seconds: 0 } : { x: 115, z: 15, seconds: 0 };
   (kind === 'moveBy' ? moveBy : moveTo)(world, 'mover', options);
-  assert.deepEqual(node.transform.position, { x: 115, y: 15, z: 0 });
+  assert.deepEqual(node.transform.position, { x: 115, z: 15, y: 0 });
   update(world, 20); assert.equal(node.transform.position.x, 115);
 });
 
 test('glide owns position over wander and velocity but pulse still runs', () => {
   const { world, node } = scene();
-  node.behaviors = { drift: { kind: 'drift', vx: 500, vy: 500 },
+  node.behaviors = { drift: { kind: 'drift', vx: 500, vz: 500 },
     wander: { kind: 'wander', speed: 100, turn: 1 }, pulse: { kind: 'pulse', speed: 1, amount: 0.2 } };
-  moveBy(world, 'mover', { dx: 80, dy: 0, seconds: 2 }); update(world, 0.5);
-  assert.deepEqual(node.transform.position, { x: 30, y: 20, z: 0 });
+  moveBy(world, 'mover', { dx: 80, dz: 0, seconds: 2 }); update(world, 0.5);
+  assert.deepEqual(node.transform.position, { x: 30, z: 20, y: 0 });
   update(world, 1.5); assert.equal(node.transform.position.x, 90);
   delete node.behaviors.wander; update(world, 1); assert.equal(node.transform.position.x, 590);
 });
@@ -125,15 +129,15 @@ test('authoring and project roundtrip preserve actions but not runtime progress'
   const state = createEditorState();
   const node = state.addNode('rect');
   for (const kind of ['moveBy', 'moveTo']) {
-    const then = kind === 'moveBy' ? { kind, dx: 80, dy: -40, seconds: 2, easing: 'smooth' }
-      : { kind, x: 90, y: -20, seconds: 2, easing: 'ease-in' };
+    const then = kind === 'moveBy' ? { kind, dx: 80, dz: -40, seconds: 2, easing: 'smooth' }
+      : { kind, x: 90, z: -20, seconds: 2, easing: 'ease-in' };
     assert.equal(state.addRule(node, { when: { kind: 'worldStart' }, then }), true);
     assert.deepEqual(copyRule(node.rules.at(-1)).then, then);
   }
   const saved = serializeScene(state.root);
   const play = deserializeScene(saved, name => new Node(name));
   const mover = play.children[0];
-  startMove(mover, { kind: 'moveBy', dx: 80, dy: 0, seconds: 2, easing: 'linear' });
+  startMove(mover, { kind: 'moveBy', dx: 80, dz: 0, seconds: 2, easing: 'linear' });
   update(play, 0.5);
   const roundtrip = deserializeScene(serializeScene(play), name => new Node(name));
   const x = roundtrip.children[0].transform.position.x;
@@ -145,11 +149,11 @@ test('authoring and project roundtrip preserve actions but not runtime progress'
 
 test('invalid actions and missing IDs leave existing glide untouched', () => {
   const { world, node } = scene();
-  moveBy(world, 'mover', { dx: 80, dy: 0, seconds: 2 });
-  assert.equal(moveTo(world, 'missing', { x: 0, y: 0, seconds: 0 }), false);
-  assert.equal(startMove(node, { kind: 'moveTo', x: 0, y: 0, seconds: -1, easing: 'linear' }), false);
-  assert.equal(copyMoveAction({ kind: 'moveBy', dx: NaN, dy: 0, seconds: 1, easing: 'linear' }), null);
-  assert.equal(copyMoveAction({ kind: 'moveTo', x: 0, y: 0, seconds: 1, easing: 'spring' }), null);
+  moveBy(world, 'mover', { dx: 80, dz: 0, seconds: 2 });
+  assert.equal(moveTo(world, 'missing', { x: 0, z: 0, seconds: 0 }), false);
+  assert.equal(startMove(node, { kind: 'moveTo', x: 0, z: 0, seconds: -1, easing: 'linear' }), false);
+  assert.equal(copyMoveAction({ kind: 'moveBy', dx: NaN, dz: 0, seconds: 1, easing: 'linear' }), null);
+  assert.equal(copyMoveAction({ kind: 'moveTo', x: 0, z: 0, seconds: 1, easing: 'spring' }), null);
   update(world, 2); assert.equal(node.transform.position.x, 90);
 });
 
@@ -158,17 +162,17 @@ const transforms = { rotateBy, rotateTo, scaleTo };
 for (const [easing, values] of Object.entries(samples)) {
   for (const kind of Object.keys(transforms)) test(kind + ' exact transform clock: ' + easing, () => {
     const { world, node } = scene();
-    const options = kind === 'scaleTo' ? { x: 9, y: -3, seconds: 2, easing }
+    const options = kind === 'scaleTo' ? { x: 9, z: -3, seconds: 2, easing }
       : { degrees: 720, seconds: 2, easing };
     assert.equal(transforms[kind](world, 'mover', options), true);
     for (const u of values) {
       update(world, 0.5);
-      if (kind === 'scaleTo') assert.deepEqual(node.transform.scale, { x: 1 + 8*u, y: 1 - 4*u, z: 1 });
-      else assert.equal(node.transform.rotation.z, 4 * Math.PI * u);
+      if (kind === 'scaleTo') assert.deepEqual(node.transform.scale, { x: 1 + 8*u, z: 1 - 4*u, y: 1 });
+      else assert.equal(node.transform.rotation.y, 4 * Math.PI * u);
     }
     update(world, 0.5);
-    if (kind === 'scaleTo') assert.deepEqual(node.transform.scale, { x: 9, y: -3, z: 1 });
-    else assert.equal(node.transform.rotation.z, 4 * Math.PI);
+    if (kind === 'scaleTo') assert.deepEqual(node.transform.scale, { x: 9, z: -3, y: 1 });
+    else assert.equal(node.transform.rotation.y, 4 * Math.PI);
     const landed = structuredClone(node.transform); update(world, 10);
     assert.deepEqual({ ...node.transform }, { ...landed });
   });
@@ -176,9 +180,9 @@ for (const [easing, values] of Object.entries(samples)) {
 for (const kind of Object.keys(transforms)) {
   test(kind + ' tapped rule and code API execute the same core', () => {
     const a = scene(), b = scene();
-    const options = kind === 'scaleTo' ? { x: 3, y: 5, seconds: 2, easing: 'smooth' }
+    const options = kind === 'scaleTo' ? { x: 3, z: 5, seconds: 2, easing: 'smooth' }
       : { degrees: -720, seconds: 2, easing: 'smooth' };
-    a.node.transform.rotation.z = b.node.transform.rotation.z = Math.PI;
+    a.node.transform.rotation.y = b.node.transform.rotation.y = Math.PI;
     a.node.rules = [{ when: { kind: 'key', mode: 'tapped', code: 'KeyR' }, then: { kind, ...options } }];
     runRules(a.world, [], true, { held: new Set(), taps: ['KeyR'] });
     assert.equal(transforms[kind](b.world, 'mover', options), true);
@@ -186,51 +190,51 @@ for (const kind of Object.keys(transforms)) {
       update(a.world, dt); update(b.world, dt);
       assert.deepEqual(a.node.transform, b.node.transform);
     }
-    if (kind !== 'scaleTo') assert.equal(a.node.transform.rotation.z,
+    if (kind !== 'scaleTo') assert.equal(a.node.transform.rotation.y,
       kind === 'rotateBy' ? -3 * Math.PI : -4 * Math.PI);
   });
   test(kind + ' replaces from the current value and zero seconds cancels only its channel', () => {
     const { world, node } = scene();
     const scale = kind === 'scaleTo';
-    transforms[kind](world, 'mover', scale ? { x: 9, y: 5, seconds: 2 }
+    transforms[kind](world, 'mover', scale ? { x: 9, z: 5, seconds: 2 }
       : { degrees: 720, seconds: 2 });
     update(world, 0.5);
-    const before = scale ? { ...node.transform.scale } : node.transform.rotation.z;
-    transforms[kind](world, 'mover', scale ? { x: 7, y: 9, seconds: 1 }
+    const before = scale ? { ...node.transform.scale } : node.transform.rotation.y;
+    transforms[kind](world, 'mover', scale ? { x: 7, z: 9, seconds: 1 }
       : { degrees: -360, seconds: 1 });
     const end = scale ? null : (kind === 'rotateBy' ? before : 0) - 2 * Math.PI;
     update(world, 0.5);
-    if (scale) assert.deepEqual(node.transform.scale, { x: (before.x + 7)/2, y: (before.y + 9)/2, z: 1 });
-    else assert.equal(node.transform.rotation.z, before/2 + end/2);
+    if (scale) assert.deepEqual(node.transform.scale, { x: (before.x + 7)/2, z: (before.z + 9)/2, y: 1 });
+    else assert.equal(node.transform.rotation.y, before/2 + end/2);
     update(world, 0.5);
-    if (scale) assert.deepEqual(node.transform.scale, { x: 7, y: 9, z: 1 });
-    else assert.equal(node.transform.rotation.z, end);
-    moveBy(world, 'mover', { dx: 80, dy: 0, seconds: 1 });
-    transforms[kind](world, 'mover', scale ? { x: 0, y: -2, seconds: 0 }
+    if (scale) assert.deepEqual(node.transform.scale, { x: 7, z: 9, y: 1 });
+    else assert.equal(node.transform.rotation.y, end);
+    moveBy(world, 'mover', { dx: 80, dz: 0, seconds: 1 });
+    transforms[kind](world, 'mover', scale ? { x: 0, z: -2, seconds: 0 }
       : { degrees: 180, seconds: 0 });
-    const instant = scale ? { ...node.transform.scale } : node.transform.rotation.z;
-    if (scale) assert.deepEqual(instant, { x: 0, y: -2, z: 1 });
+    const instant = scale ? { ...node.transform.scale } : node.transform.rotation.y;
+    if (scale) assert.deepEqual(instant, { x: 0, z: -2, y: 1 });
     else assert.equal(instant, (kind === 'rotateBy' ? end : 0) + Math.PI);
     update(world, 10);
     assert.equal(node.transform.position.x, 90);
     if (scale) assert.deepEqual(node.transform.scale, instant);
-    else assert.equal(node.transform.rotation.z, instant);
+    else assert.equal(node.transform.rotation.y, instant);
   });
 }
 
 test('all transform channels run independently and land together', () => {
   const { world, node } = scene();
-  moveTo(world, 'mover', { x: 90, y: -20, seconds: 2 });
+  moveTo(world, 'mover', { x: 90, z: -20, seconds: 2 });
   rotateBy(world, 'mover', { degrees: 720, seconds: 2 });
-  scaleTo(world, 'mover', { x: 9, y: 5, seconds: 2 });
+  scaleTo(world, 'mover', { x: 9, z: 5, seconds: 2 });
   update(world, 0.5);
-  assert.deepEqual(node.transform.position, { x: 30, y: 10, z: 0 });
-  assert.equal(node.transform.rotation.z, Math.PI);
-  assert.deepEqual(node.transform.scale, { x: 3, y: 2, z: 1 });
+  assert.deepEqual(node.transform.position, { x: 30, z: 10, y: 0 });
+  assert.equal(node.transform.rotation.y, Math.PI);
+  assert.deepEqual(node.transform.scale, { x: 3, z: 2, y: 1 });
   update(world, 1.5);
   assert.equal(node.transform.position.x, 90);
-  assert.equal(node.transform.rotation.z, 4 * Math.PI);
-  assert.deepEqual(node.transform.scale, { x: 9, y: 5, z: 1 });
+  assert.equal(node.transform.rotation.y, 4 * Math.PI);
+  assert.deepEqual(node.transform.scale, { x: 9, z: 5, y: 1 });
 });
 
 test('pause holds rotation and scale and resume lands without paused wall time', () => {
@@ -238,22 +242,22 @@ test('pause holds rotation and scale and resume lands without paused wall time',
   const loop = createLoop({ update: dt => update(world, dt), draw() {},
     requestFrame: callback => { frame = callback; return 1; }, cancelFrame() {} });
   rotateBy(world, 'mover', { degrees: 720, seconds: 2, easing: 'smooth' });
-  scaleTo(world, 'mover', { x: 9, y: 5, seconds: 2, easing: 'smooth' });
+  scaleTo(world, 'mover', { x: 9, z: 5, seconds: 2, easing: 'smooth' });
   loop.start(); frame(0); frame(500);
-  assert.equal(node.transform.rotation.z, 4 * Math.PI * 0.15625);
+  assert.equal(node.transform.rotation.y, 4 * Math.PI * 0.15625);
   assert.equal(node.transform.scale.x, 2.25);
   const held = structuredClone(node.transform);
   loop.pause(); frame(9000); assert.deepEqual({ ...node.transform }, { ...held });
   loop.resume(); frame(10000); assert.deepEqual({ ...node.transform }, { ...held });
-  frame(11500); assert.equal(node.transform.rotation.z, 4 * Math.PI);
-  assert.deepEqual(node.transform.scale, { x: 9, y: 5, z: 1 });
-  loop.stop(); frame(20000); assert.equal(node.transform.rotation.z, 4 * Math.PI);
+  frame(11500); assert.equal(node.transform.rotation.y, 4 * Math.PI);
+  assert.deepEqual(node.transform.scale, { x: 9, z: 5, y: 1 });
+  loop.stop(); frame(20000); assert.equal(node.transform.rotation.y, 4 * Math.PI);
 });
 
 test('Stop rule cancels every transform channel at its current values', () => {
   const { world, node } = scene();
   rotateBy(world, 'mover', { degrees: 720, seconds: 2 });
-  scaleTo(world, 'mover', { x: 9, y: 5, seconds: 2 });
+  scaleTo(world, 'mover', { x: 9, z: 5, seconds: 2 });
   update(world, 0.5); const held = structuredClone(node.transform);
   node.rules = [{ when: { kind: 'worldStart' }, then: { kind: 'stop' } }];
   runRules(world, [], true); update(world, 10);
@@ -264,11 +268,11 @@ test('pulse phase and scale writes pause during scale ownership and resume next 
   const { world, node } = scene();
   node.behaviors = { pulse: { kind: 'pulse', speed: 1, amount: 0.25 } };
   update(world, 0.25); assert.equal(node.transform.scale.x, 1.25);
-  scaleTo(world, 'mover', { x: 5.25, y: 9.25, seconds: 1 });
-  update(world, 0.5); assert.deepEqual(node.transform.scale, { x: 3.25, y: 5.25, z: 1 });
-  update(world, 0.5); assert.deepEqual(node.transform.scale, { x: 5.25, y: 9.25, z: 1 });
+  scaleTo(world, 'mover', { x: 5.25, z: 9.25, seconds: 1 });
+  update(world, 0.5); assert.deepEqual(node.transform.scale, { x: 3.25, z: 5.25, y: 1 });
+  update(world, 0.5); assert.deepEqual(node.transform.scale, { x: 5.25, z: 9.25, y: 1 });
   update(world, 0.5); assert.equal(node.transform.scale.x, 0.75);
-  scaleTo(world, 'mover', { x: 10, y: 10, seconds: 4 }); update(world, 1);
+  scaleTo(world, 'mover', { x: 10, z: 10, seconds: 4 }); update(world, 1);
   node.rules = [{ when: { kind: 'worldStart' }, then: { kind: 'stop' } }];
   runRules(world, [], true); update(world, 0.5);
   assert.equal(node.transform.scale.x, 1.25);
@@ -277,7 +281,7 @@ test('pulse phase and scale writes pause during scale ownership and resume next 
 test('transform authoring roundtrip preserves definitions but never runtime progress', () => {
   const state = createEditorState(), node = state.addNode('rect');
   for (const kind of Object.keys(transforms)) {
-    const then = kind === 'scaleTo' ? { kind, x: 3, y: -2, seconds: 2, easing: 'ease-out' }
+    const then = kind === 'scaleTo' ? { kind, x: 3, z: -2, seconds: 2, easing: 'ease-out' }
       : { kind, degrees: -720, seconds: 2, easing: 'smooth' };
     assert.equal(state.addRule(node, { when: { kind: 'worldStart' }, then }), true);
     assert.deepEqual(copyRule(node.rules.at(-1)).then, then);
@@ -310,9 +314,9 @@ function queueScene() {
   world.addChild(owner); world.addChild(node);
   return { world, owner, node };
 }
-const queuedBy = (dx, dy = 0, seconds = 1, easing = 'linear') =>
-  ({ kind: 'moveBy', dx, dy, seconds, easing, queued: true });
-const pos = node => [node.transform.position.x, node.transform.position.y];
+const queuedBy = (dx, dz = 0, seconds = 1, easing = 'linear') =>
+  ({ kind: 'moveBy', dx, dz, seconds, easing, queued: true });
+const pos = node => [node.transform.position.x, node.transform.position.z];
 
 for (const [easing, half] of Object.entries({ linear: 0.5, 'ease-in': 0.25, 'ease-out': 0.75, smooth: 0.5 })) {
   test('queued FIFO preserves segment duration and easing: ' + easing, () => {
@@ -339,7 +343,7 @@ test('queued absolute endpoints and zero-time entries drain at the same boundary
   const { world, node } = queueScene();
   startMove(node, queuedBy(80));
   startMove(node, queuedBy(0, 40, 0));
-  startMove(node, { kind: 'moveTo', x: 20, y: 20, seconds: 1, easing: 'linear', queued: true });
+  startMove(node, { kind: 'moveTo', x: 20, z: 20, seconds: 1, easing: 'linear', queued: true });
   update(world, 1); assert.deepEqual(pos(node), [80, 40]);
   update(world, 0.5); assert.deepEqual(pos(node), [50, 30]);
   update(world, 0.5); assert.deepEqual(pos(node), [20, 20]);
@@ -356,7 +360,7 @@ for (const seconds of [0, 1]) test('replace clears running and waiting moves, du
   const { world, node } = queueScene();
   startMove(node, queuedBy(80)); startMove(node, queuedBy(0, 40));
   update(world, 0.5);
-  startMove(node, { kind: 'moveTo', x: 7, y: 9, seconds, easing: 'linear' });
+  startMove(node, { kind: 'moveTo', x: 7, z: 9, seconds, easing: 'linear' });
   update(world, 20); assert.deepEqual(pos(node), [7, 9]);
 });
 
@@ -364,11 +368,11 @@ test('position queues leave rotation and scale independent', () => {
   const { world, node } = queueScene();
   startMove(node, queuedBy(80)); startMove(node, queuedBy(0, 40));
   rotateBy(world, 'mover', { degrees: 180, seconds: 2 });
-  scaleTo(world, 'mover', { x: 3, y: 5, seconds: 2 });
+  scaleTo(world, 'mover', { x: 3, z: 5, seconds: 2 });
   update(world, 2);
   assert.deepEqual(pos(node), [80, 40]);
-  assert.equal(node.transform.rotation.z, Math.PI);
-  assert.deepEqual(node.transform.scale, { x: 3, y: 5, z: 1 });
+  assert.equal(node.transform.rotation.y, Math.PI);
+  assert.deepEqual(node.transform.scale, { x: 3, z: 5, y: 1 });
 });
 
 test('pause holds running segment and queue on the exact play clock', () => {
@@ -422,7 +426,7 @@ test('targeted queues use each target channel rather than an owner-wide queue', 
 
 for (const kind of ['moveBy', 'moveTo']) test('queued ' + kind + ' code API equals visual rules and roundtrip', () => {
   const a = queueScene(), b = queueScene();
-  const then = kind === 'moveBy' ? queuedBy(80) : { kind, x: 80, y: 0, seconds: 1, easing: 'linear', queued: true };
+  const then = kind === 'moveBy' ? queuedBy(80) : { kind, x: 80, z: 0, seconds: 1, easing: 'linear', queued: true };
   a.node.rules = [then, queuedBy(0, 40)].map((action, i) => ({ id: 'q' + i, when: { kind: 'worldStart' }, then: action }));
   const saved = serializeScene(a.world), restored = deserializeScene(saved, name => new Node(name));
   assert.deepEqual(serializeScene(restored), saved);
@@ -437,7 +441,7 @@ for (const kind of ['moveBy', 'moveTo']) test('queued ' + kind + ' code API equa
 
 test('legacy migration changes only the envelope and preserves absent queue flags', () => {
   const { world, node } = queueScene();
-  node.rules = [{ id: 'old', when: { kind: 'worldStart' }, then: { kind: 'moveBy', dx: 80, dy: 0, seconds: 1, easing: 'linear' } }];
+  node.rules = [{ id: 'old', when: { kind: 'worldStart' }, then: { kind: 'moveBy', dx: 80, dz: 0, seconds: 1, easing: 'linear' } }];
   const old = serializeScene(world); old.schemaVersion = 11;
   const bytes = JSON.stringify(old), migrated = validateProject(old);
   assert.equal(JSON.stringify(old), bytes);
@@ -476,22 +480,22 @@ test('queue flag is boolean across transform channels and absent defaults remain
  * Exact binary fractions keep samples deterministic without timing tolerances.
  * Scale factors are XY data; runtime endpoints and elapsed time never serialize.
  */
-const multiply = (x = 1.5, y = x, seconds = 1, easing = 'linear') =>
-  ({ kind: 'scaleBy', x, y, seconds, easing });
+const multiply = (x = 1.5, z = x, seconds = 1, easing = 'linear') =>
+  ({ kind: 'scaleBy', x, z, seconds, easing });
 for (const [easing, values] of Object.entries(samples)) {
   test('scale by captures current XY endpoints on the play clock: ' + easing, () => {
     const { world, node } = scene(); let frame;
-    Object.assign(node.transform.scale, { x: 2, y: 4, z: 7 });
+    Object.assign(node.transform.scale, { x: 2, z: 4, y: 7 });
     const loop = createLoop({ update: dt => update(world, dt), draw() {},
       requestFrame: callback => { frame = callback; return 1; }, cancelFrame() {} });
     assert.equal(scaleBy(world, 'mover', multiply(3, 0.5, 2, easing)), true);
-    assert.deepEqual(node.transform.scale, { x: 2, y: 4, z: 7 });
+    assert.deepEqual(node.transform.scale, { x: 2, z: 4, y: 7 });
     loop.start(); frame(0);
     values.forEach((u, i) => {
       frame((i + 1) * 500);
-      assert.deepEqual(node.transform.scale, { x: 2 + 4*u, y: 4 - 2*u, z: 7 });
+      assert.deepEqual(node.transform.scale, { x: 2 + 4*u, z: 4 - 2*u, y: 7 });
     });
-    frame(2000); assert.deepEqual(node.transform.scale, { x: 6, y: 2, z: 7 }); loop.stop();
+    frame(2000); assert.deepEqual(node.transform.scale, { x: 6, z: 2, y: 7 }); loop.stop();
   });
   test('scale by is deterministic across frame partitions: ' + easing, () => {
     const a = scene(), b = scene();
@@ -506,18 +510,18 @@ test('sequential scale by captures each landing and compounds the product', () =
   const { world, node } = scene();
   for (const [factor, expected] of [[1.5, 1.5], [1.5, 2.25], [0.5, 1.125]]) {
     assert.equal(scaleBy(world, 'mover', multiply(factor)), true); update(world, 1);
-    assert.deepEqual(node.transform.scale, { x: expected, y: expected, z: 1 });
+    assert.deepEqual(node.transform.scale, { x: expected, z: expected, y: 1 });
   }
 });
 for (const seconds of [0, 1, 5]) test('factor one is a legal no-op glide: ' + seconds, () => {
-  const { world, node } = scene(); Object.assign(node.transform.scale, { x: 3, y: 7 });
+  const { world, node } = scene(); Object.assign(node.transform.scale, { x: 3, z: 7 });
   assert.equal(scaleBy(world, 'mover', multiply(1, 1, seconds)), true);
   update(world, 0.5); update(world, 10);
-  assert.deepEqual(node.transform.scale, { x: 3, y: 7, z: 1 });
+  assert.deepEqual(node.transform.scale, { x: 3, z: 7, y: 1 });
 });
 for (const bad of [0, -1, '1.5', NaN, Infinity]) {
-  for (const axis of ['x', 'y']) test('invalid scale by factor is rejected atomically: ' + axis + ' ' + bad, () => {
-    const { world, node } = scene(); scaleTo(world, 'mover', { x: 5, y: 9, seconds: 2 });
+  for (const axis of ['x', 'z']) test('invalid scale by factor is rejected atomically: ' + axis + ' ' + bad, () => {
+    const { world, node } = scene(); scaleTo(world, 'mover', { x: 5, z: 9, seconds: 2 });
     update(world, 0.5); const held = { ...node.transform.scale };
     const action = { ...multiply(), [axis]: bad };
     assert.match(scaleByError(action), /finite positive number greater than zero/);
@@ -525,20 +529,20 @@ for (const bad of [0, -1, '1.5', NaN, Infinity]) {
     assert.equal(copyMoveAction(action), null); assert.equal(startMove(node, action), false);
     assert.equal(executeNodeAction(world, node, action), 0);
     assert.deepEqual(node.transform.scale, held);
-    update(world, 1.5); assert.deepEqual(node.transform.scale, { x: 5, y: 9, z: 1 });
+    update(world, 1.5); assert.deepEqual(node.transform.scale, { x: 5, z: 9, y: 1 });
   });
 }
 test('scale channel replacements capture the interpolated scale without queueing', () => {
   const { world, node } = scene();
-  scaleTo(world, 'mover', { x: 5, y: 9, seconds: 2 }); update(world, 0.5);
-  assert.deepEqual(node.transform.scale, { x: 2, y: 3, z: 1 });
+  scaleTo(world, 'mover', { x: 5, z: 9, seconds: 2 }); update(world, 0.5);
+  assert.deepEqual(node.transform.scale, { x: 2, z: 3, y: 1 });
   scaleBy(world, 'mover', multiply(3, 2)); update(world, 0.5);
-  assert.deepEqual(node.transform.scale, { x: 4, y: 4.5, z: 1 });
+  assert.deepEqual(node.transform.scale, { x: 4, z: 4.5, y: 1 });
   scaleBy(world, 'mover', multiply(0.5)); update(world, 1);
-  assert.deepEqual(node.transform.scale, { x: 2, y: 2.25, z: 1 });
+  assert.deepEqual(node.transform.scale, { x: 2, z: 2.25, y: 1 });
   scaleBy(world, 'mover', multiply(10)); update(world, 0.5);
-  scaleTo(world, 'mover', { x: 7, y: 8, seconds: 0 }); update(world, 100);
-  assert.deepEqual(node.transform.scale, { x: 7, y: 8, z: 1 });
+  scaleTo(world, 'mover', { x: 7, z: 8, seconds: 0 }); update(world, 100);
+  assert.deepEqual(node.transform.scale, { x: 7, z: 8, y: 1 });
   for (const queued of [true, false]) assert.equal(copyMoveAction({ ...multiply(), queued }).queued, queued);
 });
 for (const kind of ['name', 'tag']) test('targeted scale by visits every exact match in tree order: ' + kind, () => {
@@ -556,7 +560,7 @@ for (const kind of ['name', 'tag']) test('targeted scale by visits every exact m
   assert.equal(executeNodeAction(world, node, { ...multiply(2, 3, 0), target }), 2);
   assert.deepEqual(order, [0, 1]);
   assert.deepEqual([first.transform.scale.x, second.transform.scale.x], [4, 6]);
-  assert.deepEqual([first.transform.scale.y, second.transform.scale.y], [3, 3]);
+  assert.deepEqual([first.transform.scale.z, second.transform.scale.z], [3, 3]);
   assert.equal(other.transform.scale.x, 1); assert.equal(node.transform.scale.x, 1);
   assert.equal(executeNodeAction(world, node, { ...multiply(), target: { kind, value: '' } }), 0);
   assert.equal(executeNodeAction(world, node, multiply(2, 2, 0)), 1);
@@ -589,8 +593,8 @@ test('scale by pauses pulse phase and writes exactly like scale to', () => {
   const { world, node } = scene(); node.behaviors = { pulse: { kind: 'pulse', speed: 1, amount: 0.25 } };
   update(world, 0.25); assert.equal(node.transform.scale.x, 1.25);
   scaleBy(world, 'mover', multiply(2, 4));
-  update(world, 0.5); assert.deepEqual(node.transform.scale, { x: 1.875, y: 3.125, z: 1 });
-  update(world, 0.5); assert.deepEqual(node.transform.scale, { x: 2.5, y: 5, z: 1 });
+  update(world, 0.5); assert.deepEqual(node.transform.scale, { x: 1.875, z: 3.125, y: 1 });
+  update(world, 0.5); assert.deepEqual(node.transform.scale, { x: 2.5, z: 5, y: 1 });
   update(world, 0.5); assert.equal(node.transform.scale.x, 0.75);
 });
 test('scale by authoring, targeted code API, serialization and rules stay in parity', () => {
@@ -619,7 +623,7 @@ test('scale by authoring, targeted code API, serialization and rules stay in par
 test('existing project envelope and old action records remain byte-for-byte unchanged', () => {
   const { world, node } = scene();
   node.rules = [{ id: 'old-scale', when: { kind: 'worldStart' },
-    then: { kind: 'scaleTo', x: 2, y: -3, seconds: 1, easing: 'linear' } }];
+    then: { kind: 'scaleTo', x: 2, z: -3, seconds: 1, easing: 'linear' } }];
   const old = serializeScene(world), bytes = JSON.stringify(old);
   const decoded = deserializeScene(old, name => new Node(name));
   assert.deepEqual(validateProject(old), old);
@@ -627,7 +631,7 @@ test('existing project envelope and old action records remain byte-for-byte unch
   assert.equal(JSON.stringify(serializeScene(decoded)), bytes);
   assert.equal('queued' in decoded.children[0].children[0].rules[0].then, false);
   runRules(decoded, [], true); update(decoded, 1);
-  assert.deepEqual(decoded.children[0].children[0].transform.scale, { x: 2, y: -3, z: 1 });
+  assert.deepEqual(decoded.children[0].children[0].transform.scale, { x: 2, z: -3, y: 1 });
 });
 
 /**
@@ -639,9 +643,9 @@ const choreoHelpers = { moveBy, moveTo, rotateBy, rotateTo, scaleBy, scaleTo };
 const turn = (degrees, seconds = 1, extra = {}) =>
   ({ kind: 'rotateBy', degrees, seconds, easing: 'linear', queued: true, ...extra });
 const grow = (x, seconds = 1, extra = {}) =>
-  ({ kind: 'scaleBy', x, y: x, seconds, easing: 'linear', queued: true, ...extra });
+  ({ kind: 'scaleBy', x, z: x, seconds, easing: 'linear', queued: true, ...extra });
 const near = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-10, actual + ' != ' + expected);
-const degreesOf = node => node.transform.rotation.z * 180 / Math.PI;
+const degreesOf = node => node.transform.rotation.y * 180 / Math.PI;
 
 for (const easing of Object.keys(samples)) {
   for (const channel of ['rotation', 'scale']) test('choreography FIFO duration and easing on play clock: ' + channel + ' ' + easing, () => {
@@ -666,7 +670,7 @@ for (const easing of Object.keys(samples)) {
 for (const kind of Object.keys(choreoHelpers)) test('queued idle authoring code parity and metadata roundtrip: ' + kind, () => {
   const state = createEditorState(), owner = state.addNode('rect');
   const options = { seconds: 1, easing: 'smooth', queued: true, label: 'dance', loop: true,
-    ...(kind.startsWith('rotate') ? { degrees: 80 } : kind === 'moveBy' ? { dx: 40, dy: 20 } : { x: 2, y: 4 }) };
+    ...(kind.startsWith('rotate') ? { degrees: 80 } : kind === 'moveBy' ? { dx: 40, dz: 20 } : { x: 2, z: 4 }) };
   const then = { kind, ...options };
   assert.equal(state.addRule(owner, { id: 'dance', when: { kind: 'worldStart' }, then }), true);
   const saved = serializeScene(state.root), bytes = JSON.stringify(saved);
@@ -697,8 +701,8 @@ for (const replaced of ['position', 'rotation', 'scale']) test('replacement clea
   const { world, node } = scene(); node.transform.position.x = 0;
   for (const action of [queuedBy(80), queuedBy(40), turn(80), turn(40), grow(2), grow(3)]) startMove(node, action);
   update(world, 0.5);
-  const replacement = replaced === 'position' ? { kind: 'moveTo', x: -20, y: 0 }
-    : replaced === 'rotation' ? { kind: 'rotateTo', degrees: -40 } : { kind: 'scaleTo', x: 4, y: 8 };
+  const replacement = replaced === 'position' ? { kind: 'moveTo', x: -20, z: 0 }
+    : replaced === 'rotation' ? { kind: 'rotateTo', degrees: -40 } : { kind: 'scaleTo', x: 4, z: 8 };
   startMove(node, { ...replacement, seconds: 0.5, easing: 'linear' });
   update(world, 1.5);
   near(node.transform.position.x, replaced === 'position' ? -20 : 120);
@@ -731,9 +735,9 @@ for (const kind of ['name', 'tag']) test('rotate scale and cancellation resolve 
   const target = { kind, value: kind === 'name' ? 'Mover' : 'actors' };
   const order = [];
   for (const [index, item] of [node, child].entries()) {
-    let z = 0;
-    Object.defineProperty(item.transform.rotation, 'z', { enumerable: true, get: () => z,
-      set: value => { z = value; order.push(index); } });
+    let y = 0;
+    Object.defineProperty(item.transform.rotation, 'y', { enumerable: true, get: () => y,
+      set: value => { y = value; order.push(index); } });
   }
   assert.equal(executeNodeAction(world, node, { ...turn(80, 0), target }), 2);
   assert.deepEqual(order, [0, 1]);
@@ -834,7 +838,7 @@ for (const loop of [false, true]) test('cross-channel choreography deterministic
     steps.forEach(dt => update(world, dt)); return node.transform;
   }
   const a = run([3]), b = run(Array(12).fill(0.25));
-  near(a.rotation.z, b.rotation.z); near(a.scale.x, b.scale.x);
+  near(a.rotation.y, b.rotation.y); near(a.scale.x, b.scale.x);
 });
 
 test('instant queued entries and zero-duration loops cannot hang the movement pass', () => {
