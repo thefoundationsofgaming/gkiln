@@ -542,3 +542,26 @@ test('actual camera shortcut controls and direct setters update XYZ and authored
   const before=serializeScene(code.root);assert.throws(()=>setCameraSmoothing(code.root,-1));
   assert.deepEqual(serializeScene(code.root),before);
 }));
+
+for(const authored of [false,true]) test('renderer input and camera actions share one native session '+authored,()=>{
+ const root=new Node('World'),target=new Node('Target');target.id='native-target';root.addChild(target);
+ Object.assign(target.transform.position,{x:100,y:31,z:40});
+ if(authored)setCameraConfig(root,{enabled:false});
+ const before=serializeScene(root),session=playCameraSession(root);assert.equal(session,runtimeCamera(root));
+ setPlayZoom(root,2);assert.equal(runtimeCamera(root).zoom,2);
+ assert.deepEqual(runtimeCameraView(root,960,600),{zoom:2,x:-480,y:-300});
+ assert.equal(executeCameraAction(root,{kind:'cameraFollow',nodeId:target.id}),true);
+ executeCameraAction(root,{kind:'cameraSetOffset',x:7,y:11,z:-9});
+ let actual;const ctx=new Proxy({setTransform(zoom,b,c,d,x,y){actual={zoom,x,y};}},{get:(o,k)=>o[k]??(()=>{})});
+ const renderer=createRenderer2D({width:960,height:600,getContext:()=>ctx});
+ renderer.updatePlay(root,1/60);renderer.drawPlay(root);
+ assert.deepEqual(session.position,{x:107,y:42,z:31});
+ assert.deepEqual(actual,runtimeCameraView(root,960,600));
+ assert.deepEqual(serializeScene(root),before);
+});
+test('native session preserves signed channels through no-camera move commands',()=>{
+ const root=new Node('World'),session=playCameraSession(root);
+ executeCameraAction(root,{kind:'cameraMoveTo',x:-0,y:-0,z:-0});
+ assert.equal(runtimeCamera(root),session);for(const axis of ['x','y','z'])assert.ok(Object.is(session.position[axis],-0));
+ const before={...session.position};runtimeCameraView(root,960,600);assert.deepEqual(session.position,before);
+});
