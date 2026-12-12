@@ -3020,6 +3020,7 @@ test('Chromium mounted isometric grid Move current parent '+JSON.stringify({tool
  */
 for(const pitch of [0,.4,-.6])test('native reparent mixed history crosses three real mounts '+pitch,{timeout:120000},async()=>{
   await withBrowser(async session=>{
+    await session.browser.send('Emulation.setDeviceMetricsOverride',{width:1600,height:1000,deviceScaleFactor:1,mobile:false});
     const fixture=await session.browser.evaluate('('+async function(pitch){
       const {createEditorState}=await import('/editor/js/editor-state.js');const {saveWorkspace,serializeScene}=await import('/editor/js/project.js');const {stringifyProjectData}=await import('/src/project-json.js');
       const s=createEditorState();s.root.id='history-mount-root';const p=s.addNode('rect'),n=s.addNode('rect',{x:20,y:30},p);p.id='history-parent';n.id='history-body';p.transform.position.x=200;p.transform.position.z=-200;const target=s.addNode('rect',{x:500,y:180});target.id='history-destination';target.transform.position.y=-7;
@@ -3044,11 +3045,13 @@ for(const pitch of [0,.4,-.6])test('native reparent mixed history crosses three 
       const nodes=new Map(),worlds=new Map();function visit(n,p){const w=composeWorldTransform(p,n.transform);nodes.set(n.id,n);worlds.set(n.id,w);n.children.forEach(c=>visit(c,w));}visit(state.root,[1,0,0,1,0,0]);
       const canvas=document.querySelector('#viewport'),r=canvas.getBoundingClientRect(),v=inspected.view;
       const point=id=>{const m=projectWorldTransform(worlds.get(id),v.pitch??0);return {x:r.left+(m[4]*v.zoom+v.x)*r.width/canvas.width,y:r.top+(m[5]*v.zoom+v.y)*r.height/canvas.height};};
-      const from=point('history-body'),to=point('history-destination');const result=state.reparentSelection(nodes.get('history-body'),nodes.get('history-destination'));if(!result.changed)throw new Error(result.reason);
+      const from=point('history-body'),to=point('history-destination');
+      for(const [name,p]of [['source',from],['destination',to]])if(document.elementFromPoint(p.x,p.y)!==canvas)throw new Error('Native reparent '+name+' is outside the exposed viewport '+JSON.stringify({p,rect:{x:r.x,y:r.y,width:r.width,height:r.height}}));const result=state.reparentSelection(nodes.get('history-body'),nodes.get('history-destination'));if(!result.changed)throw new Error(result.reason);
       document.querySelector('[data-tool="move"]').click();return {from,to,expected:stringifyProjectData(serializeScene(state.root,inspected.project.name))};
     }.toString()+')()');
     await session.browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',...drag.from,modifiers:1});
     await session.browser.send('Input.dispatchMouseEvent',{type:'mousePressed',...drag.from,button:'left',buttons:1,modifiers:1,clickCount:1});
+    assert.equal(await session.browser.evaluate('gkilnCreation.inspect().workspace.gesture'),true,'Native Alt press opened the actual history transaction');
     await session.browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',...drag.to,button:'left',buttons:1,modifiers:1});
     await session.browser.send('Input.dispatchMouseEvent',{type:'mouseReleased',...drag.to,button:'left',buttons:0,modifiers:1,clickCount:1});
     assert.equal(await session.browser.evaluate(capture),drag.expected,'Actual mounted Alt reparent matches independent complete graph');edges.push(await session.browser.evaluate(capture));
