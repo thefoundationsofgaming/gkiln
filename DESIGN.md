@@ -4584,3 +4584,37 @@ canonical assertions stay intact. No production codec wiring, new-project
 ground, existing-project floor, compatibility runtime, dependency or merge is
 a consequence of these proofs. Migration remains separately gated on the
 coherent inventory and complete historical before/after trace contract.
+
+## December 12, 2026: current inverses and runtime UI ownership
+
+A pointer gesture freezes its requested world origins and source angular basis,
+not the inverse of an ancestor that another authoring door may change. Each
+sample must preflight every current parent before any selected root is written.
+A representable live inverse converts the frozen world edit back to local data.
+The source angular basis stays distinct from that inverse so a valid parent
+rotation cannot silently redefine the gesture's starting axis. Existing local
+scale-factor semantics and independent native-depth support remain unchanged.
+Collapsed, nonfinite and unrepresentable planes still refuse the whole group.
+
+The visual and code doors share this preparation law. Runtime UI input must
+publish into the same consumable key snapshot as keyboard input, in the actual
+editor, detached preview and standalone player mounts. Binding a UI adapter
+without its publication callback is not full code parity. Topmost release hits
+may complete only their own admitted press. Visibility changes, removal, capture
+loss, cancellation and retired worlds must not donate a press to another owner.
+Runtime presentation overrides and input sessions remain outside authored data.
+
+Acceptance records must distinguish native Chromium activation from dispatched
+DOM pointer samples. Audio unlock and Start belong to the real activation path;
+a fixture that never clears an audio gate has not exercised runtime UI. History
+edges must cross actual runtime mounts without disposable play state entering
+Undo, Redo or durable workspace storage. A new browser process owns a new frame
+scheduler; an old instrumentation lease does not survive that process boundary.
+
+These laws add no engine schema branch, dependency, tolerance or signed-zero
+normalization. Frozen oracle data and arithmetic remain standing constraints.
+Bounded mounted proofs do not certify every mixed composition or lifecycle.
+Migration remains gated on a coherent inventory and exact before/after goldens.
+Existing projects never gain migration-authored ground. Only new projects may
+receive removable authored-color ground at native Z=0. Existing planar support
+continues unchanged; no new volumetric stacking solver is authorized here.
