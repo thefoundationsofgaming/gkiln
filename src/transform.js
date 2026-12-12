@@ -238,3 +238,39 @@ export function composeCanonicalWorldTransform(parent, transform, context) {
   });
   return matrix;
 }
+
+/** Project canonical geometry into an oblique orthographic view.
+ * Pitch tilts the view about world X. It never changes world geometry, zoom,
+ * distance scale or authored rotation. Zero pitch returns the original entries
+ * verbatim, including signed zero, rather than evaluating redundant products.
+ * Local drawing coordinates are X and negative Z, with local depth zero.
+ * @param {number[]} world Composed matrix carrying canonical affine geometry.
+ * @param {number} pitch View pitch in radians.
+ * @returns {number[]} Canvas matrix retaining the canonical affine chain.
+ */
+export function projectWorldTransform(world, pitch = 0) {
+  if (!Number.isFinite(pitch)) throw new TypeError('View pitch must be finite.');
+  if (pitch === 0) return world;
+  const m = worldTransformAffine(world), s = Math.sin(pitch), c = Math.cos(pitch);
+  const projected = [m[0], s*m[4]-c*m[8], -m[2], c*m[10]-s*m[6],
+    m[3], s*m[7]-c*m[11]];
+  Object.defineProperties(projected, {
+    affine:{value:m}, z:{value:world.z}, scaleZ:{value:world.scaleZ},
+  });
+  return projected;
+}
+
+/** Invert a projected drawing plane, not an invented depth coordinate.
+ * Singular and nonfinite planes fail explicitly. No tolerance normalizes a
+ * signed zero or silently accepts a collapsed projection.
+ * @param {number[]} matrix Projected Canvas matrix.
+ * @param {{x:number,y:number}} point Projected point before viewport transform.
+ * @returns {{x:number,y:number}|null} Local drawing point, or no inverse.
+ */
+export function inverseProjectedPoint(matrix, point) {
+  const [a,b,c,d,tx,ty] = matrix, det = a*d-b*c;
+  if (![...matrix,point.x,point.y,det].every(Number.isFinite) || det === 0) return null;
+  const dx = point.x-tx, dy = point.y-ty;
+  const x = (d*dx-c*dy)/det, y = (a*dy-b*dx)/det;
+  return [x,y].every(Number.isFinite) ? {x,y} : null;
+}
