@@ -133,9 +133,10 @@ function stamp(node) {
     positionServo:motionServo}},node.collisionParts]);
 }
 function speed(node,parent) {
-  let x=0,y=0;
-  for (const b of Object.values(node.behaviors ?? {})) if (b.kind==='drift' || b.kind==='bounce') {x+=b.vx;y+=b.vy;}
-  return Math.hypot(parent[0]*x+parent[2]*y,parent[1]*x+parent[3]*y);
+  let x=0,y=0,z=0;
+  for (const b of Object.values(node.behaviors ?? {})) if (b.kind==='drift' || b.kind==='bounce') {x+=b.vx;y+=b.vy;z+=b.vz ?? 0;}
+  // Include the independent Z chain without changing island adjacency.
+  return Math.hypot(parent[0]*x+parent[2]*y,parent[1]*x+parent[3]*y,(parent.scaleZ ?? 1)*z);
 }
 function driving(node,hasGlide) {
   // Nonvelocity behaviors and glides are active authors of transforms. Even a
@@ -241,8 +242,8 @@ export function connectSleep(a,b,motor=false) {
 export function finishSleepFrame(world,finalContacts=[]) {
   const f=frames.get(world); if (!f) return;
   for (const {node,parent,s} of f.rows) {
-    const p=node.transform.position, dx=p.x-s.start.x,dy=p.y-s.start.y;
-    const travel=Math.hypot(parent[0]*dx+parent[2]*dy,parent[1]*dx+parent[3]*dy)/f.dt;
+    const p=node.transform.position, dx=p.x-s.start.x,dy=p.y-s.start.y,dz=p.z-s.start.z;
+    const travel=Math.hypot(parent[0]*dx+parent[2]*dy,parent[1]*dx+parent[3]*dy,(parent.scaleZ ?? 1)*dz)/f.dt;
     const angular=Math.abs(node.transform.rotation.z-s.angle)/f.dt;
     if (!s.asleep) {
       const quiet=!s.active && !s.woken && speed(node,parent)<s.policy.linearThreshold
