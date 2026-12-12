@@ -2264,3 +2264,22 @@ deployment. No live proof is attempted. The supplied third-run page-realm recipe
 is retained without rederiving it. If main remains the deployment route, live
 proof waits for the separately approved merge. Main is untouched. Green CI alone
 is never merge authorization.
+
+
+## December 12, 2026: run thirty tile-history continuation
+
+Three additional cases bring this leg's appended acceptance count to thirty-three.
+At pitches 0, 0.4 and -0.6, the actual main-editor Tiles dock changes map columns
+and layer order. Independent full-project expected edges preserve cropped cell
+rows, signed depth and all unrelated graph data. Five Undo/Redo visits then use
+the existing editor Play, detached receiveWorld, raw/gzip standalone and real
+browser-process restart itinerary. This extends tile geometry and layer history;
+it does not certify catalog mutation, presets or every mixed history sequence.
+
+The new native reparent history fixture now supplies an explicit exposed browser
+viewport and checks both drag endpoints against the actual canvas before input.
+A native Alt press must open the actual workspace transaction. A hidden or
+out-of-viewport destination is not evidence of a failed reparent implementation.
+These platform preconditions do not change authored math or relax exact graph
+assertions. The build report retains red intermediate counts and actual outcomes.
+No pre-run test is edited or disabled. Migration and merge gates above stay shut.
