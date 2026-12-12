@@ -1003,3 +1003,30 @@ to publish schema 17 and reject schema 18. No old-project floor is invented.
 Camera pitch is not started because the conversion gate is not open. The other
 deferred visual and editor work remains deferred. This checkpoint does not
 close or relax any owner release condition.
+
+
+## Z core fifth-run authoring checkpoint, December 11, 2026
+
+Partial delivery. The coherent basis conversion and automatic migration remain
+open, not completed milestones. DESIGN records the exact acceptance boundary.
+
+Shipped: one shared validated Z state action core; typed Z position, velocity,
+grounded and authored ground-height reads into variables; Z setters and real
+floor removal; name/tag setter targets; codec and headless editor admission;
+inspector action controls, Push/Drift/Bounce Z and gravity Z; optional removable
+per-body floor controls; internal spawn Z-read identity remaps. Landing is now
+a rule trigger with a pass-start event snapshot and consumed failed conditions.
+A first-gravity support bug found by the new key-jump acceptance test is fixed:
+creation at the floor is not falling contact. Twenty-two new CI tests include
+two identical production-step key jumps with exactly one landing. No existing
+test file changed or test was removed.
+
+Still required before release: conjugate the transform chain and spawn and all
+canon position surfaces, then connect whole-project authored migration and
+publish the matching codec schema together. Existing planar body support must
+survive. Migration must add no ground/floor, while new projects need ordinary
+removable default ground/floor and authored color. The new optional per-body
+floor controls do not fulfill that project default. Cross-system migrated
+goldens, the standing workspace live migration proof and exact storage restore
+remain unperformed. The standing workspace was not touched. Pitch and inverse
+input remain behind the gate; no tilted rendering or player-link proof ships.
