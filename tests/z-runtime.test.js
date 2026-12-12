@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Transform, composeWorldTransform } from '../src/transform.js';
 import { Node } from '../src/node.js';
-import { copyBehavior, copyGravity, update } from '../src/systems/movement.js';
+import { copyBehavior, copyGravity, update, readZState, setZPosition, setZVelocity, setGroundHeight } from '../src/systems/movement.js';
 import { finishSleepFrame, isSleeping } from '../src/sleep.js';
 
 const identity = () => [1,0,0,1,0,0];
@@ -106,4 +106,105 @@ test('moving solely in Z cannot earn a sleep window', () => {
   for (let i=0;i<90;i++) {update(world,1/60);finishSleepFrame(world);}
   assert.equal(isSleeping(body),false);
   assert.ok(body.transform.position.z > 4);
+});
+
+
+test('authored floor clamps a falling crossing and reports landing for one step', () => {
+  const {world,body} = scene(-10);
+  setGroundHeight(body,0);
+  setZPosition(body,1);
+  world.gravity = {x:0,y:0,z:-2};
+  update(world,0.2);
+  assert.equal(body.transform.position.z,0);
+  assert.deepEqual(readZState(body), {z:0,velocity:0,groundHeight:0,grounded:true,landed:true});
+  update(world,0.2);
+  assert.equal(readZState(body).landed,false);
+  assert.equal(readZState(body).grounded,true);
+});
+
+test('standing on a floor without falling is grounded but is not a landing', () => {
+  const {world,body} = scene(0);
+  setGroundHeight(body,0);
+  update(world,0.1);
+  assert.equal(readZState(body).grounded,true);
+  assert.equal(readZState(body).landed,false);
+});
+
+test('positive Z velocity jumps, with one new landing only after falling back', () => {
+  const {world,body} = scene(0);
+  setGroundHeight(body,0);
+  world.gravity = {x:0,y:0,z:-10};
+  update(world,0.1);
+  setZVelocity(body,5);
+  update(world,0.1);
+  assert.equal(readZState(body).grounded,false);
+  assert.equal(readZState(body).landed,false);
+  assert.ok(body.transform.position.z>0);
+  let landed = 0;
+  for(let i=0;i<30;i++) {update(world,0.1);landed+=Number(readZState(body).landed);}
+  assert.equal(landed,1);
+  assert.equal(readZState(body).grounded,true);
+});
+
+test('each body owns its authored world ground height', () => {
+  const {world,body} = scene(-10), other = new Node('Other');
+  other.behaviors = {drift:{kind:'drift',vx:0,vy:0,vz:-10},physics:{kind:'physics'}};
+  world.addChild(other);
+  setZPosition(body,10);setZPosition(other,10);
+  setGroundHeight(body,2);setGroundHeight(other,7);
+  update(world,1);
+  assert.equal(body.transform.position.z,2);
+  assert.equal(other.transform.position.z,7);
+  assert.equal(readZState(body).landed,true);
+  assert.equal(readZState(other).landed,true);
+});
+
+test('ground absence never invents a floor and explicit ground is removable', () => {
+  const {world,body} = scene(-10);
+  update(world,1);
+  assert.equal(body.transform.position.z,-10);
+  assert.equal(readZState(body).groundHeight,undefined);
+  setGroundHeight(body,0);setZPosition(body,1);
+  setGroundHeight(body,undefined);
+  update(world,1);
+  assert.equal(body.transform.position.z,-9);
+  assert.equal(readZState(body).grounded,false);
+});
+
+test('world floor correction respects parent Z translation and negative scale', () => {
+  const {world,body} = scene(10);
+  world.transform.position.z=10;world.transform.scale.z=-2;
+  setGroundHeight(body,4);setZPosition(body,1);
+  update(world,1);
+  assert.equal(body.transform.position.z,3);
+  assert.equal(readZState(body).grounded,true);
+});
+
+test('floor rest is stable and sleep eligible, jump wakes it', () => {
+  const {world,body} = scene(0);
+  body.behaviors.drift.vx=body.behaviors.drift.vy=0;
+  body.behaviors.physics.sleep=true;
+  world.gravity={x:0,y:0,z:-10};
+  setGroundHeight(body,0);setZPosition(body,1);
+  for(let i=0;i<180;i++) {update(world,1/60);finishSleepFrame(world);}
+  assert.equal(body.transform.position.z,0);
+  assert.equal(isSleeping(body),true);
+  setZVelocity(body,3);
+  assert.equal(isSleeping(body),false);
+  update(world,1/60);
+  assert.ok(body.transform.position.z>0);
+});
+
+test('Z writes reject nonfinite values atomically and detach read snapshots', () => {
+  const {world,body} = scene(3);
+  assert.equal(setGroundHeight(body,4),true);
+  assert.equal(setGroundHeight(body,NaN),false);
+  assert.equal(setZPosition(body,Infinity),false);
+  assert.equal(setZVelocity(body,NaN),false);
+  assert.equal(copyBehavior({...body.behaviors.physics,groundHeight:Infinity}),null);
+  assert.equal(copyBehavior({...body.behaviors.physics}).groundHeight,4);
+  const state=readZState(body);state.groundHeight=100;
+  assert.equal(readZState(body).groundHeight,4);
+  assert.equal(body.transform.position.z,0);
+  assert.equal(readZState(body).velocity,3);
 });
