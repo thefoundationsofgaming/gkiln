@@ -502,8 +502,8 @@ test('mounted inspector renders the shared snapshot and its actual cancel contro
 for (const action of [segment('moveBy'), { ...segment('moveTo'), kind: 'moveTo', x: 8, z: 0 },
   { kind: 'rotateBy', degrees: 45, seconds: 2, easing: 'linear', queued: true },
   { kind: 'rotateTo', degrees: 45, seconds: 2, easing: 'linear', queued: true },
-  { kind: 'scaleTo', x: 2, y: 2, seconds: 2, easing: 'linear', queued: true },
-  { kind: 'scaleBy', x: 2, y: 2, seconds: 2, easing: 'linear', queued: true }]) {
+  { kind: 'scaleTo', x: 2, z: 2, seconds: 2, easing: 'linear', queued: true },
+  { kind: 'scaleBy', x: 2, z: 2, seconds: 2, easing: 'linear', queued: true }]) {
   test('every transform channel shares admission and inspection: ' + action.kind, () => {
     const { actor } = queueFixture(); setQueueDepthLimit(actor, 0);
     assert.equal(enqueueMove(actor, action).accepted, true);
