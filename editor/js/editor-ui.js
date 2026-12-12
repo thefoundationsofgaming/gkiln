@@ -1123,15 +1123,20 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         // Absence is removable authored data, not an invisible runtime default.
         const floorLabel=doc.createElement('label'), floorToggle=doc.createElement('input');
         floorToggle.type='checkbox'; floorToggle.checked=behavior.groundHeight!==undefined;
-        floorToggle.setAttribute('aria-label','Authored Z floor'); floorToggle.disabled=playing;
-        floorLabel.append('Authored Z floor',floorToggle); section.append(floorLabel);
+        const supportAxis=behavior.groundAxis??'z';
+        const supportLabel='Authored '+supportAxis.toUpperCase()+' floor';
+        floorToggle.setAttribute('aria-label',supportLabel); floorToggle.disabled=playing;
+        floorLabel.append(supportLabel,floorToggle); section.append(floorLabel);
+        // The support normal is ordinary geometry data, not a runtime mode.
+        select(section,'Ground axis',[['x','World X'],['y','World Y'],['z','World Z']],supportAxis,groundAxis=>
+          api.attachBehavior(node,{...node.behaviors[kind],groundAxis}));
         floorToggle.onchange=()=>{
           if (playing) return;
           const next={...node.behaviors[kind]};
           if (floorToggle.checked) next.groundHeight=0; else delete next.groundHeight;
           api.attachBehavior(node,next); refresh();
         };
-        if (floorToggle.checked) field('World Z ground height','number',behavior.groundHeight,value=>api.attachBehavior(node,{...node.behaviors[kind],groundHeight:value}),section);
+        if (floorToggle.checked) field('World '+supportAxis.toUpperCase()+' ground height','number',behavior.groundHeight,value=>api.attachBehavior(node,{...node.behaviors[kind],groundHeight:value}),section);
         // Authoring policy only. Runtime sleep belongs to the disposable preview.
         const sleep = behavior.sleep && behavior.sleep !== true ? behavior.sleep : SLEEP_DEFAULTS;
         const sleepLabel=doc.createElement('label'), sleepToggle=doc.createElement('input');
@@ -1452,15 +1457,17 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       }
       if (Z_ACTIONS.includes(rule.then.kind)) {
         const change=patch=>{try{return edit({then:copyZAction({...current().then,...patch})});}catch{return false;}};
+        // Keep transported channels visible and editable without changing value signs.
+        select(panel,'State axis',[['x','Local X'],['y','Local Y'],['z','Local Z']],rule.then.axis??'z',axis=>change({axis}));
         if (rule.then.kind==='copyZStateToVariable') {
           const type=rule.then.field==='grounded'?'boolean':'number';
           select(panel,'Z state source node',api.listNodes().map(({node})=>[node.id,node.name]),rule.then.nodeId,nodeId=>change({nodeId}));
           select(panel,'Z state field',Z_READ_FIELDS.map(value=>[value,value]),rule.then.field,field=>change({field,
             variable:definitions.find(v=>(v.type??'number')===(field==='grounded'?'boolean':'number'))?.name??'missing'}));
           select(panel,'Z state destination variable',definitions.filter(v=>(v.type??'number')===type).map(v=>[v.name,v.name]),rule.then.variable,variable=>change({variable}));
-        } else if (rule.then.kind!=='clearGroundHeight') field('Z value','number',rule.then.value,value=>change({value}),panel);
+        } else if (rule.then.kind!=='clearGroundHeight') field((rule.then.axis??'z').toUpperCase()+' value','number',rule.then.value,value=>change({value}),panel);
         const note=doc.createElement('p');
-        note.textContent='Position and speed are local Z. Ground height is world Z and requires Physics. Grounded is read-only contact state. An absent floor leaves the destination variable unchanged. Code: executeZAction(world, owner, action) in src/z-state-actions.js.';
+        note.textContent='Position and speed use the selected local axis. Ground height selects a world support plane and requires Physics. Grounded is read-only contact state. An absent floor leaves the destination variable unchanged. Code: executeZAction(world, owner, action) in src/z-state-actions.js.';
         panel.append(note);
       }
       if (rule.then.kind==='copyPositionToVariables') {
