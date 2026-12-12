@@ -1,6 +1,8 @@
 /**
  * Mass-center contracts execute under ordinary CI node:test discovery. Analytic
  * answers are hand-computable additive masses, not a second physics solver.
+ * Broken assumption: world motion now uses canonical XZ and rotation Y.
+ * Raster part centers and all hand-derived projected expectations stay unchanged.
  * Every trajectory uses explicit fixed or varying steps and stable identities.
  * No browser, dependencies, randomness or wall-clock scheduling is required.
  */
@@ -28,10 +30,10 @@ function pivot(n,parent=identity) { return angularPivot(n,composeWorldTransform(
 function step(w,dt) { update(w,dt);collectTouches(w,dt); }
 function door(enabled=true,gravity=false) {
   const n=body({centerOfMass:enabled});n.shape={kind:'rect',w:20,h:80,color:'#ffffff'};
-  Object.assign(n.transform.position,{x:200,y:200});
+  Object.assign(n.transform.position,{x:200,y:0,z:-200});
   n.collisionParts=[{x:50,y:0,w:20,h:80,mass:1},{x:70,y:0,w:20,h:80,mass:3}];
-  const w=world(n);if(gravity)w.gravity={x:0,y:90};
-  const j=addJoint(w,{name:'Door pin',kind:'HINGE',a:{x:240,y:160},b:{nodeId:n.id,x:40,y:-40}});
+  const w=world(n);if(gravity)w.gravity={x:0,y:0,z:-90};
+  const j=addJoint(w,{name:'Door pin',kind:'HINGE',a:{x:240,y:0,z:-160},b:{nodeId:n.id,x:40,y:0,z:40}});
   return {w,n,j};
 }
 
@@ -61,9 +63,9 @@ test('zero distribution mass falls back to origin and invalid authored zeros sti
 });
 for(const scale of [[2,3],[-2,3],[1,1]])test('parallel-axis shift agrees with origin total under affine parent '+scale,()=>{
   const n=body({mass:2});n.collisionParts=[{x:6,y:2,w:4,h:2,mass:3}];
-  n.transform.rotation.z=.31;n.transform.scale.x=.7;
-  const parentNode=new Node('Parent');parentNode.transform.rotation.z=.4;
-  parentNode.transform.scale.x=scale[0];parentNode.transform.scale.y=scale[1];
+  n.transform.rotation.y=.31;n.transform.scale.x=.7;
+  const parentNode=new Node('Parent');parentNode.transform.rotation.y=.4;
+  parentNode.transform.scale.x=scale[0];parentNode.transform.scale.z=scale[1];
   const parent=composeWorldTransform(identity,parentNode.transform),m=composeWorldTransform(parent,n.transform),c=centerOfMass(n);
   const shifted=centerMoment(n,parent);n.behaviors.physics.centerOfMass=false;
   near(momentOfInertia(n,parent)-c.mass*((m[0]*c.x+m[2]*c.y)**2+(m[1]*c.x+m[3]*c.y)**2),shifted,1e-7);
@@ -80,36 +82,36 @@ for(const schedule of [[1/60],[1/20,1/240,1/90]])test('free spin conserves world
   const n=body({spin:2});n.collisionParts=[{x:8,y:-2,w:2,h:2,mass:3}];const w=world(n),initial=pivot(n);
   let elapsed=0;for(let i=0;i<600;i++){const dt=schedule[i%schedule.length];elapsed+=dt;update(w,dt);
     near(pivot(n)[0],initial[0],1e-9);near(pivot(n)[1],initial[1],1e-9);}
-  near(n.transform.rotation.z,2*elapsed);near(n.behaviors.physics.spin,2);
-  assert.equal(n.behaviors.drift,undefined);assert.ok(Math.hypot(n.transform.position.x,n.transform.position.y)>1);
+  near(n.transform.rotation.y,2*elapsed);near(n.behaviors.physics.spin,2);
+  assert.equal(n.behaviors.drift,undefined);assert.ok(Math.hypot(n.transform.position.x,(-n.transform.position.z))>1);
 });
 test('gravity accelerates COM equally and is torque free by pivot choice',()=>{
   const n=body({spin:.5});n.collisionParts=[{x:8,y:2,w:2,h:2,mass:3}];const w=world(n),initial=pivot(n);
-  w.gravity={x:2,y:9};let vx=0,vy=0,x=initial[0],y=initial[1];
+  w.gravity={x:2,y:0,z:-9};let vx=0,vy=0,x=initial[0],y=initial[1];
   for(let i=0;i<120;i++){const dt=[1/120,1/30][i%2];vx+=2*dt;vy+=9*dt;x+=vx*dt;y+=vy*dt;update(w,dt);}
   near(pivot(n)[0],x);near(pivot(n)[1],y);near(n.behaviors.physics.spin,.5);
 });
 test('servo keeps the existing world origin target and never writes spin',()=>{
-  const n=body({spin:.5,positionServo:{enabled:true,target:{x:120,y:50},speed:120,strength:360}});
+  const n=body({spin:.5,positionServo:{enabled:true,target:{x:120,y:0,z:-50},speed:120,strength:360}});
   n.collisionParts=[{x:8,y:0,w:2,h:2,mass:3}];const w=world(n);
   for(let i=0;i<300;i++)update(w,1/60);near(n.behaviors.physics.spin,.5);
-  assert.ok(n.behaviors.drift);near(n.transform.rotation.z,2.5);
+  assert.ok(n.behaviors.drift);near(n.transform.rotation.y,2.5);
 });
 test('parent carry composes COM like any local point including reflection',()=>{
   const n=body({spin:1});n.collisionParts=[{x:8,y:0,w:2,h:2}];const w=world(n);
-  w.transform.scale.x=-2;w.transform.scale.y=3;w.transform.rotation.z=.4;
-  w.behaviors={drift:{kind:'drift',vx:5,vy:-2}};const start=pivot(n,composeWorldTransform(identity,w.transform));
+  w.transform.scale.x=-2;w.transform.scale.z=3;w.transform.rotation.y=.4;
+  w.behaviors={drift:{kind:'drift',vx:5,vy:0,vz:2}};const start=pivot(n,composeWorldTransform(identity,w.transform));
   for(let i=0;i<60;i++)update(w,1/60);
   const end=pivot(n,composeWorldTransform(identity,w.transform));near(end[0],start[0]+5);near(end[1],start[1]-2);
 });
 test('position glides retain authored final movement authority',()=>{
   const n=body({spin:1}),w=world(n);n.collisionParts=[{x:8,y:0,w:2,h:2}];
-  startMove(n,{kind:'moveTo',x:30,y:40,seconds:1,easing:'linear'});update(w,1);
-  near(n.transform.position.x,30);near(n.transform.position.y,40);near(n.transform.rotation.z,1);
+  startMove(n,{kind:'moveTo',x:30,z:-40,seconds:1,easing:'linear'});update(w,1);
+  near(n.transform.position.x,30);near((-n.transform.position.z),40);near(n.transform.rotation.y,1);
 });
 test('actual impact contact uses patch minus COM and retains the twenty radian clamp',()=>{
   const n=body();n.collisionParts=[{x:4,y:0,w:2,h:2,mass:3}];const w=world(n),floor=new Node('Floor');
-  floor.shape={kind:'rect',w:30,h:2,color:'#ffffff'};floor.transform.position.y=1.9;w.addChild(floor);
+  floor.shape={kind:'rect',w:30,h:2,color:'#ffffff'};floor.transform.position.z=-1.9;w.addChild(floor);
   const shapes=collisionShapes(n,composeWorldTransform(identity,n.transform));assert.deepEqual(shapes[0].origin,[3,0]);
   collectTouches(w,.1);near(n.behaviors.physics.spin,-9/44,1e-7);
   applyContactSpin({node:n,parent:identity},1e12);near(n.behaviors.physics.spin,MAX_CONTACT_SPIN_CHANGE-9/44,1e-7);
@@ -118,7 +120,7 @@ test('actual impact contact uses patch minus COM and retains the twenty radian c
 test('traction uses COM contact arm and hand-derived effective mass',()=>{
   const n=body({spin:3,traction:true,friction:1});n.collisionParts=[{x:0,y:4,w:2,h:2,mass:3}];
   const w=world(n),floor=new Node('Floor');floor.shape={kind:'rect',w:30,h:2,color:'#ffffff'};
-  floor.transform.position.y=6;w.addChild(floor);collectTouches(w,1);
+  floor.transform.position.z=-6;w.addChild(floor);collectTouches(w,1);
   const inertia=44/3,j=6/(1+4/inertia)*(1-Math.exp(-1));
   near(n.behaviors.drift.vx,j);near(n.behaviors.physics.spin,3-2*j/inertia);
 });
@@ -128,10 +130,10 @@ for(const schedule of [[1/60],[1/120,1/30,1/90]])test('edge pinned far-origin do
   for(let i=0;i<1200;i++){
     if(i===60)j.motorSpeed=0;update(w,schedule[i%schedule.length]);
     const p=jointPoints(w,j);peak=Math.max(peak,Math.hypot(p.a.x-p.b.x,p.a.y-p.b.y));
-    if(i>1000)lateMotion=Math.max(lateMotion,Math.hypot(n.transform.position.x-prior.x,n.transform.position.y-prior.y));
+    if(i>1000)lateMotion=Math.max(lateMotion,Math.hypot(n.transform.position.x-prior.x,n.transform.position.z-prior.z));
     prior={...n.transform.position};
   }
-  assert.ok(peak<1e-4);assert.ok(n.transform.rotation.z>.5);near(n.behaviors.physics.spin,0);near(lateMotion,0);
+  assert.ok(peak<1e-4);assert.ok(n.transform.rotation.y>.5);near(n.behaviors.physics.spin,0);near(lateMotion,0);
 });
 test('COM door gravity turns toward its actual mass not the remote origin',()=>{
   const a=door(true,true),b=door(false,true);update(a.w,1/60);update(b.w,1/60);
