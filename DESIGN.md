@@ -4726,3 +4726,13 @@ does not identify a cause. Repetition retains the exact assertion, frozen fixtur
 and arithmetic, with no retry-to-pass policy, tolerance or signed-zero normalization.
 The build report records observed repetitions separately from source inspection.
 No source repair is claimed without a demonstrated fault and acceptance proof.
+
+
+### Run thirty-two clarification: inverse metadata versus ownership
+
+The preceding no-new-inverse sentence describes the retirement admission gate,
+not a ban on calculating event metadata. queueTouch still derives nullable world
+metadata from the supplied screen point and current camera view. Retirement does
+not require that inverse to succeed. The paused binding retains the admitted
+screen and targets; it does not repick targets or admit a new pointer sample.
+No claim that the entire event world record is frozen is made here.
