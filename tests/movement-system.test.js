@@ -7,8 +7,8 @@ import { update } from '../src/systems/movement.js';
 /** Attach test data directly, just as a shape is attached to a node. */
 function moving(kind, x, y, vx, vy) {
   const node = new Node();
-  Object.assign(node.transform.position, { x, y });
-  node.behaviors = { [kind]: { kind, vx, vy } };
+  Object.assign(node.transform.position, { x, y: 0, z: y === 0 ? 0 : -y });
+  node.behaviors = { [kind]: { kind, vx, vy: 0, vz: vy === 0 ? 0 : -vy } };
   return node;
 }
 
@@ -17,7 +17,7 @@ test('drift uses seconds and does not move a node without behavior data', () => 
   const node = moving('drift', 20, 30, 8, -4);
   world.addChild(node);
   update(world, 0.5);
-  assert.deepEqual(node.transform.position, { x: 24, y: 28, z: 0 });
+  assert.deepEqual(node.transform.position, { x: 24, y: 0, z: -28 });
   assert.deepEqual(world.transform.position, { x: 0, y: 0, z: 0 });
 });
 
@@ -25,11 +25,13 @@ for (const [axis, edge, direction] of [['x', 0, -1], ['x', 960, 1], ['y', 0, -1]
   test('bounce reflects at ' + axis + '=' + edge, () => {
     const node = moving('bounce', 100, 100, 0, 0);
     node.shape = { kind: 'circle', r: 10 };
-    node.transform.position[axis] = edge - 12 * direction;
-    node.behaviors.bounce['v' + axis] = 8 * direction;
+    const nativeAxis = axis === 'y' ? 'z' : axis;
+    const sign = axis === 'y' ? -1 : 1;
+    node.transform.position[nativeAxis] = sign * (edge - 12 * direction);
+    node.behaviors.bounce['v' + nativeAxis] = sign * 8 * direction;
     update(node, 1);
-    assert.equal(node.transform.position[axis], edge - 16 * direction);
-    assert.equal(node.behaviors.bounce['v' + axis], -8 * direction);
+    assert.equal(sign * node.transform.position[nativeAxis], edge - 16 * direction);
+    assert.equal(sign * node.behaviors.bounce['v' + nativeAxis], -8 * direction);
   });
 }
 
@@ -61,10 +63,10 @@ test('wander changes heading while maintaining travel speed', () => {
   const node = libraryNode(world, { kind: 'wander', speed: 20, turn: 1 });
   const p = node.transform.position;
   update(world, 0.25);
-  const { x, y } = p;
+  const { x, z } = p;
   update(world, 0.25);
-  assert.ok(Math.abs(Math.hypot(x, y) - 5) < 1e-9);
-  assert.ok(Math.abs(Math.hypot(p.x - x, p.y - y) - 5) < 1e-9);
+  assert.ok(Math.abs(Math.hypot(x, z) - 5) < 1e-9);
+  assert.ok(Math.abs(Math.hypot(p.x - x, p.z - z) - 5) < 1e-9);
   assert.notEqual(p.y - y, y);
 });
 
