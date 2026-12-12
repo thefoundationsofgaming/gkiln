@@ -28,6 +28,36 @@ import { listVariables, createVariable, copyConditions, variableAction,
 import { isImageDataURL } from './assets.js';
 import { defineSound, listSounds } from './sounds.js';
 
+/** Admit old spawn options without invoking the native XYZ action constructor.
+ * Old initial velocity requires XY only. An optional authored depth stays data.
+ * Recipes are checked in the captured subtree's ID namespace, not the world.
+ */
+function admitSpawnEnvelope(template, {x,y,z,atOwner,space,initialVelocity,parent} = {}) {
+  if (![x,y,z].every(n => n === undefined || Number.isFinite(n))) throw new TypeError('Invalid old spawn offset.');
+  if (atOwner !== undefined && typeof atOwner !== 'boolean') throw new TypeError('Invalid spawn owner option');
+  if (space !== undefined && !['local','world'].includes(space)) throw new TypeError('Invalid spawn space');
+  if (initialVelocity !== undefined && (!initialVelocity || typeof initialVelocity !== 'object'
+      || Array.isArray(initialVelocity) || ![initialVelocity.x,initialVelocity.y].every(Number.isFinite)
+      || (initialVelocity.z !== undefined && !Number.isFinite(initialVelocity.z)))) {
+    throw new TypeError('Spawn initial velocity requires finite X and Y');
+  }
+  copyActionTarget(parent);
+  const recipes = copyJoints(template.jointRecipes);
+  if (recipes === undefined) return;
+  const ids = new Set();
+  function visit(data) {
+    if (data.id !== undefined) {
+      if (ids.has(data.id)) throw new TypeError('Joint recipe has duplicate node keys.');
+      ids.add(data.id);
+    }
+    for (const child of data.children) visit(child);
+  }
+  visit(template);
+  for (const joint of recipes) for (const end of [joint.a,joint.b]) {
+    if (!end.nodeId || !ids.has(end.nodeId)) throw new TypeError('Joint recipe endpoint mapping missing.');
+  }
+}
+
 /** Admit the complete old graph, including unused presets and captured births.
  * The frozen shape and checks preserve the old acceptance path through every
  * historical schema. Signed zero survives because no JSON copy is involved.
@@ -156,7 +186,7 @@ export function validateSchema17Project(project) {
         if (!object(then)) return false;
         try { if (!['setServoTarget','setServoSpeed','setServoStrength'].includes(then.kind)) copyActionTarget(then.target);
           // Spawn parents share target validation without adding absent legacy fields.
-          if (then.kind === 'spawn') spawnAction(then.template, then);
+          if (then.kind === 'spawn') admitSpawnEnvelope(then.template, then);
           copyConditions(rule.conditions); conditionMode(rule.conditionMode);
           validateVariableRule(variableRoot, then, rule.conditions);
           if (INPUT_TRIGGERS.includes(when.kind)) { if(project.schemaVersion<17)return false;copyInputTrigger(when); }
