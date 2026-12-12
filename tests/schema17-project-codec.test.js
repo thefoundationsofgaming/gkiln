@@ -117,22 +117,29 @@ test('whole-envelope preparation validates dormant old records before producing 
   assert.throws(()=>prepareZUpAuthoredProject(p));
 });
 for (const kind of ['setZPosition','setZVelocity','setGroundHeight','clearGroundHeight','copyZStateToVariable']) {
-  test('old height extension is admitted but not silently reinterpreted: '+kind,()=>{
+  test('old height extension transports to the independent native channel: '+kind,()=>{
     const p=project();const then=kind==='copyZStateToVariable'
       ? {kind,nodeId:'old',field:'z',variable:'height'} : {kind,...(kind!=='clearGroundHeight'&&{value:-0})};
     p.sequencePresets=[{id:'unused',name:'Unused',actions:[then]}];
     assert.doesNotThrow(()=>validateSchema17Project(freeze(p)));
-    assert.throws(()=>prepareZUpAuthoredProject(p),/Unsettled old Z-state transport at sequencePresets\[0\]/);
+    const out=toZUpAuthoredPresets(validateSchema17Project(p).sequencePresets)[0].actions[0];
+    assert.deepEqual(out,{...then,axis:'y'});
+    if(kind!=='clearGroundHeight' && kind!=='copyZStateToVariable') assert.ok(Object.is(out.value,-0));
   });
 }
-test('old depth-floor and landing semantics fail closed even inside captured births',()=>{
+test('old depth-floor and landing transport reaches captured births without adding a floor',()=>{
   const p=project(),birth=node('birth');birth.behaviors=[{kind:'physics',groundHeight:-0}];
   p.world.rules=[rule({kind:'spawn',template:birth,initialVelocity:{x:1,y:2}})];
   assert.doesNotThrow(()=>validateSchema17Project(freeze(p)));
-  assert.throws(()=>prepareZUpAuthoredProject(p),/Unsettled old ground-height transport/);
+  const out=toZUpAuthoredTree(validateSchema17Project(p).world);
+  const floor=out.rules[0].then.template.behaviors[0];
+  assert.equal(floor.groundAxis,'y');assert.ok(Object.is(floor.groundHeight,-0));
+  assert.equal(out.behaviors.some(b=>b.groundHeight!==undefined),false);
   const landing=project();landing.world.rules=[{id:'landing',when:{kind:'landed'},then:{kind:'stop'}}];
   assert.doesNotThrow(()=>validateSchema17Project(landing));
-  assert.throws(()=>prepareZUpAuthoredProject(landing),/Unsettled old landing transport/);
+  const landed=toZUpAuthoredTree(validateSchema17Project(landing).world);
+  assert.deepEqual(landed.rules[0].when,{kind:'landed'});
+  assert.equal(landed.behaviors.some(b=>b.groundHeight!==undefined),false);
 });
 
 /** Frozen envelope rejection remains independent of canonical runtime growth. */
