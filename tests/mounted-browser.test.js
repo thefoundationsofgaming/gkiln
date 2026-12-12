@@ -2157,6 +2157,12 @@ for(const pitch of [0,.4,-.6])test('workspace history crosses three real mounts 
     }.toString()+')('+pitch+')');
     await session.browser.send('Page.addScriptToEvaluateOnNewDocument',{source:'globalThis.acceptanceFrames=[];const platformFrame=requestAnimationFrame.bind(window);requestAnimationFrame=callback=>callback.name==="frame"?acceptanceFrames.push(callback):platformFrame(callback);cancelAnimationFrame=()=>{};'});
     await session.browser.open(session.origin+'/editor/');assert.equal(await session.browser.evaluate(capture),fixture);
+    const traces=new Map();
+    const activate=async selector=>{
+      const point=await session.browser.evaluate('(()=>{const r=document.querySelector('+JSON.stringify(selector)+').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()');
+      await session.browser.send('Input.dispatchMouseEvent',{type:'mousePressed',...point,button:'left',buttons:1,clickCount:1});
+      await session.browser.send('Input.dispatchMouseEvent',{type:'mouseReleased',...point,button:'left',buttons:0,clickCount:1});
+    };
     const edges=[fixture];
     for(const [id,value] of [['#camera-offsetY','-0'],['#camera-offsetZ','-17']]){
       await session.browser.evaluate('(()=>{const e=document.querySelector('+JSON.stringify(id)+');e.value='+JSON.stringify(value)+';e.dispatchEvent(new Event("change"));})()');edges.push(await session.browser.evaluate(capture));
@@ -2166,14 +2172,12 @@ for(const pitch of [0,.4,-.6])test('workspace history crosses three real mounts 
       if(turn)await session.browser.evaluate('document.querySelector(' + JSON.stringify(turn<=2?'#workspace-undo':'#workspace-redo') + ').click()');
       assert.equal(await session.browser.evaluate(capture),edges[index]);
       const authored=await session.browser.evaluate(capture),history=await session.browser.evaluate('gkilnCreation.inspect().workspace');
+      await session.browser.evaluate('(async()=>{const {Node}=await import("/src/node.js");globalThis.historyOriginal=Node.prototype.addChild;Node.prototype.addChild=function(child){const value=historyOriginal.call(this,child);if(this.id==="history-mount-root")globalThis.historyPlayRoot=this;return value;};acceptanceFrames.length=0;})()');
+      await activate('#play-toggle');
       const result=await session.browser.evaluate('('+async function(authored,index){
         const {Node}=await import('/src/node.js');const {deserializeScene,serializeScene}=await import('/editor/js/project.js');const {stringifyProjectData}=await import('/src/project-json.js');
         const {stepPlay}=await import('/src/play-step.js');const {createKeyState}=await import('/src/key-state.js');const {packProject}=await import('/editor/js/sharing.js');
-        const project=JSON.parse(authored),original=Node.prototype.addChild;
-        Node.prototype.addChild=function(child){const value=original.call(this,child);if(this.id==='history-mount-root')globalThis.historyPlayRoot=this;return value;};
-        acceptanceFrames.length=0;document.querySelector('#play-toggle').click();
-        for(let i=0;i<300&&!gkilnRest.inspect().playing;i++)await new Promise(r=>setTimeout(r,10));
-        const actual=historyPlayRoot;Node.prototype.addChild=original;
+        const project=JSON.parse(authored),actual=historyPlayRoot;Node.prototype.addChild=historyOriginal;
         const expected=[];const reference=deserializeScene(project,name=>new Node(name));let keys=createKeyState();
         for(let frame=0;frame<=120;frame++){
           const callbacks=acceptanceFrames.splice(0);if(callbacks.length!==1)throw new Error('History main frame ownership');callbacks[0](frame*1000/60);
@@ -2183,7 +2187,7 @@ for(const pitch of [0,.4,-.6])test('workspace history crosses three real mounts 
         }
         document.querySelector('#play-toggle').click();
         const counts=[];
-        for(const mount of ['detached','player']){
+        for(const mount of ['detached']){
           let popup;let ready;
           if(mount==='detached')ready=new Promise(resolve=>{const listener=e=>{if(e.source===popup&&e.origin===location.origin&&e.data?.type==='gkiln-play-ready'){removeEventListener('message',listener);resolve();}};addEventListener('message',listener);});
           const hash=mount==='player'?await packProject(authored,{Compression:index%2?CompressionStream:null}):'';
@@ -2208,10 +2212,22 @@ for(const pitch of [0,.4,-.6])test('workspace history crosses three real mounts 
             counts.push(121);
           }finally{popup.historyProbe?.restore();popup.close();}
         }
-        return {counts,authored:stringifyProjectData(project)};
+        return {counts,expected,authored:stringifyProjectData(project)};
       }.toString()+')('+JSON.stringify(authored)+','+index+')');
-      assert.deepEqual(result.counts,[121,121]);assert.equal(result.authored,authored);assert.equal(await session.browser.evaluate(capture),authored);assert.deepEqual(await session.browser.evaluate('gkilnCreation.inspect().workspace'),history);
+      assert.deepEqual(result.counts,[121]);traces.set(index,result.expected);assert.equal(result.authored,authored);assert.equal(await session.browser.evaluate(capture),authored);assert.deepEqual(await session.browser.evaluate('gkilnCreation.inspect().workspace'),history);
     }
     await session.restart();assert.equal(await session.browser.evaluate(capture),edges[2]);
+    // Standalone has its own document and native activation. Run the captured
+    // history edges only after the editor's complete Undo/Redo itinerary.
+    for(const [index,authored] of edges.entries()){
+      const hash=await session.browser.evaluate('(async()=>{const {packProject}=await import("/editor/js/sharing.js");return packProject('+JSON.stringify(authored)+',{Compression:'+ (index%2?'CompressionStream':'null')+'});})()');
+      await session.browser.open(session.origin+'/player/#'+hash,'globalThis.gkilnPlayer');
+      assert.equal(await session.browser.evaluate('(async()=>{for(let i=0;i<300;i++){if(gkilnPlayer.inspect().name)return true;await new Promise(r=>setTimeout(r,20));}return false;})()'),true);
+      await activate('#start');
+      assert.equal(await session.browser.evaluate('(async()=>{for(let i=0;i<300;i++){if(gkilnPlayer.inspect().playing)return true;await new Promise(r=>setTimeout(r,20));}return false;})()'),true);
+      const actual=await session.browser.evaluate('(async()=>{const {stringifyProjectData}=await import("/src/project-json.js");const trace=[];for(let frame=0;frame<=120;frame++){const queue=acceptanceFrames.splice(0);if(queue.length!==1)throw new Error("History standalone frame ownership");queue[0](frame*1000/60);trace.push(stringifyProjectData(gkilnPlayer.inspect().project));}document.querySelector("#return-start").click();return trace;})()');
+      assert.deepEqual(actual,traces.get(index));
+    }
+    await session.browser.open(session.origin+'/editor/');assert.equal(await session.browser.evaluate(capture),edges[2]);
   });
 });
