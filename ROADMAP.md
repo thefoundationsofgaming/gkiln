@@ -2283,3 +2283,53 @@ out-of-viewport destination is not evidence of a failed reparent implementation.
 These platform preconditions do not change authored math or relax exact graph
 assertions. The build report retains red intermediate counts and actual outcomes.
 No pre-run test is edited or disabled. Migration and merge gates above stay shut.
+
+
+## December 12, 2026: run thirty-one bounded catalog and placement workdown
+
+Two production source boundaries are repaired in this leg. Asset retirement now
+visits inline sequence births and preset-owned captured graphs, recursively,
+without changing native coordinates or unrelated appearances. Magnetic placement
+now derives bounds at the absolute requested origin instead of carrying prior
+sample cancellation through translated bounds. The build report records exact
+commit order, immutable readback and actual CI outcomes, including red checkpoints.
+
+The appended acceptance remains per surface, not a whole-cutover certificate:
+1. Magnetic square Move: nine native Chromium cases at pitches 0, 0.4 and -0.6
+   combine grid 7.5, enabled attraction, stationary target changes and live parent
+   translation, rotation or scale. Complete graphs and code-door parity remain
+   exact; moving roots must never attract one another. Attraction uses a broad
+   threshold of 1000. Threshold boundaries and every modifier composition are
+   not certified by this matrix.
+2. Magnetic isometric Move: nine corresponding native cases exercise the diamond
+   grid with the same changing ancestry and target contract. The initial square
+   matrix exposed exact negative-pitch discrepancies; no assertion is relaxed.
+3. Catalog mutation: three complete mounted history itineraries rename and remove
+   an image referenced by nodes, nested inline sequence births and preset-owned
+   templates. Five Undo/Redo visits compare full graphs, editor Play and detached
+   traces, standalone raw/gzip admissions and real browser-process restart.
+   Three focused contracts supplement this path with exact recursive retirement,
+   missing-identity no-op and repeat-removal idempotence.
+4. Presets: three mounted rename and explicit source-loading itineraries retain
+   signed-zero native Z queue actions through the same full history and runtime
+   doors. This is not every preset creation, update, deletion or birth sequence.
+
+Inventory judgment: still insufficiently coherent for automatic production
+migration. Broader magnet/grid threshold, modifier and changing-parent mixtures,
+whole-runtime UI replacement/mount interleavings, and additional mixed histories
+across reparenting, tiles, catalog edits and presets remain. These appended cases
+do not erase prior inventory boundaries. Further demonstrated source gaps must be
+repaired at their real authoring and mounted paths.
+
+editor/js/project.js stays unchanged. Historical-chain stepping from schema 17
+and older to 18, whole-inventory vertical remap, migration before/after goldens
+and the new-project-only removable authored-color ground remain closed. Existing
+projects must never receive migration-authored ground or floor. Unknown-schema
+rejection, exact signed zero, zero-Z identity, frozen canonical oracle arithmetic
+and existing planar support remain binding. No compatibility engine branch,
+legacy runtime flag, dependency or new volumetric stacking solver is introduced.
+
+No merge or main edit is authorized. Live proof is conditional on a branch
+migration deployment and is not supplied by ordinary test CI. If main remains
+the deployment route, the retained third-run page-realm recipe waits for the
+separately approved merge. The closing report states the verified deployment gate.
