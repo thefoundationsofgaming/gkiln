@@ -2116,7 +2116,15 @@ export function createEditorUI(doc, state, assetHooks = {}) {
    * The shared code door prepares all roots before mutating any selected body.
    */
   function applyGroupSample(poses,pivot,change) {
-    const accepted=transformGroup(state,poses,pivot,change);
+    // Frozen poses define the requested world edit, not a lease on an inverse.
+    // A parent can collapse after pointerdown through another authoring door.
+    // Recheck every live plane before allowing even the first selected write.
+    const live=tool==='move'?entries():worldEntries(state.root);
+    const valid=poses.every(pose=>{
+      const row=live.find(entry=>entry.node===pose.node);
+      return row && parentDelta(row.parent,0,0)!==null;
+    });
+    const accepted=valid && transformGroup(state,poses,pivot,change);
     if(!accepted && !drag.rejected) {
       drag.rejected=true;
       assetHooks.error?.('Cannot transform a selection through a collapsed or nonfinite plane.');
