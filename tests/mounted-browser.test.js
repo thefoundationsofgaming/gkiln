@@ -3130,3 +3130,107 @@ for(const pitch of [0,.4,-.6])test('native reparent mixed history crosses three 
 });
 
 
+
+/** Authored tile shape and layer history crosses actual runtimes.
+ * Each captured edge retains the complete graph through Undo, Redo and restart.
+ */
+for(const pitch of [0,.4,-.6])test('tile geometry and layer history crosses three real mounts '+pitch,{timeout:120000},async()=>{
+  await withBrowser(async session=>{
+    const fixture=await session.browser.evaluate('('+async function(pitch){
+      const {createEditorState}=await import('/editor/js/editor-state.js');const {saveWorkspace,serializeScene}=await import('/editor/js/project.js');const {stringifyProjectData}=await import('/src/project-json.js');
+      const s=createEditorState();s.root.id='history-mount-root';const p=s.addNode('rect'),n=s.addNode('rect',{x:20,y:30},p);p.id='history-parent';n.id='history-body';
+      p.transform.rotation.y=.4;p.transform.scale.x=-2;p.transform.position.y=17;n.transform.position.y=-0;n.transform.scale.y=-0;
+      s.attachBehavior(n,{kind:'drift',vx:7,vy:3,vz:-11});s.setCameraConfig({enabled:true,followTarget:n.id,pitch,offsetY:5,offsetZ:2});
+      const tile=s.addNode('tilemap');tile.id='history-tiles';tile.transform.position={x:400,y:-0,z:-80};
+      if(!s.setTilemap(tile,{...tile.tilemap,tileWidth:16,tileHeight:16,columns:6,rows:4,layers:['Ground','Other'].map((name,index)=>({name,solid:false,solidTiles:[],cells:Array.from({length:24},(_,i)=>index===0&&i<3?0:-1)}))}))throw new Error('Tile history fixture was not admitted');
+      saveWorkspace('History mounts',s.root);return stringifyProjectData(serializeScene(s.root,'History mounts'));
+    }.toString()+')('+pitch+')');
+    await session.browser.send('Page.addScriptToEvaluateOnNewDocument',{source:'globalThis.acceptanceFrames=[];const platformFrame=requestAnimationFrame.bind(window);requestAnimationFrame=callback=>callback.name==="frame"?acceptanceFrames.push(callback):platformFrame(callback);cancelAnimationFrame=()=>{};'});
+    await session.browser.open(session.origin+'/editor/');assert.equal(await session.browser.evaluate(capture),fixture);
+    const traces=new Map();
+    const activate=async selector=>{
+      const point=await session.browser.evaluate('(()=>{const r=document.querySelector('+JSON.stringify(selector)+').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()');
+      await session.browser.send('Input.dispatchMouseEvent',{type:'mousePressed',...point,button:'left',buttons:1,clickCount:1});
+      await session.browser.send('Input.dispatchMouseEvent',{type:'mouseReleased',...point,button:'left',buttons:0,clickCount:1});
+    };
+    const edges=[fixture];
+    const expectedTiles=await session.browser.evaluate('('+async function(fixture){
+      const {stringifyProjectData}=await import('/src/project-json.js');const p=JSON.parse(fixture),map=p.world.children.find(n=>n.id==='history-tiles').tilemap;
+      for(const layer of map.layers)layer.cells=Array.from({length:16},(_,i)=>layer.cells[Math.floor(i/4)*6+i%4]);map.columns=4;
+      const resize=stringifyProjectData(p);[map.layers[0],map.layers[1]]=[map.layers[1],map.layers[0]];return [resize,stringifyProjectData(p)];
+    }.toString()+')('+JSON.stringify(fixture)+')');
+    await session.browser.evaluate("document.querySelector('[data-node-id=\"history-tiles\"] .tree-label').click();document.querySelector('#tab-tiles').click()");
+    await session.browser.evaluate('('+function(){const e=document.querySelector('[aria-label="Map columns"]');if(!e)throw new Error('Missing tile geometry control');e.value='4';e.dispatchEvent(new Event('change'));}.toString()+')()');edges.push(await session.browser.evaluate(capture));
+    assert.equal(edges[1],expectedTiles[0]);
+    await session.browser.evaluate('(()=>{const b=[...document.querySelectorAll("#dock-tiles button")].find(b=>b.textContent==="Layer up");if(!b)throw new Error("Missing tile layer control");b.click();})()');edges.push(await session.browser.evaluate(capture));assert.equal(edges[2],expectedTiles[1]);
+    assert.notEqual(edges[0],edges[1]);assert.notEqual(edges[1],edges[2]);
+    for(const [turn,index] of [2,1,0,1,2].entries()){
+      if(turn)await session.browser.evaluate('document.querySelector(' + JSON.stringify(turn<=2?'#workspace-undo':'#workspace-redo') + ').click()');
+      assert.equal(await session.browser.evaluate(capture),edges[index]);
+      const authored=await session.browser.evaluate(capture),history=await session.browser.evaluate('gkilnCreation.inspect().workspace');
+      await session.browser.evaluate('(async()=>{const {Node}=await import("/src/node.js");globalThis.historyOriginal=Node.prototype.addChild;Node.prototype.addChild=function(child){const value=historyOriginal.call(this,child);if(this.id==="history-mount-root")globalThis.historyPlayRoot=this;return value;};})()');
+      await activate('#play-toggle');
+      await session.browser.evaluate('new Promise(resolve=>setTimeout(resolve,100))');
+      await session.browser.evaluate('document.querySelector("#play-pause").click();document.querySelector("#play-pause").click()');
+      const result=await session.browser.evaluate('('+async function(authored,index){
+        const {Node}=await import('/src/node.js');const {deserializeScene,serializeScene}=await import('/editor/js/project.js');const {stringifyProjectData}=await import('/src/project-json.js');
+        const {stepPlay}=await import('/src/play-step.js');const {createKeyState}=await import('/src/key-state.js');const {packProject}=await import('/editor/js/sharing.js');
+        const project=JSON.parse(authored),actual=historyPlayRoot;Node.prototype.addChild=historyOriginal;
+        const expected=[];const reference=deserializeScene(project,name=>new Node(name));let keys=createKeyState();
+        for(let frame=0;frame<=120;frame++){
+          const callbacks=acceptanceFrames.splice(0);if(callbacks.length!==1)throw new Error('History main frame ownership: '+callbacks.length+' at '+frame);callbacks[0](frame*1000/60);
+          keys=stepPlay(reference,frame?1/60:0,{first:frame===0,keys,schedule:()=>{},camera:()=>{}});
+          expected.push(stringifyProjectData(serializeScene(reference,project.name)));
+          if(stringifyProjectData(serializeScene(actual,project.name))!==expected[frame])throw new Error('History main graph '+frame);
+        }
+        document.querySelector('#play-toggle').click();
+        const counts=[];
+        for(const mount of ['detached']){
+          let popup;let ready;
+          if(mount==='detached')ready=new Promise(resolve=>{const listener=e=>{if(e.source===popup&&e.origin===location.origin&&e.data?.type==='gkiln-play-ready'){removeEventListener('message',listener);resolve();}};addEventListener('message',listener);});
+          const hash=mount==='player'?await packProject(authored,{Compression:index%2?CompressionStream:null}):'';
+          popup=window.open(mount==='detached'?'/editor/play.html':'/player/#'+hash,'history-'+mount+'-'+index);
+          if(!popup)throw new Error('History popup unavailable');
+          try{
+            if(mount==='detached')await ready;else{for(let i=0;i<300&&!popup.gkilnPlayer?.inspect().name;i++)await new Promise(r=>setTimeout(r,10));if(!popup.gkilnPlayer?.inspect().name)throw new Error('History player admission');}
+            await popup.eval('('+async function(mount){
+              const {Node}=await import(mount==='detached'?'/src/node.js?b=2026-12-07':'/src/node.js');
+              const original=Node.prototype.addChild,request=requestAnimationFrame,cancel=cancelAnimationFrame;let world=null,serial=0;const queue=new Map();
+              Node.prototype.addChild=function(child){const value=original.call(this,child);if(this.id==='history-mount-root')world=this;return value;};
+              requestAnimationFrame=callback=>{const id=++serial;queue.set(id,callback);return id;};cancelAnimationFrame=id=>queue.delete(id);
+              globalThis.historyProbe={get world(){return world;},frame(now){const callbacks=[...queue.values()];queue.clear();for(const callback of callbacks)callback(now);},restore(){Node.prototype.addChild=original;requestAnimationFrame=request;cancelAnimationFrame=cancel;}};
+            }.toString()+')('+JSON.stringify(mount)+')');
+            if(mount==='detached')popup.postMessage({type:'gkiln-play-world',project},location.origin);else popup.document.querySelector('#start').click();
+            for(let i=0;i<300&&!popup.historyProbe.world;i++)await new Promise(r=>setTimeout(r,10));if(!popup.historyProbe.world)throw new Error('History world not captured');
+            for(let frame=0;frame<=120;frame++){
+              popup.historyProbe.frame(frame*1000/60);
+              if(stringifyProjectData(serializeScene(popup.historyProbe.world,project.name))!==expected[frame])throw new Error('History '+mount+' graph '+frame);
+            }
+            if(mount==='detached')popup.document.querySelector('#stop').click();else popup.document.querySelector('#return-start').click();
+            counts.push(121);
+          }finally{popup.historyProbe?.restore();popup.close();}
+        }
+        return {counts,expected,authored:stringifyProjectData(project)};
+      }.toString()+')('+JSON.stringify(authored)+','+index+')');
+      assert.deepEqual(result.counts,[121]);traces.set(index,result.expected);assert.equal(result.authored,authored);assert.equal(await session.browser.evaluate(capture),authored);assert.deepEqual(await session.browser.evaluate('gkilnCreation.inspect().workspace'),history);
+    }
+    await session.restart();assert.equal(await session.browser.evaluate(capture),edges[2]);
+    await session.browser.send('Page.addScriptToEvaluateOnNewDocument',{source:'globalThis.acceptanceFrames=[];const platformFrame=requestAnimationFrame.bind(window);requestAnimationFrame=callback=>callback.name==="frame"?acceptanceFrames.push(callback):platformFrame(callback);cancelAnimationFrame=()=>{};'});
+    // Standalone has its own document and native activation. Run the captured
+    // history edges only after the editor's complete Undo/Redo itinerary.
+    for(const [index,authored] of edges.entries()){
+      const hash=await session.browser.evaluate('(async()=>{const {packProject}=await import("/editor/js/sharing.js");return packProject('+JSON.stringify(authored)+',{Compression:'+ (index%2?'CompressionStream':'null')+'});})()');
+      // A changed hash is same-document navigation, not a fresh admission realm.
+      await session.browser.open('about:blank','true');
+      await session.browser.open(session.origin+'/player/#'+hash,'globalThis.gkilnPlayer');
+      assert.equal(await session.browser.evaluate('(async()=>{for(let i=0;i<300;i++){if(gkilnPlayer.inspect().name)return true;await new Promise(r=>setTimeout(r,20));}return false;})()'),true);
+      await activate('#start');
+      assert.equal(await session.browser.evaluate('(async()=>{for(let i=0;i<300;i++){if(gkilnPlayer.inspect().playing)return true;await new Promise(r=>setTimeout(r,20));}return false;})()'),true);
+      const actual=await session.browser.evaluate('(async()=>{const {stringifyProjectData}=await import("/src/project-json.js");const trace=[];for(let frame=0;frame<=120;frame++){const queue=acceptanceFrames.splice(0);if(queue.length!==1)throw new Error("History standalone frame ownership");queue[0](frame*1000/60);trace.push(stringifyProjectData(gkilnPlayer.inspect().project));}document.querySelector("#return-start").click();return trace;})()');
+      assert.deepEqual(actual,traces.get(index));
+    }
+    await session.browser.open(session.origin+'/editor/');assert.equal(await session.browser.evaluate(capture),edges[2]);
+  });
+});
+
+
