@@ -78,18 +78,19 @@ export function clearCameraTarget(root, id) {
 export function playCameraView(root, width, height) {
   const target = findCameraTarget(root, root.cameraTargetId);
   if (!target) return undefined;
-  // Map the target origin outward using the same local order as Canvas 2D.
-  let x = 0, y = 0;
-  function unwind(node) {
-    if (node !== target && !node.children.some(unwind)) return false;
-    const { position, rotation, scale } = node.transform;
-    const c = Math.cos(rotation.z), s = Math.sin(rotation.z);
-    [x, y] = [position.x + c * scale.x * x - s * scale.y * y,
-      position.y + s * scale.x * x + c * scale.y * y];
-    return true;
+  // The camera consumes the same canonical door as rendering and collision.
+  // Its result is projected pixels, not a second authored world chart.
+  function visit(node, parent) {
+    const world = composeWorldTransform(parent, node.transform);
+    if (node === target) return world;
+    for (const child of node.children) {
+      const found = visit(child, world);
+      if (found) return found;
+    }
+    return null;
   }
-  unwind(root);
-  return { zoom: 1, x: width / 2 - x, y: height / 2 - y };
+  const world = visit(root, null);
+  return { zoom: 1, x: width / 2 - world[4], y: height / 2 - world[5] };
 }
 
 /**
