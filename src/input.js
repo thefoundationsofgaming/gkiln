@@ -177,7 +177,15 @@ export function bindTouchInput(canvas,root,active) {
   for(const [name,type] of [['pointerdown','begin'],['pointermove','move'],['pointerup','end'],['pointercancel','cancel'],['lostpointercapture','cancel']]) {
     const fn=e=>{
       if(!active() || e.pointerType!=='touch')return;
-      e.preventDefault();const r=canvas.getBoundingClientRect();if(!r.width || !r.height)return;
+      e.preventDefault();const r=canvas.getBoundingClientRect();
+      if(![r.width,r.height].every(v=>Number.isFinite(v)&&v>0)) {
+        // Layout loss has no new inverse. Retire an owned pointer as cancelled
+        // at its last admitted screen sample, never strand it as held forever.
+        const previous=s?.pointers.get(e.pointerId);
+        if(previous && (type==='end' || type==='cancel'))
+          queueTouch(root,'cancel',e.pointerId,previous.screen,canvas.width,canvas.height);
+        return;
+      }
       queueTouch(root,type,e.pointerId,{x:(e.clientX-r.left)*canvas.width/r.width,y:(e.clientY-r.top)*canvas.height/r.height},canvas.width,canvas.height);
       if(type==='begin')try{canvas.setPointerCapture?.(e.pointerId);}catch{ /* Synthetic pointers have no native capture. */ }
     };
