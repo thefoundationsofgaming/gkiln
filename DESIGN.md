@@ -4711,3 +4711,18 @@ systems. No compatibility engine branch or authored lifecycle field is added.
 Immediate worldStart effects and queued first-step effects are separate acceptance
 conditions. Exact complete graphs across repeated history visits cover both; a
 frame-zero graph unchanged by a queued action is not proof it was initialized.
+
+
+## December 12, 2026: run thirty-two cancellation evidence boundary
+
+Paused input rejects new samples but still retires each already-owned pointer on
+end, cancellation or capture loss. Retirement uses the last admitted screen and
+target set. It neither samples a new inverse nor rewrites authored coordinates.
+The existing input reducer and browser binding remain the single implementation.
+
+A native cancellation command acknowledgement and an observed pointer retirement
+are different evidence. An isolated failure followed by an unchanged passing run
+does not identify a cause. Repetition retains the exact assertion, frozen fixture
+and arithmetic, with no retry-to-pass policy, tolerance or signed-zero normalization.
+The build report records observed repetitions separately from source inspection.
+No source repair is claimed without a demonstrated fault and acceptance proof.
