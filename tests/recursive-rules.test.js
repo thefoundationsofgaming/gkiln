@@ -1,3 +1,4 @@
+import { stringifyProjectData } from '../src/project-json.js';
 /**
  * Recursive rules language contracts through the real runtime and authoring API.
  * Every clock tick and event is explicit. No canvas, timer, network or dependency
@@ -556,4 +557,27 @@ test('spawned templates and descendants retain their own authored queue caps', (
   assert.equal(enqueueMove(born, segment()).accepted, true);
   assert.equal(enqueueMove(born, segment()).accepted, false);
   for (const accepted of [true, true, false]) assert.equal(enqueueMove(born.children[0], segment()).accepted, accepted);
+});
+
+test('presets detach signed native payloads through nested captured trees and project snapshots',()=>{
+ const root=new Node('World'),tree=new Node('Template'),child=new Node('Inherited');tree.addChild(child);
+ Object.assign(child.transform.position,{x:-0,y:-0,z:-0});Object.assign(child.transform.scale,{x:-0,y:1,z:-0});
+ child.behaviors={drift:{kind:'drift',vx:-0,vy:-0,vz:-0}};
+ child.rules=[{id:'nested',when:{kind:'worldStart'},then:{kind:'cameraSetOffset',x:-0,y:-0,z:-0}}];
+ const template=serializeScene(tree).world,preset={id:'signed',name:'Signed tree',actions:[{kind:'spawn',template}]};
+ const expected=structuredClone(preset),accepted=putSequencePreset(root,preset);
+ assert.deepEqual(accepted,expected);assert.deepEqual(listSequencePresets(root),[expected]);
+ accepted.actions[0].template.children[0].position.z=99;assert.deepEqual(listSequencePresets(root),[expected]);
+ const project=serializeScene(root),encoded=stringifyProjectData(project),restored=deserializeScene(encoded,make);
+ assert.deepEqual(listSequencePresets(restored),[expected]);assert.deepEqual(serializeScene(restored),project);
+});
+test('native height and floor preset actions use the ordinary shared rule path',()=>{
+ const s=createEditorState(),n=s.addNode('rect');s.attachBehavior(n,{kind:'physics'});s.createVariable('height',0);
+ const actions=[{kind:'setZPosition',value:7},{kind:'setZVelocity',value:9},{kind:'setGroundHeight',value:-0},
+ {kind:'copyZStateToVariable',nodeId:n.id,field:'groundHeight',variable:'height'},{kind:'clearGroundHeight'}];
+ assert.equal(s.putSequencePreset({id:'native',name:'Native height',actions}),true);
+ assert.equal(s.addRule(n,{id:'native-run',when:{kind:'worldStart'},then:{kind:'runPreset',presetId:'native'}}),true);
+ const world=deserializeScene(stringifyProjectData(serializeScene(s.root)),make);runRules(world,[],true);
+ assert.equal(world.children[0].transform.position.z,7);assert.equal(world.children[0].behaviors.drift.vz,9);
+ assert.ok(Object.is(getVariable(world,'height'),-0));assert.equal(world.children[0].behaviors.physics.groundHeight,undefined);
 });
