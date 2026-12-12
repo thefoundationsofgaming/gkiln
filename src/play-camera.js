@@ -180,11 +180,19 @@ const cameras = new WeakMap();
 export function runtimeCamera(root, width=960, height=600) {
   if (!cameras.has(root)) {
     const config=readCameraConfig(root);
-    cameras.set(root,{enabled:config.enabled,followTarget:config.followTarget,
+    cameras.set(root,{enabled:config.enabled,followTarget:config.followTarget,authoredFollowTarget:config.followTarget,
       position:{x:width/2,y:0,z:-height/2},zoom:config.zoom,offsetX:config.offsetX,offsetY:config.offsetY,offsetZ:config.offsetZ,pitch:config.pitch,
       seed:config.shake.seed,shake:null,shakeOffset:{x:0,y:0,z:-0},move:null,zoomMove:null});
   }
-  return cameras.get(root);
+  const s=cameras.get(root),config=readCameraConfig(root);
+  // Authored target edits invalidate the followed identity, not the native session.
+  // Runtime follow commands remain disposable until the authored identity changes.
+  if(s.authoredFollowTarget!==config.followTarget) {
+    s.authoredFollowTarget=config.followTarget;s.followTarget=config.followTarget;
+    s.enabled=config.enabled;s.move=null;
+    if(!config.followTarget) s.position={x:width/2,y:0,z:-height/2};
+  }
+  return s;
 }
 
 export const CAMERA_ACTIONS = Object.freeze(['cameraFollow','cameraStopFollowing','cameraZoomTo',
@@ -319,7 +327,8 @@ export function updateCamera(root, dt, width=960, height=600) {
  */
 export function runtimeCameraView(root,width,height) {
   const s=runtimeCamera(root,width,height);
-  if(!s.enabled) return {zoom:1,x:0,y:0};
+  // A disabled follow still permits disposable input zoom around the fixed center.
+  if(!s.enabled) return {zoom:s.zoom,x:width/2*(1-s.zoom),y:height/2*(1-s.zoom)};
   const x=s.position.x+s.shakeOffset.x;
   // The zero-pitch door retains its exact old add/sign order, even at zero.
   const y=s.pitch===0 ? -s.position.z+ -s.shakeOffset.z
