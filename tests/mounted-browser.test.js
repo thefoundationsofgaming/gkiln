@@ -1274,11 +1274,11 @@ test('Chromium main editor native multi-pointer pause replacement '+JSON.stringi
     assert.equal(begin.activeCount,2);for(const e of begin.events)assert.deepEqual(e.targets,['main-touch-body']);
     await session.browser.evaluate('document.querySelector("#play-pause").click()');
     if(layoutLost)await session.browser.evaluate('document.querySelector("#viewport").style.width="0px"');
-    await session.browser.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[points[1]]});
+    await session.browser.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[points[0]]});
     const paused=await session.browser.evaluate('(async()=>{const i=await import("/src/input.js");return i.sampleInput(mainTouchRoot);})()');
     assert.equal(paused.activeCount,1);assert.equal(paused.events.length,1);assert.equal(paused.events[0].cancelled,true);assert.deepEqual(paused.events[0].screen,begin.touches.find(t=>t.pointerId===paused.events[0].pointerId).screen);
     await session.browser.evaluate('document.querySelector("#viewport").style.width="";document.querySelector("#play-pause").click();acceptanceFrames.splice(0).forEach(f=>f(5000));');
-    await session.browser.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[points[1],{x:point.x+2,y:point.y+2,id:9}]});
+    await session.browser.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:point.x+2,y:point.y+2,id:9}]});
     const resumed=await session.browser.evaluate('(async()=>{const i=await import("/src/input.js");return i.sampleInput(mainTouchRoot);})()');assert.equal(resumed.activeCount,2);
     await session.browser.evaluate('globalThis.retiredMainTouch=mainTouchRoot;document.querySelector("#play-toggle").click()');
     await session.browser.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
