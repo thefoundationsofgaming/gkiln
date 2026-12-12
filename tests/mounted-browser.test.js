@@ -1054,3 +1054,45 @@ test('Chromium main editor native camera Play history '+pitch,{timeout:120000},a
     await session.browser.evaluate('document.querySelector("#workspace-redo").click()');assert.equal(await session.browser.evaluate(capture),authored);
   });
 });
+
+/** Actual standalone Start and Return/import retire every held input session.
+ * Native multi-touch uses the player's real surface and unchanged input module.
+ * A second Start owns a fresh world; old release events cannot leak into it.
+ */
+for(const pitch of [0,.4,-.6]) for(const retirement of ['return','invalid'])
+test('Chromium standalone native touch lifecycle '+JSON.stringify({pitch,retirement}),{timeout:120000},async()=>{
+  await withBrowser(async session=>{
+    const text=await session.browser.evaluate('('+async function(pitch){
+      const {createEditorState}=await import('/editor/js/editor-state.js');const {exportFile}=await import('/editor/js/project.js');
+      const state=createEditorState();state.root.id='player-touch-root';const node=state.addNode('rect');node.id='player-touch-body';node.transform.position={x:480,y:20,z:-300};
+      state.setCameraConfig({enabled:true,pitch,offsetY:-0,offsetZ:-0});return exportFile('Native player touch',state.root);
+    }.toString()+')('+pitch+')');
+    await session.browser.send('Page.addScriptToEvaluateOnNewDocument',{source:'globalThis.acceptanceFrames=[];requestAnimationFrame=callback=>acceptanceFrames.push(callback);cancelAnimationFrame=()=>{};'});
+    await session.browser.open(session.origin+'/player/','globalThis.gkilnPlayer');
+    await session.browser.evaluate('('+async function(text){
+      const {Node}=await import('/src/node.js');globalThis.playerAddChild=Node.prototype.addChild;
+      Node.prototype.addChild=function(child){const result=playerAddChild.call(this,child);if(this.id==='player-touch-root')globalThis.playerTouchRoot=this;return result;};
+      const transfer=new DataTransfer();transfer.items.add(new File([text],'touch.gkiln'));const field=document.querySelector('#game-file');field.files=transfer.files;field.dispatchEvent(new Event('change',{bubbles:true}));
+      for(let i=0;i<300&&!gkilnPlayer.inspect().name;i++)await new Promise(resolve=>setTimeout(resolve,20));
+      globalThis.playerTouchStyle={touchAction:document.querySelector('canvas').style.touchAction,userSelect:document.querySelector('canvas').style.userSelect};
+      document.querySelector('#start').click();for(let i=0;i<300&&!gkilnPlayer.inspect().playing;i++)await new Promise(resolve=>setTimeout(resolve,20));
+    }.toString()+')('+JSON.stringify(text)+')');
+    assert.equal(await session.browser.evaluate('gkilnPlayer.inspect().playing'),true);
+    const point=await session.browser.evaluate('(async()=>{const camera=await import("/src/play-camera.js");const c=document.querySelector("canvas"),v=camera.runtimeCameraView(playerTouchRoot,c.width,c.height),box=c.getBoundingClientRect();const y=Math.sin('+pitch+')*20-Math.cos('+pitch+')*(-300);return {x:box.left+(480*v.zoom+v.x)*box.width/c.width,y:box.top+(y*v.zoom+v.y)*box.height/c.height};})()');
+    await session.browser.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:2});
+    await session.browser.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...point,id:7},{x:point.x+1,y:point.y+1,id:8}]});
+    const begin=await session.browser.evaluate('(async()=>{const input=await import("/src/input.js");globalThis.retiredPlayerRoot=playerTouchRoot;return input.sampleInput(playerTouchRoot);})()');
+    assert.equal(begin.activeCount,2);for(const event of begin.events)assert.deepEqual(event.targets,['player-touch-body']);
+    await session.browser.evaluate('('+function(retirement){if(retirement==='return')document.querySelector('#return-start').click();else{const transfer=new DataTransfer();transfer.items.add(new File(['{}'],'bad.gkiln'));const field=document.querySelector('#game-file');field.files=transfer.files;field.dispatchEvent(new Event('change',{bubbles:true}));}}.toString()+')('+JSON.stringify(retirement)+')');
+    await session.browser.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    const end=await session.browser.evaluate('(async()=>{const input=await import("/src/input.js"),c=document.querySelector("canvas");return {input:input.readInput(retiredPlayerRoot),playing:gkilnPlayer.inspect().playing,style:{touchAction:c.style.touchAction,userSelect:c.style.userSelect},before:playerTouchStyle};})()');
+    assert.equal(end.playing,false);assert.equal(end.input.activeCount,0);assert.equal(end.input.steps,0);assert.deepEqual(end.input.events,[]);assert.deepEqual(end.style,end.before);
+    if(retirement==='return'){
+      await session.browser.evaluate('(async()=>{document.querySelector("#start").click();for(let i=0;i<300&&!gkilnPlayer.inspect().playing;i++)await new Promise(resolve=>setTimeout(resolve,20));})()');
+      const restarted=await session.browser.evaluate('(async()=>{const input=await import("/src/input.js");return {fresh:playerTouchRoot!==retiredPlayerRoot,input:input.sampleInput(playerTouchRoot)};})()');
+      assert.equal(restarted.fresh,true);assert.equal(restarted.input.activeCount,0);assert.deepEqual(restarted.input.events,[]);
+      await session.browser.evaluate('document.querySelector("#return-start").click()');
+    }else assert.equal(await session.browser.evaluate('document.querySelector("#start").disabled'),true);
+    await session.browser.evaluate('(async()=>{const {Node}=await import("/src/node.js");Node.prototype.addChild=playerAddChild;})()');
+  });
+});
