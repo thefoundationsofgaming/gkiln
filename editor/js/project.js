@@ -1,3 +1,4 @@
+import { stringifyProjectData } from '../../src/project-json.js';
 import { Z_ACTIONS, copyZAction } from '../../src/z-state-actions.js';
 import { INPUT_TRIGGERS, copyInputTrigger, copyTouchAction } from '../../src/input.js';
 import { SAVE_ACTIONS, copySaveAction } from '../../src/player-data.js';
@@ -357,7 +358,7 @@ export function deserializeScene(json, nodeFactory) {
 
 /** Produce the whole file before handing it to a download or storage. */
 export function exportFile(name, sceneRoot) {
-  return JSON.stringify(serializeScene(sceneRoot, name), null, 2) + '\n';
+  return stringifyProjectData(serializeScene(sceneRoot, name), 2) + '\n';
 }
 
 /** Replace one storage entry atomically; tests can inject a storage double. */
