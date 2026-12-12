@@ -198,3 +198,66 @@ export function toZUpTouchReadAction(value) {
   return value.space==='screen' ? {kind:value.kind,space:value.space,...pair}
     : {kind:value.kind,space:value.space,xVariable:pair.xVariable,zVariable:pair.yVariable,multipliers:{z:-1}};
 }
+
+/** Transport an admitted action recursively, retaining its complete envelope.
+ * Call only after old-schema validation. Targets, conditions and variable names
+ * are data, not coordinate names. This walker never expands preset references.
+ * @param {object} value Validated old action. @returns {object} Detached action.
+ */
+export function toZUpAuthoredAction(value) {
+  const out = structuredClone(value);
+  let leaf;
+  if (value.kind === 'sequence') {
+    out.actions = value.actions.map(toZUpAuthoredAction);
+  } else if (value.kind === 'spawn') {
+    out.template = toZUpAuthoredTree(value.template);
+    // Offset absence matters: omitted coordinates keep the birth anchor.
+    delete out.y; delete out.z;
+    if (value.z !== undefined) out.y = value.z;
+    if (value.y !== undefined) out.z = -value.y;
+    if (value.initialVelocity !== undefined) out.initialVelocity = toZUpVector(value.initialVelocity);
+  } else if (value.kind === 'push') {
+    const v = toZUpVector({x:value.vx,y:value.vy,z:value.vz ?? 0});
+    out.vx = v.x; out.vy = v.y; out.vz = v.z;
+  } else if (['moveBy','moveTo','rotateBy','rotateTo','scaleTo','scaleBy','cancelQueuedByLabel','dropThroughOneWay'].includes(value.kind)) {
+    leaf = toZUpMoveAction(value);
+    for (const key of ['x','y','dx','dy']) delete out[key];
+  } else if (value.kind === 'setServoTarget') leaf = toZUpServoAction(value);
+  else if (['playAnimation','stopAnimation','tween'].includes(value.kind)) leaf = toZUpAnimationAction(value);
+  else if (['cameraFollow','cameraStopFollowing','cameraZoomTo','cameraMoveTo','cameraShake','cameraSetOffset'].includes(value.kind)) leaf = toZUpCameraAction(value);
+  else if (value.kind === 'copyPositionToVariables' || value.kind === 'copyTouchToVariables') {
+    leaf = value.kind === 'copyPositionToVariables' ? toZUpPositionReadAction(value) : toZUpTouchReadAction(value);
+    delete out.yVariable;
+  }
+  // Typed copiers may narrow fields. The detached envelope retains queue and
+  // selector metadata while typed coordinates replace only their own slots.
+  return leaf ? {...out,...leaf} : out;
+}
+
+/** Conjugate every local transform in an admitted authored subtree once.
+ * Parent and child records both rotate, so the inherited product telescopes
+ * through the same basis. Never bake world poses or invert collapsed scales.
+ * Drawing pixels, tile cells, COM recipes and arbitrary scalar data stay put.
+ * This is not codec admission or whole-project migration acceptance.
+ * @param {object} value Validated old serialized node. @returns {object} Tree.
+ */
+export function toZUpAuthoredTree(value) {
+  const out = {...structuredClone(value),...toZUpTransform(value)};
+  if (value.behaviors !== undefined) out.behaviors = value.behaviors.map(toZUpBehavior);
+  if (value.rules !== undefined) out.rules = value.rules.map(rule => ({
+    ...structuredClone(rule),then:toZUpAuthoredAction(rule.then)
+  }));
+  if (value.jointRecipes !== undefined) out.jointRecipes = toZUpJoints(value.jointRecipes);
+  out.children = value.children.map(toZUpAuthoredTree);
+  return out;
+}
+
+/** Transport all admitted preset definitions, including unreferenced births.
+ * Catalog order, identity and reference identity are invariant. No expansion
+ * means a shared definition is transported exactly once, not once per caller.
+ * @param {object[]} value Validated old catalog. @returns {object[]} Catalog.
+ */
+export function toZUpAuthoredPresets(value) {
+  return value.map(preset => ({...structuredClone(preset),
+    actions:preset.actions.map(toZUpAuthoredAction)}));
+}
