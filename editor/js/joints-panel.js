@@ -196,15 +196,21 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
     if(!active())return;
     drawServoTarget(ctx,state.selection,view,state.root);
     const j=state.root.joints?.[selected], p=j&&jointPoints(state.root,j);if(!p)return;
-    const point=p=>({x:view.x+p.x*view.zoom,y:view.y+p.y*view.zoom});
-    const a=point(p.a),b=point(p.b);
+    // The solver exposes its frozen X/-Z arithmetic; only the overlay adds
+    // inherited native depth. Constraint data and planar support stay untouched.
+    const point=(p,e=j.a)=>jointOverlayPoint(state.root,e,p,view);
+    const a=point(p.a,j.a),b=point(p.b,j.b),tilt=Math.cos(view.pitch ?? 0);
     ctx.save();ctx.strokeStyle='#83f6ef';ctx.fillStyle='#ffe0a6';ctx.lineWidth=2;
     if(j.kind==='HINGE' && (j.minAngle!==undefined || j.maxAngle!==undefined)) {
       const angles=hingeAngles(state.root,j);
       if(angles) {
         // The house cyan anchor becomes a translucent allowed-turn wedge.
         const start=angles.base+(j.minAngle??-Math.PI),end=angles.base+(j.maxAngle??Math.PI);
-        ctx.beginPath();ctx.moveTo(a.x,a.y);ctx.arc(a.x,a.y,38,start,end);ctx.closePath();
+        ctx.beginPath();ctx.moveTo(a.x,a.y);
+        if((view.pitch ?? 0)===0)ctx.arc(a.x,a.y,38,start,end);
+        else ctx.ellipse(a.x,a.y,38,38*Math.abs(tilt),0,
+          tilt<0?-start:start,tilt<0?-end:end,tilt<0);
+        ctx.closePath();
         ctx.fillStyle='rgba(131,246,239,0.16)';ctx.fill();ctx.stroke();
         ctx.fillStyle='#ffe0a6';
       }
@@ -214,8 +220,9 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
       const angles=hingeAngles(state.root,j);
       if(angles) {
         const ray=angles.base+angles.angle,sign=Math.sign(j.motorSpeed);
-        const x=a.x+48*Math.cos(ray),y=a.y+48*Math.sin(ray);
-        const tx=-Math.sin(ray)*sign,ty=Math.cos(ray)*sign;
+        const x=a.x+48*Math.cos(ray),y=a.y+48*Math.sin(ray)*tilt;
+        const size=(view.pitch ?? 0)===0?1:Math.hypot(Math.sin(ray),Math.cos(ray)*tilt)||1;
+        const tx=-Math.sin(ray)*sign/size,ty=Math.cos(ray)*tilt*sign/size;
         ctx.beginPath();ctx.moveTo(x-10*tx,y-10*ty);ctx.lineTo(x+10*tx,y+10*ty);
         ctx.lineTo(x+4*tx+4*ty,y+4*ty-4*tx);ctx.moveTo(x+10*tx,y+10*ty);
         ctx.lineTo(x+4*tx-4*ty,y+4*ty+4*tx);ctx.strokeStyle='#ffd170';ctx.stroke();
@@ -224,21 +231,26 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
     if(j.kind==='SLIDER') {
       const axis=jointAxis(state.root,j);
       if(axis) {
+        const length=Math.hypot(axis.x,axis.y*tilt);
+        // A collapsed projected rail has no display tangent, but its endpoints
+        // and constraint remain valid. Zero-pitch vectors keep their exact bits.
+        const dx=(view.pitch ?? 0)===0?axis.x:length?axis.x/length:0;
+        const dy=(view.pitch ?? 0)===0?axis.y:length?axis.y*tilt/length:0;
         const at=t=>point({x:p.a.x+axis.x*t,y:p.a.y+axis.y*t});
         const lo=at(j.minTravel??-100),hi=at(j.maxTravel??100);
         ctx.beginPath();ctx.moveTo(lo.x,lo.y);ctx.lineTo(hi.x,hi.y);ctx.stroke();
         // Display-only signed drive arrow, like the hinge tangent arrow.
         if(j.motorEnabled===true && j.motorSpeed) {
-          const sign=Math.sign(j.motorSpeed),tx=axis.x*sign,ty=axis.y*sign;
-          const x=b.x-axis.y*15,y=b.y+axis.x*15;
+          const sign=Math.sign(j.motorSpeed),tx=dx*sign,ty=dy*sign;
+          const x=b.x-dy*15,y=b.y+dx*15;
           ctx.beginPath();ctx.moveTo(x-10*tx,y-10*ty);ctx.lineTo(x+10*tx,y+10*ty);
           ctx.lineTo(x+4*tx+4*ty,y+4*ty-4*tx);ctx.moveTo(x+10*tx,y+10*ty);
           ctx.lineTo(x+4*tx-4*ty,y+4*ty+4*tx);ctx.strokeStyle='#ffd170';ctx.stroke();
         }
         // Stop ticks are world-distance endpoints, not local-scale distances.
         for(const limit of [j.minTravel,j.maxTravel])if(limit!==undefined) {
-          const q=at(limit);ctx.beginPath();ctx.moveTo(q.x-axis.y*7,q.y+axis.x*7);
-          ctx.lineTo(q.x+axis.y*7,q.y-axis.x*7);ctx.stroke();
+          const q=at(limit);ctx.beginPath();ctx.moveTo(q.x-dy*7,q.y+dx*7);
+          ctx.lineTo(q.x+dy*7,q.y-dx*7);ctx.stroke();
         }
       }
     }
@@ -286,4 +298,31 @@ export function drawServoTarget(ctx,node,view,root=node) {
   ctx.beginPath(); ctx.arc(x,y,9,0,Math.PI*2); ctx.fill(); ctx.stroke();
   ctx.beginPath(); ctx.moveTo(x-15,y); ctx.lineTo(x+15,y);
   ctx.moveTo(x,y-15); ctx.lineTo(x,y+15); ctx.stroke(); ctx.restore();
+}
+
+/**
+ * Project one solver point on its endpoint's inherited native depth plane.
+ * Solver XY is the canonical X/-Z door, not native XYZ. Keeping that arithmetic
+ * at zero pitch preserves bit identity and never changes authored attachments.
+ * @param {object} root Scene root. @param {object} endpoint Joint attachment.
+ * @param {{x:number,y:number}} point Frozen solver point. @param {object} view Camera.
+ * @returns {{x:number,y:number}} Overlay backing-pixel coordinates.
+ */
+export function jointOverlayPoint(root,endpoint,point,view) {
+  const pitch=view.pitch ?? 0;
+  let depth=endpoint.y ?? 0;
+  if(pitch!==0 && endpoint.nodeId) {
+    function visit(node,parent) {
+      const m=composeWorldTransform(parent,node.transform);
+      if(node.id===endpoint.nodeId) {
+        const a=m.affine;
+        depth=a[7]+a[4]*endpoint.x+a[5]*(endpoint.y ?? 0)+a[6]*(endpoint.z ?? 0);
+        return true;
+      }
+      return node.children.some(child=>visit(child,m));
+    }
+    visit(root,[1,0,0,1,0,0]);
+  }
+  const y=pitch===0?point.y:Math.sin(pitch)*depth+Math.cos(pitch)*point.y;
+  return {x:view.x+point.x*view.zoom,y:view.y+y*view.zoom};
 }
