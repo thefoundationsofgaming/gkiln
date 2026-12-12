@@ -10,7 +10,6 @@ import { stringifyProjectData } from './project-json.js';
 
 export const MIN_PLAY_ZOOM = 0.25;
 export const MAX_PLAY_ZOOM = 4;
-const sessions = new WeakMap();
 
 /** @param {number} value Finite zoom. @returns {number} Bounded multiplier. */
 export function clampPlayZoom(value) {
@@ -75,10 +74,8 @@ export function advanceCamera(position, target, seconds, smoothing) {
  * @param {object} root Disposable play scene. @returns {object} Session state.
  */
 export function playCameraSession(root) {
-  if (root.camera) return runtimeCamera(root);
-  if (!sessions.has(root)) sessions.set(root, { position: { x: 0, y: 0 },
-    zoom: readPlaySettings(root).defaultPlayZoom });
-  return sessions.get(root);
+  // Input, actions and renderer share one native XYZ camera for every world.
+  return runtimeCamera(root);
 }
 
 /** Set temporary player zoom through the same path used by wheel and keys.
