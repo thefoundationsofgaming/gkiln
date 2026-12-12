@@ -22,7 +22,7 @@ import { INPUT_TRIGGERS, copyInputTrigger, copyTouchAction, startInput, sampleIn
 function fixture() {
   const state=createEditorState(),root=state.root,node=state.addNode('rect');
   root.id='input-project';node.id='actor';node.shape={kind:'rect',w:40,h:20,color:'#ffffff'};
-  node.transform.position.x=100;node.transform.position.y=80;
+  node.transform.position.x=100;node.transform.position.z=-80;
   for(const name of ['count','x','y'])createVariable(root,name,0);
   runRules(root,[],true);
   let pads=[],polls=0;
@@ -100,8 +100,8 @@ test('screen-level begin and end retain a quick pair between steps, no duplicate
   assert.throws(()=>copyInputTrigger({kind:'tap'}));tick(f);assert.equal(getVariable(f.root,'count'),2);
 });
 test('hit testing includes full ancestor rotation nonuniform scale and mirrored nodes',()=>{
-  const f=fixture();f.root.transform.position.x=10;f.root.transform.position.y=20;f.root.transform.rotation.z=Math.PI/2;
-  f.root.transform.scale.x=2;f.root.transform.scale.y=3;f.node.transform.rotation.z=Math.PI/4;f.node.transform.scale.x=-2;
+  const f=fixture();f.root.transform.position.x=10;f.root.transform.position.z=-20;f.root.transform.rotation.y=Math.PI/2;
+  f.root.transform.scale.x=2;f.root.transform.scale.z=3;f.node.transform.rotation.y=Math.PI/4;f.node.transform.scale.x=-2;
   const point={x:10-3*80,y:20+2*100};assert.ok(hitTouchNodes(f.root,point).includes('actor'));
   assert.ok(!hitTouchNodes(f.root,{x:point.x+300,y:point.y+300}).includes('actor'));
   f.node.transform.scale.x=0;assert.ok(!hitTouchNodes(f.root,point).includes('actor'));
