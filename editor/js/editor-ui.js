@@ -17,7 +17,7 @@ import { TARGETED_ACTIONS } from '../../src/systems/action-targets.js';
 import { interpolateText, listVariables } from '../../src/variables.js';
 import { listSounds } from '../../src/sounds.js';
 import { TOUCH_SPAWN_COOLDOWN } from '../../src/systems/rules.js';
-import { groupCenter, hitTest, marqueeNodes, parentDelta, transformGroup, screenToWorld, worldToScreen, zoomAt, worldToLattice, latticeToWorld } from './workspace-tools.js';
+import { groupCenter, hitTest, marqueeNodes, parentDelta, transformGroup, screenToWorld, worldToScreen, zoomAt, worldEntries, worldToLattice, latticeToWorld } from './workspace-tools.js';
 import { assignAsset, importAsset, listAssets, removeAsset, renameAsset, replaceAsset, listAssetVersions, restoreAssetVersion } from '../../src/assets.js';
 
 /**
@@ -286,6 +286,17 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     const local=parentDelta({a,b,c,d},p.x-e,p.y-f);
     return local && [local.x,local.y].every(Number.isFinite) ? local : null;
   }
+  /** Read a gesture ray on one explicit native depth plane.
+   * Rotation and uniform scale operate in authored X/Z, not a camera ellipse.
+   * @param {object} event Pointer event. @param {number} depth Native world Y.
+   * @returns {object|null} Canonical X/-Z or an unrepresentable ray.
+   */
+  function gesturePoint(event,depth) {
+    const p=point(event),pitch=view.pitch ?? 0;
+    if(pitch===0)return p;
+    const y=(p.y-Math.sin(pitch)*depth)/Math.cos(pitch);
+    return Number.isFinite(y)?{x:p.x,y}:null;
+  }
   /** Compose exactly the same local matrices as the canvas renderer. */
   function entries() {
     const pitch=view.pitch ?? 0;
@@ -308,7 +319,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         const ctx = canvas.getContext('2d'), shape = row.node.shape;
         bounds = textPickBounds(ctx,shape,state.root,view.zoom);
       }
-      return { ...row, parent, matrix:projected, bounds };
+      return { ...row, parent, matrix:projected, bounds, depth:worldTransformAffine(world)[7] };
     });
     // The visibility mask is editor presentation only, never scene data.
     return assetHooks.visible ? rows.filter(row => assetHooks.visible(row.node)) : rows;
@@ -2076,16 +2087,21 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     refresh();
     const chosen = new Set(state.selectionNodes);
     const roots = new Set(state.selectedRoots().map(entry => entry.node));
-    const rows = entries();
-    const pivot = chosen.size === 1 ? { x: row.matrix.e, y: row.matrix.f }
+    // Picking remains projected. Rotation/scale poses and rays use canonical
+    // world geometry so camera pitch never changes authored rotation or scale.
+    const rows = tool==='move'?entries():worldEntries(state.root);
+    const anchor=rows.find(entry=>entry.node===row.node),depth=row.depth;
+    const start=tool==='move'?p:gesturePoint(e,depth);
+    if(!start)return;
+    const pivot = chosen.size === 1 ? { x: anchor.matrix.e, y: anchor.matrix.f }
       : groupCenter(rows.filter(entry => chosen.has(entry.node)));
     const poses = rows.filter(entry => roots.has(entry.node)).map(entry => ({ ...entry,
       rotation: entry.node.transform.rotation.y, scale: { ...entry.node.transform.scale } }));
-    const radius = Math.hypot(p.x - pivot.x, p.y - pivot.y);
+    const radius = Math.hypot(start.x - pivot.x, start.y - pivot.y);
     if (tool !== 'move' && radius < 1e-6) return;
     canvas.setPointerCapture(e.pointerId);
     assetHooks.beginGesture?.();
-    drag = { id: e.pointerId, poses, pivot, start: p, radius };
+    drag = { id: e.pointerId, poses, pivot, start, radius, depth };
   });
   /** True only inside the viewport, even while it holds pointer capture. */
   const inside = p => p.x >= 0 && p.y >= 0 && p.x < canvas.width && p.y < canvas.height;
@@ -2122,8 +2138,9 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       refresh();
       return;
     }
-    const { poses, pivot, start, radius } = drag;
-    const p = point(e);
+    const { poses, pivot, start, radius, depth } = drag;
+    const p = gesturePoint(e,depth);
+    if(!p)return;
     const change = tool === 'rotate' ? { angle: Math.atan2(p.y - pivot.y, p.x - pivot.x)
         - Math.atan2(start.y - pivot.y, start.x - pivot.x) }
         : { factor: Math.max(.01, Math.hypot(p.x - pivot.x, p.y - pivot.y) / radius) };
