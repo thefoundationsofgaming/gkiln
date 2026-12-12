@@ -88,8 +88,8 @@ export function createEditorState() {
     return nodes.length && nodes.every(Boolean) ? nodes : [];
   }
   function inspectorProperty(node, key) {
-    if (key === 'rotation') return node.transform.rotation.z * 180 / Math.PI;
-    if (key === 'scaleX' || key === 'scaleY') return node.transform.scale[key === 'scaleX' ? 'x' : 'y'];
+    if (key === 'rotation') return node.transform.rotation.y * 180 / Math.PI;
+    if (key === 'scaleX' || key === 'scaleY') return node.transform.scale[key === 'scaleX' ? 'x' : 'z'];
     if (['w', 'h', 'r', 'color'].includes(key)) return node.shape?.[key];
   }
   return {
@@ -318,10 +318,10 @@ export function createEditorState() {
         // Inspect the stored angle to avoid a false history step from degree rounding.
         if (key === 'rotation') {
           const radians = value * (Math.PI / 180);
-          if (node.transform.rotation.z === radians) continue;
-          node.transform.rotation.z = radians;
+          if (node.transform.rotation.y === radians) continue;
+          node.transform.rotation.y = radians;
         } else if (inspectorProperty(node, key) === value) continue;
-        else if (key === 'scaleX' || key === 'scaleY') node.transform.scale[key === 'scaleX' ? 'x' : 'y'] = value;
+        else if (key === 'scaleX' || key === 'scaleY') node.transform.scale[key === 'scaleX' ? 'x' : 'z'] = value;
         else node.shape[key] = value;
         changed = true;
       }
@@ -580,11 +580,11 @@ export function createEditorState() {
     rotateNode(node, degrees, gesture = false) {
       if (!contains(node) || !Number.isFinite(degrees)) return false;
       // The inspector uses degrees, but the engine and project use radians.
-      node.transform.rotation.z = (gesture ? snapRotation(root, degrees) : degrees) * (Math.PI / 180);
+      node.transform.rotation.y = (gesture ? snapRotation(root, degrees) : degrees) * (Math.PI / 180);
       return true;
     },
     /**
-     * Set local XY size multipliers without changing the shape or scale Z.
+     * Set projected XZ size multipliers without changing native depth scale.
      * @param {Node} node Attached scene node.
      * @param {number} sx Signed horizontal multiplier.
      * @param {number} sy Signed vertical multiplier.
@@ -592,7 +592,7 @@ export function createEditorState() {
      */
     scaleNode(node, sx, sy) {
       if (!contains(node) || ![sx, sy].every(Number.isFinite)) return false;
-      Object.assign(node.transform.scale, { x: sx, y: sy });
+      Object.assign(node.transform.scale, { x: sx, z: sy });
       return true;
     },
     /** Update a size or color field that belongs to this shape. */
