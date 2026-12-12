@@ -1344,3 +1344,37 @@ deployment. Live proof waits for a valid deployment or a separately approved
 merge, never main as a substitute. No canvas visual or physical phone/gamepad
 verification is claimed. This is unfinished work within run capacity, not a
 GitHub permission blocker. Continue on z-core-cutover and do not merge.
+
+## December 12, 2026: run fifteen remaining gates
+
+The original eight acceptance failures are repaired. Continue from the native
+editor and exact persistence checkpoint, not from the former XY writeback.
+Position-variable optional Z is wired through runtime and mounted controls;
+partial XZ selection and old authored mapping are not yet complete. The DESIGN
+entry of this date records the source surfaces and deliberate boundaries.
+
+Before any schema change, finish the renderer/picking and camera world XYZ,
+pitch, bounds, offsets, shake and inverse inventory; touch/position bridges;
+remaining editor manipulation and authored leaves; typed position variables;
+persistence, history, saves, exports and links; and full inherited conjugation.
+Focused green tests do not certify these whole surfaces. Preserve bit identity,
+all ten cutover contracts, frozen arithmetic, canonical door and schema 17 proof.
+
+Then wire one automatic schema 17-and-older chain to 18 in project.js with honest
+unknown-schema rejection, whole inventory goldens and identical zero-pitch
+traces. Existing projects receive no floor. Only new projects default to ordinary
+removable authored-color ground at Z=0. No compatibility engine branch. Existing
+planar body support carries through; no new volumetric stacking solver is added.
+
+The mounted migrated proof remains unopened. Workflow directory still contains
+only ci.yml for tests, without branch deployment. It waits for the separate
+merge decision if no valid branch deployment exists. Do not touch main. Retain
+the supplied third-run page-realm recipe and durable pretest snapshot before
+opening the standing workspace. Restore exact original bytes after proof and
+verify reload/restart length and SHA256. Canvas appearance and physical phone
+or gamepad acceptance are not established by state-only browser tests.
+
+All run fifteen edits are on z-core-cutover with full immutable file readback.
+Append-only canon prefixes remain intact. Branch Actions are the test proof;
+no shell or local Node was used. Unfinished full inventory, migration and live
+proof are capacity boundaries, not a source-access or permission failure.
