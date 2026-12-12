@@ -1,3 +1,4 @@
+import { stringifyProjectData } from '../project-json.js';
 import { copySleep, beginSleepFrame, isSleeping, countSleepWork, wakeBody } from '../sleep.js';
 import { rotateAboutMassCenter, angularPivot, usesMassCenter } from '../mass-properties.js';
 import { applyJointForces, solveDistanceJoints } from '../joints.js';
@@ -628,7 +629,7 @@ export function startMove(node, definition, owner = node) {
 /** Keep only the most recent rejection per channel, never an unbounded log. */
 function recordQueueRejection(node, channel, action, reason) {
   const entries = queueRejections.get(node) ?? {};
-  entries[channel] = { action: JSON.parse(JSON.stringify(action)), reason };
+  entries[channel] = { action: JSON.parse(stringifyProjectData(action)), reason };
   queueRejections.set(node, entries);
 }
 
@@ -642,9 +643,9 @@ function recordQueueRejection(node, channel, action, reason) {
  */
 export function readQueueState(node) {
   const channels = glides.get(node) ?? {};
-  const describe = action => action ? JSON.parse(JSON.stringify(action)) : null;
+  const describe = action => action ? JSON.parse(stringifyProjectData(action)) : null;
   return { nodeId: node?.id ?? null, limit: node?.queueDepthLimit ?? null,
-    rejections: JSON.parse(JSON.stringify(queueRejections.get(node) ?? {})),
+    rejections: JSON.parse(stringifyProjectData(queueRejections.get(node) ?? {})),
     channels: Object.fromEntries(['position', 'rotation', 'scale'].map(channel => {
       const running = channels[channel];
       return [channel, { running: running ? { segmentId: running.segmentId, action: describe(running.action),
