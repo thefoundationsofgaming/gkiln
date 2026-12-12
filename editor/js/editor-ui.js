@@ -1,3 +1,4 @@
+import { composeWorldTransform, projectWorldTransform, worldTransformAffine } from '../../src/transform.js';
 import { Z_ACTIONS, Z_READ_FIELDS, copyZAction } from '../../src/z-state-actions.js';
 import { GAMEPAD_BUTTONS, GAMEPAD_AXES } from '../../src/input.js';
 import { SAVE_ACTIONS, copySaveAction } from '../../src/player-data.js';
@@ -275,22 +276,27 @@ export function createEditorUI(doc, state, assetHooks = {}) {
   const point = e => screenToWorld(view, screen(e));
   /** Compose exactly the same local matrices as the canvas renderer. */
   function entries() {
-    function local(parent, node) {
-      const { position, rotation, scale } = node.transform;
-      // Picking is a projected consumer; native Y remains independent depth.
-      return parent.translate(position.x, -position.z).rotate(rotation.y * 180 / Math.PI).scale(scale.x, scale.z);
-    }
-    const matrices = new Map([[state.root, local(new DOMMatrix(), state.root)]]);
+    const pitch=view.pitch ?? 0;
+    const matrix=(world,depth) => {
+      const values=projectWorldTransform(world,pitch),result=new DOMMatrix();
+      ['a','b','c','d','e','f'].forEach((key,i)=>{result[key]=values[i];});
+      // A child's independent depth shifts its parent's drawing plane. Gesture
+      // inversion must hold that depth fixed, not drag the child onto Y=0.
+      if(pitch!==0 && depth!==undefined) result.f=Math.sin(pitch)*depth-Math.cos(pitch)*worldTransformAffine(world)[11];
+      return result;
+    };
+    const worlds = new Map([[state.root, composeWorldTransform([1,0,0,1,0,0],state.root.transform)]]);
     const rows = state.listNodes().map(row => {
-      const parent = matrices.get(row.parent);
-      const matrix = local(parent, row.node);
-      matrices.set(row.node, matrix);
+      const parentWorld=worlds.get(row.parent),world=composeWorldTransform(parentWorld,row.node.transform);
+      worlds.set(row.node,world);
+      const parent=matrix(parentWorld,worldTransformAffine(world)[7]);
+      const projected=matrix(world);
       let bounds;
       if (row.node.shape?.kind === 'text') {
         const ctx = canvas.getContext('2d'), shape = row.node.shape;
         bounds = textPickBounds(ctx,shape,state.root,view.zoom);
       }
-      return { ...row, parent, matrix, bounds };
+      return { ...row, parent, matrix:projected, bounds };
     });
     // The visibility mask is editor presentation only, never scene data.
     return assetHooks.visible ? rows.filter(row => assetHooks.visible(row.node)) : rows;
