@@ -2112,6 +2112,17 @@ export function createEditorUI(doc, state, assetHooks = {}) {
   });
   /** True only inside the viewport, even while it holds pointer capture. */
   const inside = p => p.x >= 0 && p.y >= 0 && p.x < canvas.width && p.y < canvas.height;
+  /** Reject an unrepresentable group as one edit, with one message per gesture.
+   * The shared code door prepares all roots before mutating any selected body.
+   */
+  function applyGroupSample(poses,pivot,change) {
+    const accepted=transformGroup(state,poses,pivot,change);
+    if(!accepted && !drag.rejected) {
+      drag.rejected=true;
+      assetHooks.error?.('Cannot transform a selection through a collapsed or nonfinite plane.');
+    }
+    return accepted;
+  }
   /** Apply a Move sample from the original pose, never from accumulated deltas. */
   function moveSample(e) {
     const p = point(e);
@@ -2121,7 +2132,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     // same placement resolver, inside the already-open workspace transaction.
     // Its candidate points are canonical local X/-Z, so target matrices must
     // stay canonical too. Projected matrices belong only to gesture inversion.
-    transformGroup(state, poses, pivot, { dx: delta.x, dy: delta.y,
+    applyGroupSample(poses, pivot, { dx: delta.x, dy: delta.y,
       placement: { suppressed: !!e.ctrlKey, entries: worldEntries(state.root), excludedRoots: poses.map(pose => pose.node) } });
   }
   doc.addEventListener('pointermove', e => {
@@ -2154,7 +2165,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         - Math.atan2(start.y - pivot.y, start.x - pivot.x) }
         : { factor: Math.max(.01, Math.hypot(p.x - pivot.x, p.y - pivot.y) / radius) };
     // Exact inspector angles never pass this gestural flag.
-    transformGroup(state, poses, pivot, { ...change, rotationGesture: tool === 'rotate' });
+    applyGroupSample(poses, pivot, { ...change, rotationGesture: tool === 'rotate' });
     refresh();
   });
   doc.addEventListener('pointerup', e => {
