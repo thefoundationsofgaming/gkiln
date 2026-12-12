@@ -284,3 +284,104 @@ export function copyAnimationAction(action) {
   if (!ANIMATION_PROPERTIES.includes(property) || !animationValueOK(property,value) || !animationFinite(duration) || duration < 0 || !Object.hasOwn(EASINGS,easing)) throw new TypeError('Invalid tween.');
   return {kind,property,value,duration,easing};
 }
+
+/** Frozen camera admission. World XY is accepted only before basis transport.
+ * Screen shake, zoom and elapsed-time scalars are positionless and stay unchanged.
+ */
+const MIN_PLAY_ZOOM = 0.25;
+const MAX_PLAY_ZOOM = 4;
+/** @param {number} value Finite zoom. @returns {number} Bounded multiplier. */
+export function clampPlayZoom(value) {
+  if (!Number.isFinite(value)) throw new Error('Play zoom must be finite.');
+  return Math.max(MIN_PLAY_ZOOM, Math.min(MAX_PLAY_ZOOM, value));
+}
+
+/** Read detached project defaults, including projects predating play settings.
+ * @param {object} root Project or scene. @returns {object} Normalized settings.
+ */
+export function readPlaySettings(root) {
+  const { cameraSmoothing = 0, defaultPlayZoom = 1 } = root.playSettings ?? {};
+  if (!Number.isFinite(cameraSmoothing) || cameraSmoothing < 0) {
+    throw new Error('Camera catch-up must be a nonnegative number of seconds.');
+  }
+  return { cameraSmoothing, defaultPlayZoom: clampPlayZoom(defaultPlayZoom) };
+}
+
+/**
+ * First-class authored camera contract. Coordinates and bounds are world-space
+ * center coordinates, not viewport edges. Per-axis composed transforms locate
+ * targets; camera zoom never participates in physics or node transforms.
+ * Runtime integration belongs after rules, once per fixed simulation step.
+ * @param {object} root Scene or project envelope. @returns {object} Detached config.
+ */
+export function readCameraConfig(root) {
+  const legacy = readPlaySettings(root);
+  const source = root.camera ?? { enabled: !!root.cameraTargetId || legacy.defaultPlayZoom !== 1,
+    followTarget: root.cameraTargetId ?? null, smoothingX: legacy.cameraSmoothing,
+    smoothingY: legacy.cameraSmoothing, zoom: legacy.defaultPlayZoom };
+  if (!source || typeof source !== 'object' || Array.isArray(source)) throw new TypeError('Invalid camera configuration.');
+  const c = { enabled: false, followTarget: null, smoothingX: 0, smoothingY: 0,
+    offsetX: 0, offsetY: 0, zoom: 1, bounds: null,
+    shake: { strength: 8, duration: 0.3, seed: 1 }, ...source };
+  if (typeof c.enabled !== 'boolean' || !(c.followTarget === null
+      || typeof c.followTarget === 'string' && c.followTarget.length > 0)) throw new TypeError('Invalid camera target.');
+  for (const key of ['smoothingX','smoothingY','offsetX','offsetY','zoom']) {
+    if (!Number.isFinite(c[key]) || (['smoothingX','smoothingY'].includes(key) && c[key] < 0)) throw new TypeError('Invalid camera '+key); 
+  }
+  if (c.zoom < MIN_PLAY_ZOOM || c.zoom > MAX_PLAY_ZOOM) throw new RangeError('Camera zoom must be between 0.25 and 4.');
+  let bounds = null;
+  if (c.bounds !== null) {
+    if (!c.bounds || typeof c.bounds !== 'object' || Array.isArray(c.bounds)) throw new TypeError('Invalid camera bounds.');
+    bounds = {};
+    for (const k of ['minX','maxX','minY','maxY']) if (c.bounds[k] !== undefined) {
+      if (!Number.isFinite(c.bounds[k])) throw new TypeError('Invalid camera bound.');
+      bounds[k] = c.bounds[k];
+    }
+    if (bounds.minX > bounds.maxX || bounds.minY > bounds.maxY) throw new RangeError('Camera bounds must be ordered.');
+  }
+  const shake = { strength: 8, duration: 0.3, seed: 1, ...c.shake };
+  if (!c.shake || typeof c.shake !== 'object' || Array.isArray(c.shake) || !Number.isFinite(shake.strength) || shake.strength < 0
+      || !Number.isFinite(shake.duration) || shake.duration < 0 || !Number.isInteger(shake.seed)
+      || shake.seed < 0 || shake.seed > 4294967295) throw new TypeError('Invalid camera shake settings.');
+  return { enabled:c.enabled, followTarget:c.followTarget, smoothingX:c.smoothingX, smoothingY:c.smoothingY,
+    offsetX:c.offsetX, offsetY:c.offsetY, zoom:c.zoom, bounds, shake };
+}
+
+export const CAMERA_ACTIONS = Object.freeze(['cameraFollow','cameraStopFollowing','cameraZoomTo',
+  'cameraMoveTo','cameraShake','cameraSetOffset']);
+export const CAMERA_EASINGS = Object.freeze(['linear','easeIn','easeOut','easeInOut']);
+/** Validate and detach a rule action before accepting an editor/code write.
+ * @param {object} action Camera leaf. @returns {object} Serializable leaf.
+ */
+export function copyCameraAction(action) {
+  if (!action || !CAMERA_ACTIONS.includes(action.kind)) throw new TypeError('Invalid camera action.');
+  const a={kind:action.kind};
+  const number=(key,fallback) => {
+    const n=action[key] ?? fallback;
+    if (!Number.isFinite(n)) throw new TypeError('Invalid camera '+key);
+    a[key]=n;
+  };
+  if (a.kind==='cameraFollow') {
+    if (typeof action.nodeId!=='string' || !action.nodeId) throw new TypeError('Choose a camera target.');
+    a.nodeId=action.nodeId;
+  }
+  if (['cameraZoomTo','cameraMoveTo'].includes(a.kind)) {
+    number('duration',0);
+    if (a.duration<0) throw new RangeError('Camera duration must be nonnegative.');
+    a.easing=action.easing ?? 'linear';
+    if (!CAMERA_EASINGS.includes(a.easing)) throw new TypeError('Invalid camera easing.');
+  }
+  if (a.kind==='cameraZoomTo') {
+    number('zoom',1);
+    if (a.zoom<MIN_PLAY_ZOOM || a.zoom>MAX_PLAY_ZOOM) throw new RangeError('Invalid camera zoom.');
+  }
+  if (['cameraMoveTo','cameraSetOffset'].includes(a.kind)) {number('x',0);number('y',0);}
+  if (a.kind==='cameraShake') {
+    // Omitted values use the authored settings at firing, not at editing time.
+    for (const key of ['strength','duration']) if (action[key]!==undefined) {
+      number(key,0); if(a[key]<0) throw new RangeError('Invalid camera shake.');
+    }
+  }
+  return a;
+}
+
