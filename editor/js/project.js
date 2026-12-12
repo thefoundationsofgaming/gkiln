@@ -101,8 +101,14 @@ export function serializeScene(sceneRoot, name = 'untitled') {
   return validateProject(project);
 }
 
-/** Validate the envelope and all nodes before a caller can replace a world. */
+/** Validate and detach the envelope before a caller can replace a world.
+ * The accepted value owns every nested record, including captured births and
+ * unreferenced catalogs. Clone data without JSON so invalid finite-number
+ * inputs remain invalid and signed zero survives admission unchanged.
+ */
 export function validateProject(project) {
+  // Validation may normalize a tree, but must never retain an import alias.
+  project = structuredClone(project);
   const camera = readCameraConfig(project?.schemaVersion >= 13 ? project : { playSettings:project?.playSettings, cameraTargetId:project?.cameraTargetId });
   const joints = copyJoints(project?.joints);
   copyCollisionLayers(project?.collisionLayers);
