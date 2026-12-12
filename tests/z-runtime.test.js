@@ -291,3 +291,60 @@ test('unsupported next schema remains rejected until the coherent runtime gate o
   saved.schemaVersion=18;
   assert.throws(()=>validateProject(saved),/Unsupported/);
 });
+
+/** Support planes select ordinary native geometry, not a historical runtime. */
+test('explicit support planes validate axis data without adding a default field', () => {
+  const base={kind:'physics',mass:1,bounce:0,friction:0,groundHeight:-0};
+  for(const groundAxis of ['x','y','z']) {
+    const copy=copyBehavior({...base,groundAxis});
+    assert.equal(copy.groundAxis,groundAxis);
+    assert.ok(Object.is(copy.groundHeight,-0));
+  }
+  assert.equal(copyBehavior({...base,groundAxis:'depth'}),null);
+  assert.equal(Object.hasOwn(copyBehavior(base),'groundAxis'),false);
+});
+
+test('native Y support cancels only depth speed and emits a single falling edge', () => {
+  const {world,body}=scene(3);
+  body.transform.position.y=1;
+  body.behaviors.drift.vy=-10;
+  body.behaviors.physics.groundHeight=0;
+  body.behaviors.physics.groundAxis='y';
+  update(world,0.2);
+  assert.equal(body.transform.position.y,0);
+  assert.equal(body.behaviors.drift.vy,0);
+  assert.equal(body.behaviors.drift.vx,2);
+  assert.equal(body.behaviors.drift.vz,3);
+  assert.equal(readZState(body).landed,true);
+  update(world,0.2);
+  assert.equal(readZState(body).grounded,true);
+  assert.equal(readZState(body).landed,false);
+});
+
+test('support uses inherited world Y scale and rejects a collapsed depth plane', () => {
+  for(const scale of [2,-2,0]) {
+    const {world,body}=scene(3);
+    world.transform.position.y=5;world.transform.scale.y=scale;
+    body.transform.position.y=scale ? 2/scale : 1;
+    body.behaviors.drift.vy=scale ? -10/scale : -10;
+    body.behaviors.physics.groundHeight=5;
+    body.behaviors.physics.groundAxis='y';
+    update(world,0.3);
+    assert.equal(readZState(body).grounded,scale!==0);
+    assert.equal(readZState(body).landed,scale!==0);
+    if(scale) assert.equal(body.transform.position.y,0);
+    else assert.equal(body.behaviors.drift.vy,-10);
+  }
+});
+
+test('native X support preserves tangential Z and independent Y motion', () => {
+  const {world,body}=scene(3);
+  body.transform.position.x=1;body.behaviors.drift.vx=-10;
+  body.behaviors.physics.groundHeight=0;body.behaviors.physics.groundAxis='x';
+  update(world,0.2);
+  assert.equal(body.transform.position.x,0);
+  assert.equal(body.behaviors.drift.vx,0);
+  assert.equal(body.behaviors.drift.vy,4);
+  assert.equal(body.behaviors.drift.vz,3);
+  assert.equal(readZState(body).landed,true);
+});
