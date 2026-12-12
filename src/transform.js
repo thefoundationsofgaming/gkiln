@@ -125,3 +125,56 @@ export function composeWorldTransform(parent, transform, context) {
   });
   return matrix;
 }
+
+/**
+ * Compose a Z-up affine chain without projecting height out of the geometry.
+ * Matrices are row-major 3 by 4 records [xx,xy,xz,x, yx,yy,yz,y, zx,zy,zz,z].
+ * The transported planar angular axis is +Y. Rotation X and Z retain their
+ * previous dormant semantics; this is the 2.5D contract, not a new Euler order.
+ * For B(x,y,z)=(x,z,-y), this computes B * oldLocal * inverse(B), then
+ * postmultiplies the parent. No schema, project flag or Canvas state is read.
+ * @param {number[]} parent Parent Z-up affine matrix, or null for identity.
+ * @param {object} transform Authored Z-up position, rotation and scale.
+ * @returns {number[]} Detached composed Z-up affine matrix.
+ */
+export function composeZUpWorldTransform(parent, transform) {
+  const { position: p = {}, rotation = {}, scale = {} } = transform;
+  const u = Math.cos(rotation.y ?? 0), v = Math.sin(rotation.y ?? 0);
+  const sx = scale.x ?? 1, sy = scale.y ?? 1, sz = scale.z ?? 1;
+  const local = [u*sx, 0, v*sz, p.x ?? 0,
+    0, sy, 0, p.y ?? 0,
+    -v*sx, 0, u*sz, p.z ?? 0];
+  if (!parent) return local;
+  const out = [];
+  // Rotate before scaling, as in the old Canvas chain. Distributing a scale
+  // across the sum would change rounding and invalidate frozen state traces.
+  for (let r = 0; r < 3; r++) {
+    const i = r*4;
+    out[i] = (parent[i]*u - parent[i+2]*v)*sx;
+    out[i+1] = parent[i+1]*sy;
+    out[i+2] = (parent[i+2]*u + parent[i]*v)*sz;
+    const planar = parent[i]*local[3] + parent[i+2]*local[11] + parent[i+3];
+    const depth = parent[i+1]*local[7];
+    out[i+3] = depth === 0 ? planar : planar + depth;
+  }
+  return out;
+}
+
+/** Apply the full affine chain to a point or a displacement, without mutation.
+ * A displacement omits translation. In particular Z contributes to X through
+ * xz, rather than travelling alongside a Canvas matrix as unrelated metadata.
+ * @param {number[]} matrix Row-major Z-up 3 by 4 affine matrix.
+ * @param {object} point Finite x/y/z point or vector.
+ * @param {boolean} [displacement=false] Omit translation for vectors.
+ * @returns {{x:number,y:number,z:number}} Detached transformed value.
+ */
+export function transformZUpPoint(matrix, point, displacement = false) {
+  const {x = 0, y = 0, z = 0} = point;
+  const row = i => {
+    const planar = matrix[i]*x + matrix[i+2]*z;
+    const depth = matrix[i+1]*y;
+    const linear = depth === 0 ? planar : planar + depth;
+    return displacement ? linear : linear + matrix[i+3];
+  };
+  return {x:row(0),y:row(4),z:row(8)};
+}
