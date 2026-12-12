@@ -3553,8 +3553,8 @@ for(const pitch of [0,.4,-.6])test('preset rename and loading history crosses th
       s.attachBehavior(n,{kind:'drift',vx:7,vy:3,vz:-11});s.setCameraConfig({enabled:true,followTarget:n.id,pitch,offsetY:5,offsetZ:2});
       const tile=s.addNode('tilemap');tile.id='history-tiles';tile.transform.position={x:400,y:-0,z:-80};
       if(!s.setTilemap(tile,{...tile.tilemap,tileWidth:16,tileHeight:16,columns:6,rows:4,layers:['Ground','Other'].map((name,index)=>({name,solid:false,solidTiles:[],cells:Array.from({length:24},(_,i)=>index===0&&i<3?0:-1)}))}))throw new Error('Tile history fixture was not admitted');
-      if(!s.addRule(n,{id:'history-source',when:{kind:'worldStart'},then:{kind:'sequence',actions:[{kind:'moveBy',dx:7,dz:-11,seconds:1,easing:'linear',queued:true}]}}))throw new Error('Preset source was not admitted');
-      s.putSequencePreset({id:'history-preset',name:'History preset',actions:[{kind:'moveBy',dx:-0,dz:17,seconds:.75,easing:'linear',queued:true},{kind:'scaleBy',x:.75,z:1.25,seconds:.25,easing:'linear',queued:true}]});
+      if(!s.addRule(n,{id:'history-source',when:{kind:'worldStart'},then:{kind:'sequence',actions:[{kind:'moveBy',dx:7,dz:-11,seconds:1,easing:'linear',queued:true},{kind:'changeColor',color:'#123456'}]}}))throw new Error('Preset source was not admitted');
+      s.putSequencePreset({id:'history-preset',name:'History preset',actions:[{kind:'moveBy',dx:-0,dz:17,seconds:.75,easing:'linear',queued:true},{kind:'scaleBy',x:.75,z:1.25,seconds:.25,easing:'linear',queued:true},{kind:'changeColor',color:'#654321'}]});
       saveWorkspace('History mounts',s.root);return stringifyProjectData(serializeScene(s.root,'History mounts'));
     }.toString()+')('+pitch+')');
     await session.browser.send('Page.addScriptToEvaluateOnNewDocument',{source:'globalThis.acceptanceFrames=[];const platformFrame=requestAnimationFrame.bind(window);requestAnimationFrame=callback=>callback.name==="frame"?acceptanceFrames.push(callback):platformFrame(callback);cancelAnimationFrame=()=>{};'});
@@ -3592,7 +3592,16 @@ for(const pitch of [0,.4,-.6])test('preset rename and loading history crosses th
           const callbacks=acceptanceFrames.splice(0);if(callbacks.length!==1)throw new Error('History main frame ownership: '+callbacks.length+' at '+frame);callbacks[0](frame*1000/60);
           keys=stepPlay(reference,frame?1/60:0,{first:frame===0,keys,schedule:()=>{},camera:()=>{}});
           expected.push(stringifyProjectData(serializeScene(reference,project.name)));
-          if(stringifyProjectData(serializeScene(actual,project.name))!==expected[frame])throw new Error('History main graph '+frame);
+          const actualGraph=stringifyProjectData(serializeScene(actual,project.name));
+          if(actualGraph!==expected[frame]) {
+            const difference=(a,b,path='world')=>{
+              if(Object.is(a,b))return null;
+              if(!a||!b||typeof a!=='object'||typeof b!=='object')return {path,actual:a,expected:b};
+              for(const key of new Set([...Object.keys(a),...Object.keys(b)])){const found=difference(a[key],b[key],path+'.'+key);if(found)return found;}
+              return null;
+            };
+            throw new Error('History main graph '+frame+' visit '+index+' '+JSON.stringify(difference(JSON.parse(actualGraph),JSON.parse(expected[frame]))));
+          }
         }
         document.querySelector('#play-toggle').click();
         const counts=[];
