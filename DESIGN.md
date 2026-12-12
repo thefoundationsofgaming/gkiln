@@ -4651,3 +4651,24 @@ Regardless of inventory status or any later migration release, migration never
 authors ground or floor for an existing project. Only newly created projects
 may receive the removable authored-color Z=0 ground default. This prohibition
 is independent of the production-codec and merge gates.
+
+
+## December 12, 2026: canvas input mount ownership
+
+A canvas has one live screen-UI input binding. Installing a replacement binding
+retires the previous binding's listeners and held contacts before the new mount
+can receive input. Reusing the same root, button ID or pointer ID is not transfer
+of an old press. Cleanup is idempotent and owner-checked: delayed cleanup from a
+retired mount cannot release the current mount's canvas ownership. Bindings on
+separate canvases remain independent even when they share one authored graph.
+
+This ownership is disposable session state in weak maps. It never enters world
+data, exact project JSON, history, exports or migration. Existing per-button
+replacement and visibility tokens remain distinct from the canvas mount lease.
+A new binding does not mutate authored transforms, camera settings or depth.
+
+Native Move samples continue to invert through each live finite parent while
+keeping requested origins frozen. Grid placement receives canonical entries,
+not camera-projected target matrices. Square local grids and isometric world
+lattices remain separate authored choices. Focused passing matrices are bounded
+acceptance, never certification of all changing-parent or mount interleavings.
