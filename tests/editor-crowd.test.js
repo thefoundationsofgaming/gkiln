@@ -735,3 +735,35 @@ for (const [key,slot] of [['rotation','rotation'],['scaleX','x'],['scaleY','z']]
     assert.ok(Object.is(slot==='rotation'?b.transform.rotation.y:b.transform.scale[slot],-0));
   });
 }
+
+import { stringifyProjectData } from '../src/project-json.js';
+/** Alignment must retain the inverse's exact sign, not canonicalize zero. */
+test('group alignment stores negative zero from the actual inverse plane and preserves native depth',()=>{
+  const state=createEditorState();state.setEditorSettings({snapEnabled:false});
+  const a=state.addNode('rect',{x:0,y:0}),b=state.addNode('rect',{x:20,y:0});a.id='a';b.id='b';
+  a.transform.position.z=0;b.transform.position.z=0;b.transform.position.y=-0;
+  assert.equal(state.alignSelection('left',['a','b']),true);
+  assert.equal(b.transform.position.x,0);assert.ok(Object.is(b.transform.position.z,-0));
+  assert.ok(Object.is(b.transform.position.y,-0));
+  const text=stringifyProjectData(serializeScene(state.root)),restored=deserializeScene(text,make);
+  assert.ok(Object.is(restored.children[1].transform.position.z,-0));
+  assert.ok(Object.is(restored.children[1].transform.position.y,-0));
+  const history=createHistory(),before=stringifyProjectData(serializeScene(state.root));
+  state.moveNode(b,{x:2,y:-3});const after=stringifyProjectData(serializeScene(state.root));history.record(before,after);
+  assert.equal(history.undo(),before);assert.equal(history.redo(),after);
+});
+for(const axis of ['x','z']) for(const zero of [0,-0]) test('group alignment atomically rejects collapsed '+axis+' sign '+(Object.is(zero,-0)?'negative':'positive'),()=>{
+  const state=createEditorState(),parent=state.addNode('rect'),child=state.addNode('rect',{x:20,y:5},parent),peer=state.addNode('rect');
+  parent.id='parent';child.id='child';peer.id='peer';parent.transform.scale[axis]=zero;child.transform.position.y=-0;
+  const before=stringifyProjectData(serializeScene(state.root));
+  assert.equal(state.alignSelection('left',['child','peer']),false);
+  assert.equal(stringifyProjectData(serializeScene(state.root)),before);
+});
+test('group alignment does not mistake independent collapsed depth for a collapsed authored plane',()=>{
+  const state=createEditorState();state.setEditorSettings({snapEnabled:false});
+  const parent=state.addNode('rect'),child=state.addNode('rect',{x:20,y:0},parent),peer=state.addNode('rect');
+  parent.id='parent';child.id='child';peer.id='peer';parent.transform.scale.y=0;child.transform.position.y=7;
+  assert.equal(state.alignSelection('left',['child','peer']),true);
+  assert.equal(child.transform.position.x,0);assert.equal(child.transform.position.y,7);
+  assert.equal(parent.transform.scale.y,0);
+});
