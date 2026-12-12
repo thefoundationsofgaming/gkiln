@@ -55,11 +55,11 @@ test('malformed retained layer imports fail before world replacement',()=>{const
 function projectPoint(matrix,view,local){const [a,b,c,d,e,f]=matrix;return {x:(a*local.x+c*local.y+e)*view.zoom+view.x,y:(b*local.x+d*local.y+f)*view.zoom+view.y};}
 for(const kind of ['identity','rotated','scaled','nested','reflected','root transformed'])test('scene point maps exactly through '+kind+' transforms and camera',()=>{
   const {root,node}=fixture();
-  if(kind!=='identity')node.transform.rotation.z=Math.PI/2;
-  if(['scaled','nested','reflected','root transformed'].includes(kind)){node.transform.scale.x=kind==='reflected'?-2:2;node.transform.scale.y=0.5;}
-  if(kind==='nested'){root.children.splice(0);const parent=make('Parent');root.addChild(parent);parent.addChild(node);parent.transform.position.x=73;parent.transform.rotation.z=0.7;parent.transform.scale.x=1.3;parent.transform.scale.y=0.8;}
-  if(kind==='root transformed'){root.transform.position.y=19;root.transform.rotation.z=0.3;root.transform.scale.y=2;}
-  node.transform.position.x=30;node.transform.position.y=45;
+  if(kind!=='identity')node.transform.rotation.y=Math.PI/2;
+  if(['scaled','nested','reflected','root transformed'].includes(kind)){node.transform.scale.x=kind==='reflected'?-2:2;node.transform.scale.z=0.5;}
+  if(kind==='nested'){root.children.splice(0);const parent=make('Parent');root.addChild(parent);parent.addChild(node);parent.transform.position.x=73;parent.transform.rotation.y=0.7;parent.transform.scale.x=1.3;parent.transform.scale.z=0.8;}
+  if(kind==='root transformed'){root.transform.position.z=-19;root.transform.rotation.y=0.3;root.transform.scale.z=2;}
+  node.transform.position.x=30;node.transform.position.z=-45;
   const matrix=drawingWorldMatrix(root,node),view={x:27,y:-19,zoom:2.5};
   const local={x:-44,y:-34},screen=projectPoint(matrix,view,local);
   const result=sceneDrawingPoint(view,matrix,node.shape,readDrawing(null),screen);
@@ -100,7 +100,7 @@ function mountedPainter() {
   doc.body=element('body');const toolbar=element('nav'),palette=element('section'),tree=element('ul'),inspector=element('div'),viewport=element('canvas');
   palette.id='palette';tree.id='tree';inspector.id='inspector';viewport.id='viewport';viewport.width=960;viewport.height=600;
   const assetImport=element('button');assetImport.id='asset-import';palette.append(assetImport);
-  const {root,node,asset}=fixture();node.transform.position.x=100;node.transform.position.y=100;replaceDrawing(root,asset.id,readDrawing(null),png);
+  const {root,node,asset}=fixture();node.transform.position.x=100;node.transform.position.z=-100;replaceDrawing(root,asset.id,readDrawing(null),png);
   let begins=0,ends=0,changes=0;const errors=[];
   const api=mountCreationPainter(doc,{root,selection:node},{view:{x:0,y:0,zoom:1},active:()=>true,beginGesture(){begins++;},endGesture(){ends++;},changed(){changes++;},error(message){errors.push(message);}});
   return {api,root,node,asset,viewport,inspector,palette,tree,all,errors,
