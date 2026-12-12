@@ -9,6 +9,8 @@ import { copyActionTarget, resolveActionTargets } from './action-targets.js';
  * starting scale belong to disposable play nodes, never to project JSON.
  */
 const runtime = new WeakMap();
+// Floor contact is disposable play state, never an authored grounded flag.
+const groundContacts = new WeakMap();
 
 /**
  * Copy and validate one supported behavior record for code and inspector edits.
@@ -34,10 +36,11 @@ export function copyBehavior(data) {
   const { kind, vx, vy, vz, speed, turn, target, distance, amount } = data ?? {};
   // Collision owns impulses; movement alone integrates opted-in spin.
   if (kind === 'physics') {
-    const { mass = 1, bounce = 0, friction = 0, gravityScale, sensor, oneWay, angularResponse, traction, rollingResistance, centerOfMass, spin, positionServo, sleep, rotationalSweep } = data;
+    const { mass = 1, bounce = 0, friction = 0, gravityScale, sensor, oneWay, angularResponse, traction, rollingResistance, centerOfMass, spin, positionServo, sleep, rotationalSweep, groundHeight } = data;
     const servo = copyPositionServo(positionServo);
     const rest = copySleep(sleep);
-    return (rotationalSweep === undefined || typeof rotationalSweep === 'boolean')
+    return (groundHeight === undefined || Number.isFinite(groundHeight))
+      && (rotationalSweep === undefined || typeof rotationalSweep === 'boolean')
       && rest !== null && servo !== null && (centerOfMass === undefined || typeof centerOfMass === 'boolean')
       && (rollingResistance === undefined || rollingResistance === false
         || (Number.isFinite(rollingResistance) && rollingResistance > 0))
@@ -51,6 +54,7 @@ export function copyBehavior(data) {
       && [bounce, friction].every(n => Number.isFinite(n) && n >= 0 && n <= 1)
       ? { kind, mass, bounce, friction, ...(gravityScale !== undefined && { gravityScale }),
         ...(sensor !== undefined && { sensor }),
+        ...(groundHeight !== undefined && { groundHeight }),
         ...(rotationalSweep !== undefined && { rotationalSweep }),
         ...(angularResponse !== undefined && { angularResponse }),
         ...(centerOfMass !== undefined && { centerOfMass }),
@@ -216,6 +220,76 @@ function applyGravity(world,dt) {
 }
 
 /**
+ * Read detached local Z motion and the latest fixed-step world-floor contact.
+ * Ground height is opt-in ordinary physics data. Absence never creates a floor.
+ * Landing is a one-step falling-contact edge, not an authored or consumed flag.
+ * @param {object} node Live node. @returns {object} Read-only-by-copy diagnostics.
+ */
+export function readZState(node) {
+  const contact = groundContacts.get(node);
+  const movers = Object.values(node.behaviors ?? {}).filter(b => b.kind === 'drift' || b.kind === 'bounce');
+  return { z:node.transform.position.z, velocity:movers.reduce((v,b)=>v+(b.vz ?? 0),0),
+    groundHeight:node.behaviors?.physics?.groundHeight,
+    grounded:contact?.grounded ?? false, landed:contact?.landed ?? false };
+}
+
+/** Set a finite local Z position through the same wake boundary as other writes. */
+export function setZPosition(node, z) {
+  if (!node?.transform || !Number.isFinite(z)) return false;
+  node.transform.position.z = z;
+  groundContacts.delete(node);
+  wakeBody(node,'Z position write');
+  return true;
+}
+
+/** Replace summed local Z velocity once; positive values jump off a floor. */
+export function setZVelocity(node, vz) {
+  if (!node?.transform || !Number.isFinite(vz)) return false;
+  node.behaviors ??= {};
+  const movers = Object.values(node.behaviors).filter(b => b.kind === 'drift' || b.kind === 'bounce');
+  const first = movers[0] ?? (node.behaviors.drift = {kind:'drift',vx:0,vy:0});
+  for (const mover of movers) if (mover.vz !== undefined) mover.vz = 0;
+  first.vz = vz;
+  groundContacts.delete(node);
+  wakeBody(node,'Z velocity write');
+  return true;
+}
+
+/** Set or remove an authored world Z floor for this body, with no hidden default. */
+export function setGroundHeight(node, height) {
+  if (node?.behaviors?.physics?.kind !== 'physics' || (height !== undefined && !Number.isFinite(height))) return false;
+  if (height === undefined) delete node.behaviors.physics.groundHeight;
+  else node.behaviors.physics.groundHeight = height;
+  groundContacts.delete(node);
+  wakeBody(node,'ground height write');
+  return true;
+}
+
+/**
+ * Resolve only an explicitly authored floor crossing. This is not a volumetric
+ * body stacking solver and does not replace any existing planar contact edge.
+ * A collapsed parent cannot represent a world height and consumes no correction.
+ */
+function resolveGround(node, parent, before) {
+  const height = node.behaviors?.physics?.groundHeight;
+  const scaleZ = parent.scaleZ ?? 1, origin = parent.z ?? 0;
+  const previous = groundContacts.get(node);
+  const contact = {grounded:false,landed:false};
+  groundContacts.set(node,contact);
+  if (!Number.isFinite(height) || !scaleZ) return;
+  const p = node.transform.position;
+  const movers = Object.values(node.behaviors ?? {}).filter(b => b.kind === 'drift' || b.kind === 'bounce');
+  const velocity = movers.reduce((v,b)=>v+(b.vz ?? 0),0)*scaleZ;
+  const z = origin+p.z*scaleZ;
+  if (velocity <= 0 && before >= height && z <= height) {
+    p.z = (height-origin)/scaleZ;
+    for (const mover of movers) if (mover.vz !== undefined) mover.vz = 0;
+    contact.grounded = true;
+    contact.landed = velocity < 0 && !previous?.grounded;
+  }
+}
+
+/**
  * Movement is the first entry in the frame's printed order: movement, collision, rules, render.
  * Each system gets a separate pass over the ordered scene tree and does one job.
  * This pass reads attached behavior data and updates preview transforms only.
@@ -249,6 +323,7 @@ export function update(world, dt) {
   function visit(node, parentX, parentY, parent) {
     countSleepWork(world,node);
     const p = node.transform.position;
+    const beforeZ = (parent.z ?? 0) + p.z*(parent.scaleZ ?? 1);
     if (!isSleeping(node)) {
     steerPosition(node,parent,dt);
     for (const behavior of Object.values(node.behaviors ?? {})) {
@@ -280,6 +355,8 @@ export function update(world, dt) {
     }
     advanceMove(node, dt);
     }
+    // Ground resolves after all local movement, before existing planar contacts.
+    resolveGround(node,parent,beforeZ);
     // Carry the updated parent origin so child walls are in world coordinates.
     const matrix = composeWorldTransform(parent,node.transform);
     for (const child of node.children) visit(child, parentX + p.x, parentY + p.y, matrix);
