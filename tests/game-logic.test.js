@@ -1,3 +1,4 @@
+import { stringifyProjectData } from '../src/project-json.js';
 /**
  * Deterministic game logic contracts using real shared engine and editor cores.
  * The injected animation scheduler drives the actual pause/resume loop without
@@ -451,7 +452,7 @@ test('tags modes and selectors roundtrip without sharing arrays or session memor
   assert.equal(getVariable(root, 'score'), 1);
   assert.deepEqual(serializeScene(root), before);
   assert.equal(JSON.stringify(before).includes('edges'), false);
-  const restored = deserializeScene(JSON.stringify(before), make);
+  const restored = deserializeScene(stringifyProjectData(before), make);
   assert.deepEqual(serializeScene(restored), before);
   assert.notEqual(restored.children[0].tags, owner.tags);
   assert.equal(isTouching(restored, restored.children[0]), false);
