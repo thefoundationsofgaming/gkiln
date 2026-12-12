@@ -517,7 +517,7 @@ export function createEditorState() {
     /**
      * Add at a parent-local proposed origin, resolving the same grid and world
      * anchor targets as Move. Options accept suppressed, entries and excludedRoots.
-     * @param {string} kind Shape kind. @param {object} point Proposed local XY.
+     * @param {string} kind Shape kind. @param {object} point Proposed projected local XY.
      * @param {Node} parent Existing parent. @param {object} options Snap resolver options.
      * @returns {Node|null} Attached stable node, or null for invalid input.
      */
@@ -529,10 +529,12 @@ export function createEditorState() {
       // Copy defaults so inspector edits cannot change future shapes.
       if (kind !== 'tilemap') node.shape = { kind, ...defaults[kind] };
       if (kind === 'text') setWorldText(node,{template:defaults.text.template});
-      Object.assign(node.transform.position, { x, y });
+      // Viewport XY is projected local placement, never native depth.
+      Object.assign(node.transform.position, { x, z: -y });
       parent.addChild(node);
       const placement = snapNodePlacement(root, node, { x, y }, options);
-      Object.assign(node.transform.position, placement.position);
+      // Preserve independent native Y while writing inverse projected height.
+      Object.assign(node.transform.position, { x: placement.position.x, z: -placement.position.y });
       snapGuides = placement.guides;
       return node;
     },
@@ -543,7 +545,7 @@ export function createEditorState() {
       return true;
     },
     /**
-     * Set parent-local XY, preserving Z. Typed inspector and nudge values stay exact.
+     * Set projected parent-local XY, preserving native Y depth. Typed values stay exact.
      * @param {Node} node Attached node.
      * @param {{x:number,y:number}} point Local position in pixels.
      * @param {boolean|object} gesture True or resolver options for a snapped Move sample.
@@ -553,7 +555,8 @@ export function createEditorState() {
       if (!contains(node) || ![x, y].every(Number.isFinite)) return false;
       const placement = gesture ? snapNodePlacement(root, node, { x, y }, typeof gesture === 'object' ? gesture : {})
         : { position: { x, y }, guides: [] };
-      Object.assign(node.transform.position, placement.position);
+      // Preserve independent native Y while writing inverse projected height.
+      Object.assign(node.transform.position, { x: placement.position.x, z: -placement.position.y });
       snapGuides = placement.guides;
       return true;
     },
