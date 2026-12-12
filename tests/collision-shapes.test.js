@@ -2,6 +2,8 @@
  * Rotation-aware collision contracts. Expected boundaries below are derived by
  * hand from local coordinates, not from a second detector. The Canvas recorder
  * independently postmultiplies operations to witness the renderer's world math.
+ * Broken assumption: runtime transforms are now canonical XZ with Y rotation.
+ * Hand-derived fixture coordinates remain projected XY and enter via helpers.
  * All cases run headless in the normal CI test glob, with no random inputs.
  */
 import test from 'node:test';
@@ -18,7 +20,7 @@ const identity = [1,0,0,1,0,0];
 function node(kind,x=0,y=0,angle=0) {
   const n = new Node(kind);
   n.shape = kind === 'rect' ? {kind,w:10,h:2,color:'#ffffff'} : {kind,r:1,color:'#ffffff'};
-  Object.assign(n.transform.position,{x,y}); n.transform.rotation.z = angle;
+  Object.assign(n.transform.position,{x,y:0,z:-y}); n.transform.rotation.y = angle;
   return n;
 }
 function pair(a,b) {
@@ -26,22 +28,22 @@ function pair(a,b) {
   return root;
 }
 const hit = (a,b) => collectTouches(pair(a,b)).length === 1;
-const at = (n,x,y) => Object.assign(n.transform.position,{x,y});
-const localPoint = (n,x,y) => at(n,Math.cos(n.transform.rotation.z)*x-Math.sin(n.transform.rotation.z)*y,
-  Math.sin(n.transform.rotation.z)*x+Math.cos(n.transform.rotation.z)*y);
+const at = (n,x,y) => Object.assign(n.transform.position,{x,y:0,z:-y});
+const localPoint = (n,x,y) => at(n,Math.cos(n.transform.rotation.y)*x-Math.sin(n.transform.rotation.y)*y,
+  Math.sin(n.transform.rotation.y)*x+Math.cos(n.transform.rotation.y)*y);
 
 for (const sx of [-2,0,1,2]) for (const sy of [-1,0,1]) {
   test('rotation zero exactly preserves old rectangle detector scales '+sx+','+sy, () => {
     const a=node('rect',-3,7), b=node('rect');
-    a.transform.scale.x=sx; a.transform.scale.y=sy;
+    a.transform.scale.x=sx; a.transform.scale.z=sy;
     b.shape.w=4; b.shape.h=6;
     const w=Math.abs(sx)*5+2, h=Math.abs(sy)+3;
     // Includes all four exact edges, all four exact corners, containment and gaps.
     for (const x of [-w-0.001,-w,-w+0.001,0,w-0.001,w,w+0.001]) {
       for (const y of [-h-0.001,-h,0,h,h+0.001]) {
-        at(b,a.transform.position.x+x,a.transform.position.y+y);
+        at(b,a.transform.position.x+x,(-a.transform.position.z)+y);
         const old=Math.abs(a.transform.position.x-b.transform.position.x)<=w &&
-          Math.abs(a.transform.position.y-b.transform.position.y)<=h;
+          Math.abs((-a.transform.position.z)-(-b.transform.position.z))<=h;
         assert.equal(hit(a,b),old,JSON.stringify({x,y,sx,sy}));
       }
     }
@@ -65,7 +67,7 @@ test('different rectangle axes reject bounding box false positives', () => {
   assert.equal(hit(a,b),true);
   // At x=9 the AABBs have a gap: each x extent is 6/sqrt(2).
   at(b,9,0); assert.equal(hit(a,b),false);
-  b.transform.rotation.z=Math.PI/4; at(b,0,3);
+  b.transform.rotation.y=Math.PI/4; at(b,0,3);
   // Parallel strips: normal distance 3/sqrt(2)>2 despite overlapping AABBs.
   assert.equal(hit(a,b),false);
 });
@@ -88,15 +90,15 @@ for (const angle of [0,Math.PI/6,Math.PI/4]) test('circle closest face and corne
 test('circle slips past corner formerly caught by its box', () => {
   const a=node('rect'), b=node('circle',5.9,1.9);
   // Old AABBs: 5.9 <= 5+1 and 1.9 <= 1+1. True distance sqrt(1.62)>1.
-  assert.ok(Math.abs(b.transform.position.x)<=6 && Math.abs(b.transform.position.y)<=2);
+  assert.ok(Math.abs(b.transform.position.x)<=6 && Math.abs((-b.transform.position.z))<=2);
   assert.equal(hit(a,b),false);
 });
 test('ancestor transforms match actual renderer operations including shear and mirror', () => {
   const root=new Node('World'), parent=new Node('Parent'), child=node('rect',3,-2,Math.PI/6);
   root.addChild(parent); parent.addChild(child);
-  at(root,10,20); root.transform.rotation.z=Math.PI/6;
-  at(parent,7,9); parent.transform.rotation.z=Math.PI/4;
-  Object.assign(parent.transform.scale,{x:-2,y:3});
+  at(root,10,20); root.transform.rotation.y=Math.PI/6;
+  at(parent,7,9); parent.transform.rotation.y=Math.PI/4;
+  Object.assign(parent.transform.scale,{x:-2,z:3});
   let m=identity.slice(), recorded, stack=[];
   // Independent generic Canvas matrix product, not composeWorldTransform.
   const mul=n=>{ const [a,b,c,d,x,y]=m, [e,f,g,h,u,v]=n;
@@ -118,7 +120,7 @@ test('ancestor transforms match actual renderer operations including shear and m
 });
 test('ancestor rotation changes contact at the rendered child position', () => {
   const parent=new Node('Parent'), child=node('circle',10,0), probe=node('circle',0,10);
-  parent.transform.rotation.z=Math.PI/2; parent.addChild(child);
+  parent.transform.rotation.y=Math.PI/2; parent.addChild(child);
   const root=pair(parent,probe);
   assert.deepEqual(collectTouches(root),[[child,probe]]);
   at(probe,10,0); assert.equal(collectTouches(root).length,0);
@@ -135,7 +137,7 @@ for (const selector of [{filter:'any'},{filter:'name',name:'Wall'},{filter:'tag'
     const state=createEditorState(); state.createVariable('score');
     const wall=state.addNode('rect',{x:0,y:0}), ball=state.addNode('circle',{x:0,y:0});
     wall.name='Wall'; wall.tags=['wall']; wall.shape={kind:'rect',w:10,h:2,color:'#ffffff'};
-    wall.transform.rotation.z=Math.PI/4; ball.shape={kind:'circle',r:1,color:'#ffffff'};
+    wall.transform.rotation.y=Math.PI/4; ball.shape={kind:'circle',r:1,color:'#ffffff'};
     ball.rules=[{id:'begin',when:{kind:'overlapBegins',...selector},then:{kind:'changeVariable',variable:'score',value:1}},
       {id:'end',when:{kind:'overlapEnds',...selector},then:{kind:'changeVariable',variable:'score',value:10}}];
     const frame=(d,first=false)=>{
