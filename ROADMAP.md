@@ -1553,3 +1553,48 @@ and deploys no working branch. No live proof was attempted. It waits for the
 separately approved merge unless a branch deployment is supplied. The third-run
 page-realm recipe is retained and the standing live workspace remains untouched.
 Final full SHAs, immutable equality and CI summary are in the run-nineteen PDF.
+
+
+### December 12, 2026: run twenty continuation after frozen project admission
+
+Shipped on z-core-cutover only: frozen old XY rule/read/input/sequence/preset
+admission; complete old graph admission through dedicated codec copiers;
+old spawn-envelope and template-local joint mapping checks; and a coordinated
+schema-less authored candidate containing world, presets, gravity, camera, clips
+and joints. See DESIGN's dated inventory and the run-twenty PDF for exact SHAs.
+The new schema17-project-codec test file adds 39 exact acceptance tests. Existing
+pre-run tests and frozen baselines are unchanged, not removed or disabled.
+
+Continuation source locations:
+1. src/schema17-project-codec.js:34 admitSpawnEnvelope and :65
+   validateSchema17Project are the frozen old admission boundary. Do not route
+   old XY records back through native XYZ runtime validators.
+2. src/z-up-authored.js:209 action, :246 tree, :262 preset and :275 whole-envelope
+   preparation coordinate admitted data. The preparation payload has no schema
+   marker and is not a migrated project. It explicitly refuses old Z-state
+   actions, physics groundHeight and landed triggers through every captured tree
+   and dormant preset. Settle that old-depth-to-native-Y source contract next.
+3. src/systems/movement.js:237-313 reads/writes native Z and resolves only native
+   world Z floor contact. This is the concrete unresolved semantic boundary.
+   Preserve old trajectories through general-purpose data/runtime semantics,
+   not a legacy runtime flag or compatibility branch. Do not remove refusal
+   merely to make a project load or reinterpret depth floors as new Z floors.
+4. Mounted undo/redo, storage restart, every shared-link door and broader grouped/
+   degenerate acceptance still need complete source and acceptance work.
+5. Only after whole-inventory coherence: wire project.js's existing historical
+   chain to the committed authored/basis transport, publish 18 and retain honest
+   unknown-schema rejection. Current project.js is unchanged, publishes 17 at
+   :98, rejects unsupported schemas at :153 and normalizes at :306/:308.
+6. Then implement full position-system before/after goldens and the migrated
+   standing schema 17 project's exact zero-pitch state traces. New projects alone
+   receive removable authored-color Z=0 ground. Migration never authors a floor.
+7. Live proof remains gated: only ci.yml exists, test-only with no branch deploy.
+   It waits for the separately approved merge unless a branch deploy is added
+   under separate authority. Keep the supplied third-run page-realm recipe.
+
+The new recursive tests exposed one missing spawn-admission binding; repaired
+in source. The new catalog test used an invented DISTANCE/length record; repaired
+to real RIGID/distance fields without assertion changes. Each transient run had
+one failure. Final counts and immutable readback evidence are in the build PDF.
+No automatic migration, floor default, whole-inventory completion or live proof
+is claimed. Main, README, account settings and standing storage were untouched.
