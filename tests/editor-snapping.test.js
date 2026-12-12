@@ -915,3 +915,37 @@ test('grouped native support edits retain distinct signed heights and collapsed 
     assert.deepEqual(node.transform,transforms[i]);
   });
 });
+
+/** A bad selected plane rejects the whole native code transaction before writes. */
+for (const bad of ['collapsed','nonfinite','overflow']) test('group transform preflight is atomic for '+bad,()=>{
+  const calls=[],state={moveNode:(...a)=>calls.push(['move',...a]),rotateNode:(...a)=>calls.push(['rotate',...a]),scaleNode:(...a)=>calls.push(['scale',...a])};
+  const pose=name=>({node:{name},matrix:{e:10,f:20},parent:{a:1,b:0,c:0,d:1,e:0,f:0},rotation:-0,scale:{x:-0,y:7,z:1}});
+  const a=pose('first'),b=pose('second');
+  if(bad==='collapsed')b.parent.d=0;
+  if(bad==='nonfinite')b.parent.a=Infinity;
+  if(bad==='overflow'){b.parent.a=Number.MAX_VALUE;b.parent.d=Number.MAX_VALUE;}
+  assert.equal(transformGroup(state,[a,b],{x:0,y:0},{dx:3,dy:4}),false);
+  assert.deepEqual(calls,[]);
+});
+
+/** Mounted Move never commits a valid member before discovering a collapsed one. */
+for(const pitch of [0,.4,-.6]) test('mounted mixed-parent group rejects its degenerate plane atomically '+pitch,()=>{
+  const errors=[],ui=uiFixture({x:0,y:0,zoom:1,pitch},errors),s=ui.state;
+  s.setEditorSettings({snapEnabled:false,nodeSnapThreshold:0});
+  const a=s.addNode('rect',{x:120,y:100}),parent=s.addNode('rect',{x:400,y:300}),b=s.addNode('rect',{x:20,y:10},parent);
+  a.transform.position.y=-0;b.transform.position.y=17;parent.transform.scale.x=0;
+  s.selectNodes([a,b]);ui.api.refresh();
+  const world=composeWorldTransform(composeWorldTransform([1,0,0,1,0,0],s.root.transform),a.transform),m=projectWorldTransform(world,pitch);
+  const before=stringifyProjectData(serializeScene(s.root));
+  ui.choose('move');ui.pointer(ui.canvas,'pointerdown',m[4],m[5]);
+  ui.pointer(ui.doc,'pointermove',m[4]+13,m[5]+7);ui.pointer(ui.doc,'pointerup',m[4]+13,m[5]+7);
+  assert.equal(stringifyProjectData(serializeScene(s.root)),before);
+  assert.deepEqual(errors,['Cannot transform a selection through a collapsed or nonfinite plane.']);
+});
+
+/** Inverse admission rejects overflow instead of manufacturing a finite zero. */
+test('native parent inverse refuses nonfinite and overflow without changing signed finite arithmetic',()=>{
+  assert.equal(parentDelta({a:Infinity,b:0,c:0,d:1},1,1),null);
+  assert.equal(parentDelta({a:Number.MAX_VALUE,b:0,c:0,d:Number.MAX_VALUE},1,1),null);
+  assert.deepEqual(parentDelta({a:1,b:0,c:0,d:1},-0,-0),{x:0,y:0});
+});
