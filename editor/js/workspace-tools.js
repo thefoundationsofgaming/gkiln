@@ -333,8 +333,10 @@ export function snapNodePlacement(root, node, point, { suppressed = false, entri
   if (!settings.snapEnabled || !row) return { position: { ...point }, guides: [] };
   const p = row.parent;
   const world = { x: p.a * point.x + p.c * point.y + p.e, y: p.b * point.x + p.d * point.y + p.f };
-  const original = nodeBounds(row), dx = world.x - row.matrix.e, dy = world.y - row.matrix.f;
-  const moving = { left: original.left + dx, right: original.right + dx, top: original.top + dy, bottom: original.bottom + dy };
+  // A Move sample is absolute. Derive bounds at its requested origin directly;
+  // subtracting the prior origin then adding it back leaks rounding from the
+  // preceding sample into repeated magnet corrections. Targets stay frozen.
+  const moving = nodeBounds({ ...row, matrix: { ...row.matrix, e: world.x, f: world.y } });
   const attraction = snapBounds(moving, entries, node, settings.nodeSnapThreshold, suppressed, excludedRoots);
   const localGrid = snapGridPoint(point, settings.gridSize);
   const grid = settings.gridType === 'isometric' ? snapGridPoint(world, settings.gridSize, 'isometric')
