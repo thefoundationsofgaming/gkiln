@@ -1,3 +1,4 @@
+import { composeWorldTransform, projectWorldTransform, worldTransformAffine } from '../src/transform.js';
 import { importAsset, replaceAsset, listAssetVersions } from '../src/assets.js';
 /**
  * Deterministic editor snapping contracts. The small DOM and affine adapters
@@ -10,7 +11,7 @@ import { createEditorState } from '../editor/js/editor-state.js';
 import { createEditorUI } from '../editor/js/editor-ui.js';
 import { Node } from '../src/node.js';
 import { serializeScene, deserializeScene, validateProject, saveWorkspace, loadWorkspace } from '../editor/js/project.js';
-import { readEditorSettings, setEditorSettings, snapPosition, snapRotation, createHistory, transformGroup, worldEntries, nodeBounds, snapBounds, snapNodePlacement, worldToLattice, latticeToWorld, snapGridPoint } from '../editor/js/workspace-tools.js';
+import { readEditorSettings, setEditorSettings, snapPosition, snapRotation, createHistory, transformGroup, worldEntries, nodeBounds, snapBounds, snapNodePlacement, worldToLattice, latticeToWorld, snapGridPoint, parentDelta } from '../editor/js/workspace-tools.js';
 import { update } from '../src/systems/movement.js';
 import { collectTouches } from '../src/systems/collision.js';
 import { runRules } from '../src/systems/rules.js';
@@ -689,4 +690,25 @@ test('mounted native XYZ and scale controls retain independent depth channels',(
   assert.deepEqual(node.transform.position,{x:100,y:7,z:11});
   const depth=ui.field('Y');depth.value='9';depth.oninput();
   assert.deepEqual(node.transform.position,{x:100,y:9,z:11});
+});
+
+for(const pitch of [0,.4,-.6]) test('mounted selection and movement keep the inherited native depth plane '+pitch,()=>{
+ const view={x:20,y:30,zoom:2,pitch},errors=[],ui=uiFixture(view,errors),s=ui.state;
+ s.setEditorSettings({snapEnabled:false,nodeSnapThreshold:0});
+ const parent=s.addNode('rect'),child=s.addNode('rect',undefined,parent);
+ Object.assign(parent.transform.position,{x:100,y:7,z:-80});parent.transform.rotation.y=.3;parent.transform.scale.x=-1.2;parent.transform.scale.z=.8;
+ Object.assign(child.transform.position,{x:30,y:13,z:-20});child.transform.rotation.y=-.2;
+ const base=composeWorldTransform([1,0,0,1,0,0],s.root.transform),pw=composeWorldTransform(base,parent.transform);
+ const world=composeWorldTransform(pw,child.transform),m=projectWorldTransform(world,pitch),p=projectWorldTransform(pw,pitch);
+ const plane=Object.fromEntries(['a','b','c','d','e','f'].map((k,i)=>[k,p[i]]));
+ if(pitch!==0)plane.f=Math.sin(pitch)*worldTransformAffine(world)[7]-Math.cos(pitch)*worldTransformAffine(pw)[11];
+ const x=m[4]*view.zoom+view.x,y=m[5]*view.zoom+view.y;
+ ui.choose('select');ui.pointer(ui.canvas,'pointerdown',x,y);assert.equal(s.selection,child);
+ const transforms=[],ctx=new Proxy({transform(...a){transforms.push(a);}},{get:(o,k)=>o[k]??(()=>{})});
+ ui.api.drawSelection(ctx);assert.deepEqual(transforms[0],[m[0]*2,m[1]*2,m[2]*2,m[3]*2,x,y]);
+ ui.choose('move');ui.pointer(ui.canvas,'pointerdown',x,y);
+ const dx=((x+24-view.x)/2)-((x-view.x)/2),dy=((y+18-view.y)/2)-((y-view.y)/2);
+ const expected=parentDelta(plane,m[4]+dx-plane.e,m[5]+dy-plane.f),depth=child.transform.position.y;
+ ui.pointer(ui.doc,'pointermove',x+24,y+18);ui.pointer(ui.doc,'pointerup',x+24,y+18);
+ assert.deepEqual(child.transform.position,{x:expected.x,y:depth,z:-expected.y});assert.deepEqual(errors,[]);
 });
