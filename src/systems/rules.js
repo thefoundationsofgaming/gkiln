@@ -12,7 +12,7 @@ import { copyCollisionParts } from '../collision-parts.js';
 import { actionEntries, expandSequenceActions } from '../rule-authoring.js';
 import { TARGETED_ACTIONS, copyActionTarget, resolveActionTargets } from './action-targets.js';
 import { copyPositionToVariables, resetVariableValues, conditionsPass, setVariable, changeVariable, appendVariable } from '../variables.js';
-import { startMove, cancelMove, retireMove, applyVelocityAction } from './movement.js';
+import { startMove, cancelMove, retireMove, applyVelocityAction, readZState } from './movement.js';
 import { forgetOverlaps, matchesOverlap } from './collision.js';
 import { Node, copyTags } from '../node.js';
 import { composeWorldTransform } from '../transform.js';
@@ -307,6 +307,9 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
       // Read the snapshot without consuming it so matching sibling rules also fire.
       let count = when.kind === 'key' && when.code ? (when.mode === 'held'
         ? Number(keys?.held.has(when.code) ?? false) : taps.get(when.code) ?? 0) : Number(Boolean(matches));
+      // Floor contact is a fixed-step edge. Sibling rules read the same edge,
+      // and failed conditions consume their firing just like collision begins.
+      if (when.kind === 'landed') count = Number(readZState(node).landed);
       if (when.kind === 'uiClick') count = (keys?.uiClicks ?? []).filter(id=>id===when.id).length;
       if (INPUT_TRIGGERS.includes(when.kind)) count = inputTriggerEvents(world,when).length;
       let collisionEvents;
