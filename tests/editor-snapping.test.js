@@ -794,3 +794,25 @@ for(const pitch of [0,.4,-.6]) test('pitched authoring lattice retains exact wor
  for(let v=lowV;v<=highV;v++)expected.push(point(lowU,v),point(highU,v));
  assert.deepEqual(actual,expected);
 });
+
+/** Real Alt-drag parenting delegates to the native XYZ hierarchy solver. */
+for(const pitch of [0,.4,-.6]) for(const collapsed of [false,true])
+ test('mounted pitched reparent preserves native world origin or rejects atomically '+[pitch,collapsed],()=>{
+  const view={x:20,y:30,zoom:1,pitch},errors=[],ui=uiFixture(view,errors),s=ui.state;
+  s.setEditorSettings({snapEnabled:false,nodeSnapThreshold:0});
+  const parent=s.addNode('rect',{x:50,y:50}),child=s.addNode('rect',{x:60,y:60},parent),target=s.addNode('rect',{x:280,y:120});
+  parent.transform.position.y=9;parent.transform.scale.y=2;child.transform.position.y=7;
+  target.transform.position.y=-11;target.transform.scale.x=2;target.transform.scale.y=collapsed?0:-2;target.transform.scale.z=.5;
+  const compose=node=>{const p=node===child?composeWorldTransform([1,0,0,1,0,0],parent.transform):[1,0,0,1,0,0];return composeWorldTransform(p,node.transform);};
+  const before=worldTransformAffine(compose(child)),saved=serializeScene(s.root);
+  const screen=node=>{const m=projectWorldTransform(compose(node),pitch);return {x:view.x+m[4],y:view.y+m[5]};};
+  const a=screen(child),b=screen(target);s.selectNode(child);ui.api.refresh();ui.choose('move');
+  ui.canvas.emit('pointerdown',{clientX:a.x,clientY:a.y,altKey:true});
+  ui.pointer(ui.doc,'pointermove',b.x,b.y);ui.pointer(ui.doc,'pointerup',b.x,b.y);
+  if(collapsed){assert.deepEqual(serializeScene(s.root),saved);assert.deepEqual(errors,['Cannot parent to a collapsed transform.']);}
+  else{
+   assert.ok(target.children.includes(child));assert.ok(!parent.children.includes(child));
+   const after=worldTransformAffine(composeWorldTransform(composeWorldTransform([1,0,0,1,0,0],target.transform),child.transform));
+   assert.deepEqual([after[3],after[7],after[11]],[before[3],before[7],before[11]]);assert.deepEqual(errors,[]);
+  }
+ });
