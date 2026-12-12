@@ -1823,3 +1823,9 @@ branch deployment. Migration did not land and live proof was not attempted. It
 waits for the separately approved merge if main remains the deployment route.
 The supplied third-run page-realm capture recipe remains the eventual live-proof
 recipe. Main stays 1fae8a6270eb61aef9c0caa482466457e603a7ea, with no merge.
+
+
+Run twenty-three source-map clarification: canonical row selection in
+editor/js/editor-ui.js begins at :2099; the nearby :2104 location above is the
+shared pivot expression, not the row-selection statement. This correction is
+append-only and changes no acceptance or migration boundary.
