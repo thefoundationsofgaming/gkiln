@@ -1454,7 +1454,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
           select(panel,'Camera easing',CAMERA_EASINGS.map(value=>[value,value]),rule.then.easing ?? 'linear',easing=>change({easing}));
         }
         if(kind==='cameraZoomTo') field('Camera zoom','number',rule.then.zoom,zoom=>change({zoom}),panel);
-        if(['cameraMoveTo','cameraSetOffset'].includes(kind)) for(const axis of ['x','y']) {
+        if(['cameraMoveTo','cameraSetOffset'].includes(kind)) for(const axis of ['x','y','z']) {
           field('Camera '+(kind==='cameraSetOffset' ? 'offset ' : 'point ')+axis.toUpperCase(),
             'number',rule.then[axis],value=>change({[axis]:value}),panel);
         }
