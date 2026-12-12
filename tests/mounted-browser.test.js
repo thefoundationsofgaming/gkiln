@@ -2217,6 +2217,7 @@ for(const pitch of [0,.4,-.6])test('workspace history crosses three real mounts 
       assert.deepEqual(result.counts,[121]);traces.set(index,result.expected);assert.equal(result.authored,authored);assert.equal(await session.browser.evaluate(capture),authored);assert.deepEqual(await session.browser.evaluate('gkilnCreation.inspect().workspace'),history);
     }
     await session.restart();assert.equal(await session.browser.evaluate(capture),edges[2]);
+    await session.browser.send('Page.addScriptToEvaluateOnNewDocument',{source:'globalThis.acceptanceFrames=[];const platformFrame=requestAnimationFrame.bind(window);requestAnimationFrame=callback=>callback.name==="frame"?acceptanceFrames.push(callback):platformFrame(callback);cancelAnimationFrame=()=>{};'});
     // Standalone has its own document and native activation. Run the captured
     // history edges only after the editor's complete Undo/Redo itinerary.
     for(const [index,authored] of edges.entries()){
