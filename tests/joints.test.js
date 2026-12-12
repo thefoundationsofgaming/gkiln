@@ -357,7 +357,7 @@ test('hinge destroy and replaced identity retire with no resurrection',()=>{
 });
 test('hinge codec snapshots and template records roundtrip authored radians',()=>{
   const b=angular(body('b')),w=world(b);b.transform.rotation.y=0.3;hinge(w,{minAngle:-10,maxAngle:50});
-  const p=serializeScene(w),c=deserializeScene(JSON.stringify(p),n=>new Node(n));
+  const p=serializeScene(w),c=deserializeScene(stringifyProjectData(p),n=>new Node(n));
   assert.deepEqual(serializeScene(c),p);assert.deepEqual(copyJoints(c.joints),w.joints);
   assert.deepEqual(snapshotNode(c.children[0]),snapshotNode(b));
   const template=spawnAction(snapshotNode(b));assert.deepEqual(template.template,snapshotNode(b));
