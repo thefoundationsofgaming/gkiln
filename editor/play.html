@@ -23,6 +23,7 @@
   </main>
   <script type="module">
     import { stepPlay } from '../src/play-step.js';
+    import { admitSharedProject } from './js/sharing.js';
     import { updateAnimations } from '../src/animation.js';
     import { preparePlayerData } from '../src/player-data.js';
     import { startInput, sampleInput, readInput, bindTouchInput } from '../src/input.js';
@@ -98,7 +99,10 @@
           || event.data?.type !== 'gkiln-play-world') return;
       window.removeEventListener('message', receiveWorld);
       try {
-        const world = deserializeScene(event.data.project, name => new Node(name));
+        // Structured clone preserves signed data. Admit the complete native graph
+        // through the same known-schema boundary as file and hash play doors.
+        const project = admitSharedProject(event.data.project);
+        const world = deserializeScene(project, name => new Node(name));
         const renderer = createRenderer2D(canvas);
         let firstFrame = true;
         // Play frame order: 1. Movement. 2. Collision. 3. Rules and destroy sweep. 4. Render.
