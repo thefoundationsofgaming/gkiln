@@ -223,20 +223,20 @@ function drift(node,vx,vy) { node.behaviors ??= {}; node.behaviors.drift={kind:'
  * These tests execute in the same CI glob as the historical physics tests.
  */
 function angularBox(name,x=0,y=0,w=10,h=10,options={}) {
-  const n=physics(shape('rect',x,y),{angularResponse:true,...options});
+  const n=physics(canonicalShape('rect',x,y),{angularResponse:true,...options});
   n.name=name;n.id=name;n.shape={kind:'rect',w,h,color:'#ffffff'};return n;
 }
 const spin=n=>n.behaviors?.physics?.spin ?? 0;
 function strike(axis,side,offset,options={}) {
   const a=angularBox('a',0,0,10,10,options);
-  const b=shape('rect',axis==='x'?side*5.5:offset,axis==='y'?side*5.5:offset);
+  const b=canonicalShape('rect',axis==='x'?side*5.5:offset,axis==='y'?side*5.5:offset);
   const w=world(a,b);collectTouches(w,1);return {a,b,w};
 }
 for(const axis of ['x','y'])for(const side of [-1,1])for(const offset of [-3,3]) {
   test('angular off-center sign '+axis+' '+side+' '+offset,()=>{
     const {a,b}=strike(axis,side,offset);
     const sign=axis==='x'?Math.sign(offset*side):-Math.sign(offset*side);
-    assert.equal(Math.sign(spin(a)),sign);near(b.transform.rotation.z,0);
+    assert.equal(Math.sign(spin(a)),sign);near(b.transform.rotation.y,0);
   });
 }
 for(const axis of ['x','y'])for(const side of [-1,1])test('centered strike no spin '+axis+side,()=>{
@@ -247,21 +247,21 @@ test('box circle and compound origin inertia use documented mass basis',()=>{
   a.shape={kind:'circle',r:2};near(momentOfInertia(a),6);
   a.collisionParts=[{x:5,y:0,w:2,h:4,mass:2},{x:0,y:3,w:4,h:2}];
   near(momentOfInertia(a),6+2*((4+16)/12+25)+3*((16+4)/12+9));
-  a.transform.scale.x=2;a.transform.scale.y=3;
+  a.transform.scale.x=2;a.transform.scale.z=3;
   near(momentOfInertia(a),3*4*(4+9)/4+2*((16+144)/12+100)+3*((64+36)/12+81));
 });
 test('greater inertia spins less for identical correction impulse',()=>{
   const light=strike('x',1,3),heavy=strike('x',1,3);
   const a=angularBox('a');a.collisionParts=[{x:100,y:100,w:1,h:1,mass:1000},{x:0,y:0,w:10,h:10,mass:1}];
-  const wall=shape('rect',5.5,3);collectTouches(world(a,wall),1);
+  const wall=canonicalShape('rect',5.5,3);collectTouches(world(a,wall),1);
   assert.ok(Math.abs(spin(a))<Math.abs(spin(light.a)));near(spin(light.a),spin(heavy.a));
 });
 test('spin integrates radians after linear Drift before glides',()=>{
-  const a=drift(angularBox('a',0,0,2,2,{spin:2}),3,4),w=world(a);
+  const a=canonicalDrift(angularBox('a',0,0,2,2,{spin:2}),3,4),w=world(a);
   for(let i=0;i<120;i++)update(w,1/120);
-  near(a.transform.rotation.z,2);near(a.transform.position.x,3);near(a.transform.position.y,4);
+  near(a.transform.rotation.y,2);near(a.transform.position.x,3);near((-a.transform.position.z),4);
   startMove(a,{kind:'rotateTo',degrees:90,seconds:1,easing:'linear'});
-  update(w,0.5);near(a.transform.rotation.z,(2+Math.PI/2)/2);
+  update(w,0.5);near(a.transform.rotation.y,(2+Math.PI/2)/2);
 });
 for(const value of [NaN,Infinity,-Infinity,'1',null])test('reject invalid spin '+String(value),()=>{
   assert.equal(copyBehavior({kind:'physics',spin:value}),null);
@@ -271,13 +271,13 @@ for(const value of [0,1,'true',null])test('reject invalid angular flag '+String(
 });
 test('absent fields preserve exact default record and dormant spin does not integrate',()=>{
   assert.deepEqual(copyBehavior({kind:'physics'}),{kind:'physics',mass:1,bounce:0,friction:0});
-  const a=physics(shape(),{spin:2}),w=world(a);update(w,1);near(a.transform.rotation.z,0);near(spin(a),2);
+  const a=physics(canonicalShape(),{spin:2}),w=world(a);update(w,1);near(a.transform.rotation.y,0);near(spin(a),2);
 });
 for(const mode of ['hit','sweep','correction'])test('angular absent retains exact legacy '+mode,()=>{
   const samples=[];
   for(const angular of [undefined,false]) {
-    const a=drift(physics(shape('rect'),{bounce:0.7,friction:0.4,...(angular!==undefined&&{angularResponse:angular})}),mode==='sweep'?100:2,3);
-    const b=shape('rect',mode==='correction'?1:5,0),w=world(a,b);b.shape.h=100;
+    const a=canonicalDrift(physics(canonicalShape('rect'),{bounce:0.7,friction:0.4,...(angular!==undefined&&{angularResponse:angular})}),mode==='sweep'?100:2,3);
+    const b=canonicalShape('rect',mode==='correction'?1:5,0),w=world(a,b);b.shape.h=100;
     const out=[];
     for(let i=0;i<5;i++){step(w,0.1);out.push([structuredClone(a.transform),{...a.behaviors.drift},spin(a)]);}
     samples.push(out);
@@ -285,11 +285,11 @@ for(const mode of ['hit','sweep','correction'])test('angular absent retains exac
   assert.deepEqual(samples[0],samples[1]);
 });
 test('normal stop and restitution impulse add their own offset torque',()=>{
-  function sample(bounce){const a=drift(angularBox('a',0,0,10,10,{bounce}),2,0),b=shape('rect',6,3);collectTouches(world(a,b),1);return spin(a);}
+  function sample(bounce){const a=canonicalDrift(angularBox('a',0,0,10,10,{bounce}),2,0),b=canonicalShape('rect',6,3);collectTouches(world(a,b),1);return spin(a);}
   const inertia=100/6;near(sample(0),6/inertia);near(sample(1),12/inertia);
 });
 test('tangent friction impulse torques even with no incoming normal',()=>{
-  const a=drift(angularBox('a',0,0,10,10,{friction:1}),0,2),b=shape('rect',6,0);
+  const a=canonicalDrift(angularBox('a',0,0,10,10,{friction:1}),0,2),b=canonicalShape('rect',6,0);
   collectTouches(world(a,b),1);near(spin(a),5*2*(Math.exp(-1)-1)/(100/6));
 });
 test('two angular bodies receive own correction shares and inertia',()=>{
@@ -305,19 +305,19 @@ test('both offset angular partners receive nonzero own torque',()=>{
 });
 test('per-contact clamp bounds summed impulses',()=>{
   const {a}=strike('x',1,3);a.transform.position.x=0;
-  a.behaviors.drift={kind:'drift',vx:1e9,vy:1e9};a.behaviors.physics.bounce=1;a.behaviors.physics.friction=1;
-  a.behaviors.physics.spin=0;collectTouches(world(a,shape('rect',5.5,3)),1);
+  a.behaviors.drift={kind:'drift',vx:1e9,vy:0,vz:-1e9};a.behaviors.physics.bounce=1;a.behaviors.physics.friction=1;
+  a.behaviors.physics.spin=0;collectTouches(world(a,canonicalShape('rect',5.5,3)),1);
   assert.ok(Math.abs(spin(a))<=MAX_CONTACT_SPIN_CHANGE);near(Math.abs(spin(a)),MAX_CONTACT_SPIN_CHANGE);
 });
 test('zero inertia contact warns once and remains finite',()=>{
-  const a=angularBox('point',0,0,0,0),b=shape('rect'),w=world(a,b),warnings=[];
+  const a=angularBox('point',0,0,0,0),b=canonicalShape('rect'),w=world(a,b),warnings=[];
   const original=console.warn;console.warn=(...x)=>warnings.push(x.join(' '));
   try{collectTouches(w,1);collectTouches(w,1);}finally{console.warn=original;}
   near(spin(a),0);assert.equal(warnings.length,1);assert.match(warnings[0],/inertia/);
 });
 test('gravity acts at origin and adds no spin',()=>{
-  const a=angularBox('a'),w=world(a);a.collisionParts=[{x:50,y:20,w:2,h:2,mass:100}];w.gravity={x:3,y:4};
-  for(let i=0;i<20;i++)step(w,0.1);near(spin(a),0);near(a.transform.rotation.z,0);
+  const a=angularBox('a'),w=world(a);a.collisionParts=[{x:50,y:20,w:2,h:2,mass:100}];w.gravity={x:3,y:0,z:-4};
+  for(let i=0;i<20;i++)step(w,0.1);near(spin(a),0);near(a.transform.rotation.y,0);
 });
 test('codec snapshots captured templates and spawned instances preserve detached angular data',()=>{
   const s=createEditorState(),a=s.addNode('rect');a.id='source';
@@ -333,17 +333,17 @@ test('codec snapshots captured templates and spawned instances preserve detached
 });
 for(const kind of ['RIGID','SPRING','SLIDER'])test('angular bodies retain translation-only '+kind+' joint semantics',()=>{
   const a=angularBox('a',20,20,2,2,{traction:true}),w=world(a);
-  addJoint(w,{name:'Link',kind,...(kind==='SLIDER'&&{mode:'RIGID',axis:{x:1,y:0}}),a:{x:0,y:0},b:{nodeId:'a',x:2,y:3},distance:10});
-  for(let i=0;i<10;i++)step(w,1/60);near(spin(a),0);near(a.transform.rotation.z,0);
+  addJoint(w,{name:'Link',kind,...(kind==='SLIDER'&&{mode:'RIGID',axis:{x:1,y:0,z:0}}),a:{x:0,y:0,z:0},b:{nodeId:'a',x:2,y:0,z:-3},distance:10});
+  for(let i=0;i<10;i++)step(w,1/60);near(spin(a),0);near(a.transform.rotation.y,0);
 });
 test('angular sensor detects but never torques either partner',()=>{
   const {a,b}=strike('x',1,3,{sensor:true});near(spin(a),0);near(a.transform.position.x,0);near(b.transform.position.x,5.5);
 });
 test('spin advances composed sensor and one-way geometry',()=>{
   const parent=new Node('Parent'),a=angularBox('a',0,0,10,2,{spin:Math.PI/2,oneWay:true,sensor:true});parent.addChild(a);
-  parent.transform.rotation.z=Math.PI/4;const w=world(parent);update(w,1);
+  parent.transform.rotation.y=Math.PI/4;const w=world(parent);update(w,1);
   const matrix=composeWorldTransform(composeWorldTransform(identity,parent.transform),a.transform),s=collisionShape(a,matrix);
-  near(s.oneWay[0],Math.SQRT1_2);near(s.oneWay[1],Math.SQRT1_2);assert.equal(s.sensor,true);near(a.transform.rotation.z,Math.PI/2);
+  near(s.oneWay[0],Math.SQRT1_2);near(s.oneWay[1],Math.SQRT1_2);assert.equal(s.sensor,true);near(a.transform.rotation.y,Math.PI/2);
 });
 test('angular queue cap destroy retirement and spawn capacity remain protected',()=>{
   const a=angularBox('a',0,0,10,10,{traction:true}),w=world(a);setQueueDepthLimit(a,1);
@@ -352,7 +352,7 @@ test('angular queue cap destroy retirement and spawn capacity remain protected',
   assert.equal(executeNodeAction(w,a,{kind:'destroy'}),1);assert.equal(startMove(a,action),false);assert.equal(readQueueState(a).channels.rotation.running,null);
 });
 test('angular replay is byte deterministic for a fixed timestep history',()=>{
-  function replay(){const a=drift(angularBox('a',0,0,10,10,{bounce:0.5,friction:0.3}),10,1),b=shape('rect',12,3),w=world(a,b),out=[];
+  function replay(){const a=canonicalDrift(angularBox('a',0,0,10,10,{bounce:0.5,friction:0.3}),10,1),b=canonicalShape('rect',12,3),w=world(a,b),out=[];
     for(let i=0;i<180;i++){step(w,[0.01,0.02,0.015][i%3]);out.push(JSON.stringify(serializeScene(w)));}return out;}
   assert.deepEqual(replay(),replay());
 });
