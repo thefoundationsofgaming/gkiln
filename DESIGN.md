@@ -4672,3 +4672,26 @@ keeping requested origins frozen. Grid placement receives canonical entries,
 not camera-projected target matrices. Square local grids and isometric world
 lattices remain separate authored choices. Focused passing matrices are bounded
 acceptance, never certification of all changing-parent or mount interleavings.
+
+
+## December 12, 2026: recursive catalog retirement and absolute placement
+
+Removing an image is one authored catalog edit across the complete graph. Direct
+appearances, captured births inside inline sequences, nested captured children
+and preset-owned birth templates share the same identity. Retirement clears only
+matching appearance references. Native positions, signed zero, action offsets,
+other assets and retained authored state are not rewritten. Preset catalogs must
+be visited in their actual authored storage, not through detached listing copies.
+Runtime queues remain disposable and are not a second authored catalog.
+
+A Move sample requests an absolute origin. Magnetic bounds are derived directly
+at that origin, not by subtracting the previous origin from its bounds and adding
+the new origin back. The latter leaks cancellation rounding from a previous
+pointer sample. Current target geometry and current parent inverses remain live;
+requested gesture origins and source axes retain their established frozen roles.
+No tolerance or zero normalization is an acceptable repair for this boundary.
+
+The mounted acceptance inventory remains bounded. Passing magnetic, catalog or
+preset cases does not authorize production migration, a new floor for an existing
+project, branch deployment or merge. The closing build report records actual CI
+outcomes and any new fixture corrections. Frozen oracle arithmetic is unchanged.
