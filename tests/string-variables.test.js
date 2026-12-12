@@ -451,3 +451,53 @@ for(const kind of ['cameraMoveTo','cameraSetOffset'])test('mounted native XYZ '+
     kind==='cameraMoveTo'?expected.position:[expected.offsetX,expected.offsetY,expected.offsetZ]);
   assert.deepEqual(v.errors,[]);
 });
+
+import { toZUpPositionReadAction,toZUpTouchReadAction } from '../src/z-up-authored.js';
+/** Scalar uses do not acquire coordinate semantics during authored transport. */
+for(const oldY of [0,-0,123.5,-123.5])test('old scalar read values survive native height sign transport '+String(oldY)+(Object.is(oldY,-0)?' negative zero':''),()=>{
+  const {state,node,root}=fixture();for(const name of ['readX','readY'])state.createVariable(name,99);
+  node.transform.position={x:12,y:456,z:-oldY};
+  const old={kind:'copyPositionToVariables',nodeId:node.id,xVariable:'readX',yVariable:'readY'},before=structuredClone(old);
+  const then=toZUpPositionReadAction(old);assert.deepEqual(old,before);
+  assert.deepEqual(then,{kind:old.kind,nodeId:node.id,xVariable:'readX',zVariable:'readY',multipliers:{z:-1}});
+  state.addRule(node,{id:'mapped',when:start,then});runRules(root,[],true);
+  assert.equal(getVariable(root,'readX'),12);assert.ok(Object.is(getVariable(root,'readY'),oldY));
+  const touch=toZUpTouchReadAction({kind:'copyTouchToVariables',space:'world',xVariable:'readX',yVariable:'readY'});
+  state.setRuleActions(node,'mapped',[touch]);
+  const stop=startInput(root);queueTouch(root,'begin',1,{x:12,y:oldY},960,600,{zoom:1,x:0,y:0});sampleInput(root);
+  node.rules[0].when={kind:'touchBegin',target:'screen'};runRules(root,[],false);
+  assert.ok(Object.is(getVariable(root,'readY'),oldY));
+  const saved=serializeScene(root),restored=deserializeScene(saved,make);
+  assert.deepEqual(restored.children[0].rules[0].then,node.rules[0].then);stop();
+});
+
+test('authored mapped read products reject invalid or overflowing write sets atomically',()=>{
+  const {state,node,root}=fixture();for(const name of ['readX','readZ'])state.createVariable(name,99);
+  node.transform.position={x:12,y:0,z:Number.MAX_VALUE};
+  assert.equal(copyPositionToVariables(root,node.id,'readX',undefined,'readZ',{z:2}),false);
+  assert.deepEqual(['readX','readZ'].map(n=>getVariable(root,n)),[99,99]);
+  for(const multipliers of [{z:Infinity},{y:-1},{q:2},[],null]) {
+    assert.throws(()=>copyPositionReadAction({kind:'copyPositionToVariables',nodeId:node.id,xVariable:'readX',zVariable:'readZ',multipliers}));
+    assert.equal(copyPositionToVariables(root,node.id,'readX',undefined,'readZ',multipliers),false);
+  }
+  assert.deepEqual(toZUpTouchReadAction({kind:'copyTouchToVariables',space:'screen',xVariable:'readX',yVariable:'readZ'}),
+    {kind:'copyTouchToVariables',space:'screen',xVariable:'readX',yVariable:'readZ'});
+  assert.throws(()=>toZUpPositionReadAction({kind:'copyPositionToVariables',nodeId:node.id,xVariable:'readX'}));
+});
+
+test('mounted authored read multipliers reach shared rules and clear with their absent axes',()=>{
+  const v=visual();for(const name of ['readX','readZ'])v.state.createVariable(name,99);
+  v.node.transform.position={x:12,y:34,z:-56};
+  v.state.addRule(v.node,{id:'mapped-ui',when:start,then:{kind:'copyPositionToVariables',nodeId:v.node.id,xVariable:'readX',zVariable:'readZ'}});
+  v.controls.refresh();let control=v.field('Z read multiplier');control.value='-1';control.oninput();
+  assert.deepEqual(v.node.rules[0].then.multipliers,{z:-1});runRules(v.state.root,[],true);
+  assert.equal(getVariable(v.state.root,'readZ'),56);
+  v.controls.refresh();control=v.field('Z destination variable');control.value='';control.onchange();
+  assert.equal('zVariable' in v.node.rules[0].then,false);assert.equal('multipliers' in v.node.rules[0].then,false);
+  const touch=toZUpTouchReadAction({kind:'copyTouchToVariables',space:'world',xVariable:'readX',yVariable:'readZ'});
+  v.state.setRuleActions(v.node,'mapped-ui',[touch]);v.controls.refresh();
+  control=v.field('Touch coordinate space');control.value='screen';control.onchange();
+  assert.deepEqual(v.node.rules[0].then.multipliers,{y:-1});
+  assert.equal(v.node.rules[0].then.yVariable,'readZ');assert.equal('zVariable' in v.node.rules[0].then,false);
+  assert.deepEqual(v.errors,[]);
+});
