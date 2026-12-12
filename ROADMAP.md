@@ -1232,3 +1232,58 @@ key jump, landing proof, reload/restart fingerprint or visual canvas acceptance
 is claimed. No physical phone or gamepad was exercised. No shell or local Node
 was used. No dependency, schema flag or genre knowledge was introduced.
 Continue the isolated branch. Main must stay untouched until the full gate passes.
+
+
+## 2026-12-11: Thirteenth Z-core branch checkpoint, still red
+
+The coherent release is not delivered. Keep main untouched and do not merge.
+Source checkpoint `3327c6aa9c7da26c43da57d72c3e30916c38c360` has 2488 tests,
+2110 pass, 378 fail, zero cancelled/skipped/todo. Initial branch had 608 failures.
+https://github.com/thefoundationsofgaming/gkiln/actions/runs/48928156153
+All ten cutover contracts and the explicit old-chart transport equivalence pass.
+The append-only DESIGN ledger records ordered commits and broken assumptions.
+
+Shipped on the isolated branch this run:
+
+- Canonical mass-center spin/orbit and collision/one-way motion bridges.
+- Codec-only old movement/servo/joint/animation admission, detached from runtime.
+- Canonical joint endpoint/axis/motor bridges; projected solver/gizmo rows remain.
+- Canonical sleep motion norms and rotation observations; island identity remains
+  positionless. Adapted sleep/island tests pass, not migrated-state goldens.
+- Native animation Z/scaleZ/Y rotation, independent Y, four new passing contracts.
+- Canonical tile collider placement, unchanged raster/screen draw/pick math.
+- Canonical fixtures for collision geometry, COM, glides, targeted actions and tiles.
+- Frozen oracle arithmetic/data retained, canonical production input and separate
+  schema 17 transport proof for old {x:0,y:11,z:-1}; full codec proof still pending.
+
+No inherited test was removed or disabled. DESIGN lists every changed test and
+its broken-assumption reason. A retained-prefix oracle edit was caught by full
+immutable readback and repaired by exact replacement. Whole raw-file reads
+recovered API truncation. No unresolved login/source/commit blocker occurred.
+
+Remaining inventory, still required together before migration/release:
+
+- Compound collision/one-way, physics and rolling acceptance; existing planar
+  body support retained, no new volumetric stacking solver.
+- Joint, servo actions/anchor/local-space acceptance and full editor/code parity.
+- Movement authoring inspector/controls, general rendering and world picking.
+- Camera follow/offset/bounds/shake/pitch/inverse and touch/world position bridges.
+- Editor drag/snap/reparent/painting/asset placement.
+- Nested rules, spawn, presets and explicitly typed position variables.
+- Persistence/history/saves/exports/links and whole authored admission.
+- Frozen inverse/force/spawn/baseline harness conversion and per-system goldens.
+
+Schema 18 remains closed; `editor/js/project.js` is unchanged. No automatic
+migration, new-project ground or migrated golden exists yet. Old projects must
+receive no floor. Only new projects may receive ordinary removable Z=0 ground
+with authored color. Unknown-schema rejection remains a required invariant.
+
+The standing workspace was not opened or modified. No backup, migrated mounted
+trace, jump/landing proof, instrumentation or restoration was attempted. The
+third-run mounted-page capture recipe remains available, not re-derived. Proof
+requires coherent green migration and an actual branch deployment, never main
+as a substitute. No canvas visual, physical phone or gamepad proof is claimed.
+
+This is an incomplete coordinated conversion within the run, not a GitHub
+permission failure. Continue `z-core-cutover`; merge remains a separate owner
+decision after coherent runtime, migration and adapted acceptance are green.
