@@ -2,6 +2,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { composeWorldTransform, composeZUpWorldTransform, transformZUpPoint } from '../src/transform.js';
+import { Node } from '../src/node.js';
+import { snapshotNode } from '../editor/js/project.js';
+import { spawnAction, runRules } from '../src/systems/rules.js';
 import { toZUpTransform } from '../src/z-up-authored.js';
 
 /** Compare exact finite values, including their signed-zero representation. */
@@ -86,4 +89,46 @@ test('production boundary projects canonical geometry exactly like frozen arithm
     same(current.scaleZ,old.scaleZ);
     assert.equal(current.affine.length,12);
   }
+});
+
+/** Exercise real spawn admission with an independent frozen parent inverse. */
+test('conjugated spawn placement and velocity retain exact frozen admission', () => {
+  for (const space of ['local','world']) for (const angle of [0.17,-0.8,1.3]) {
+    const root=new Node('Root'), parent=new Node('Parent'), owner=new Node('Owner'), source=new Node('Copy');
+    root.addChild(parent); parent.addChild(owner);
+    source.transform.position.z=7;
+    Object.assign(root.transform.position,{x:18,y:-11}); root.transform.rotation.z=0.31;
+    Object.assign(root.transform.scale,{x:1.2,y:0.75});
+    Object.assign(parent.transform.position,{x:100,y:200}); parent.transform.rotation.z=angle;
+    Object.assign(parent.transform.scale,{x:-4,y:3});
+    Object.assign(owner.transform.position,{x:1,y:2}); owner.transform.rotation.z=-0.27;
+    Object.assign(owner.transform.scale,{x:2,y:5});
+    const rm=frozenCanvasTransform([1,0,0,1,0,0],root.transform);
+    const pm=frozenCanvasTransform(rm,parent.transform), om=frozenCanvasTransform(pm,owner.transform);
+    const [a,b,c,d,x,y]=pm, det=a*d-b*c;
+    const vector=(vx,vy)=>space==='local' ? [om[0]*vx+om[2]*vy,om[1]*vx+om[3]*vy] : [vx,vy];
+    const [ox,oy]=vector(3,4), dx=om[4]+ox-x, dy=om[5]+oy-y;
+    const [vx,vy]=vector(5,6);
+    owner.rules=[{id:'birth',when:{kind:'worldStart'},then:spawnAction(snapshotNode(source),
+      {atOwner:true,space,x:3,y:4,initialVelocity:{x:5,y:6},parent:{kind:'name',value:'Parent'}})}];
+    runRules(root,[],true);
+    const born=parent.children.at(-1);
+    assert.notEqual(born,owner);
+    same(born.transform.position.x,(d*dx-c*dy)/det);
+    same(born.transform.position.y,(a*dy-b*dx)/det);
+    same(born.behaviors.drift.vx,(d*vx-c*vy)/det);
+    same(born.behaviors.drift.vy,(a*vy-b*vx)/det);
+    same(born.transform.position.z,7);
+    const composed=composeWorldTransform(composeWorldTransform(composeWorldTransform([1,0,0,1,0,0],root.transform),parent.transform),born.transform);
+    same(composed.affine[3],composed[4]);
+    same(composed.affine[11],-composed[5]);
+  }
+});
+
+test('conjugated spawn admission rejects a collapsed parent without a partial birth', () => {
+  const root=new Node('Root'), owner=new Node('Owner'), source=new Node('Copy');
+  root.addChild(owner); root.transform.scale.y=0;
+  owner.rules=[{id:'birth',when:{kind:'worldStart'},then:spawnAction(snapshotNode(source),{atOwner:true,space:'local',x:3,y:4})}];
+  runRules(root,[],true);
+  assert.deepEqual(root.children,[owner]);
 });
