@@ -1074,3 +1074,35 @@ new-project default ground, migrated golden project or live acceptance ships.
 The owner no-migrated-floor and preserved planar support rulings remain binding.
 The standing workspace was not opened or changed. No live instrumentation,
 visual verification, physical phone or gamepad exercise is claimed.
+
+
+## 2026-12-11: Ninth-run staged Z integration delivery, milestone remains open
+
+Movement stage 1 landed: a detached canonical local velocity integrator with
+frozen-standing-step and nested affine equivalence contracts. Stage 2 arithmetic
+routing now shares that core in production Drift and Bounce. Current published
+records still cross an explicit old-chart admission boundary; native canonical
+authored movement is not yet published. Stage 3 integration contracts add
+nonzero-Z deterministic arcs, reflected nested composition, signed-zero and
+nonmutation proof. Five new tests cover this integration scope.
+
+Adapter stage 4 is only a transform-door slice: a direct canonical authored
+transform consumer and three new tests cover direct Z height, roundtrips,
+projection command parity, nested affine geometry and collapsed scales. The
+old production authored mapping is unchanged. Full stage 4 canonical records
+for physics, gravity, animation, rules/variables, tiles, joints, servos and COM
+remain open. Stages 5 and 6 have not shipped. Eight new tests are added and no
+pre-run test or frozen fixture was changed or removed. Actions is the test proof.
+
+The DESIGN ninth-run inventory records each remaining world-position surface.
+Collision/one-way geometry, joints/axes, servos/COM/torque, pursuit/wander/Bounce
+walls/spin/glides, sleep/islands, animation/tweens, tiles, rendering/picking,
+camera, touch/world bridges, editor manipulation/painting/placement, nested
+rules/spawn/presets, typed variables, and persistence/history/saves/links remain
+open. Screen pixels and asset-local raster pixels remain distinct.
+
+Migration stays closed, with no schema increase or release claim. Existing
+projects must receive no authored floor. New-project ground must be removable
+ordinary Z=0 data with authored color. Existing planar vertical body support
+must survive; no new volumetric stacking solver is required. No live editor,
+workspace changes, instrumentation, canvas, phone or gamepad proof is claimed.
