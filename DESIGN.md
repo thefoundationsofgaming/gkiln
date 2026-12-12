@@ -3965,3 +3965,73 @@ proof was attempted; it waits for the separately approved merge if that stays
 the deployment route. The third-run page-realm recipe is retained without
 re-derivation. Standing workspace storage was not opened or instrumented.
 Final ordered immutable commits and raw Actions counts belong to the report.
+
+
+## December 12, 2026: Run eighteen pitched authoring source inventory
+
+This is a source-inventory leg on z-core-cutover, not migration or merge acceptance.
+The protected-by-owner main baseline remains outside this leg. The starting branch
+was 89dcf966dd994dd18524b27cf2a62bbf6a77c005. No legacy engine flag, dependency,
+new volumetric stacking solver or genre-aware runtime was introduced.
+
+### Real callers converted
+
+- editor/js/editor-ui.js creationPoint near 282 now inverts the actual projected
+  authored root plane for palette drop and keyboard activation. Collapsed inverse
+  placement authors nothing. Native local depth is not guessed from screen XY.
+- Rotation and scale gestures near 2092 use canonical composed world poses and
+  explicit native-depth rays from gesturePoint near 294. Picking remains projected.
+  Frozen zero-pitch arithmetic is retained at the projection boundary.
+- Move inversion keeps its established projected parent arithmetic, but the
+  placement resolver near 2118 now receives canonical worldEntries snap targets.
+  This removes the mixed projected-target/canonical-local snapping seam.
+- drawIsometricGrid near 2362 projects the native Y=0 X/Z authoring lattice through
+  camera pitch. Its inverse visible range uses that same plane. Grid data and
+  quantization remain world data, not camera-scaled authored coordinates.
+- Session-only magnetic guides carry their moving source identity from snapBounds
+  in workspace-tools.js. The overlay near 2293 reads that source's composed depth,
+  rather than flattening horizontal guide height onto native Y=0. No guide field
+  enters project snapshots.
+- joints-panel.js near 201 and jointOverlayPoint near 311 project endpoint depth
+  through all ancestors. Hinge wedges, motor rays, slider rails, motor arrows and
+  limit ticks are display-only projections. Solver arithmetic and planar support
+  are untouched. Zero pitch retains its direct point/arc path.
+
+### Existing native paths audited without redundant rewrites
+
+The real Alt-drag caller uses editor-state reparentSelection, then reparentNode in
+src/node.js. That solver already composes native XYZ and solves both planar and
+independent depth coordinates before mutating the tree. Added mounted tests cover
+world-origin preservation and atomic collapsed-depth rejection at three pitches.
+The mounted COM caller passes its already-projected row.matrix to drawMassCenter
+near 2498. It was not converted a second time. Marquee remains a projected
+screen rectangle; that is presentation, not an authored world-plane transform.
+
+### Proof boundary and remaining inventory
+
+Added contracts exercise actual palette, gesture, parenting and diagnostic
+handlers. No existing assertion was removed or disabled, no frozen fixture or
+arithmetic was edited, and no tolerance or zero normalization was introduced.
+Full immutable intended-text equality was checked after every committed file.
+These checks do not certify complete recursive inventory coherence.
+
+Still open: whole-tree inherited old-authored conjugation across nested rules,
+spawn templates and sequence presets; the full history/snapshot/save/export/link
+persistence semantics audit; broader group and degenerate-plane acceptance across
+all real authoring doors. src/z-up-authored.js still supplies typed leaf helpers,
+not a complete recursive project migration. Continue there and at project.js's
+copyRuleContents, snapshotNode and validateProject boundaries, not by enabling
+the codec from focused editor tests alone.
+
+project.js remains unchanged: schema 17 publication near 98, unsupported-schema
+rejection near 146-147, and normalization near 300/302. Schema 18, automatic older
+project migration, full migration traces and new-project-only removable authored
+Z=0 ground remain closed. Existing projects receive no authored ground or floor.
+
+The immutable workflow inventory contains only ci.yml, a test workflow on main
+and z-core-cutover. It does not deploy the working branch. No live migration
+proof was attempted, and main was not used as a substitute. Live proof waits for
+the separately approved merge unless a branch deployment is provided later.
+The supplied third-run page-realm recipe is retained, not re-derived. No standing
+workspace storage was opened or changed. Final CI counts and ordered immutable
+SHAs are recorded in the run-eighteen build report.
