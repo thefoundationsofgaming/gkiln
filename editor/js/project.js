@@ -1,3 +1,4 @@
+import { Z_ACTIONS, copyZAction } from '../../src/z-state-actions.js';
 import { INPUT_TRIGGERS, copyInputTrigger, copyTouchAction } from '../../src/input.js';
 import { SAVE_ACTIONS, copySaveAction } from '../../src/player-data.js';
 import { copyTilemap, TILE_ACTIONS, copyTileAction } from '../../src/tilemap.js';
@@ -42,6 +43,7 @@ function copyRuleContents({ id, when, then, conditions, conditionMode: mode }) {
     then: then.kind === 'sequence' ? { kind: 'sequence', actions: actionEntries(then).map(action => copyRule({ id, when, then: action }).then) }
       : then.kind === 'copyTouchToVariables' ? copyTouchAction(then)
       : then.kind === 'copyPositionToVariables' ? copyPositionReadAction(then)
+      : Z_ACTIONS.includes(then.kind) ? copyZAction(then)
       : SAVE_ACTIONS.includes(then.kind) ? copySaveAction(then)
       : TILE_ACTIONS.includes(then.kind) ? copyTileAction(then)
       : ANIMATION_ACTIONS.includes(then.kind) ? copyAnimationAction(then)
@@ -236,7 +238,7 @@ export function validateProject(project) {
           : when.kind === 'key' ? !validKey : !['worldStart','landed'].includes(when.kind)
             && (when.kind !== 'touch' || typeof when.target !== 'string' || !when.target)) return false;
         if (then.kind === 'runPreset' && !presetIds.has(then.presetId)) return false;
-        if (!['copyTouchToVariables','copyPositionToVariables', ...SAVE_ACTIONS, ...TILE_ACTIONS, ...ANIMATION_ACTIONS, ...TEXT_ACTIONS, ...CAMERA_ACTIONS, 'setServoSpeed', 'setServoStrength', 'setServoTarget', 'setJointMotorSpeed', 'runPreset', 'changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn', 'playSound', 'moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'cancelQueuedByLabel', 'dropThroughOneWay', 'setVariable', 'changeVariable', 'appendVariable'].includes(then.kind)) return false;
+        if (![...Z_ACTIONS, 'copyTouchToVariables','copyPositionToVariables', ...SAVE_ACTIONS, ...TILE_ACTIONS, ...ANIMATION_ACTIONS, ...TEXT_ACTIONS, ...CAMERA_ACTIONS, 'setServoSpeed', 'setServoStrength', 'setServoTarget', 'setJointMotorSpeed', 'runPreset', 'changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn', 'playSound', 'moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'cancelQueuedByLabel', 'dropThroughOneWay', 'setVariable', 'changeVariable', 'appendVariable'].includes(then.kind)) return false;
         if (then.kind === 'changeColor' && (typeof then.color !== 'string' || !/^#[0-9a-f]{6}$/i.test(then.color))) return false;
         if (then.kind === 'spawn' && (!hasAssets || !validNode(then.template, new Set())
             || ![then.x, then.y, then.cooldown].every(n => n === undefined || Number.isFinite(n))
@@ -246,6 +248,7 @@ export function validateProject(project) {
             && (!Number.isFinite(then.cooldown) || then.cooldown < 0)))) return false;
         if (then.kind === 'copyTouchToVariables') { if(project.schemaVersion<17)return false;copyTouchAction(then); }
         if (then.kind === 'copyPositionToVariables') copyPositionReadAction(then);
+        if (Z_ACTIONS.includes(then.kind)) copyZAction(then);
         if (SAVE_ACTIONS.includes(then.kind)) copySaveAction(then);
         if (TILE_ACTIONS.includes(then.kind)) copyTileAction(then);
         if (ANIMATION_ACTIONS.includes(then.kind)) copyAnimationAction(then);
