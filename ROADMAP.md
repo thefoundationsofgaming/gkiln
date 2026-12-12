@@ -1965,3 +1965,56 @@ third-run page-realm recipe remains the eventual deployed proof recipe. With
 main as the deployment route, live proof waits for separately approved merge.
 Main remains untouched. Final commit order, transient fixture failures and
 closing CI counts are recorded in the build PDF rather than predicted here.
+## December 12, 2026: run twenty-six bounded integration inventory
+
+Thirty-nine appended mounted cases extend the standing inventory. The code
+checkpoint passes 2,888 tests with no failures, cancelled, skipped or todo.
+Final canon commits receive their own CI check; the build PDF records it.
+No production source gap was exposed by these passing paths, so this leg
+changes acceptance and canon only, not engine source or standing test bytes.
+
+1. Tiles: three actual main-workspace native rectangle cases cover layer
+   reorder, resize and a mixed selection/tool/layout/capture-loss path. Exact
+   complete-graph Undo/Redo keeps distinct stroke and metadata edges; an actual
+   Chromium process restart restores the final graph. This is zero-pitch main
+   workspace acceptance. Remaining: broader layer ordering/removal/resize
+   combinations with repeated ownership changes and a real pitched workspace
+   view, not merely the already covered mounted-panel pitched matrix.
+2. Touch: six actual main-editor native cases at pitches 0, 0.4 and -0.6 cover
+   Pause release with layout retained/lost, Resume replacement, Stop retirement
+   and fresh Play. Six actual detached receiveWorld cases run two popup realms
+   each through corresponding pause/replacement/Stop sequences with exact
+   authored preservation. Detached pointers are dispatched DOM events, not
+   native browser touch or physical-phone evidence. Remaining: native detached
+   delivery, page/fullscreen replacement, overlapping UI/canvas owners and
+   richer mixed cancellation sequences across all runtime mounts.
+3. Camera: six actual main-editor cases at the three pitches cover missing
+   and worldStart-destroyed targets, seeded shake, timed zoom, canvas resize
+   during shake and later zoom, authored offset edit, Pause/Stop and exact
+   Undo/Redo. Each captures 121 complete graph/session/view states against an
+   independent production-step graph. Remaining: late target deletion during
+   follow, user zoom mixed with later camera actions and cross-mount history,
+   including detached/player resize and fallback combinations. These are not
+   migration before/after goldens.
+4. Group transforms: eighteen native Rotate/Scale cases add two reflected,
+   nonuniform ancestors around positive-zero, negative-zero or subnormal
+   inverse planes, at the three pitches. Capture loss closes ownership and
+   exact whole-group refusal preserves signed support data. Remaining: mixed
+   finite-authored overflow/nonfinite composed planes at greater depth and
+   transitions between valid and invalid parent inverses during a gesture.
+
+This is not yet a coherent completed inventory. Production editor/js/project.js
+remains byte-identical to run start: publication 17 at line 98, unknown-schema
+rejection near 153 and normalization at 306/308 remain unchanged. The two
+coordinated schema-less candidates are deliberately unwired. No automatic
+migration, new-project ground or migration golden lands in this leg. The gated
+stage still requires the historical migration chain, complete authored vertical
+remapping, frozen before traces and identical migrated zero-pitch state traces.
+New projects alone receive removable authored-color Z=0 ground. Existing
+projects never receive a migration-authored floor; planar support survives.
+
+The inspected workflow directory contains only test-only ci.yml. No branch
+deployment or live migration proof exists in this leg. The third-run page-realm
+recipe remains retained for the eventual deployed proof. With main as the
+deployment route, that proof waits for the separately approved merge. Main is
+untouched; green branch CI is not merge authorization.
