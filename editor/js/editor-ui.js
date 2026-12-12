@@ -2122,7 +2122,8 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     const live=tool==='move'?entries():worldEntries(state.root);
     const valid=poses.every(pose=>{
       const row=live.find(entry=>entry.node===pose.node);
-      return row && parentDelta(row.parent,0,0)!==null;
+      return row && Object.values(row.parent).every(Number.isFinite)
+        && parentDelta(row.parent,1,0)!==null && parentDelta(row.parent,0,1)!==null;
     });
     const accepted=valid && transformGroup(state,poses,pivot,change);
     if(!accepted && !drag.rejected) {
