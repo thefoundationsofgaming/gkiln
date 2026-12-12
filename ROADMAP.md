@@ -1287,3 +1287,60 @@ as a substitute. No canvas visual, physical phone or gamepad proof is claimed.
 This is an incomplete coordinated conversion within the run, not a GitHub
 permission failure. Continue `z-core-cutover`; merge remains a separate owner
 decision after coherent runtime, migration and adapted acceptance are green.
+
+
+## 2026-12-12: Run fourteen isolated Z core checkpoint
+
+Branch not green. Main remains `1fae8a6270eb61aef9c0caa482466457e603a7ea`.
+No merge, release or coherent migration acceptance is claimed. The measured
+implementation checkpoint at `1e48d1b0591e6093b05ce6b48764d930e4bdbf4e`
+has 2491 tests, 2482 pass, 9 fail, zero cancelled/skipped/todo, versus 378
+failures at start. https://github.com/thefoundationsofgaming/gkiln/actions/runs/48938248504
+Its runtime independence fixture had an accidental Proxy identifier substring
+rename; the next repair restores the positionless canvas recorder. Final CI
+must be read after this repair, not inferred from the earlier measurement.
+
+Shipped source surfaces: camera codec/runtime validation isolation first;
+canonical fixed/runtime follow traversal and identity repair; native spawn
+XYZ offsets, velocities and captured depth preservation; projected alignment
+writeback to native Z; servo XYZ fields/overlay; joint XYZ endpoints and axes;
+canonical XZ scale action defaults, factors and relinking. Harness admission
+was conjugated for compound collision, physics, one-way/drop support, rolling,
+mass/inertia, joints, servos, movement, camera/input, painting, recursive queues,
+spawn/rules and inherited force/transform/integration proofs. Three independent
+native spawn contracts were added. No tests removed or disabled. Frozen oracle
+fixture/arithmetic and frozen baseline data remain intact. Exact full-text
+immutable readbacks were required for every accepted changed file.
+
+Detailed 58-commit implementation ledger and broken-assumption reasons are
+appended to DESIGN in `f8f23087ac3db0561a07f39b51eca67a4ed74331`. The following
+Proxy repair is a harness correction, not a relaxed assertion.
+
+Open in exact order: editor-snapping line 223 repair acceptance; five isometric
+create/parented Move cases near line 588 and editor-state addNode/moveNode
+old XY native writes near 532-556; frozen standing baseline line 462; two
+exact integration affine signed-zero cases at lines 52 and 100. The index 6
+-0/+0 mismatch is not waived or normalized. Screen grid, pixels and raster
+data remain distinct from native world positions. Existing planar body support
+is retained, and no new volumetric stacking solver is introduced.
+
+Beyond measured failures: complete editor drag/snap/reparent/placement/paste/
+rotation/scale and move controls; renderer/picking; camera authored XYZ/pitch/
+bounds/shake/inverse; touch/position bridges; typed position variables; authored
+inventory; persistence/history/saves/exports/links; inherited whole-tree
+conjugation. These cannot be inferred complete from focused green tests.
+
+Schema 18 is still closed and editor/js/project.js untouched. Automatic
+one-time migration, migrated goldens and new-project ground are not delivered.
+Migration must author no floor for existing projects. New projects later get
+ordinary removable authored-color Z=0 ground. Unknown-schema rejection stays
+honest. Runtime, adapted harness and migration must become coherent together.
+
+The standing workspace was not opened or modified. No backup, mounted migrated
+state trace, arc/landing proof, instrumentation, restoration or hash verification
+occurred. Retain the supplied third-run page-realm recipe. Only ci.yml was found
+in the inspected branch workflow directory, and it provides tests, not a branch
+deployment. Live proof waits for a valid deployment or a separately approved
+merge, never main as a substitute. No canvas visual or physical phone/gamepad
+verification is claimed. This is unfinished work within run capacity, not a
+GitHub permission blocker. Continue on z-core-cutover and do not merge.
