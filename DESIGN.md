@@ -3473,3 +3473,149 @@ appearance was not verified. No physical phone or gamepad was exercised.
 The run has durable implementation checkpoints, not a coherent release. The
 remaining conversion is incomplete; no authentication, source-access or commit
 permission blocker was observed. Continue on this branch and keep main green.
+
+
+## 2026-12-11: Thirteenth Z-core branch checkpoint, release gate still closed
+
+The branch is not green. Main was not merged or edited. This run advances
+`z-core-cutover`, starting at `6d81559a9bc31b5c65c13f31d8e29ac77871bbbb`.
+At source checkpoint `3327c6aa9c7da26c43da57d72c3e30916c38c360`, Actions run
+https://github.com/thefoundationsofgaming/gkiln/actions/runs/48928156153
+reports 2488 tests, 2110 pass, 378 fail, zero cancelled, skipped and todo.
+The start was 2483 tests, 1875 pass, 608 fail. Failures fell by 230.
+All ten cutover contracts pass. Four additional canonical animation contracts
+and the explicit old-record transport equivalence pass. This is not migration
+or whole-record acceptance. No shell or local Node execution occurred.
+
+### Ordered implementation and acceptance checkpoints
+
+- `2f0518ec9d6f73e431169af258cafb782616f0fb`: Canonical mass-center spin.
+- `475a14c60165eff556a707ee05f0e725eb1ea69d`: Freeze old movement/servo admission.
+- `352f9e5f3c9c926f547df691e4edb2ef960c36db`: Use codec admission for authored transport.
+- `c5d676058bb1331f3d8ded471d45d1ca343d9831`: Oracle attempt retained a prefix; superseded by exact repair.
+- `253b2459618ea44f1bf62a8401f5679cc0dd70c2`: Exact oracle repair and old-record transport proof.
+- `8cff9604b28c312071d494770891eccf1df992f8`: Collision/one-way canonical motion bridges.
+- `637ebf8b9e971cc0ecf58cdf9a0092c6f21b9e70`: Canonical collision geometry fixtures.
+- `c74e0ad6c51f737c21e6be19a06bde16101cb43c`: Freeze old joint admission.
+- `3a3cc0aa4c6e4f68e5edb3ee2567942aa2b14b39`: Route joint transport to codec admission.
+- `1351d2810a98c603ebdfc68bc4aaaff0a5f38869`: Canonical joint endpoints/axes/motor bridges.
+- `e5172e72187e945f7e9428857efdd732ecd96a24`: Canonical COM acceptance fixtures.
+- `5da30071f2c89645929646681f632a4a7e76928c`: Old transport tests use codec admission.
+- `ecd3cf1c691642150aebc906977a88c1a7e4893f`: Canonical sleep speed/travel/orientation.
+- `b8d40d0ee30425a1330880b67b2463b3011b8da8`: Canonical sleep/island fixtures.
+- `abcc86ab8193821ed2d9edbd1c686d81da9e5025`: Canonical local glide fixtures.
+- `16e322337afe277aee34b6a8c77d0e187e95d29d`: Freeze old animation admission.
+- `1630ab09498077f370cffa73b3bc23b1371fc6c1`: Route animation transport to codec admission.
+- `118fa87159d143c3b1c1a22a56aab44cc5ff7b35`: Native animation Z/scaleZ and Y orientation.
+- `8afff439c50c19e8d6b1e695ee8471a82320cedc`: Four new canonical animation contracts.
+- `562007dd4e68dd97e6b1e8931d1ad0f8686c9d2b`: Canonical tile collider centers.
+- `fd11677deb8a44e5f898f5d5235c333abf908c88`: Canonical tile world fixtures.
+- `9cfe848fc08c61a10df8d579cb1c7c1a366de917`: Canonical targeted action fixtures.
+- `3327c6aa9c7da26c43da57d72c3e30916c38c360`: Independent frozen old-door equivalence.
+
+### Coordinate invariants and deliberately unchanged surfaces
+
+Mass-center spin now writes rotation.y and orbits position.x/z with scale.z,
+retaining independent Y. Collider part centers are asset-local raster points.
+COM and inertia work in the projected plane with unchanged arithmetic.
+Collision correction, velocity response, traction and angular sweeps use the
+canonical authored bridges. Existing planar body support remains; no new
+volumetric stacking solver was added. Narrow-phase and local-top one-way
+geometry remain projected XY. That is not a runtime old-chart branch.
+
+Joint endpoints and axes retain finite XYZ; the existing planar constraint
+solver receives projected X/-Z. Kicks write vx/vz, corrections write x/z,
+hinge angles use rotation.y and reflection uses scale.z. Public gizmo points
+and axes remain explicitly projected XY. Broad joint/editor acceptance remains
+open. Sleep measures canonical speed, relative travel and Y-axis rotation;
+island identities, adjacency, wake reasons and deterministic ordering are
+positionless and unchanged. Its adapted rest/island contracts pass.
+
+Animation reads/writes native z/scaleZ and rotation.y, keeping independent
+y/scaleY. Playback never basis-transports authored values. Easing/time/color
+sampling is positionless; sprite source rectangles stay asset-local raster XY.
+Tile virtual collider row centers use negative Z. Tile indices, brush recipes,
+atlas source pixels, projected culling and inverse raster-cell picking do not
+rotate. Adapted tile tests pass, not tilted camera or full editor acceptance.
+
+### Old-schema boundary and broken-assumption changes
+
+`schema17-authored-codec.js` freezes the old movement, servo, joint and
+animation copiers for one-time authored transport. Runtime never imports it.
+Animation shares only the positionless easing table. Old canonical-only
+animation properties still reject. Camera admission remains to separate when
+its runtime contract changes. The project codec itself is untouched.
+
+No test was removed or disabled. Existing test changes and reasons:
+
+- `z-conjugated-transform.test.js`: direct production assertions now feed the
+  same old fixture records after canonical transport; frozen data/arithmetic
+  stay intact. Old {x:0,y:11,z:-1} equivalence is re-homed to schema 17 transport
+  acceptance. Whole-project schema acceptance is still pending migration.
+- `z-core-canonical-transform.test.js`: both production doors receive canonical
+  records; independent frozen pre-run arithmetic replaces the obsolete old
+  production-door call. All old fixtures, 180-level context/geometry comparisons
+  and collapsed-scale proofs remain.
+- `collision-shapes.test.js`: hand-derived projected fixture coordinates map to
+  XZ, orientation Y and height scale Z; raster dimensions and decisions unchanged.
+- `center-of-mass.test.js`: gravity, servo, joint, glide and world-pose fixtures
+  enter canonical coordinates; hand-derived raster mass and projected answers stay.
+- `z-up-authored.test.js`: old fixture admission uses frozen codec copiers instead
+  of newly canonical runtime copiers; payload expectations and rejection unchanged.
+- `sleep.test.js`: canonical support/gravity/servo/glide fixtures; exact-rest
+  snapshots now include every XYZ pose/velocity component and rotation.y.
+- `glides.test.js`: local interpolation labels swap Y/Z and dy/dz; scalar samples,
+  queue behavior and independent-axis values stay. These are not projection traces.
+- `tilemap.test.js`: canonical map/body transforms, projected expected heights;
+  all cell, atlas, pointer and culling fixtures remain raster/screen coordinates.
+- `action-targets.test.js`: local action Z/Y labels and reads follow the canonical
+  contract; screen placement stays XY. Envelope test now names canonical selector
+  absence/current schema, not old-chart byte identity.
+- `animation.test.js`: inherited tests unchanged; four new contracts prove height,
+  scale, independent depth, Y rotation, deterministic replay and old rejection.
+
+### Per-surface inventory at this checkpoint
+
+| Surface | Current boundary |
+| --- | --- |
+| Transform door/oracle | Canonical production and frozen equivalence pass; inverse/spawn/baseline suites still open |
+| Collision and one-way | Source bridges converted; geometry suite passes; compound/physics/rolling acceptance still red |
+| Joints, axes, motors | Source bridges converted; 42 inherited joint failures need conversion/diagnosis |
+| Servos, COM, inertia, torque | COM suite passes; servo actions/anchor/local-space and editor parity still red |
+| Movement authoring | Native glides and targeted-action tests pass; inspector/rules controls still use old fields |
+| Sleep and islands | Source norms converted and adapted suite passes; migrated-state goldens still missing |
+| Animation and tweens | Native XYZ/scaleZ/Y rotation and four new contracts pass; editor/full inventory still open |
+| Tiles | Canonical collider centers and adapted suite pass; tilted/deployed editor proof still missing |
+| General rendering and picking | Shared transform door only; editor/world picking inventory not closed |
+| Camera world surfaces | Follow, offset, bounds, shake, pitch and inverse acceptance still open |
+| Touch and position bridges | Not converted in this run |
+| Editor drag/snap/reparent/paint/assets | Not converted in this run |
+| Nested rules/spawn/presets | Target dispatch accepted; nested/spawn coordinate inventory still red |
+| Typed position variables | Not converted; no name-guessing heuristic permitted |
+| Persistence/history/saves/links | Whole typed admission, migration and golden traces still open |
+
+The 378 failures at the source checkpoint are not waived as old assumptions.
+Each remaining surface still needs source and acceptance diagnosis together.
+Failed-file counts are retained in the build report, not a claim of release.
+
+### Preservation and next gate
+
+No migration is wired, no schema increase, no new-project ground and no migrated
+golden were added. Existing projects must receive no authored ground/floor.
+Only newly created projects may receive ordinary removable Z=0 ground with
+authored color. Unknown-schema rejection must stay honest. Main remains
+`1fae8a6270eb61aef9c0caa482466457e603a7ea`.
+
+The standing workspace was not opened or modified. No pretest backup, migrated
+mounted trace, jump/landing proof, instrumentation or restoration occurred.
+The third-run capture recipe was read and retained, not re-derived. Live proof
+still waits for coherent green migration and an actual branch deployment; never
+substitute main. No canvas appearance, physical phone or gamepad proof is claimed.
+
+All accepted changed source/test files matched complete intended content at
+immutable commits. One retained-prefix oracle edit was detected and repaired
+by exact full-text replacement; the malformed checkpoint was not accepted.
+GitHub API truncation was recovered through authenticated whole raw-file reads.
+No unresolved sign-in, source-access or commit-permission blocker occurred.
+The coordinated conversion remains unfinished within this run, not blocked
+by GitHub. Continue on the isolated branch; merge is a separate owner decision.
