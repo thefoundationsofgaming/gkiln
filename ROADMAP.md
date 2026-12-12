@@ -978,3 +978,28 @@ ground or floor, new projects receive ordinary removable authored defaults,
 and the ban on new volumetric stacking does not remove existing planar
 body support. The new helpers introduce none of those runtime features.
 The Z core milestone remains incomplete.
+
+
+### Z core fourth-run runtime checkpoint, December 11, 2026
+
+The milestone remains open. Unlike the earlier transport-only checkpoints,
+shared movement now integrates optional Z velocity and world Z gravity, the
+transform chain carries independent Z translation and scale, and sleep observes
+Z motion. Explicit per-body removable groundHeight data supports falling floor
+contact, stable resting and wake on positive Z velocity. Sensors remain
+nonresponding. Planar contact support and island grouping are unchanged.
+
+Direct Z state reads and setters are exported. Push, Stop and Reverse share the
+XYZ velocity core between code and rules; optional Z impulse data roundtrips.
+Landing is only a one-step state read in this checkpoint, not a rule trigger.
+Twenty-five added runtime tests execute alongside every unchanged original test
+and frozen baseline. No before/after migrated gameplay equivalence is claimed.
+
+Still required: the complete one-time schema migration and matching conjugated
+runtime across the canon inventory, full new-read/action authoring parity,
+new-project removable authored default ground/floor and color, and the exact
+standing-workspace state proof after migration becomes live. The codec continues
+to publish schema 17 and reject schema 18. No old-project floor is invented.
+Camera pitch is not started because the conversion gate is not open. The other
+deferred visual and editor work remains deferred. This checkpoint does not
+close or relax any owner release condition.
