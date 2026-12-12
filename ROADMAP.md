@@ -1467,3 +1467,44 @@ that gate. Preserve the third-run page-realm capture recipe and workspace bytes.
 No live storage, canvas visual, physical phone/gamepad, tilted player/link, arc
 or landing acceptance was performed in this run. Migration and merge are not
 claimed. Final raw CI counts and all immutable SHAs are in the build report.
+
+
+## December 12, 2026: Run eighteen continuation inventory
+
+Working-branch source work only. No merge, migration or release is claimed.
+
+Delivered real callers: pitched palette drop and keyboard root-plane inversion;
+canonical rotation/scale gesture poses and native-depth rays; canonical magnetic
+and lattice Move targets; pitched world diamond-grid projection; source-depth
+magnetic guide overlays; native-depth joint endpoints, hinge wedges and motors,
+slider rails, drive arrows and limit ticks. Native Alt-drag reparenting was audited
+and exercised through its actual caller without rewriting an already-native
+solver. COM receives an already-projected matrix and was not double-projected.
+
+Continue from these current editor locations:
+- editor-ui.js creationPoint 282 and gesturePoint 294; canonical rotation/scale
+  poses 2092; canonical snap targets 2118; guide overlay 2293; lattice 2362;
+  projected COM call 2349 and drawMassCenter 2498.
+- joints-panel.js point projection 201, hinge ellipse 211, slider rail 239 and
+  jointOverlayPoint 311. These are real source conversions, not test-only helpers.
+
+The next large gate remains recursive authored conjugation. src/z-up-authored.js
+contains typed leaf transport but no whole-tree walker. Audit all nested rule
+sequences, presets and spawn templates, preserving arbitrary scalar variables,
+selectors, screen pixels, signed zero and absent fields. Then complete the real
+persistence semantics audit through project.js copyRuleContents, snapshotNode,
+serializeScene and validateProject plus history/save/export/link doors. Broader
+group and degenerate-plane acceptance is not certified by this leg's focused
+contracts. One knot per commit and full immutable readback remain mandatory.
+
+Do not publish schema 18 prematurely. project.js still publishes 17 at 98, rejects
+unsupported schemas at 146-147 and normalizes at 300/302. Only after coherent
+inventory and green shared runtime should automatic one-time migration and
+all-system before/after goldens be wired. New projects alone need removable
+authored-color Z=0 ground. Migrated projects must never gain a floor.
+
+Only ci.yml exists in the workflow inventory and it runs tests, not branch Pages
+deployment. No live migration proof was attempted. That gate waits for a branch
+deployment or the separately approved merge; never use main as a shortcut.
+The existing live workspace and its storage were untouched. Final build status,
+counts, exact immutable SHAs and boundaries belong to the build report.
