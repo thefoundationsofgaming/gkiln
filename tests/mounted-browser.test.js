@@ -1639,3 +1639,80 @@ test('Chromium pitched workspace repeated tile metadata '+pitch,{timeout:120000}
     await session.restart();assert.equal(await session.browser.evaluate(capture),current);assert.equal(await session.browser.evaluate('gkilnCreation.inspect().view.pitch'),pitch);
   });
 });
+
+
+/** Actual main-camera late follow retirement mixes UI zoom, later authored
+ * actions, shake and resize. Full traces retain exact production-pass parity.
+ */
+for(const pitch of [0,.4,-.6])for(const mode of ['late'])
+test('Chromium main editor late camera removal and mixed zoom '+JSON.stringify({pitch,mode}),{timeout:120000},async()=>{
+  await withBrowser(async session=>{
+    const fixture=await session.browser.evaluate('('+async function(pitch,mode){
+      const {createEditorState}=await import('/editor/js/editor-state.js');
+      const {saveWorkspace,serializeScene}=await import('/editor/js/project.js');
+      const {stringifyProjectData}=await import('/src/project-json.js');
+      const state=createEditorState();state.root.id='camera-editor-root';
+      const target=state.addNode('rect');target.id='camera-follow-body';target.transform.position={x:100,y:40,z:-100};
+      state.attachBehavior(target,{kind:'drift',vx:7,vy:3,vz:-11});
+      state.setCameraConfig({enabled:true,followTarget:mode==='missing'?'missing-camera-target':target.id,pitch,smoothingX:.2,smoothingY:.3,smoothingZ:.4,offsetX:5,offsetY:5,offsetZ:-2,
+        bounds:{minX:120,maxX:160,minY:30,maxY:35,minZ:-140,maxZ:-110},shake:{strength:8,duration:.3,seed:17}});
+      state.addRule(state.root,{id:'camera-start-shake',when:{kind:'worldStart'},then:{kind:'cameraShake'}});
+      state.addRule(state.root,{id:'camera-start-zoom',when:{kind:'worldStart'},then:{kind:'cameraZoomTo',zoom:1.5,duration:.8,easing:'easeInOut'}});
+      state.addRule(target,{id:'remove-camera-target',when:{kind:'after',seconds:.75},then:{kind:'destroy'}});
+      state.addRule(state.root,{id:'later-camera-zoom',when:{kind:'after',seconds:.9},then:{kind:'cameraZoomTo',zoom:2,duration:.4,easing:'easeOut'}});
+      state.addRule(state.root,{id:'later-camera-move',when:{kind:'after',seconds:1.3},then:{kind:'cameraMoveTo',x:130,y:32,z:-120,duration:.3,easing:'linear'}});
+      saveWorkspace('Native camera editor',state.root);
+      return stringifyProjectData(serializeScene(state.root,'Native camera editor'));
+    }.toString()+')('+pitch+','+JSON.stringify(mode)+')');
+    await session.browser.send('Page.addScriptToEvaluateOnNewDocument',{source:'globalThis.acceptanceFrames=[];const platformFrame=requestAnimationFrame.bind(window);requestAnimationFrame=callback=>callback.name==="frame"?acceptanceFrames.push(callback):platformFrame(callback);cancelAnimationFrame=()=>{};'});
+    await session.browser.open(session.origin+'/editor/');
+    assert.equal(await session.browser.evaluate(capture),fixture);
+    await session.browser.evaluate('document.querySelector("#camera-offsetY").value="-0";document.querySelector("#camera-offsetY").dispatchEvent(new Event("change"))');
+    const authored=await session.browser.evaluate(capture),history=await session.browser.evaluate('gkilnCreation.inspect().workspace');
+    assert.notEqual(authored,fixture);assert.equal(history.canUndo,true);
+    await session.browser.evaluate('(async()=>{const {Node}=await import("/src/node.js");globalThis.cameraAddChild=Node.prototype.addChild;Node.prototype.addChild=function(child){const result=cameraAddChild.call(this,child);if(this.id==="camera-editor-root")globalThis.nativeCameraRoot=this;return result;};})()');
+    const play=await session.browser.evaluate('(()=>{const r=document.querySelector("#play-toggle").getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()');
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mousePressed',...play,button:'left',buttons:1,clickCount:1});
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mouseReleased',...play,button:'left',buttons:0,clickCount:1});
+    await session.browser.evaluate('new Promise(resolve=>setTimeout(resolve,100))');
+    assert.equal(await session.browser.evaluate('gkilnRest.inspect().playing'),true);
+    const trace=await session.browser.evaluate('('+async function(authored){
+      const {deserializeScene,serializeScene}=await import('/editor/js/project.js');const {Node}=await import('/src/node.js');
+      const {stepPlay}=await import('/src/play-step.js');const {createKeyState}=await import('/src/key-state.js');
+      const camera=await import('/src/play-camera.js');const {stringifyProjectData}=await import('/src/project-json.js');
+      const actualRoot=globalThis.nativeCameraRoot;
+      const project=JSON.parse(authored),reference=deserializeScene(project,name=>new Node(name));
+      // Reference deserialization also uses addChild. Restore the real captured
+      // preview after construction, then retire the temporary interception.
+      Node.prototype.addChild=cameraAddChild;
+      const actual=[],expected=[],centers=[];let keys=createKeyState();
+      const canvas=document.querySelector('#viewport');let width=canvas.width,height=canvas.height;
+      for(let frame=0;frame<=120;frame++){
+        if(frame===10||frame===45||frame===80){canvas.width+=64;canvas.height+=32;}
+        if(frame===20||frame===65||frame===100){
+          canvas.dispatchEvent(new WheelEvent('wheel',{deltaY:-100,bubbles:true,cancelable:true}));
+          camera.setPlayZoom(reference,camera.playCameraSession(reference).zoom*1.25);
+        }
+        width=canvas.width;height=canvas.height;
+        const callbacks=acceptanceFrames.splice(0);if(callbacks.length!==1)throw new Error('Expected one main editor callback, got '+callbacks.length+' '+callbacks.map(callback=>callback.name).join(','));callbacks[0](frame*1000/60);
+        keys=stepPlay(reference,frame?1/60:0,{first:frame===0,keys,schedule:()=>{},camera:(root,dt)=>camera.updateCamera(root,dt,width,height)});
+        actual.push(stringifyProjectData({project:serializeScene(actualRoot,project.name),camera:camera.runtimeCamera(actualRoot,width,height),view:camera.runtimeCameraView(actualRoot,width,height)}));
+        expected.push(stringifyProjectData({project:serializeScene(reference,project.name),camera:camera.runtimeCamera(reference,width,height),view:camera.runtimeCameraView(reference,width,height)}));
+        centers.push({...camera.runtimeCamera(actualRoot,width,height).position});
+      }
+      return {actual,expected,centers};
+    }.toString()+')('+JSON.stringify(authored)+')');
+    assert.deepEqual(trace.actual,trace.expected);
+    for(const [frame,text] of trace.actual.entries())assert.equal(JSON.parse(text).project.world.children.some(n=>n.id==='camera-follow-body'),frame<45);
+    for(const p of trace.centers){assert.ok(p.x>=120&&p.x<=160);assert.ok(p.y>=30&&p.y<=35);assert.ok(p.z>=-140&&p.z<=-110);}
+    await session.browser.evaluate('document.querySelector("#play-pause").click()');
+    const paused=await session.browser.evaluate('gkilnRest.inspect()');
+    await session.browser.evaluate('acceptanceFrames.splice(0).forEach(callback=>callback(99999))');
+    assert.deepEqual(await session.browser.evaluate('gkilnRest.inspect()'),paused);
+    await session.browser.evaluate('document.querySelector("#play-toggle").click()');
+    assert.equal(await session.browser.evaluate(capture),authored);assert.deepEqual(await session.browser.evaluate('gkilnCreation.inspect().workspace'),history);
+    await session.browser.evaluate('document.querySelector("#workspace-undo").click()');assert.equal(await session.browser.evaluate(capture),fixture);
+    await session.browser.evaluate('document.querySelector("#workspace-redo").click()');assert.equal(await session.browser.evaluate(capture),authored);
+  });
+});
+
