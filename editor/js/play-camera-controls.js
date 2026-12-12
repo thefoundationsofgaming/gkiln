@@ -123,9 +123,9 @@ export function mountCameraInspector(host,state) {
     target.value=c.followTarget ?? '';
     target.addEventListener('change',()=>write({followTarget:target.value || null}));
     label.append(target);body.append(label);
-    for(const [key,title] of [['smoothingX','Follow catch-up X seconds'],['smoothingY','Follow catch-up Y seconds'],
-      ['offsetX','Follow offset X'],['offsetY','Follow offset Y'],['zoom','Authored camera zoom']]) input(key,title,c[key]);
-    for(const key of ['minX','maxX','minY','maxY']) input(key,'Center bound '+key+' (blank is unlimited)',c.bounds?.[key] ?? '',
+    for(const [key,title] of [['smoothingX','Follow catch-up X seconds'],['smoothingY','Follow catch-up Y seconds'],['smoothingZ','Follow catch-up Z seconds'],
+      ['offsetX','Follow offset X'],['offsetY','Follow offset Y'],['offsetZ','Follow offset Z'],['pitch','View pitch radians'],['zoom','Authored camera zoom']]) input(key,title,c[key]);
+    for(const key of ['minX','maxX','minY','maxY','minZ','maxZ']) input(key,'Center bound '+key+' (blank is unlimited)',c.bounds?.[key] ?? '',
       'number',value=> {
         const bounds={...readCameraConfig(state.root).bounds};
         if(value===null) delete bounds[key]; else bounds[key]=value;
