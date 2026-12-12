@@ -25,6 +25,32 @@ test('conjugated Z is rotated into X and is not independent metadata', () => {
 test('conjugated nested zero-depth composition keeps exact projected position traces', () => {
   let old = [1,0,0,1,0,0], next = null;
   for (let i=1;i<=120;i++) {
+import test from 'node:test';
+import assert from 'node:assert/strict';
+import { composeWorldTransform, composeZUpWorldTransform, transformZUpPoint } from '../src/transform.js';
+import { Node } from '../src/node.js';
+import { snapshotNode } from '../editor/js/project.js';
+import { spawnAction, runRules } from '../src/systems/rules.js';
+import { toZUpTransform } from '../src/z-up-authored.js';
+
+/** Compare exact finite values, including their signed-zero representation. */
+function same(actual, expected) { assert.ok(Object.is(actual, expected), actual + ' !== ' + expected); }
+
+test('conjugated Z is rotated into X and is not independent metadata', () => {
+  const parent = composeZUpWorldTransform(null, {rotation:{y:Math.PI/2},scale:{x:2,z:3}});
+  const child = composeZUpWorldTransform(parent, {position:{z:4}});
+  same(child[3], 12);
+  assert.ok(Math.abs(child[11]) < 1e-14);
+  const point = transformZUpPoint(parent,{z:4});
+  same(point.x,child[3]);
+  same(point.z,child[11]);
+  assert.equal(parent.length,12);
+  assert.equal(child.length,12);
+});
+
+test('conjugated nested zero-depth composition keeps exact projected position traces', () => {
+  let old = [1,0,0,1,0,0], next = null;
+  for (let i=1;i<=120;i++) {
     const transform = {position:{x:i*1.125,y:21-i*0.375,z:0},
       rotation:{z:Math.sin(i)*0.27},scale:{x:1.002,y:0.997,z:1}};
     old=frozenCanvasTransform(old,transform);
@@ -83,7 +109,8 @@ test('production boundary projects canonical geometry exactly like frozen arithm
     const t={position:{x:Math.sin(i)*17,y:Math.cos(i)*11,z:i%3-1},
       rotation:{x:0,y:0,z:Math.sin(i)*0.2},scale:{x:0.999,y:1.001,z:0.98}};
     old=frozenCanvasTransform(old,t);
-    current=composeWorldTransform(current,t);
+    // Broken assumption: the production door now consumes canonical fixtures.
+    current=composeWorldTransform(current,toZUpTransform(t));
     assert.deepEqual(current,old);
     same(current.z,old.z);
     same(current.scaleZ,old.scaleZ);
@@ -132,3 +159,16 @@ test('conjugated spawn admission rejects a collapsed parent without a partial bi
   runRules(root,[],true);
   assert.deepEqual(root.children,[owner]);
 });
+
+/** Old chart records belong at schema 17 admission, not the runtime door. */
+test('schema 17 transport retains the old door position equivalence', () => {
+  const old={position:{x:0,y:11,z:-1},rotation:{x:0,y:0,z:0},scale:{x:1,y:1,z:1}};
+  const frozen=frozenCanvasTransform([1,0,0,1,0,0],old);
+  const accepted=toZUpTransform(old);
+  const current=composeWorldTransform([1,0,0,1,0,0],accepted);
+  assert.deepEqual(current,frozen);
+  same(current.z,frozen.z);
+  same(current.scaleZ,frozen.scaleZ);
+  assert.deepEqual(old.position,{x:0,y:11,z:-1});
+});
+    
