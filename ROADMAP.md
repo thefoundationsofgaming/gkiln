@@ -1030,3 +1030,25 @@ floor controls do not fulfill that project default. Cross-system migrated
 goldens, the standing workspace live migration proof and exact storage restore
 remain unperformed. The standing workspace was not touched. Pitch and inverse
 input remain behind the gate; no tilted rendering or player-link proof ships.
+
+
+## December 11, 2026: partial sixth-run affine checkpoint
+
+The production transform chain now computes conjugated Z-up affine geometry
+and exposes its exact Canvas projection at the existing API boundary. Composed
+spawn placement and initial vectors read that same canonical geometry. Seven
+new contracts exercise exact independent frozen arithmetic, geometry and real
+spawn admission. Existing tests and the frozen workspace baselines are retained.
+
+The full Z core milestone remains open. Authored inputs and the solver, motion,
+servo, COM, joint, collision, animation, tile, camera, input, editor and transport
+surfaces still require a coordinated basis cutover. The dated DESIGN inventory
+records the remaining boundaries and narrow screen-only distinctions. This is
+not migrated gameplay acceptance or a claim of an entirely Z-up runtime.
+
+No automatic migration, schema publication change, new-project ground default,
+authored ground color, migrated golden project, live workspace proof, pitch or
+visual follow-up ships. Existing worlds receive no floor. Existing planar body
+support remains. No legacy flag, dependency or genre-specific rule was added.
+Next: complete the remaining position inventory, replace the authored adapter
+at that cutover, then prove whole-project migration before opening its gate.
