@@ -79,16 +79,30 @@ export function copyUI(data = []) {
 }
 
 /** Replace or append through the same atomic API used by the visual inspector. */
+/** Session-only button ownership never enters authored data or exact JSON. */
+const uiPressOwners = new WeakMap();
+/** Return one live token per root and button identity. */
+function uiPressOwner(root,id) {
+  if (!uiPressOwners.has(root)) uiPressOwners.set(root,new Map());
+  const owners=uiPressOwners.get(root);
+  if (!owners.has(id)) owners.set(id,{});
+  return owners.get(id);
+}
+/** Removal, replacement and hiding retire every held press on this identity. */
+function retireUIPress(root,id) { uiPressOwners.get(root)?.delete(id); }
+
 export function putUI(root, data) {
   try {
     const e = copyUIElement(data), list = copyUI(root.ui), index = list.findIndex(item => item.id === e.id);
     if (index < 0) list.push(e); else list[index] = e;
+    retireUIPress(root,e.id);
     root.ui = list; return e;
   } catch { return false; }
 }
 /** Remove one authored UI record, preserving layer order. */
 export function removeUI(root,id) {
   if (!root.ui?.some(e=>e.id===id)) return false;
+  retireUIPress(root,id);
   root.ui = root.ui.filter(e=>e.id!==id); return true;
 }
 const visibility = new WeakMap();
@@ -98,6 +112,7 @@ export function uiVisible(root,e) { return visibility.get(root)?.get(e.id) ?? e.
 export function showUI(root,id,visible) {
   if (typeof visible !== 'boolean' || !root.ui?.some(e=>e.id===id)) return false;
   if (!visibility.has(root)) visibility.set(root,new Map());
+  if (!visible) retireUIPress(root,id);
   visibility.get(root).set(id,visible); return true;
 }
 
@@ -198,10 +213,16 @@ export function bindUIInput(canvas,root,active,publish) {
   };
   // Pointer Events unify mouse, pen and touch. Do not also listen to click,
   // because the browser's compatibility click would fire the same rule twice.
-  const down=event=>{if(active())starts.set(event.pointerId,hit(event));};
+  const down=event=>{
+    if (!active()) return;
+    const id=hit(event);
+    starts.set(event.pointerId,id ? {id,owner:uiPressOwner(root,id)} : null);
+  };
   const up=event=>{
-    const id=starts.get(event.pointerId);starts.delete(event.pointerId);
-    if(active() && id && id===hit(event))publish(state=>({...state,uiClicks:[...(state.uiClicks??[]),id]}));
+    const press=starts.get(event.pointerId);starts.delete(event.pointerId);
+    // The same ID after removal is a new owner, never completion of an old hit.
+    if(active() && press && press.owner===uiPressOwner(root,press.id) && press.id===hit(event))
+      publish(state=>({...state,uiClicks:[...(state.uiClicks??[]),press.id]}));
   };
   const cancel=event=>starts.delete(event.pointerId);
   canvas.addEventListener('pointerdown',down);canvas.addEventListener('pointerup',up);
