@@ -8,8 +8,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { EASINGS, sampleTrack } from '../src/animation.js';
 import { copyCameraAction, readCameraConfig } from '../src/play-camera.js';
-import { copyBehavior, copyMoveAction } from '../src/systems/movement.js';
-import { copyJoints } from '../src/joints.js';
+// Broken assumption: old fixture admission is codec-only, not canonical runtime.
+import { copyBehavior, copyMoveAction, copyJoints } from '../src/schema17-authored-codec.js';
 import { Node } from '../src/node.js';
 import { serializeScene, validateProject } from '../editor/js/project.js';
 import {
