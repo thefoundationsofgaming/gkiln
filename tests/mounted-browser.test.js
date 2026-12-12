@@ -1439,3 +1439,61 @@ test('Chromium mounted nested inverse capture retirement '+JSON.stringify({tool,
 
 
 
+
+/** Real detached receiveWorld sessions own pause, layout and replacement input.
+ * Dispatched DOM pointers exercise actual popup handlers, not physical hardware.
+ * Each replacement is a fresh popup module realm with its own disposable world.
+ */
+for(const pitch of [0,.4,-.6])for(const layoutLost of [false,true])
+test('detached multi-pointer pause and popup replacement '+JSON.stringify({pitch,layoutLost}),{timeout:120000},async()=>{
+  await withBrowser(async session=>{
+    const result=await session.browser.evaluate('('+async function(pitch,layoutLost){
+      const {createEditorState}=await import('/editor/js/editor-state.js');
+      const {serializeScene}=await import('/editor/js/project.js');const {stringifyProjectData}=await import('/src/project-json.js');
+      const s=createEditorState();s.root.id='popup-touch-root';const n=s.addNode('rect');n.id='popup-touch-body';n.transform.position={x:480,y:-0,z:-300};
+      s.setCameraConfig({enabled:true,followTarget:n.id,pitch,offsetY:-0,offsetZ:-0});
+      const project=serializeScene(s.root,'Popup touch'),authored=stringifyProjectData(project),runs=[];
+      for(let replacement=0;replacement<2;replacement++){
+        let popup;const ready=new Promise(resolve=>{function receive(e){if(e.source===popup&&e.origin===location.origin&&e.data?.type==='gkiln-play-ready'){removeEventListener('message',receive);resolve();}}addEventListener('message',receive);});
+        popup=window.open('/editor/play.html','touch-replacement-'+replacement);if(!popup)throw new Error('Popup unavailable');
+        try{
+          await ready;
+          await popup.eval('('+async function(){
+            const {Node}=await import('/src/node.js?b=2026-12-07');const input=await import('/src/input.js');
+            const original=Node.prototype.addChild,request=requestAnimationFrame,cancel=cancelAnimationFrame;
+            let world=null,serial=0;const queue=new Map();
+            Node.prototype.addChild=function(child){const result=original.call(this,child);if(this.id==='popup-touch-root')world=this;return result;};
+            requestAnimationFrame=callback=>{const id=++serial;queue.set(id,callback);return id;};cancelAnimationFrame=id=>queue.delete(id);
+            globalThis.popupTouch={get world(){return world;},sample:()=>input.sampleInput(world),read:()=>input.readInput(world),frame(now){const callbacks=[...queue.values()];queue.clear();callbacks.forEach(f=>f(now));},restore(){Node.prototype.addChild=original;requestAnimationFrame=request;cancelAnimationFrame=cancel;}};
+          }.toString()+')()');
+          popup.postMessage({type:'gkiln-play-world',project},location.origin);
+          for(let i=0;i<300&&(!popup.popupTouch.world||popup.document.querySelector('#viewport').hidden);i++)await new Promise(r=>setTimeout(r,10));
+          if(!popup.popupTouch.world)throw new Error('No admitted popup world');
+          const run=await popup.eval('('+async function(layoutLost){
+            const p=popupTouch,c=document.querySelector('#viewport');p.frame(0);
+            const fresh=p.sample(),style={touchAction:c.style.touchAction,userSelect:c.style.userSelect};
+            const r=c.getBoundingClientRect(),point={clientX:r.left+r.width/2,clientY:r.top+r.height/2};
+            const send=(type,id,at=point)=>c.dispatchEvent(new PointerEvent(type,{pointerType:'touch',pointerId:id,bubbles:true,cancelable:true,...at}));
+            send('pointerdown',71);send('pointerdown',72);const begin=p.sample();
+            const pause=[...document.querySelectorAll('button')].find(b=>b.textContent==='Pause');pause.click();
+            if(layoutLost)c.style.width='0px';send('pointerup',71,{clientX:0,clientY:0});send('pointerdown',73);const paused=p.sample();
+            c.style.width='';pause.click();p.frame(5000);send('pointerdown',73);const resumed=p.sample();
+            document.querySelector('#stop').click();send('pointermove',72);send('pointerup',72);const retired=p.read();
+            const {serializeScene}=await import('/editor/js/project.js');const {stringifyProjectData}=await import('/src/project-json.js');
+            return {fresh,begin,paused,resumed,retired,style,afterStyle:{touchAction:c.style.touchAction,userSelect:c.style.userSelect},snapshot:stringifyProjectData(serializeScene(p.world,'Popup touch')),stopped:document.querySelector('#stop').disabled};
+          }.toString()+')('+layoutLost+')');
+          runs.push(run);
+        }finally{popup.popupTouch?.restore();popup.close();}
+      }
+      return {runs,authored,unchanged:stringifyProjectData(project)===authored};
+    }.toString()+')('+pitch+','+layoutLost+')');
+    assert.equal(result.unchanged,true);
+    for(const r of result.runs){
+      assert.equal(r.fresh.activeCount,0);assert.deepEqual(r.fresh.events,[]);
+      assert.equal(r.begin.activeCount,2);assert.equal(r.begin.events.length,2);for(const e of r.begin.events)assert.deepEqual(e.targets,['popup-touch-body']);
+      assert.equal(r.paused.activeCount,1);assert.equal(r.paused.events.length,1);assert.equal(r.paused.events[0].cancelled,true);assert.deepEqual(r.paused.events[0].screen,r.begin.touches.find(t=>t.pointerId===71).screen);
+      assert.equal(r.resumed.activeCount,2);assert.equal(r.retired.activeCount,0);assert.equal(r.retired.steps,0);assert.deepEqual(r.retired.events,[]);assert.equal(r.stopped,true);assert.equal(r.snapshot,result.authored);
+      assert.deepEqual(r.afterStyle,{touchAction:'',userSelect:''});
+    }
+  });
+});
