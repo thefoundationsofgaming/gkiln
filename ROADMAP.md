@@ -1508,3 +1508,48 @@ deployment. No live migration proof was attempted. That gate waits for a branch
 deployment or the separately approved merge; never use main as a shortcut.
 The existing live workspace and its storage were untouched. Final build status,
 counts, exact immutable SHAs and boundaries belong to the build report.
+
+
+### December 12, 2026: run nineteen continuation after recursive transport
+
+Delivered this leg on z-core-cutover, without enabling migration:
+1. Recursive admitted authored transport now exists at src/z-up-authored.js:
+   action walker 207, subtree walker 244 and preset catalog walker 260. Children,
+   captured rules, sequence leaves, template offsets/velocity and dormant
+   definitions no longer depend on manual leaf-only conversion. This does not
+   validate an old project or integrate its complete envelope.
+2. project.js validateProject at 109 detaches the complete input before its
+   normalization. Real nested rules and birth captures through copyRuleContents
+   (39), snapshotNode (73), export/save/load/decode have exact nonaliasing and
+   signed-zero contracts. No finite input was JSON-normalized before validation.
+3. Group property reads/writes now distinguish signed zero, including inherited
+   selected records. Group alignment no longer rewrites inverse zero to +0.
+   Plane-collapse rejection and independent-depth-collapse acceptance are tested
+   atomically, with exact history strings and preserved depth.
+
+The next codec work is still gated. Audit complete old-schema admission through
+frozen XY copiers, including rules, presets and recursively captured templates.
+Do not run old data through native validators as a substitute. Integrate gravity,
+camera, clip and joint catalogs with the recursive tree/preset walkers, and settle
+all authored Z-state/ground-height extension semantics. Focused inherited-plane
+and persistence isolation proof is not all-system migration acceptance.
+
+History's exact strings and shared deserialize boundary, raw/gzip shared links,
+and signed player variable-slot paths were inspected. Mounted undo/redo, browser
+storage restart, every shared-link door, and broader grouped/degenerate authoring
+acceptance are not certified complete. Continue at those real doors rather than
+calling the inventory finished from this leg's added tests.
+
+Current project.js publication remains 17 at 98, unsupported-schema rejection
+153, normalization 306/308. Automatic schema 17-and-older conversion to 18,
+new-project-only removable authored-color Z=0 ground, all-system before/after
+migration goldens and the standing old-workspace identical trace remain pending.
+Migration authors no ground or floor. Main is unchanged and no merge is approved
+by this leg. Frozen oracle fixture data, arithmetic and standing assertions stay
+unchanged; all new acceptance is appended.
+
+The inspected immutable workflow directory contains only ci.yml, which runs tests
+and deploys no working branch. No live proof was attempted. It waits for the
+separately approved merge unless a branch deployment is supplied. The third-run
+page-realm recipe is retained and the standing live workspace remains untouched.
+Final full SHAs, immutable equality and CI summary are in the run-nineteen PDF.
