@@ -46,7 +46,7 @@ async function chromeExecutable() {
 
 /** Use the browser's own DevTools socket with Node built-ins only. */
 async function launchBrowser(profile) {
-  const child = spawn(await chromeExecutable(), ['--headless=new', '--no-sandbox', '--disable-dev-shm-usage', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  const child = spawn(await chromeExecutable(), ['--headless=new', '--disable-popup-blocking', '--no-sandbox', '--disable-dev-shm-usage', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
   const exited = once(child, 'exit');
   let output = '';
   const endpoint = await new Promise((resolve, reject) => {
