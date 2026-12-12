@@ -78,6 +78,7 @@ function references(node, oldName, newName) {
       if (field.slotVariable === oldName) field.slotVariable = newName;
       if (field.xVariable === oldName) field.xVariable = newName;
       if (field.yVariable === oldName) field.yVariable = newName;
+      if (field.zVariable === oldName) field.zVariable = newName;
       if (field.kind === 'appendVariable' && typeof field.value === 'string') field.value = field.value.replace(/\{([^{}]+)\}/g,
         (whole, name) => name === oldName ? '{' + newName + '}' : whole);
     }
@@ -321,8 +322,8 @@ export function restoreCapturedVariables(root, entries) {
  * are not baked into these numbers; creators decide which frame they want to save.
  * Every selected destination and source must be valid before any value changes.
  * @param {object} root Play root. @param {string} nodeId Exact node identity.
- * @param {string} xVariable Existing numeric X destination.
- * @param {string} yVariable Existing distinct numeric Y destination.
+ * @param {string} [xVariable] Optional numeric X destination.
+ * @param {string} [yVariable] Optional distinct numeric depth destination.
  * @param {string} [zVariable] Optional distinct numeric height destination.
  * @returns {boolean} Whether every selected value was copied.
  */
@@ -331,10 +332,9 @@ export function copyPositionToVariables(root,nodeId,xVariable,yVariable,zVariabl
   function visit(node){if(node.id===nodeId)found=node;for(const child of node.children??[])visit(child);}
   visit(root);
   const point=found?.transform?.position;
-  const channels=[['x',xVariable],['y',yVariable]];
-  if (zVariable!==undefined) channels.push(['z',zVariable]);
+  const channels=[['x',xVariable],['y',yVariable],['z',zVariable]].filter(([,name])=>name!==undefined);
   // Validate the entire write set before changing any variable. Y remains depth.
-  if (!point || new Set(channels.map(([,name])=>name)).size!==channels.length
+  if (!point || !channels.length || new Set(channels.map(([,name])=>name)).size!==channels.length
       || channels.some(([axis,name])=>!Number.isFinite(point[axis]) || variableType(root,name)!=='number')) return false;
   for (const [axis,name] of channels) setVariable(root,name,point[axis]);
   return true;
@@ -342,11 +342,16 @@ export function copyPositionToVariables(root,nodeId,xVariable,yVariable,zVariabl
 
 /** Validate the explicit position-copy leaf shared by both authoring doors. */
 export function copyPositionReadAction(action) {
-  if (action?.kind!=='copyPositionToVariables' || typeof action.nodeId!=='string' || !action.nodeId
-      || !validVariableName(action.xVariable) || !validVariableName(action.yVariable) || action.xVariable===action.yVariable
-      || (action.zVariable!==undefined && (!validVariableName(action.zVariable)
-        || action.zVariable===action.xVariable || action.zVariable===action.yVariable))) {
-    throw new TypeError('Copy position needs a node and distinct numeric variable names.');
+  if (action?.kind!=='copyPositionToVariables' || typeof action.nodeId!=='string' || !action.nodeId) {
+    throw new TypeError('Copy position needs a node.');
   }
-  return {kind:action.kind,nodeId:action.nodeId,xVariable:action.xVariable,yVariable:action.yVariable,...(action.zVariable===undefined?{}:{zVariable:action.zVariable})};
+  const out={kind:action.kind,nodeId:action.nodeId},names=[];
+  for(const axis of ['x','y','z']) {
+    const key=axis+'Variable',name=action[key];
+    if(name===undefined) continue;
+    if(!validVariableName(name) || names.includes(name)) throw new TypeError('Choose distinct numeric position destinations.');
+    names.push(name);out[key]=name;
+  }
+  if(!names.length) throw new TypeError('Choose at least one position destination.');
+  return out;
 }
