@@ -2148,3 +2148,63 @@ migration deployment. No live migration proof is attempted. The supplied
 third-run page-realm recipe remains the eventual proof path after the separately
 approved merge if main is still the deployment route. Main is untouched and
 merge authorization remains a separate owner decision after all gates are green.
+
+
+## 2026-12-12: run twenty-nine current-parent and UI-owner workdown
+
+The actual shared text UI source now gives each held press a disposable button
+owner, not merely a reusable string ID. Successful replacement, removal or hiding
+retires that owner's presses without retiring another button. Tokens are weakly
+root-owned session state and never authored project fields. Editor, detached and
+standalone players use the same production binding. The closing build PDF records
+actual CI results, immutable commit order and any fixture repairs, not a predicted
+green result in this inventory.
+
+Forty-eight appended mounted cases extend the remaining boundaries. Every pre-run
+test byte remains an exact prefix. No existing assertion, fixture oracle, frozen
+arithmetic, signed zero or tolerance is changed, removed or disabled.
+
+1. Valid-changing-parent Move: nine native cases at pitches 0, 0.4 and -0.6
+   combine translation, rotation or scale edits after capture with current
+   projected inverses, frozen requested origins and complete exact graphs.
+2. Reparent transitions: nine native Move/Rotate/Scale cases use the actual state
+   reparent door during a held gesture. Nine additional native Alt-Move cases
+   drop through the actual viewport source path after valid destination ancestry
+   translation, rotation or mixed depth/scale changes. Complete subtree data and
+   independently signed support fields remain in the expected graph.
+3. Mixed composition: nine native cases at the three pitches edit nested
+   rotations, nonuniform mirrored scale, depth and ancestor origins together.
+   These extend rather than replace existing finite-overflow and inverse-refusal
+   proofs. Actual source conversion is checked through current parent rows.
+4. UI lifecycle: six whole editor/player cases and three actual detached-popup
+   target cases use concurrent native Chromium contacts. Remove/re-add, hide/show,
+   per-pointer capture loss, fresh activation and held Stop share the repaired
+   owner path; detached Pause/Resume is included. Explicit capture loss is a DOM
+   event, not a physical hardware claim. Chromium touchEnd names changed contacts,
+   so the new fixtures release the intended upper contact rather than its sibling.
+5. Non-camera history: three cases edit actual inspector node X and mirrored
+   Scale Z fields, visit five Undo/Redo states through real editor Play and fresh
+   detached receiveWorld, compare 121 complete graphs per runtime, replay captured
+   standalone raw/gzip edges in fresh documents and retain the latest graph after
+   an actual browser-process restart. This is not a migration golden.
+
+Inventory judgment: still not coherent enough for production migration. These
+bounded matrices do not close every snap/grid and changing-parent composition,
+every concurrent UI replacement/mount interleaving, or full-graph history across
+reparent, tile/catalog, preset and mixed authored edits. Further source gaps must
+be repaired when those actual mounted paths expose them, not certified by focused
+headless passes. The new cases do not erase these boundaries.
+
+editor/js/project.js is not changed in this leg. Historical-chain schema 17 and
+older migration into 18, whole-inventory authored vertical remap, before/after
+goldens and new-project-only removable authored-color Z=0 ground remain closed.
+Migration must never author ground or floor for an existing project, regardless
+of when any other gate opens. Unknown-schema rejection stays honest. Existing
+planar collider support is retained; no new volumetric stacking solver, legacy
+runtime flag, compatibility engine branch or dependency is introduced.
+
+The inspected workflow directory contains only test-only ci.yml, no branch
+migration deployment. No live migration proof is attempted. The supplied
+third-run page-realm recipe is retained, not rederived. If main remains the
+only deployment route, live proof waits for the separately approved merge.
+Main is not edited or merged in this leg.
