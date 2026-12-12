@@ -21,6 +21,16 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
   let selected=-1,signature='';
   const content=doc.createElement('div'); panel.append(content);
   function nodes() { return state.listNodes().map(row=>row.node); }
+  /** Capture a native world origin, including independent inherited depth. */
+  function origin(target) {
+    function visit(node,parent) {
+      const matrix=composeWorldTransform(parent,node.transform);
+      if(node===target)return {x:matrix.affine[3],y:matrix.affine[7],z:matrix.affine[11]};
+      for(const child of node.children){const found=visit(child,matrix);if(found)return found;}
+      return null;
+    }
+    return visit(state.root,[1,0,0,1,0,0]);
+  }
   function button(label,run,parent=content) {
     const b=doc.createElement('button'); b.type='button'; b.textContent=label;
     b.addEventListener('click',()=>{if(!active())return; try {run();} catch(e){report(e.message);} });
@@ -59,26 +69,27 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
     button('Add distance joint',()=>{
       if(!all.length)throw new Error('Add a node from the palette first.');
       let n=1;while(list.some(j=>j.name==='Joint '+n))n++;
-      const j=state.addJoint({name:'Joint '+n,kind:'RIGID',a:{nodeId:all[0].id,x:0,y:0},
-        b:all[1]?{nodeId:all[1].id,x:0,y:0}:{x:all[0].transform.position.x,y:all[0].transform.position.y-100}});
+      const p=origin(all[0]);
+      const j=state.addJoint({name:'Joint '+n,kind:'RIGID',a:{nodeId:all[0].id,x:0,y:0,z:0},
+        b:all[1]?{nodeId:all[1].id,x:0,y:0,z:0}:{...p,z:p.z+100}});
       selected=state.root.joints.length-1;commit();
     });
     button('Add slider joint',()=>{
       if(!all.length)throw new Error('Add a node from the palette first.');
       let n=1;while(list.some(j=>j.name==='Rail '+n))n++;
       const node=all.find(n=>n.shape)??all[0];
-      const p=jointPoints(state.root,{a:{nodeId:node.id,x:0,y:0},b:{x:0,y:0}}).a;
+      const p=origin(node);
       const j=state.addJoint({name:'Rail '+n,kind:'SLIDER',mode:'RIGID',
-        a:{x:p.x,y:p.y},b:{nodeId:node.id,x:0,y:0},axis:{x:1,y:0}});
+        a:{...p},b:{nodeId:node.id,x:0,y:0,z:0},axis:{x:1,y:0,z:0}});
       selected=state.root.joints.length-1;commit();
     });
     button('Add hinge joint',()=>{
       if(!all.length)throw new Error('Add a node from the palette first.');
       let n=1;while(list.some(j=>j.name==='Hinge '+n))n++;
       const node=all.find(n=>n.shape)??all[0];
-      const p=jointPoints(state.root,{a:{nodeId:node.id,x:0,y:0},b:{x:0,y:0}}).a;
+      const p=origin(node);
       const j=state.addJoint({name:'Hinge '+n,kind:'HINGE',
-        a:{x:p.x,y:p.y},b:{nodeId:node.id,x:0,y:0}});
+        a:{...p},b:{nodeId:node.id,x:0,y:0,z:0}});
       selected=state.root.joints.length-1;commit();
     });
     const j=list[selected]; if(!j)return;
@@ -88,9 +99,9 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
       const box=doc.createElement('fieldset'),legend=doc.createElement('legend');
       legend.textContent='Endpoint '+side.toUpperCase();box.append(legend);content.append(box);
       select('Endpoint '+side.toUpperCase()+' node',[['','Fixed world point'],...all.map(n=>[n.id,n.name+' ('+n.id+')'])],j[side].nodeId??'',v=>{
-        const {x,y}=j[side]; replace({...j,[side]:{...(v&&{nodeId:v}),x,y}});commit();
+        const {x,y,z}=j[side]; replace({...j,[side]:{...(v&&{nodeId:v}),x,y,z}});commit();
       },box);
-      for(const axis of ['x','y'])field('Endpoint '+side.toUpperCase()+' '+axis.toUpperCase(),j[side][axis],v=>replace({...j,[side]:{...j[side],[axis]:v}}),'number',box);
+      for(const axis of ['x','y','z'])field('Endpoint '+side.toUpperCase()+' '+axis.toUpperCase(),j[side][axis],v=>replace({...j,[side]:{...j[side],[axis]:v}}),'number',box);
     }
     if(j.kind !== 'SLIDER' && j.kind !== 'HINGE') {
     field('Target distance',j.distance,v=>replace({...j,distance:v}));
@@ -141,7 +152,7 @@ export function mountJointsPanel(doc,host,state,{active,changed,report,view}) {
       const note=doc.createElement('p');
       note.textContent='Axis is endpoint A local space (+X by default). Travel is signed B minus A in world units. Blank limits mean unbounded. Stops outrank the optional translation-only motor; Limit bounce optionally reflects approach. Motor speed is B minus A world units/s and strength is units/s squared. Rigid uses eight 80% corrections; residual error can remain. Spring stability depends on step and mass.';
       content.append(note);
-      for(const axis of ['x','y'])field('Axis '+axis.toUpperCase(),j.axis[axis],v=>replace({...j,axis:{...j.axis,[axis]:v}}));
+      for(const axis of ['x','y','z'])field('Axis '+axis.toUpperCase(),j.axis[axis],v=>replace({...j,axis:{...j.axis,[axis]:v}}));
       select('Slider motor',[['off','Off'],['on','On']],j.motorEnabled===true?'on':'off',v=>{
         replace({...j,motorEnabled:v==='on'});commit();
       });
