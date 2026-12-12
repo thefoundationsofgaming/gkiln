@@ -112,15 +112,15 @@ test('circle boundary hit testing in composed world space',()=>{
 });
 test('moved zoomed active camera maps screen pixels into world coordinates',()=>{
   const f=fixture(),c=runtimeCamera(f.root);c.enabled=true;c.position={x:200,y:0,z:-100};c.zoom=2;
-  const point=touchWorldPosition(f.root,{x:480,y:300},960,600);assert.deepEqual(point,{x:200,y:100});
-  queueTouch(f.root,'begin',1,{x:500,y:320});sampleInput(f.root);assert.deepEqual(readInput(f.root).recent.world,{x:210,y:110});
+  const point=touchWorldPosition(f.root,{x:480,y:300},960,600);assert.deepEqual(point,{x:200,y:0,z:-100});
+  queueTouch(f.root,'begin',1,{x:500,y:320});sampleInput(f.root);assert.deepEqual(readInput(f.root).recent.world,{x:210,y:0,z:-110});
 });
 for(const space of ['world','screen'])test('touch '+space+' variables use most recent touch through action and code',()=>{
   const f=fixture(),c=runtimeCamera(f.root);c.enabled=true;c.position={x:200,y:0,z:-100};c.zoom=2;
-  rule(f,{kind:'touchBegin',target:'screen'},{kind:'copyTouchToVariables',space,xVariable:'x',yVariable:'y'});
+  rule(f,{kind:'touchBegin',target:'screen'},{kind:'copyTouchToVariables',space,xVariable:'x',...(space==='world'?{zVariable:'y'}:{yVariable:'y'})});
   queueTouch(f.root,'begin',1,{x:480,y:300});queueTouch(f.root,'begin',2,{x:500,y:320});tick(f);
-  const expected=space==='world'?[210,110]:[500,320];assert.deepEqual([getVariable(f.root,'x'),getVariable(f.root,'y')],expected);
-  setVariable(f.root,'x',-1);assert.equal(copyTouchToVariables(f.root,space,'x','y'),true);assert.equal(getVariable(f.root,'x'),expected[0]);
+  const expected=space==='world'?[210,-110]:[500,320];assert.deepEqual([getVariable(f.root,'x'),getVariable(f.root,'y')],expected);
+  setVariable(f.root,'x',-1);assert.equal(copyTouchToVariables(f.root,space,'x',space==='screen'?'y':undefined,space==='world'?'y':undefined),true);assert.equal(getVariable(f.root,'x'),expected[0]);
 });
 test('degenerate camera produces no world point and failed world copy consumes the event',()=>{
   const f=fixture(),c=runtimeCamera(f.root);c.enabled=true;c.zoom=0;
@@ -195,4 +195,48 @@ test('touch raw reads change only at the fixed sample boundary',()=>{
  sampleInput(f.root);assert.equal(readInput(f.root).activeCount,1);
  queueTouch(f.root,'end',1,{x:200,y:200});assert.equal(readInput(f.root).activeCount,1);
  sampleInput(f.root);assert.equal(readInput(f.root).activeCount,0);
+});
+
+/** Native reference-plane and atomic destination proof uses the actual queue,
+ * sampled event, shared rules pass, validator and persistence boundary.
+ */
+test('native touch inverse exposes explicit depth without claiming hit-node depth',()=>{
+  const f=fixture();
+  for(const pitch of [-0.8,0,0.4,0.9]) {
+    const view={zoom:2,x:30,y:40,pitch},screen={x:70,y:100};
+    const z=pitch===0?-30:(Math.sin(pitch)*7-30)/Math.cos(pitch);
+    assert.deepEqual(touchWorldPosition(f.root,screen,960,600,view,7),{x:20,y:7,z});
+    queueTouch(f.root,'begin',pitch+10,screen,960,600,view);sampleInput(f.root);
+    const atZero=pitch===0?-30:-30/Math.cos(pitch);
+    assert.deepEqual(readInput(f.root).recent.world,{x:20,y:0,z:atZero});
+  }
+  for(const pitch of [Math.PI/2,-Math.PI/2,NaN,Infinity]) {
+    assert.equal(touchWorldPosition(f.root,{x:0,y:0},960,600,{zoom:1,x:0,y:0,pitch}),null);
+  }
+  f.stop();
+});
+
+test('native touch partial XZ rules copy signed values atomically and persist optional axes',()=>{
+  const f=fixture(),then={kind:'copyTouchToVariables',space:'world',xVariable:'x',zVariable:'y'};
+  rule(f,{kind:'touchBegin',target:'screen'},then);
+  queueTouch(f.root,'begin',1,{x:-0,y:0},960,600,{zoom:1,x:0,y:0});tick(f);
+  assert.ok(Object.is(getVariable(f.root,'x'),-0));assert.ok(Object.is(getVariable(f.root,'y'),-0));
+  assert.deepEqual(copyTouchAction(then),then);
+  const restored=deserializeScene(serializeScene(f.root),n=>new Node(n));
+  assert.deepEqual(restored.children[0].rules[0].then,then);
+  setVariable(f.root,'x',123);setVariable(f.root,'y',456);
+  assert.equal(copyTouchToVariables(f.root,'world','x',undefined,'missing'),false);
+  assert.deepEqual([getVariable(f.root,'x'),getVariable(f.root,'y')],[123,456]);
+  assert.equal(copyTouchToVariables(f.root,'world',undefined,undefined,'y'),true);
+  assert.ok(Object.is(getVariable(f.root,'y'),-0));
+  assert.equal(copyTouchToVariables(f.root,'screen','x',undefined,'y'),false);
+  assert.equal(getVariable(f.root,'x'),123);f.stop();
+});
+
+test('native touch validation rejects empty duplicate and nonexistent screen height channels',()=>{
+  for(const a of [{kind:'copyTouchToVariables',space:'world'},
+    {kind:'copyTouchToVariables',space:'world',xVariable:'x',zVariable:'x'},
+    {kind:'copyTouchToVariables',space:'screen',zVariable:'z'}]) assert.throws(()=>copyTouchAction(a));
+  assert.deepEqual(copyTouchAction({kind:'copyTouchToVariables',space:'screen',yVariable:'y'}),
+    {kind:'copyTouchToVariables',space:'screen',yVariable:'y'});
 });
