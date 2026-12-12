@@ -250,6 +250,7 @@ export function composeCanonicalWorldTransform(parent, transform, context) {
  */
 export function projectWorldTransform(world, pitch = 0) {
   if (!Number.isFinite(pitch)) throw new TypeError('View pitch must be finite.');
+  if (Math.abs(pitch) >= Math.PI/2) throw new RangeError('View pitch collapses the drawing plane.');
   if (pitch === 0) return world;
   const m = worldTransformAffine(world), s = Math.sin(pitch), c = Math.cos(pitch);
   const projected = [m[0], s*m[4]-c*m[8], -m[2], c*m[10]-s*m[6],
@@ -273,4 +274,20 @@ export function inverseProjectedPoint(matrix, point) {
   const dx = point.x-tx, dy = point.y-ty;
   const x = (d*dx-c*dy)/det, y = (a*dy-b*dx)/det;
   return [x,y].every(Number.isFinite) ? {x,y} : null;
+}
+
+/** Invert an orthographic view onto an explicitly chosen world-depth plane.
+ * A screen point cannot determine three coordinates. The caller supplies Y;
+ * the reference authoring/touch plane defaults to Y=0, never a guessed hit depth.
+ * Singular quarter-turn views have no inverse and fail without fabrication.
+ * @param {{x:number,y:number}} point Projected point before viewport transform.
+ * @param {number} pitch View pitch in radians.
+ * @param {number} depth Chosen canonical Y plane.
+ * @returns {{x:number,y:number,z:number}|null} Native world point or no inverse.
+ */
+export function unprojectWorldPoint(point, pitch = 0, depth = 0) {
+  if (![point?.x,point?.y,pitch,depth].every(Number.isFinite) || Math.abs(pitch) >= Math.PI/2) return null;
+  // Keep the exact sign operation at the frozen zero-pitch door.
+  const z = pitch === 0 ? -point.y : (Math.sin(pitch)*depth-point.y)/Math.cos(pitch);
+  return Number.isFinite(z) ? {x:point.x,y:depth,z} : null;
 }
