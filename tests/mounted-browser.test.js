@@ -712,3 +712,55 @@ test('Chromium native touch camera and retirement '+JSON.stringify({pitch,layout
     assert.deepEqual(end.style,{touchAction:'pan-x',userSelect:'text'});assert.equal(end.after,end.before);assert.equal(end.stopped.steps,0);
   });
 });
+
+/** Native keyboard and wheel controls share the disposable XYZ camera session.
+ * Mounted authored fields use the same validated state methods as code. Stop
+ * removes zoom listeners without changing the authored project or pitch.
+ */
+for(const pitch of [0,.4,-.6])
+test('Chromium camera controls XYZ shortcut and zoom '+pitch,{timeout:120000},async()=>{
+  await withBrowser(async session=>{
+    await session.browser.evaluate('('+async function(pitch){
+      const {createEditorState}=await import('/editor/js/editor-state.js');
+      const {mountPlaySettings,bindPlayZoom}=await import('/editor/js/play-camera-controls.js');
+      const camera=await import('/src/play-camera.js');const {serializeScene}=await import('/editor/js/project.js');
+      const {stringifyProjectData}=await import('/src/project-json.js');
+      const state=createEditorState();state.setCameraConfig({enabled:true,pitch,smoothingX:.2,smoothingY:.2,smoothingZ:.2});
+      const host=document.createElement('div');host.style.cssText='position:fixed;inset:0;overflow:auto;background:white;z-index:99999';document.body.append(host);
+      mountPlaySettings(host,state);host.querySelector('details').open=true;
+      const canvas=document.createElement('canvas');canvas.width=806;canvas.height=606;canvas.tabIndex=0;canvas.style.cssText='position:fixed;right:0;top:0;width:100px;height:100px;z-index:100000';document.body.append(canvas);
+      camera.runtimeCamera(state.root,806,606);
+      const f={state,host,canvas,camera,serializeScene,stringifyProjectData,paused:false};
+      f.unbind=bindPlayZoom(canvas,state.root,()=>f.paused);globalThis.nativeCamera=f;
+    }.toString()+')('+pitch+')');
+    async function edit(selector,text){
+      await session.browser.evaluate('(()=>{const e=nativeCamera.host.querySelector('+JSON.stringify(selector)+');e.scrollIntoView();e.focus();})()');
+      await session.browser.send('Input.dispatchKeyEvent',{type:'keyDown',key:'a',code:'KeyA',modifiers:2,windowsVirtualKeyCode:65});
+      await session.browser.send('Input.dispatchKeyEvent',{type:'keyUp',key:'a',code:'KeyA',modifiers:2,windowsVirtualKeyCode:65});
+      await session.browser.send('Input.insertText',{text});
+      await session.browser.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
+      await session.browser.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Tab',code:'Tab',windowsVirtualKeyCode:9});
+    }
+    await edit('#camera-smoothingZ','0.5');
+    const split=await session.browser.evaluate("({config:nativeCamera.camera.readCameraConfig(nativeCamera.state.root),quick:nativeCamera.host.querySelector('#play-cameraSmoothing').value})");
+    assert.equal(split.config.smoothingZ,.5);assert.equal(split.config.smoothingX,.2);assert.equal(split.config.smoothingY,.2);assert.equal(split.quick,'');
+    await edit('#play-cameraSmoothing','0.75');
+    const equal=await session.browser.evaluate("nativeCamera.camera.readCameraConfig(nativeCamera.state.root)");
+    for(const key of ['smoothingX','smoothingY','smoothingZ'])assert.equal(equal[key],.75);
+    const before=await session.browser.evaluate('nativeCamera.stringifyProjectData(nativeCamera.serializeScene(nativeCamera.state.root))');
+    await session.browser.evaluate('nativeCamera.canvas.focus()');
+    async function plus(){await session.browser.send('Input.dispatchKeyEvent',{type:'keyDown',key:'+',code:'Equal',modifiers:1});await session.browser.send('Input.dispatchKeyEvent',{type:'keyUp',key:'+',code:'Equal',modifiers:1});}
+    await plus();assert.equal(await session.browser.evaluate('nativeCamera.camera.playCameraSession(nativeCamera.state.root).zoom'),1.25);
+    const point=await session.browser.evaluate('(()=>{const b=nativeCamera.canvas.getBoundingClientRect();return {x:b.left+20,y:b.top+20};})()');
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mouseWheel',...point,deltaX:0,deltaY:100});
+    await session.browser.evaluate('(async()=>{await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);})()');
+    assert.equal(await session.browser.evaluate('nativeCamera.camera.playCameraSession(nativeCamera.state.root).zoom'),1);
+    await session.browser.evaluate('nativeCamera.paused=true');await plus();
+    assert.equal(await session.browser.evaluate('nativeCamera.camera.playCameraSession(nativeCamera.state.root).zoom'),1);
+    await session.browser.evaluate("nativeCamera.paused=false;nativeCamera.host.querySelector('#play-cameraSmoothing').focus()");await plus();
+    assert.equal(await session.browser.evaluate('nativeCamera.camera.playCameraSession(nativeCamera.state.root).zoom'),1);
+    await session.browser.evaluate('nativeCamera.unbind();nativeCamera.canvas.focus()');await plus();
+    const after=await session.browser.evaluate('(()=>{const f=nativeCamera;return {text:f.stringifyProjectData(f.serializeScene(f.state.root)),zoom:f.camera.playCameraSession(f.state.root).zoom,pitch:f.camera.playCameraSession(f.state.root).pitch};})()');
+    assert.equal(after.zoom,1);assert.equal(after.pitch,pitch);assert.equal(after.text,before);
+  });
+});
