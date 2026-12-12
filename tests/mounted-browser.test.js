@@ -252,11 +252,15 @@ test('Chromium mounted mixed-parent Move '+JSON.stringify({pitch,collapsed}),{ti
       doc.querySelector('[data-tool=move]').click();
       const box=doc.querySelector('#viewport').getBoundingClientRect(),outer=frame.getBoundingClientRect();
       globalThis.mountedPlane={state,errors,frame,api,before,expected,accepted,stringifyProjectData,serializeScene};
+      // Let Chromium publish the new iframe's compositor hit-test surface.
+      await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
       return {x:outer.left+box.left+poses[0].matrix.e+10,y:outer.top+box.top+poses[0].matrix.f+10,before,expected,accepted};
     })()`);
     await session.browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:prepared.x,y:prepared.y});
     await session.browser.send('Input.dispatchMouseEvent',{type:'mousePressed',x:prepared.x,y:prepared.y,button:'left',buttons:1,clickCount:1});
+    assert.equal(await session.browser.evaluate('mountedPlane.api.snapEvidence.active'),true,'Trusted pointerdown reached the new mounted canvas');
     await session.browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:prepared.x+13,y:prepared.y+7,buttons:1});
+    await session.browser.evaluate('new Promise(requestAnimationFrame)');
     await session.browser.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:prepared.x+13,y:prepared.y+7,button:'left',buttons:0,clickCount:1});
     const result=await session.browser.evaluate(String.raw`(()=>{
       const f=mountedPlane,nodes=f.state.root.children;
