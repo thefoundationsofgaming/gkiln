@@ -331,3 +331,70 @@ test('project exports workspace saves and behavior copies retain native signed z
   assert.deepEqual(loadWorkspace(storage),expected);
   assert.ok(Object.is(loadWorkspace(storage).world.children[0].behaviors[0].vz,-0));
 });
+
+import { snapshotNode, copyRule } from '../editor/js/project.js';
+/** Freeze imports and compare every common nested container identity. */
+function freezeProjectGraph(value) {
+  if (value && typeof value === 'object') {Object.values(value).forEach(freezeProjectGraph);Object.freeze(value);}
+  return value;
+}
+function assertDetachedProjectGraph(source,accepted) {
+  if (!source || typeof source !== 'object' || !accepted || typeof accepted !== 'object') return;
+  assert.notStrictEqual(source,accepted);
+  for (const key of Object.keys(source)) assertDetachedProjectGraph(source[key],accepted[key]);
+}
+/** Real rule and catalog birth captures exercise the same validation boundary. */
+function persistenceGraph() {
+  const root=make('Scene'),body=make('Signed');root.addChild(body);
+  body.transform.position={x:-0,y:3,z:-0};
+  body.behaviors={drift:{kind:'drift',vx:-0,vy:0,vz:-0}};
+  const template=snapshotNode(body);
+  const birth={kind:'spawn',template,x:-0,y:0,z:-0,initialVelocity:{x:-0,y:0,z:-0}};
+  root.rules=[{id:'births',when:{kind:'worldStart'},then:{kind:'sequence',actions:[birth,{kind:'push',vx:-0,vy:0,vz:-0}]}}];
+  root.sequencePresets=[{id:'unused',name:'Unused',actions:[structuredClone(birth)]}];
+  return root;
+}
+test('project admission detaches the complete imported graph including dormant preset births',()=>{
+  const source=freezeProjectGraph(serializeScene(persistenceGraph(),'Detached'));
+  const before=stringifyProjectData(source),accepted=validateProject(source);
+  assert.deepEqual(accepted,source);assertDetachedProjectGraph(source,accepted);
+  accepted.world.children[0].position.z=9;
+  accepted.sequencePresets[0].actions[0].template.behaviors[0].vz=9;
+  accepted.world.rules[0].then.actions[0].template.position.x=9;
+  assert.equal(stringifyProjectData(source),before);
+  assert.ok(Object.is(source.world.children[0].position.z,-0));
+});
+test('legacy project admission detaches transforms before upgrade without adding ground',()=>{
+  const source=freezeProjectGraph({kind:'gkiln-project',schemaVersion:1,name:'Old',world:{
+    name:'Scene',position:{x:-0,y:0,z:-0},children:[{name:'Child',position:{x:1,y:2,z:3},children:[]}]}});
+  const accepted=validateProject(source);assertDetachedProjectGraph(source,accepted);
+  assert.ok(Object.is(accepted.world.position.x,-0));
+  assert.equal(accepted.world.children.length,1);assert.deepEqual(accepted.world.behaviors,[]);
+  accepted.world.children[0].position.y=99;assert.equal(source.world.children[0].position.y,2);
+});
+test('snapshot and rule copies detach complete native birth payloads without normalizing zero',()=>{
+  const root=persistenceGraph(),snapshot=snapshotNode(root),rule=copyRule(root.rules[0]);
+  assertDetachedProjectGraph(root.rules[0],rule);
+  assertDetachedProjectGraph(root.rules[0],snapshot.rules[0]);
+  assert.ok(Object.is(rule.then.actions[0].template.position.z,-0));
+  snapshot.rules[0].then.actions[0].template.position.z=7;
+  assert.ok(Object.is(root.rules[0].then.actions[0].template.position.z,-0));
+});
+test('save export load and decode retain exact detached native catalogs and birth coordinates',()=>{
+  const root=persistenceGraph(),expected=serializeScene(root,'Detached');
+  const entries=new Map(),storage={getItem:key=>entries.get(key)??null,setItem:(key,value)=>entries.set(key,value)};
+  saveWorkspace('Detached',root,storage);
+  assert.equal(entries.get('gkiln.workspace'),exportFile('Detached',root));
+  const loaded=loadWorkspace(storage),decoded=deserializeScene(loaded,make);
+  assert.deepEqual(loaded,expected);assert.deepEqual(serializeScene(decoded,'Detached'),expected);
+  assertDetachedProjectGraph(expected,loaded);assertDetachedProjectGraph(loaded,serializeScene(decoded,'Detached'));
+  decoded.sequencePresets[0].actions[0].template.position.z=8;
+  assert.ok(Object.is(loaded.sequencePresets[0].actions[0].template.position.z,-0));
+  assert.deepEqual(loadWorkspace(storage),expected);
+});
+test('detached admission still rejects nonfinite native input before any normalization',()=>{
+  for (const value of [NaN,Infinity,-Infinity]) {
+    const source=serializeScene(make('Scene'));source.world.position.z=value;
+    assert.throws(()=>validateProject(source));assert.ok(Object.is(source.world.position.z,value));
+  }
+});
