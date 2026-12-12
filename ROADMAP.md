@@ -1378,3 +1378,60 @@ All run fifteen edits are on z-core-cutover with full immutable file readback.
 Append-only canon prefixes remain intact. Branch Actions are the test proof;
 no shell or local Node was used. Unfinished full inventory, migration and live
 proof are capacity boundaries, not a source-access or permission failure.
+
+## December 12, 2026: run sixteen native source continuation
+
+Continue only on z-core-cutover. Main stays at the protected green revision;
+merge remains a separate owner decision, never part of this source leg.
+
+Delivered: full-chain pitch projection and stable tilted drawing order; actual
+pitched touch-node plane inverse; native XYZ first-class camera follow, offsets,
+bounds, moves and X/Z deterministic shake; camera XYZ/pitch controls and shared
+three-axis/zoom shortcut setters; native reference-plane touch XYZ; independent
+partial position/touch variable channels with atomic writes and Z rename;
+authored finite read-unit multipliers with overflow rejection; typed old-world
+position/touch destination mapping preserving scalar values and signed zero;
+real mounted/action/code parity; raw/gzip play-link exact native-data acceptance.
+The exact 121-step camera before-equation trace and frozen standing workspace
+trace stay independent. Frozen original bytes, goldenProject, goldenTrace and
+arithmetic are unchanged. A neutral current camera envelope was admitted only
+at comparisons, not by modifying those frozen fixtures.
+
+Next source work, before any migration wiring:
+1. Audit and unify the remaining no-authored-camera projected route in
+   src/renderer2d.js updatePlay/drawPlay and src/play-camera.js playCameraSession.
+   The first-class camera is native, but those code callers remain a separate
+   source door. No compatibility runtime branch or schema flag may be added.
+2. Complete pitched tile, mounted editor manipulation/picking and diagnostics
+   caller review. Native touch hit testing is not proof of every editor caller.
+3. Wire typed authored read maps through the complete recursive authored
+   traversal, including inherited tree transforms, presets and captured spawn
+   templates. Review all remaining action leaves and their scalar consumers.
+4. Complete inherited persistence, history/snapshots, save/export and links audit.
+   The named raw/gzip transport proof is not certification of the whole surface.
+   Keep standard JSON negative-zero tokens lossless at every actual boundary.
+
+Only after the complete real inventory and adapted acceptance are coherent and
+green may project.js step validated schema 17 and older through the existing
+chain to 18. Current publish is line 98, unknown-schema rejection 146-147,
+normalization 300/302 in the inspected checkpoint. Preserve honest rejection.
+Migration authors no ground, ever. Only new projects get ordinary removable
+Z=0 authored-color ground. Then add full inventory migration goldens and a real
+schema 17 project with identical zero-pitch state traces. Existing planar
+body-on-body support remains intact; no new volumetric stacking solver is added.
+
+Fresh workflow inventory contains only ci.yml, npm test on main and the working
+branch, not branch deployment. Do not substitute live main for branch proof.
+Live migration acceptance therefore waits for the separately approved merge if
+no branch deployment is provided. The standing workspace was not opened. Retain
+the supplied third-run page-realm recipe and durable exact backup before eventual
+instrumentation, then restore bytes and verify reload/restart hash and length.
+No canvas appearance, physical phone/gamepad, tilted player/link, jump or floor
+landing proof is claimed by this leg.
+
+This remains a partial source inventory checkpoint, not migration or release.
+All source work uses full immutable readback. The retained renderer text and the
+single-leaf versus sequence test setup were repaired explicitly. No test was
+removed or disabled. Append-only prefixes are retained. Final Actions totals,
+ordered immutable SHAs and exact continuation boundaries belong to the build
+report. No shell or local Node was run, and nothing outside this repo changed.
