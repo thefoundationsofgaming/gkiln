@@ -98,10 +98,10 @@ export function copyPositionServo(value) {
   if ((targetAnchor !== undefined && !['origin','com'].includes(targetAnchor))
       || (targetSpace !== undefined && !['world','local'].includes(targetSpace))
       || typeof enabled !== 'boolean' || !target
-      || ![target.x,target.y].every(Number.isFinite)
+      || ![target.x,target.y,target.z].every(Number.isFinite)
       || !Number.isFinite(speed) || speed <= 0
       || !Number.isFinite(strength) || strength <= 0) return null;
-  return { enabled, target: { x:target.x,y:target.y }, speed, strength,
+  return { enabled, target: { x:target.x,y:target.y,z:target.z }, speed, strength,
     ...(targetSpace !== undefined && {targetSpace}),
     ...(targetAnchor !== undefined && {targetAnchor}) };
 }
@@ -286,18 +286,26 @@ export function setGroundHeight(node, height) {
 function resolveGround(node, parent, before) {
   const height = node.behaviors?.physics?.groundHeight;
   const affine = worldTransformAffine(parent);
-  const scaleZ = affine[5], origin = affine[7];
+  const scaleZ = affine[10], origin = affine[11];
+  const plane = solveZUpVector(affine,{x:0,y:0,z:1}).plane;
   const previous = groundContacts.get(node);
   const contact = {grounded:false,landed:false};
   groundContacts.set(node,contact);
-  if (!Number.isFinite(height) || !scaleZ || node.behaviors.physics.sensor === true) return;
+  if (!Number.isFinite(height) || !plane || node.behaviors.physics.sensor === true) return;
   const p = node.transform.position;
   const movers = Object.values(node.behaviors ?? {}).filter(b => b.kind === 'drift' || b.kind === 'bounce');
-  const velocity = movers.reduce((v,b)=>v+(b.vz ?? 0),0)*scaleZ;
-  const z = origin+p.z*scaleZ;
+  const velocity = movers.reduce((v,b)=>v+affine[8]*b.vx+scaleZ*(b.vz ?? 0),0);
+  const z = origin+affine[8]*p.x+p.z*scaleZ;
   if (velocity <= 0 && before >= height && z <= height) {
-    p.z = (height-origin)/scaleZ;
-    for (const mover of movers) if (mover.vz !== undefined) mover.vz = 0;
+    const correction = solveZUpVector(affine,{x:0,y:0,z:height-z}).plane;
+    p.x += correction.x; p.z += correction.z;
+    // Remove only world vertical motion, retaining each mover's tangential speed.
+    for (const mover of movers) {
+      const vertical = affine[8]*mover.vx+scaleZ*(mover.vz ?? 0);
+      const stop = solveZUpVector(affine,{x:0,y:0,z:vertical}).plane;
+      mover.vx -= stop.x;
+      if (mover.vz !== undefined || stop.z) mover.vz = (mover.vz ?? 0)-stop.z;
+    }
     contact.grounded = true;
     // A gravity kick on a newly created resting body is support, not a fall.
     // The edge requires travel from strictly above the authored floor.
@@ -364,7 +372,7 @@ export function update(world, dt) {
   const targets = new Map();
   function index(node, x, y) {
     x += node.transform.position.x;
-    y += node.transform.position.y;
+    y += node.transform.position.z;
     if (node.id) targets.set(node.id, { node, x, y });
     for (const child of node.children) index(child, x, y);
   }
@@ -374,7 +382,7 @@ export function update(world, dt) {
     countSleepWork(world,node);
     const p = node.transform.position;
     const affine = worldTransformAffine(parent);
-    const beforeZ = affine[7] + p.z*affine[5];
+    const beforeZ = affine[11] + affine[8]*p.x + p.z*affine[10];
     if (!isSleeping(node)) {
     steerPosition(node,parent,dt);
     for (const behavior of Object.values(node.behaviors ?? {})) {
@@ -396,14 +404,14 @@ export function update(world, dt) {
         const rx = shape?.kind === 'circle' ? shape.r : (shape?.w ?? 0) / 2;
         const ry = shape?.kind === 'circle' ? shape.r : (shape?.h ?? 0) / 2;
         bounceAxis(p, 'x', behavior, 'vx', parentX, rx, 960);
-        bounceAxis(p, 'y', behavior, 'vy', parentY, ry, 600);
+        bounceAxis(p, 'z', behavior, 'vz', parentY, ry, 600, -1);
       }
     }
     // Fixed order: linear behaviors, spin, authored transform glides.
     // Rotation glides retain final movement authority over their channel.
     const physics = node.kind === 'text' || node.shape?.kind === 'text' ? null : node.behaviors?.physics;
     if (physics?.angularResponse === true && Number.isFinite(physics.spin) && physics.spin) {
-      const angle = node.transform.rotation.z + physics.spin * dt;
+      const angle = node.transform.rotation.y + physics.spin * dt;
       if (Number.isFinite(angle)) rotateAboutMassCenter(node,angle);
     }
     advanceMove(node, dt);
@@ -412,7 +420,7 @@ export function update(world, dt) {
     resolveGround(node,parent,beforeZ);
     // Carry the updated parent origin so child walls are in world coordinates.
     const matrix = composeWorldTransform(parent,node.transform);
-    for (const child of node.children) visit(child, parentX + p.x, parentY + p.y, matrix);
+    for (const child of node.children) visit(child, parentX + p.x, parentY + p.z, matrix);
   }
   visit(world, 0, 0, [1,0,0,1,0,0]);
   // Rigid constraints project before collision so walls retain final authority.
@@ -420,20 +428,21 @@ export function update(world, dt) {
 }
 
 /** Fold overshoot back into the interval, even after multiple wall crossings. */
-function bounceAxis(p, axis, behavior, speed, origin, radius, size) {
+function bounceAxis(p, axis, behavior, speed, origin, radius, size, direction = 1) {
+  // Viewport walls are screen-projected bounds, not authored axis transport.
   const min = Math.min(radius, size / 2);
   const span = size - 2 * min;
   if (span === 0) {
     // A shape wider than the viewport cannot fit; keep it centered instead.
-    p[axis] = min - origin;
+    p[axis] = direction*min - origin;
     return;
   }
   const period = 2 * span;
-  const travel = p[axis] + origin - min;
+  const travel = direction*(p[axis] + origin) - min;
   const phase = ((travel % period) + period) % period;
-  p[axis] = min + Math.min(phase, period - phase) - origin;
-  if (phase === 0) behavior[speed] = Math.abs(behavior[speed]);
-  else if (phase === span) behavior[speed] = -Math.abs(behavior[speed]);
+  p[axis] = direction*(min + Math.min(phase, period - phase)) - origin;
+  if (phase === 0) behavior[speed] = direction*Math.abs(behavior[speed] ?? 0);
+  else if (phase === span) behavior[speed] = -direction*Math.abs(behavior[speed] ?? 0);
   else if (phase > span) behavior[speed] *= -1;
 }
 
@@ -448,30 +457,30 @@ function applyBehavior(node, data, dt, targets, parentX, parentY) {
     const target = targets.get(data.target);
     if (!target || target.node === node) return;
     const dx = target.x - parentX - position.x;
-    const dy = target.y - parentY - position.y;
+    const dy = -(target.y - parentY - position.z);
     const gap = Math.hypot(dx, dy);
     const step = Math.min(data.speed * dt, gap - (data.distance ?? 0));
     // Follow trails behind: it does not push away when already inside the gap.
     if (step > 0) {
       position.x += dx / gap * step;
-      position.y += dy / gap * step;
+      position.z -= dy / gap * step;
     }
     return;
   }
   if (data.kind !== 'wander' && data.kind !== 'pulse') return;
-  if (!runtime.has(node)) runtime.set(node, { elapsed: 0, baseX: scale.x, baseY: scale.y });
+  if (!runtime.has(node)) runtime.set(node, { elapsed: 0, baseX: scale.x, baseZ: scale.z });
   const state = runtime.get(node);
   if (data.kind === 'wander') {
     // Sample a smooth deterministic heading at the midpoint of the frame.
     const heading = Math.PI * Math.sin((state.wander ?? 0) * data.turn + dt * data.turn / 2);
     position.x += Math.cos(heading) * data.speed * dt;
-    position.y += Math.sin(heading) * data.speed * dt;
+    position.z -= Math.sin(heading) * data.speed * dt;
     state.wander = (state.wander ?? 0) + dt;
   } else {
     state.elapsed += dt;
     const factor = 1 + data.amount * Math.sin(2 * Math.PI * data.speed * state.elapsed);
     scale.x = state.baseX * factor;
-    scale.y = state.baseY * factor;
+    scale.z = state.baseZ * factor;
   }
 }
 
@@ -485,8 +494,8 @@ let nextSegmentId = 1;
 // Retirement is distinct from Stop: waiting actions from dead owners are ignored.
 const retiredMovers = new WeakSet();
 export const MOVE_EASINGS = Object.freeze(['linear', 'ease-in', 'ease-out', 'smooth']);
-const actionAxes = Object.freeze({ moveBy: ['dx', 'dy'], moveTo: ['x', 'y'],
-  rotateBy: ['degrees'], rotateTo: ['degrees'], scaleTo: ['x', 'y'], scaleBy: ['x', 'y'] });
+const actionAxes = Object.freeze({ moveBy: ['dx', 'dz'], moveTo: ['x', 'z'],
+  rotateBy: ['degrees'], rotateTo: ['degrees'], scaleTo: ['x', 'z'], scaleBy: ['x', 'z'] });
 
 /**
  * Validate and detach any timed transform action for both authoring doors.
@@ -566,7 +575,7 @@ export function cancelQueuedOnNode(node, label) {
 
 /**
  * Start or replace one property channel from its current interpolated values.
- * Rotation input is degrees; stored local rotation.z remains unwrapped radians.
+ * Rotation input is degrees; stored local rotation.y remains unwrapped radians.
  * Position, rotation and scale never cancel each other. Invalid input does nothing.
  * @param {object} node Disposable play node, not the editing workspace.
  * Queued actions wait FIFO per channel; replacement discards only that plan.
@@ -594,15 +603,15 @@ export function startMove(node, definition, owner = node) {
   // Immediate requests do not replace a glide or change position or velocity.
   if (action.kind === 'dropThroughOneWay') { wakeBody(node,'drop through'); return beginOneWayPass(node); }
   const vector = node.transform[channel];
-  const axes = channel === 'rotation' ? ['z'] : ['x', 'y'];
+  const axes = channel === 'rotation' ? ['y'] : ['x', 'z'];
   const from = axes.map(axis => vector[axis]);
   const to = channel === 'rotation'
-    ? [action.degrees * (Math.PI / 180) + (action.kind === 'rotateBy' ? vector.z : 0)]
+    ? [action.degrees * (Math.PI / 180) + (action.kind === 'rotateBy' ? vector.y : 0)]
     : channel === 'position' && action.kind === 'moveBy'
-      ? [vector.x + action.dx, vector.y + action.dy]
+      ? [vector.x + action.dx, -(-vector.z + -action.dz)]
       // Capture multiplication at dispatch, never when the rule is authored.
-      : action.kind === 'scaleBy' ? [vector.x * action.x, vector.y * action.y]
-      : [action.x, action.y];
+      : action.kind === 'scaleBy' ? [vector.x * action.x, vector.z * action.z]
+      : [action.x, action.z];
   if (![...from, ...to].every(Number.isFinite)) return false;
   wakeBody(node,'transform action');
   delete channels[channel];
@@ -734,19 +743,19 @@ function moveById(world, id, action) {
  * @param {{dx:number,dy:number,seconds:number,easing?:string,queued?:boolean,label?:string,loop?:boolean}} options Settings.
  * @returns {boolean} Whether accepted.
  */
-export function moveBy(world, id, { dx, dy, seconds, easing = 'linear', target, queued, label, loop }) {
-  return moveById(world, id, { kind: 'moveBy', dx, dy, seconds, easing, ...(target !== undefined && { target }), ...(queued !== undefined && { queued }), ...(label !== undefined && { label }), ...(loop !== undefined && { loop }) });
+export function moveBy(world, id, { dx, dz, seconds, easing = 'linear', target, queued, label, loop }) {
+  return moveById(world, id, { kind: 'moveBy', dx, dz, seconds, easing, ...(target !== undefined && { target }), ...(queued !== undefined && { queued }), ...(label !== undefined && { label }), ...(loop !== undefined && { loop }) });
 }
 
 /**
  * Glide to a local position through the rule core.
  * @param {object} world Play tree.
  * @param {string} id Stable owner ID.
- * @param {{x:number,y:number,seconds:number,easing?:string,queued?:boolean,label?:string,loop?:boolean}} options Settings.
+ * @param {{x:number,z:number,seconds:number,easing?:string,queued?:boolean,label?:string,loop?:boolean}} options Settings.
  * @returns {boolean} Whether accepted.
  */
-export function moveTo(world, id, { x, y, seconds, easing = 'linear', target, queued, label, loop }) {
-  return moveById(world, id, { kind: 'moveTo', x, y, seconds, easing, ...(target !== undefined && { target }), ...(queued !== undefined && { queued }), ...(label !== undefined && { label }), ...(loop !== undefined && { loop }) });
+export function moveTo(world, id, { x, z, seconds, easing = 'linear', target, queued, label, loop }) {
+  return moveById(world, id, { kind: 'moveTo', x, z, seconds, easing, ...(target !== undefined && { target }), ...(queued !== undefined && { queued }), ...(label !== undefined && { label }), ...(loop !== undefined && { loop }) });
 }
 
 /**
@@ -778,18 +787,18 @@ export function rotateTo(world, id, { degrees, seconds, easing = 'linear', targe
  * @param {{x:number,y:number,seconds:number,easing?:string,queued?:boolean,label?:string,loop?:boolean}} options Settings.
  * @returns {boolean} Whether accepted by the shared rule core.
  */
-export function scaleTo(world, id, { x, y, seconds, easing = 'linear', target, queued, label, loop }) {
-  return moveById(world, id, { kind: 'scaleTo', x, y, seconds, easing, ...(target !== undefined && { target }), ...(queued !== undefined && { queued }), ...(label !== undefined && { label }), ...(loop !== undefined && { loop }) });
+export function scaleTo(world, id, { x, z, seconds, easing = 'linear', target, queued, label, loop }) {
+  return moveById(world, id, { kind: 'scaleTo', x, z, seconds, easing, ...(target !== undefined && { target }), ...(queued !== undefined && { queued }), ...(label !== undefined && { label }), ...(loop !== undefined && { loop }) });
 }
 
 /**
  * Explain invalid multiplicative factors without coercing creator input.
  * The copier keeps its null-on-invalid contract; code and UI share this message.
- * @param {object} data Per-axis factors in the existing scale X and Y shape.
+ * @param {object} data Per-axis factors in the existing scale X and Z shape.
  * @returns {string|null} Actionable rejection, or null for finite positive factors.
  */
 export function scaleByError(data) {
-  for (const axis of ['x', 'y']) {
+  for (const axis of ['x', 'z']) {
     if (!Number.isFinite(data?.[axis]) || data[axis] <= 0) {
       return 'Scale by factor ' + axis.toUpperCase() + ' must be a finite positive number greater than zero; received ' + String(data?.[axis]) + '.';
     }
@@ -799,7 +808,7 @@ export function scaleByError(data) {
 
 /**
  * Multiply current local scale X and Y over play seconds through the rule core.
- * Factors of one are legal timed no-ops. Z is untouched. Optional queued, label
+ * Factors of one are legal timed no-ops. Y is untouched. Optional queued, label
  * and loop settings use the same per-channel scheduler as position and rotation.
  * Invalid factors throw plainly before target dispatch and cannot mutate a node.
  * @param {object} world Disposable play tree advanced by update.
@@ -808,10 +817,10 @@ export function scaleByError(data) {
  * @returns {boolean} Whether at least one recipient accepted the action.
  * @throws {RangeError} If either factor is not a finite positive number.
  */
-export function scaleBy(world, id, { x, y, seconds, easing = 'linear', target, queued, label, loop }) {
-  const error = scaleByError({ x, y });
+export function scaleBy(world, id, { x, z, seconds, easing = 'linear', target, queued, label, loop }) {
+  const error = scaleByError({ x, z });
   if (error) throw new RangeError(error);
-  return moveById(world, id, { kind: 'scaleBy', x, y, seconds, easing, ...(target !== undefined && { target }), ...(queued !== undefined && { queued }), ...(label !== undefined && { label }), ...(loop !== undefined && { loop }) });
+  return moveById(world, id, { kind: 'scaleBy', x, z, seconds, easing, ...(target !== undefined && { target }), ...(queued !== undefined && { queued }), ...(label !== undefined && { label }), ...(loop !== undefined && { loop }) });
 }
 
 /** Advance each channel from captured endpoints, assigning exact final values. */
@@ -920,7 +929,7 @@ export function dropThroughOneWay(world,id,{target,queued,label} = {}) {
  * displacement into a local position or invert a parent merely to move locally.
  * The X/Z plane uses the conjugated arithmetic order, including signed zero.
  * An omitted independent Y velocity leaves depth untouched, not plus zero.
- * This staged path is not production admission and reads no schema or flags.
+ * Production integration reads no schema or flags.
  * @param {{x:number,y:number,z:number}} position Canonical local position.
  * @param {{vx:number,vy?:number,vz:number}} velocity Canonical local velocity.
  * @param {number} dt Fixed step in seconds.
