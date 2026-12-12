@@ -993,3 +993,64 @@ test('Chromium paused multi-touch retirement '+JSON.stringify({pitch,layoutLost,
     assert.deepEqual(end.style,{touchAction:'pan-x',userSelect:'text'});assert.equal(end.after,end.before);assert.equal(end.stopped.steps,0);
   });
 });
+
+/** Actual main-editor Play keeps native camera state disposable through history.
+ * A held platform frame queue drives the real loop, renderer and shared passes.
+ * Follow, bounds and seeded shake are compared on independent complete graphs.
+ */
+for(const pitch of [0,.4,-.6])
+test('Chromium main editor native camera Play history '+pitch,{timeout:120000},async()=>{
+  await withBrowser(async session=>{
+    const fixture=await session.browser.evaluate('('+async function(pitch){
+      const {createEditorState}=await import('/editor/js/editor-state.js');
+      const {saveWorkspace,serializeScene}=await import('/editor/js/project.js');
+      const {stringifyProjectData}=await import('/src/project-json.js');
+      const state=createEditorState();state.root.id='camera-editor-root';
+      const target=state.addNode('rect');target.id='camera-follow-body';target.transform.position={x:100,y:40,z:-100};
+      state.attachBehavior(target,{kind:'drift',vx:7,vy:3,vz:-11});
+      state.setCameraConfig({enabled:true,followTarget:target.id,pitch,smoothingX:.2,smoothingY:.3,smoothingZ:.4,offsetX:5,offsetY:5,offsetZ:-2,
+        bounds:{minX:120,maxX:160,minY:30,maxY:35,minZ:-140,maxZ:-110},shake:{strength:8,duration:.3,seed:17}});
+      state.addRule(target,{id:'camera-start-shake',when:{kind:'worldStart'},then:{kind:'cameraShake'}});
+      saveWorkspace('Native camera editor',state.root);
+      return stringifyProjectData(serializeScene(state.root,'Native camera editor'));
+    }.toString()+')('+pitch+')');
+    await session.browser.send('Page.addScriptToEvaluateOnNewDocument',{source:'globalThis.acceptanceFrames=[];requestAnimationFrame=callback=>acceptanceFrames.push(callback);cancelAnimationFrame=()=>{};'});
+    await session.browser.open(session.origin+'/editor/');
+    assert.equal(await session.browser.evaluate(capture),fixture);
+    await session.browser.evaluate('document.querySelector("#camera-offsetY").value="-0";document.querySelector("#camera-offsetY").dispatchEvent(new Event("change"))');
+    const authored=await session.browser.evaluate(capture),history=await session.browser.evaluate('gkilnCreation.inspect().workspace');
+    assert.notEqual(authored,fixture);assert.equal(history.canUndo,true);
+    await session.browser.evaluate('(async()=>{const {Node}=await import("/src/node.js");globalThis.cameraAddChild=Node.prototype.addChild;Node.prototype.addChild=function(child){const result=cameraAddChild.call(this,child);if(this.id==="camera-editor-root")globalThis.nativeCameraRoot=this;return result;};document.querySelector("#play-toggle").click();await new Promise(resolve=>setTimeout(resolve,100));})()');
+    assert.equal(await session.browser.evaluate('gkilnRest.inspect().playing'),true);
+    const trace=await session.browser.evaluate('('+async function(authored){
+      const {deserializeScene,serializeScene}=await import('/editor/js/project.js');const {Node}=await import('/src/node.js');
+      const {stepPlay}=await import('/src/play-step.js');const {createKeyState}=await import('/src/key-state.js');
+      const camera=await import('/src/play-camera.js');const {stringifyProjectData}=await import('/src/project-json.js');
+      const actualRoot=globalThis.nativeCameraRoot;
+      const project=JSON.parse(authored),reference=deserializeScene(project,name=>new Node(name));
+      // Reference deserialization also uses addChild. Restore the real captured
+      // preview after construction, then retire the temporary interception.
+      Node.prototype.addChild=cameraAddChild;
+      const actual=[],expected=[],centers=[];let keys=createKeyState();
+      const canvas=document.querySelector('#viewport'),width=canvas.width,height=canvas.height;
+      for(let frame=0;frame<=120;frame++){
+        const callbacks=acceptanceFrames.splice(0);if(callbacks.length!==1)throw new Error('Expected one main editor callback');callbacks[0](frame*1000/60);
+        keys=stepPlay(reference,frame?1/60:0,{first:frame===0,keys,schedule:()=>{},camera:(root,dt)=>camera.updateCamera(root,dt,width,height)});
+        actual.push(stringifyProjectData({project:serializeScene(actualRoot,project.name),camera:camera.runtimeCamera(actualRoot,width,height),view:camera.runtimeCameraView(actualRoot,width,height)}));
+        expected.push(stringifyProjectData({project:serializeScene(reference,project.name),camera:camera.runtimeCamera(reference,width,height),view:camera.runtimeCameraView(reference,width,height)}));
+        centers.push({...camera.runtimeCamera(actualRoot,width,height).position});
+      }
+      return {actual,expected,centers};
+    }.toString()+')('+JSON.stringify(authored)+')');
+    assert.deepEqual(trace.actual,trace.expected);
+    for(const p of trace.centers){assert.ok(p.x>=120&&p.x<=160);assert.ok(p.y>=30&&p.y<=35);assert.ok(p.z>=-140&&p.z<=-110);}
+    await session.browser.evaluate('document.querySelector("#play-pause").click()');
+    const paused=await session.browser.evaluate('gkilnRest.inspect()');
+    await session.browser.evaluate('acceptanceFrames.splice(0).forEach(callback=>callback(99999))');
+    assert.deepEqual(await session.browser.evaluate('gkilnRest.inspect()'),paused);
+    await session.browser.evaluate('document.querySelector("#play-toggle").click()');
+    assert.equal(await session.browser.evaluate(capture),authored);assert.deepEqual(await session.browser.evaluate('gkilnCreation.inspect().workspace'),history);
+    await session.browser.evaluate('document.querySelector("#workspace-undo").click()');assert.equal(await session.browser.evaluate(capture),fixture);
+    await session.browser.evaluate('document.querySelector("#workspace-redo").click()');assert.equal(await session.browser.evaluate(capture),authored);
+  });
+});
