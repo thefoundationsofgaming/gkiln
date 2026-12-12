@@ -531,25 +531,38 @@ playButton?.addEventListener('click', () => {
   report(playing ? 'Playing a preview.' : 'Editing the original world.');
 });
 
+/** Sample outside simulation, including a fresh preview's zero-time pass. */
+function samplePreviewInput() {
+  if (preview && !audioPending) {
+    const input=sampleInput(preview),pad=input.gamepad;
+    padReadout.hidden=!pad.connected;
+    padReadout.textContent=pad.connected?'Gamepad '+pad.index+': '+pad.id+' | Buttons '+pad.buttons.map((b,i)=>b.pressed?i:null).filter(i=>i!==null).join(', ')+' | Axes '+pad.axes.map(x=>x.toFixed(2)).join(', '):'';
+    preparePlayerData(preview,{report});
+  }
+}
+
+/** Initialize each disposable world at zero before spending simulation time.
+ * The editor loop outlives Play worlds. Its clock initialization is not a lease
+ * on a replacement world's worldStart or newly queued transform actions.
+ */
+function stepPreview(dt) {
+  if (!preview || audioPending) return;
+  const advance = (seconds, first) => {
+    keys = stepPlay(preview, seconds, { first, keys, schedule: audio.schedule,
+      camera: (world, elapsed) => renderer.updatePlay(world, elapsed) });
+  };
+  if (firstPlayFrame) { advance(0, true); firstPlayFrame = false; }
+  if (dt !== 0) advance(dt, false);
+}
+
 const loop = createLoop({
   fixedStep: 1 / 60,
-  beforeUpdate() {
-    if (preview && !audioPending) {
-      // External input is sampled once, immediately before each fixed update.
-      const input=sampleInput(preview),pad=input.gamepad;
-      padReadout.hidden=!pad.connected;
-      padReadout.textContent=pad.connected?'Gamepad '+pad.index+': '+pad.id+' | Buttons '+pad.buttons.map((b,i)=>b.pressed?i:null).filter(i=>i!==null).join(', ')+' | Axes '+pad.axes.map(x=>x.toFixed(2)).join(', '):'';
-      preparePlayerData(preview,{report});
-    }
-  },
-  update(dt) {
-    if (!preview || audioPending) return;
-    // All simulation passes are shared with the standalone player, in one order.
-    keys = stepPlay(preview, dt, { first: firstPlayFrame, keys, schedule: audio.schedule,
-      camera: (world, seconds) => renderer.updatePlay(world, seconds) });
-    firstPlayFrame = false;
-  },
+  beforeUpdate: samplePreviewInput,
+  update: stepPreview,
   draw() {
+    // A resumed editor clock can draw without a fixed update. A fresh Play
+    // world still receives exactly one zero-time start before that first draw.
+    if (preview && !audioPending && firstPlayFrame) { samplePreviewInput(); stepPreview(0); }
     // Draw the overlay last so selection is legible above every shape.
     if (preview) {
       renderer.drawPlay(preview, () => {
