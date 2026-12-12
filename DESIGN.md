@@ -3027,3 +3027,105 @@ workspace was not opened or modified. No pretest storage snapshot, mounted
 capture, instrumentation, restoration, reload hash or restart hash is claimed.
 No canvas appearance, physical phone or gamepad was verified. The third-run
 page-realm recipe remains the required live proof path after a coherent gate.
+
+
+## Canonical force transport checkpoint, seventh run
+
+December 11, 2026. Partial delivery only. The coherent movement integration and
+authored adapter cutovers are not delivered. Schema 18 remains closed. The
+smaller safe dependency shipped here is actual production force geometry, not
+whole-world conversion. No positional surface is waived as merely visual.
+
+src/transform.js now exposes worldTransformAffine and solveZUpVector. The
+latter solves the canonical X/Z plane and independent Y subspace from the same
+row-major affine chain used by production composition. A collapsed subspace
+returns null, not a fabricated inverse. Signed arithmetic preserves the frozen
+projected multiply/add order. There is no schema flag or compatibility branch.
+The existing authored adapter still maps old records by B(x,y,z)=(x,z,-y).
+
+src/systems/movement.js now reads canonical affine geometry for gravity and
+origin-servo force inversion, and for the existing independent floor samples.
+Gravity and servo share one subspace solve. Partial singular gravity admission,
+atomic nonfinite rejection, absent optional vz, force ordering and the existing
+floor landing semantics are retained. These are canonical geometry consumers
+behind the still-old authored boundary, not migrated authored acceptance.
+
+Seven new contracts in tests/z-conjugated-forces.test.js execute in ordinary
+GitHub Actions CI. Independent frozen arithmetic covers a 180-level inverse
+chain, collapse and nonmutation, 240-step zero-depth gravity, 180-step XYZ
+reflection/collapse traces, 1200-step local/world servo traces with gravity and
+depth, atomic overflow rejection, and reflected-parent floor landing exactly
+once. No pre-run test file or frozen workspace baseline was edited or removed.
+All 2450 pre-run tests and the seven additions pass at this checkpoint.
+
+An initial movement full-file replacement used a capped source read and omitted
+the original suffix, breaking CI. A following one-file repair restored the exact
+immutable pre-run suffix. The complete resulting movement source, not a prefix,
+was read back exactly. This repair is not a remaining website blocker.
+
+### Position inventory after the seventh-run force dependency
+
+- Hierarchy and transforms: canonical composition remains production. The old
+  authored adapter is still present at transform.js lines 120-123 and must be
+  replaced only with the coherent runtime. Status remains partial.
+- Movement integration: movement.js lines 387 and 389 still integrate vy into
+  position.y and additive vz into position.z. The requested native canonical
+  integration is not delivered. Pursuit, wander, bounce and spin remain old-chart.
+- Gravity and servos: their inverse geometry is canonical and seven new frozen
+  contracts cover the force dependency. Authored gravity/servo records, target
+  admission, COM aims and complete native canonical integration remain open.
+- Floor samples: they read the same affine geometry. Existing authored depth
+  floor behavior remains unchanged. This is not a new-project default ground,
+  not an authored vertical cutover, and not a new stacking solver.
+- Collision and one-way geometry: projected shape, face, response and angular
+  contracts in collision.js and collision-parts.js remain unconverted.
+- Joints, anchors and axes: joints.js retains old-chart endpoint, velocity,
+  local solve, limits and motor contracts. It was read but not edited this run.
+- COM and torque: mass-properties.js retains old-chart mass offsets, inertia,
+  origin orbit and rotation.z. It was read but not edited this run.
+- Glides: movement.js queued endpoints and action admission remain old-chart.
+- Sleep and islands: additive XYZ observations remain, but rotation.z and
+  solver grouping have no migrated-island golden proof.
+- Animation and tweens: animation.js channels and angular reads remain old-chart.
+- Tile render, picking and collision: tilemap.js row placement and inverse tile
+  mapping still need a coherent X/Z grid contract.
+- General rendering and picking: traversal inherits canonical composition;
+  renderer2d.js and drawing.js still require authored-basis conversion and proof.
+- Camera world surfaces: playCameraView and play-camera.js still use old world
+  positions, offsets, bounds, shake and follow. No pitch is delivered.
+- Touch and position bridges: input.js and variables.js still expose old world
+  XY contracts. Screen touch pixels alone remain pixels.
+- Editor drag, snap and reparent: editor-state.js, editor-main.js,
+  workspace-tools.js and node.js remain old-chart positional consumers.
+- Painting and asset placement: tiles-panel.js and world placement remain open.
+  Asset-local raster pixels alone are not world positions.
+- Nested rules, spawn, presets and variables: existing canonical spawn geometry
+  remains partial. rule-authoring.js, rules.js and variables.js still need typed
+  authored remapping throughout nested recipes. Names and scalar definitions
+  are not coordinates and must not be remapped by property-name guessing.
+- Persistence and links: project.js still publishes 17 at line 97, rejects an
+  unsupported schema at lines 145-146 and normalizes to 17 at lines 299 and 301.
+  sharing.js line 27 still requires exactly the known schema. History, snapshots,
+  saves, exports and packed links have no migrated golden acceptance.
+
+The remaining surface statuses are inherited open boundaries, not new claims
+of a fresh full audit or completed conversions. Screen projection and Canvas
+pixels, viewport sizes, and asset-local raster pixels are distinct from world
+positions. Those narrow distinctions exempt no positional subsystem above.
+
+The owner rulings are unchanged: migration authors no ground or floor for an
+existing project. New projects still need an ordinary removable Z=0 ground with
+authored color. Existing planar body-on-body support survives; only a new
+volumetric stacking solver is excluded. No genre knowledge or dependency added.
+
+The automatic schema migration, schema-17 golden project and all per-surface
+before/after migration traces are not delivered. The required coherent runtime
+was not implemented, so the conditional gate was not opened. There was no
+unresolved authentication or commit-route blocker. This checkpoint must not be
+presented as finishing either the seventh-run mission or the remaining canon.
+
+The third-run mounted page-realm capture recipe was read and retained, not
+re-derived. Since migration is not live, the standing workspace was not opened
+or modified. No pretest backup, mounted-state capture, key jump proof,
+instrumentation, restoration, reload equality or restart hash is claimed.
+No canvas appearance, physical phone or gamepad was verified.
