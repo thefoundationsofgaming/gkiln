@@ -1,3 +1,4 @@
+import { stringifyProjectData } from './project-json.js';
 /**
  * Plain-data rule authoring shared by visual dragging and script. Moves use
  * insertion gaps in the original list, retain record identity, and never copy.
@@ -106,7 +107,9 @@ export function listSequencePresets(root) {
       throw new TypeError('A preset needs a unique identity, a name and leaf actions; nesting and cycles are forbidden.');
     }
     ids.add(preset.id);
-    return JSON.parse(JSON.stringify(preset));
+    // Catalog detachment includes inherited spawn trees and signed native data.
+    // Standard -0 tokens preserve values without teaching actions about schemas.
+    return JSON.parse(stringifyProjectData(preset));
   });
 }
 
@@ -123,7 +126,7 @@ export function putSequencePreset(root, preset) {
   if (index < 0) catalog.push(preset); else catalog[index] = preset;
   const validated = listSequencePresets({ sequencePresets: catalog });
   root.sequencePresets = validated;
-  return JSON.parse(JSON.stringify(validated.find(entry => entry.id === preset.id)));
+  return JSON.parse(stringifyProjectData(validated.find(entry => entry.id === preset.id)));
 }
 
 /** Find live authored references, including captured spawn templates. */
