@@ -2173,15 +2173,17 @@ for(const pitch of [0,.4,-.6])test('workspace history crosses three real mounts 
       if(turn)await session.browser.evaluate('document.querySelector(' + JSON.stringify(turn<=2?'#workspace-undo':'#workspace-redo') + ').click()');
       assert.equal(await session.browser.evaluate(capture),edges[index]);
       const authored=await session.browser.evaluate(capture),history=await session.browser.evaluate('gkilnCreation.inspect().workspace');
-      await session.browser.evaluate('(async()=>{const {Node}=await import("/src/node.js");globalThis.historyOriginal=Node.prototype.addChild;Node.prototype.addChild=function(child){const value=historyOriginal.call(this,child);if(this.id==="history-mount-root")globalThis.historyPlayRoot=this;return value;};acceptanceFrames.length=0;})()');
+      await session.browser.evaluate('(async()=>{const {Node}=await import("/src/node.js");globalThis.historyOriginal=Node.prototype.addChild;Node.prototype.addChild=function(child){const value=historyOriginal.call(this,child);if(this.id==="history-mount-root")globalThis.historyPlayRoot=this;return value;};})()');
       await activate('#play-toggle');
+      await session.browser.evaluate('new Promise(resolve=>setTimeout(resolve,100))');
+      await session.browser.evaluate('document.querySelector("#play-pause").click();document.querySelector("#play-pause").click()');
       const result=await session.browser.evaluate('('+async function(authored,index){
         const {Node}=await import('/src/node.js');const {deserializeScene,serializeScene}=await import('/editor/js/project.js');const {stringifyProjectData}=await import('/src/project-json.js');
         const {stepPlay}=await import('/src/play-step.js');const {createKeyState}=await import('/src/key-state.js');const {packProject}=await import('/editor/js/sharing.js');
         const project=JSON.parse(authored),actual=historyPlayRoot;Node.prototype.addChild=historyOriginal;
         const expected=[];const reference=deserializeScene(project,name=>new Node(name));let keys=createKeyState();
         for(let frame=0;frame<=120;frame++){
-          const callbacks=acceptanceFrames.splice(0);if(callbacks.length!==1)throw new Error('History main frame ownership');callbacks[0](frame*1000/60);
+          const callbacks=acceptanceFrames.splice(0);if(callbacks.length!==1)throw new Error('History main frame ownership: '+callbacks.length+' at '+frame);callbacks[0](frame*1000/60);
           keys=stepPlay(reference,frame?1/60:0,{first:frame===0,keys,schedule:()=>{},camera:()=>{}});
           expected.push(stringifyProjectData(serializeScene(reference,project.name)));
           if(stringifyProjectData(serializeScene(actual,project.name))!==expected[frame])throw new Error('History main graph '+frame);
