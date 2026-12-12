@@ -6,7 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Node } from '../src/node.js';
 import { composeWorldTransform, worldTransformAffine, solveZUpVector } from '../src/transform.js';
-import { toZUpTransform } from '../src/z-up-authored.js';
+import { toZUpTransform, toZUpBehavior, toZUpGravity } from '../src/z-up-authored.js';
 import { update, readZState } from '../src/systems/movement.js';
 
 /** Frozen pre-run composition. Never delegate oracle arithmetic to production. */
@@ -42,6 +42,18 @@ function fixture(sx=1,sy=1,sz=1) {
   return {w,p,n,m:compose(compose([1,0,0,1,0,0],w.transform),p.transform)};
 }
 
+/** Admit only the live side once. Frozen fixtures and force arithmetic stay old. */
+function admit(root) {
+  function visit(node) {
+    Object.assign(node.transform,toZUpTransform(node.transform));
+    node.behaviors=Object.fromEntries(Object.entries(node.behaviors ?? {}).map(([key,value])=>[key,toZUpBehavior(value)]));
+    node.children.forEach(visit);
+  }
+  visit(root);root.gravity=toZUpGravity(root.gravity);
+}
+const nativePoint=p=>({x:p.x,y:p.z,z:-p.y});
+const nativeVelocity=v=>({kind:v.kind,vx:v.vx,vy:v.vz ?? 0,vz:-v.vy});
+
 test('canonical inverse preserves exact frozen arithmetic through 180 parent levels',()=>{
   let old=[1,0,0,1,0,0],current=[1,0,0,1,0,0];
   for(let i=0;i<180;i++) {
@@ -70,11 +82,12 @@ test('production gravity and integration match frozen zero-depth traces exactly'
   for(const [sx,sy,sz] of [[1,1,1],[-2,3,-4],[2,-3,0],[0,3,2]]) {
     const {w,n,m}=fixture(sx,sy,sz);w.gravity={x:2.3,y:9.7};
     let v={...n.behaviors.drift},p={...n.transform.position};
+    const gravity={...w.gravity};admit(w);
     for(let i=0;i<240;i++) {
-      const dt=[1/60,1/240,1/30][i%3];v=kick(m,w.gravity,1,dt,v);
+      const dt=[1/60,1/240,1/30][i%3];v=kick(m,gravity,1,dt,v);
       p.x+=v.vx*dt;p.y+=v.vy*dt;p.z+=(v.vz ?? 0)*dt;
-      update(w,dt);assert.deepEqual(n.behaviors.drift,v);assert.deepEqual(n.transform.position,p);
-      assert.equal(Object.hasOwn(n.behaviors.drift,'vz'),false);
+      update(w,dt);assert.deepEqual(n.behaviors.drift,nativeVelocity(v));assert.deepEqual(n.transform.position,nativePoint(p));
+      assert.equal(Object.hasOwn(v,'vz'),false);assert.equal(n.behaviors.drift.vy,0);
     }
   }
 });
@@ -84,10 +97,11 @@ test('production XYZ gravity preserves signed reflection and partial collapse tr
     const {w,n,m}=fixture(sx,sy,sz);w.gravity={x:-2,y:7,z:-11};
     n.behaviors.drift.vz=4;n.behaviors.physics.gravityScale=.75;
     let v={...n.behaviors.drift},p={...n.transform.position};
+    const gravity={...w.gravity};admit(w);
     for(let i=0;i<180;i++) {
-      const dt=[1/60,1/90][i%2];v=kick(m,w.gravity,.75,dt,v);
+      const dt=[1/60,1/90][i%2];v=kick(m,gravity,.75,dt,v);
       p.x+=v.vx*dt;p.y+=v.vy*dt;p.z+=(v.vz ?? 0)*dt;
-      update(w,dt);assert.deepEqual(n.behaviors.drift,v);assert.deepEqual(n.transform.position,p);
+      update(w,dt);assert.deepEqual(n.behaviors.drift,nativeVelocity(v));assert.deepEqual(n.transform.position,nativePoint(p));
     }
   }
 });
@@ -116,11 +130,12 @@ test('production servo local and world traces match frozen inverse with gravity 
     const servo={enabled:true,target:{x:30,y:40},targetSpace,speed:120,strength:360};
     n.behaviors.physics.positionServo=servo;n.behaviors.drift.vz=2;
     let v={...n.behaviors.drift},p={...n.transform.position};
+    const gravity={...w.gravity};admit(w);
     for(let i=0;i<1200;i++) {
       const dt=[1/240,1/30,1/90,1/60][i%4];
-      v=steer(m,servo,p,kick(m,w.gravity,1,dt,v),dt);
+      v=steer(m,servo,p,kick(m,gravity,1,dt,v),dt);
       p.x+=v.vx*dt;p.y+=v.vy*dt;p.z+=(v.vz ?? 0)*dt;
-      update(w,dt);assert.deepEqual(n.behaviors.drift,v);assert.deepEqual(n.transform.position,p);
+      update(w,dt);assert.deepEqual(n.behaviors.drift,nativeVelocity(v));assert.deepEqual(n.transform.position,nativePoint(p));
     }
   }
 });
