@@ -16,8 +16,7 @@
 import { toZUpVector, toZUpScale, toZUpBounds } from './z-up-basis.js';
 import { copyClips, copyAnimationAction } from './animation.js';
 import { readCameraConfig, copyCameraAction } from './play-camera.js';
-import { copyBehavior, copyGravity, copyMoveAction } from './systems/movement.js';
-import { copyServoTargetAction } from './servo-actions.js';
+import { copyBehavior, copyGravity, copyMoveAction, copyServoTargetAction } from './schema17-authored-codec.js';
 import { copyJoints } from './joints.js';
 
 /** Transport an old gravity vector, keeping an absent world field absent.
