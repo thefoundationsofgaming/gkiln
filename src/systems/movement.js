@@ -1,7 +1,7 @@
 import { copySleep, beginSleepFrame, isSleeping, countSleepWork, wakeBody } from '../sleep.js';
 import { rotateAboutMassCenter, angularPivot, usesMassCenter } from '../mass-properties.js';
 import { applyJointForces, solveDistanceJoints } from '../joints.js';
-import { composeWorldTransform } from '../transform.js';
+import { composeWorldTransform, worldTransformAffine, solveZUpVector } from '../transform.js';
 import { beginOneWayPass, capturePhysicsFrame } from './collision.js';
 import { copyActionTarget, resolveActionTargets } from './action-targets.js';
 /**
@@ -123,7 +123,9 @@ const servoWarnings = new WeakSet();
 function steerPosition(node,parent,dt) {
   const physics = node.kind === 'text' || node.shape?.kind === 'text' ? null : node.behaviors?.physics, servo = physics?.positionServo;
   if (!servo?.enabled) return;
-  const [a,b,c,d,px,py] = parent, det = a*d-b*c;
+  const affine = worldTransformAffine(parent);
+  const a = affine[0], b = -affine[8], c = -affine[2], d = affine[10];
+  const px = affine[3], py = -affine[11], det = a*d-b*c;
   if (!det) {
     // Follow impossible joint actions: explain the no-op, once per live body.
     if (!servoWarnings.has(node)) {
@@ -159,7 +161,9 @@ function steerPosition(node,parent,dt) {
   const change = Math.hypot(tx-vx,ty-vy);
   const fraction = change ? Math.min(1,kick/change) : 0;
   const x = vx+(tx-vx)*fraction, y = vy+(ty-vy)*fraction;
-  const lx = (d*x-c*y)/det, ly = (a*y-b*x)/det;
+  // Both servo and gravity invert the canonical parent, not a second geometry.
+  const local = solveZUpVector(affine,{x,y:0,z:-y}).plane;
+  const lx = local.x, ly = -local.z;
   if ([lx,ly].every(Number.isFinite)) node.behaviors.drift = {...drift,vx:lx,vy:ly};
 }
 
@@ -198,15 +202,21 @@ function applyGravity(world,dt) {
   function visit(node,parent) {
     const physics = node.kind === 'text' || node.shape?.kind === 'text' ? null : node.behaviors?.physics;
     const scale = physics?.gravityScale ?? 1;
-    const [a,b,c,d] = parent, det = a*d-b*c;
+    const affine = worldTransformAffine(parent);
+    // The stored record boundary still uses the old chart. Transport once into
+    // the canonical solve, then return its local result at that same boundary.
+    // Removing this boundary belongs to the coordinated authored cutover.
+    const local = solveZUpVector(affine,{
+      x:gravity.x*scale*dt, y:(gravity.z ?? 0)*scale*dt, z:-(gravity.y*scale*dt),
+    });
     if (!isSleeping(node) && physics?.kind === 'physics' && scale
-        && (det || (gravity.z && (parent.scaleZ ?? 1)))) {
-      const x = gravity.x*scale*dt, y = gravity.y*scale*dt;
+        && (local.plane || (gravity.z && affine[5]))) {
       const drift = node.behaviors.drift ?? { kind:'drift',vx:0,vy:0 };
-      const vx = drift.vx+(det ? (d*x-c*y)/det : 0), vy = drift.vy+(det ? (a*y-b*x)/det : 0);
-      // Z is parent-local too. A collapsed Z chain cannot accept an impulse.
-      const scaleZ = parent.scaleZ ?? 1;
-      const dz = gravity.z && scaleZ ? gravity.z*scale*dt/scaleZ : 0;
+      const vx = drift.vx+(local.plane?.x ?? 0);
+      const vy = drift.vy+(local.plane ? -local.plane.z : 0);
+      // A collapsed independent subspace cannot accept an impulse. Absent or
+      // zero depth acceleration must not materialize a velocity field.
+      const dz = gravity.z && affine[5] ? local.depth : 0;
       const vz = (drift.vz ?? 0) + dz;
       // Reject an unrepresentable impulse instead of poisoning future frames.
       if ([vx,vy,vz].every(Number.isFinite)) {
@@ -273,7 +283,8 @@ export function setGroundHeight(node, height) {
  */
 function resolveGround(node, parent, before) {
   const height = node.behaviors?.physics?.groundHeight;
-  const scaleZ = parent.scaleZ ?? 1, origin = parent.z ?? 0;
+  const affine = worldTransformAffine(parent);
+  const scaleZ = affine[5], origin = affine[7];
   const previous = groundContacts.get(node);
   const contact = {grounded:false,landed:false};
   groundContacts.set(node,contact);
@@ -360,7 +371,8 @@ export function update(world, dt) {
   function visit(node, parentX, parentY, parent) {
     countSleepWork(world,node);
     const p = node.transform.position;
-    const beforeZ = (parent.z ?? 0) + p.z*(parent.scaleZ ?? 1);
+    const affine = worldTransformAffine(parent);
+    const beforeZ = affine[7] + p.z*affine[5];
     if (!isSleeping(node)) {
     steerPosition(node,parent,dt);
     for (const behavior of Object.values(node.behaviors ?? {})) {
@@ -874,25 +886,4 @@ function advanceMove(node, dt) {
  * @param {object} world Play tree.
  * @param {string} id Stable owner ID.
  * @param {{label:string,target?:object}} options Exact label and optional selector.
- * @returns {boolean} Whether any live target accepted cancellation, even no match.
- */
-export function cancelQueuedByLabel(world, id, { label, target }) {
-  return moveById(world, id, { kind: 'cancelQueuedByLabel', label, ...(target !== undefined && { target }) });
-}
-
-/**
- * Request deliberate passage through every admitted one-way face for at most
- * thirty collision passes, ending earlier at full geometric clearance. Refresh
- * replaces the one countdown. No transform, Drift or saved project data changes.
- * Optional queued waits behind position work with the existing FIFO depth cap;
- * labels allow cancellation before dispatch. Looping requests are invalid.
- * @param {object} world Disposable play tree.
- * @param {string} id Stable owner identity.
- * @param {{target?:object,queued?:boolean,label?:string}} [options] Exact name or tag selector.
- * @returns {boolean} Whether any live recipient accepted the shared command.
- */
-export function dropThroughOneWay(world,id,{target,queued,label} = {}) {
-  return moveById(world,id,{kind:'dropThroughOneWay',
-    ...(target !== undefined && {target}), ...(queued !== undefined && {queued}),
-    ...(label !== undefined && {label})});
-}
+ * @returns {boolean} Whether any l
