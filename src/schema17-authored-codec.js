@@ -162,3 +162,82 @@ export function copyServoTargetAction(action) {
     ...(action.targetSpace !== undefined && {targetSpace:action.targetSpace}),
     ...(action.targetAnchor !== undefined && {targetAnchor:action.targetAnchor})};
 }
+
+/** Frozen planar joint admission before one-time basis transport. */
+const MAX_JOINTS = 64;
+const finite = n => Number.isFinite(n) && n >= 0;
+function endpoint(e) {
+  if (!e || !Number.isFinite(e.x ?? 0) || !Number.isFinite(e.y ?? 0)
+      || (e.nodeId !== undefined && (typeof e.nodeId !== 'string' || !e.nodeId))) {
+    throw new TypeError('Joint endpoint requires finite coordinates and a node identity or world point.');
+  }
+  return { ...(e.nodeId !== undefined && {nodeId:e.nodeId}), x:e.x ?? 0, y:e.y ?? 0 };
+}
+export function copyJoints(value) {
+  if (value === undefined) return undefined;
+  if (!Array.isArray(value) || value.length > MAX_JOINTS) throw new TypeError('At most 64 joints are allowed.');
+  const names = new Set();
+  return value.map(j => {
+    if (!j || (j.name !== undefined && typeof j.name !== 'string') || (j.name?.trim() && names.has(j.name))
+        || !['RIGID','SPRING','SLIDER','HINGE'].includes(j.kind) || (['RIGID','SPRING'].includes(j.kind) && !finite(j.distance))) {
+      throw new TypeError('Joint requires a unique name, supported kind and finite nonnegative distance for distance links.');
+    }
+    if (j.name?.trim()) names.add(j.name);
+    const a = endpoint(j.a), b = endpoint(j.b);
+    if (!a.nodeId && !b.nodeId) throw new TypeError('A joint needs at least one node endpoint.');
+    const stiffness = j.stiffness ?? 30, damping = j.damping ?? 6;
+    if (!finite(stiffness) || !finite(damping)) throw new TypeError('Joint stiffness and damping must be finite and nonnegative.');
+    if ((j.kind === 'HINGE' || j.kind === 'SLIDER') && j.limitBounce !== undefined
+        && !(Number.isFinite(j.limitBounce) && j.limitBounce >= 0 && j.limitBounce <= 1)) {
+      throw new TypeError('Joint limitBounce must be a finite fraction from 0 to 1.');
+    }
+    if (j.kind === 'HINGE') {
+      const {minAngle,maxAngle,referenceAngle,motorEnabled,motorSpeed,motorStrength} = j;
+      if ((motorEnabled !== undefined && typeof motorEnabled !== 'boolean')
+          || (motorSpeed !== undefined && !Number.isFinite(motorSpeed))
+          || (motorStrength !== undefined && !(Number.isFinite(motorStrength) && motorStrength > 0))) {
+        throw new TypeError('Hinge motor needs boolean motorEnabled, finite motorSpeed and positive finite motorStrength.');
+      }
+      if ((j.mode !== undefined && j.mode !== 'RIGID')
+          || [minAngle,maxAngle,referenceAngle].some(v=>v !== undefined && !Number.isFinite(v))
+          || (minAngle !== undefined && maxAngle !== undefined && minAngle > maxAngle)) {
+        throw new TypeError('Hinge requires RIGID mode and finite minAngle <= maxAngle.');
+      }
+      return {...(j.name !== undefined && {name:j.name}),kind:j.kind,a,b,
+        ...(minAngle !== undefined && {minAngle}), ...(maxAngle !== undefined && {maxAngle}),
+        ...(referenceAngle !== undefined && {referenceAngle}),
+        ...(j.limitBounce !== undefined && {limitBounce:j.limitBounce}),
+        ...(motorEnabled !== undefined && {motorEnabled}),
+        ...(motorSpeed !== undefined && {motorSpeed}),
+        ...(motorStrength !== undefined && {motorStrength})};
+    }
+    if (j.kind === 'SLIDER') {
+      const axis = j.axis ?? {x:1,y:0}, mode = j.mode ?? 'RIGID';
+      const size = Math.hypot(axis?.x,axis?.y);
+      if (!['RIGID','SPRING'].includes(mode) || !Number.isFinite(axis?.x)
+          || !Number.isFinite(axis?.y) || !Number.isFinite(size) || !(size > 0)) {
+        throw new TypeError('Slider requires RIGID or SPRING mode and a finite nonzero axis.');
+      }
+      const {minTravel,maxTravel,motorEnabled,motorSpeed,motorStrength} = j;
+      if ((motorEnabled !== undefined && typeof motorEnabled !== 'boolean')
+          || (motorSpeed !== undefined && !Number.isFinite(motorSpeed))
+          || (motorStrength !== undefined && !(Number.isFinite(motorStrength) && motorStrength > 0))) {
+        throw new TypeError('Slider motor needs boolean motorEnabled, finite motorSpeed and positive finite motorStrength.');
+      }
+      if ((minTravel !== undefined && !Number.isFinite(minTravel))
+          || (maxTravel !== undefined && !Number.isFinite(maxTravel))
+          || (minTravel !== undefined && maxTravel !== undefined && minTravel > maxTravel)) {
+        throw new TypeError('Slider travel limits must be finite, with minTravel <= maxTravel.');
+      }
+      return {...(j.name !== undefined && {name:j.name}),kind:j.kind,mode,a,b,axis:{x:axis.x,y:axis.y},
+        ...(minTravel !== undefined && {minTravel}), ...(maxTravel !== undefined && {maxTravel}),
+        ...(j.limitBounce !== undefined && {limitBounce:j.limitBounce}),
+        ...(motorEnabled !== undefined && {motorEnabled}),
+        ...(motorSpeed !== undefined && {motorSpeed}),
+        ...(motorStrength !== undefined && {motorStrength}),
+        ...(mode === 'SPRING' && {stiffness,damping})};
+    }
+    return {...(j.name !== undefined && {name:j.name}),kind:j.kind,a,b,distance:j.distance,
+      ...(j.kind === 'SPRING' && {stiffness,damping})};
+  });
+}
