@@ -176,12 +176,20 @@ export function bindTouchInput(canvas,root,active) {
   const listeners=[];
   for(const [name,type] of [['pointerdown','begin'],['pointermove','move'],['pointerup','end'],['pointercancel','cancel'],['lostpointercapture','cancel']]) {
     const fn=e=>{
-      if(!active() || e.pointerType!=='touch')return;
+      if(e.pointerType!=='touch')return;
+      const previous=s?.pointers.get(e.pointerId);
+      if(!active()) {
+        // Pause rejects new input, but an owned release must not become held
+        // after Resume. Retire at its last admitted sample without a new hit.
+        if(previous && (type==='end' || type==='cancel')) {
+          e.preventDefault();queueTouch(root,'cancel',e.pointerId,previous.screen,canvas.width,canvas.height);
+        }
+        return;
+      }
       e.preventDefault();const r=canvas.getBoundingClientRect();
       if(![r.width,r.height].every(v=>Number.isFinite(v)&&v>0)) {
         // Layout loss has no new inverse. Retire an owned pointer as cancelled
         // at its last admitted screen sample, never strand it as held forever.
-        const previous=s?.pointers.get(e.pointerId);
         if(previous && (type==='end' || type==='cancel'))
           queueTouch(root,'cancel',e.pointerId,previous.screen,canvas.width,canvas.height);
         return;
