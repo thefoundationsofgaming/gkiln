@@ -2855,3 +2855,73 @@ No pitch or inverse projection is shipped here. No standing-workspace migration
 proof is claimed while migration is unavailable. Browser workspace storage was
 not edited for this checkpoint. The owner preservation rulings remain binding,
 and no legacy flag or compatibility runtime branch is introduced.
+
+
+## Z core authoring checkpoint, fifth run
+
+December 11, 2026. This checkpoint ships Z authoring parity and a falling-floor
+rule event. It does not finish the conjugated coordinate runtime or open the
+one-time migration gate. The earlier owner rulings remain binding.
+
+The shared src/z-state-actions.js core validates and executes plain leaves for
+setZPosition, setZVelocity, setGroundHeight and clearGroundHeight. The setters
+use the existing movement APIs, including wake and contact invalidation. Name
+and tag selectors use the ordinary target resolver. No body receives Physics
+implicitly. Clearing ground height deletes the property; it is not a hidden
+floor-disable flag. copyZStateToVariable reads a named node's local Z position,
+summed local Z velocity, derived grounded boolean or authored world ground
+height into one existing variable of the matching type. Missing nodes, absent
+floors and invalid destinations consume the event without writing. Grounded is
+a contact observation, not an authored boolean override. Variable renaming
+follows the ordinary variable reference field. Spawn remaps internal Z-read
+node identities while preserving external sources and nested recipe boundaries.
+
+The rule dispatcher, project transport and headless editor use the same core.
+The inspector exposes these actions, typed read destinations, optional Push Z,
+Drift and Bounce Z speeds, project Z gravity and a removable per-body authored
+Z floor. Editing planar gravity preserves an existing authored Z component.
+The headless rule editor now preserves and validates optional Push Z instead
+of silently dropping it through its smaller planar action copier.
+
+The landed rule trigger observes the movement pass's falling-floor contact.
+All node landing edges are snapshotted before rule execution, so a jump or
+floor change in an earlier rule cannot suppress a sibling or later node's
+firing. Conditions consume this edge when they fail, matching existing event
+semantics. A new production shared-step acceptance test exposed an initial
+support bug: gravity on a body created exactly at floor height was counted as
+a landing before its first jump. Landing now requires downward travel from
+strictly above the floor. Created support, stable rest, sensors, absent floors
+and upward departure do not produce the event. No collision support or island
+adjacency code is replaced, and no volumetric stacking solver is introduced.
+
+Twenty-two new executable contracts in tests/z-authoring.test.js cover typed
+reads, shared setters, target selection, finite atomic validation, real floor
+removal, absent reads, landing consumption and snapshots, creation under
+gravity, sensor exclusion, codec round trips, internal spawn identity remaps,
+headless authoring and optional Push Z retention. Two identical production
+stepPlay runs dispatch the key trigger, rise, arc and land exactly once with
+identical 180-step state traces. These are CI state proofs, not dispatched DOM
+input or a live mounted-editor proof. The existing 2421 tests, including all
+2396 originals and six frozen baseline tests, are unchanged. The new suite
+first failed its one-landing assertion, then passed after the production fix;
+the assertion was not weakened.
+
+The conversion remains incomplete at the planar transform composer and spawn
+admission, before the full canon inventory. No conjugated collision geometry,
+joints, servos, COM/torque, glides, animation, tile grids, camera/input or editor
+manipulation conversion is claimed here. New-project default project ground,
+its authored color and default floor are not installed. Optional per-body
+floor authoring is not that project-default feature. The authored transport
+and basis kernel remain disconnected from automatic project normalization.
+Serialization remains schema 17 and unsupported schema 18 remains rejected.
+There is no legacy runtime flag or compatibility branch.
+
+No before/after migrated cross-system golden traces, schema-17 migration
+project or zero-pitch migrated-workspace acceptance is claimed. The standing
+workspace was not opened or modified. No temporary instrumentation, live
+preview capture, storage backup/restoration or reload/restart hash proof was
+performed in this checkpoint. No pitch or inverse projection, ground rendering,
+soft shadows, depth sorting or tilted player-link proof was shipped. No canvas
+pixels, physical phone or physical gamepad were verified. The next dependency
+is still the coherent runtime and whole-project migration, not a schema-only
+increase. This is a partial delivery of the approved fifth-run mission.
