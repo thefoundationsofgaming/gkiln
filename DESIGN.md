@@ -4035,3 +4035,70 @@ the separately approved merge unless a branch deployment is provided later.
 The supplied third-run page-realm recipe is retained, not re-derived. No standing
 workspace storage was opened or changed. Final CI counts and ordered immutable
 SHAs are recorded in the run-eighteen build report.
+
+
+### December 12, 2026: run nineteen recursive transport and persistence isolation
+
+This working-branch leg supersedes the previous continuation's statement that
+src/z-up-authored.js has no recursive walker. The codec migration gate is still
+closed. No main merge or mounted live-workspace change is part of this leg.
+
+Source inventory delivered:
+- src/z-up-authored.js:207 now transports admitted action envelopes recursively.
+  Ordered sequence leaves, spawn offsets and initial velocity, nested captured
+  rules, typed movement, servo, camera, animation, push and scalar-read leaves
+  use the committed basis helpers. Scalar identities and target selectors stay
+  data. Preset references are not expanded at every call site.
+- toZUpAuthoredTree at 244 conjugates every local transform, behavior and captured
+  joint recipe through child trees. No world-pose baking or scale inversion is
+  used, including reflected and collapsed planes. Drawing coordinates remain
+  drawing coordinates. This boundary walker is not old-schema validation or a
+  full project-envelope migrator.
+- toZUpAuthoredPresets at 260 transports every admitted definition, including
+  unreferenced spawn templates. Catalog and node identities retain their meaning.
+- editor/js/project.js:109 clones the complete imported graph before validation
+  and normalization. The prior shallow accepted result could retain input
+  position, behavior, rule and dormant catalog aliases. structuredClone preserves
+  signed zero and leaves nonfinite values available for honest rejection.
+  copyRuleContents at 39 and snapshotNode at 73 received real nested birth-copy
+  acceptance. Export, save, load and decode now have whole-graph isolation proof.
+- editor/js/editor-state.js:300 and 313 distinguish signed numeric zeros in
+  grouped property reads and writes. Rotation and X/Z scale sign-only edits
+  remain real edits, including selected ancestors and descendants.
+- alignSelection at 219 no longer normalizes an inverse zero height to positive
+  zero. Independent Y depth stays unchanged. Added contracts reject either sign
+  of collapsed X/Z scale atomically while allowing collapsed independent depth.
+
+Acceptance additions: six authored transport tests, five project persistence
+contracts, nine group numeric-sign contracts and six group alignment/history/
+subspace contracts. Existing assertions, frozen data and arithmetic were not
+changed, removed, disabled or loosened. No zero normalization was introduced.
+The existing layout geometric no-op tolerance and singular-parent threshold are
+unchanged; the new exact sign assertions do not use them as equality proof.
+Every committed file received full immutable intended-text equality.
+
+Audit boundary and remaining work:
+- The recursive helpers require previously admitted old data. Integrate complete
+  frozen old-schema rule, preset and template admission at the codec boundary
+  before enabling conversion. Do not validate old XY payloads through canonical
+  runtime copiers merely because the current file still publishes schema 17.
+- Coordinate every project envelope field, including gravity, camera, clips and
+  joint catalogs, with the recursive tree and preset transport. Review all Z-state
+  and ground-height authored extensions before claiming full inventory coherence.
+- History uses exact project strings and the common deserialize door; link raw/
+  gzip admission and player variable slots retain their existing signed-data
+  paths. This source audit plus focused contracts is not full mounted history,
+  storage-restart, shared-link or all-authoring-door acceptance.
+- Broader grouped and degenerate-plane acceptance remains open beyond the
+  numeric-property and alignment doors covered here.
+
+project.js still publishes 17 at 98, rejects unsupported schemas at 153 and
+normalizes to 17 at 306/308. Automatic migration to 18, all-system before/after
+traces, the standing old-project golden and removable authored-color ground for
+new projects only are not shipped. Existing projects gained no floor or ground.
+
+The immutable workflow directory at 7827e9bb6d94288930f291e0ef8b958fd781241f
+contains only ci.yml, which runs tests and does not deploy the branch. Live proof
+was not attempted and waits for the separately approved merge unless a branch
+deployment appears. The third-run page-realm capture recipe is retained, not
+re-derived. Final immutable SHAs, CI counts and evidence belong to the build PDF.
