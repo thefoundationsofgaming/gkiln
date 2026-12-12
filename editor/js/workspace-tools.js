@@ -1,3 +1,4 @@
+import { stringifyProjectData } from '../../src/project-json.js';
 import { composeWorldTransform } from '../../src/transform.js';
 
 /**
@@ -187,7 +188,7 @@ export function setEditorSettings(root, patch) {
   try {
     const before = readEditorSettings(root);
     const after = readEditorSettings({ editorSettings: { ...before, ...patch } });
-    if (JSON.stringify(before) === JSON.stringify(after)) return false;
+    if (stringifyProjectData(before) === stringifyProjectData(after)) return false;
     root.editorSettings = after;
     return true;
   } catch { return false; }
