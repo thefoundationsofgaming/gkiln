@@ -650,3 +650,19 @@ for(const pitch of [0,.4,-.6]) for(const targetSpace of ['world','local']) test(
  assert.deepEqual(calls,[[5+p.x*2,7+screenY*2,9,0,Math.PI*2]]);
  assert.deepEqual({root:root.transform,parent:parent.transform,node:node.transform,behaviors:node.behaviors},before);
 });
+
+test('inspector batches retain sign-only native behavior edits and untouched siblings',()=>{
+ const s=createEditorState(),a=s.addNode('rect'),b=s.addNode('rect'),before={kind:'drift',vx:0,vy:0,vz:0};
+ s.attachBehavior(a,before);s.attachBehavior(b,{...before,vy:13});
+ assert.equal(s.editInspectorGroup([a.id,b.id],'editBehavior','drift',{...before,vx:-0},before),true);
+ assert.ok(Object.is(a.behaviors.drift.vx,-0));assert.ok(Object.is(b.behaviors.drift.vx,-0));assert.equal(b.behaviors.drift.vy,13);
+});
+test('inspector batches retain sign-only nested camera edits without copying siblings',()=>{
+ const s=createEditorState(),a=s.addNode('rect'),b=s.addNode('rect');
+ const before={id:'a-rule',when:{kind:'worldStart'},then:{kind:'cameraSetOffset',x:0,y:0,z:0}};
+ s.addRule(a,before);s.addRule(b,{...before,id:'b-rule',then:{...before.then,x:13}});
+ const next={...before,then:{...before.then,z:-0}};
+ assert.equal(s.editInspectorGroup([a.id,b.id],'editRule',0,next,before),true);
+ assert.ok(Object.is(a.rules[0].then.z,-0));assert.ok(Object.is(b.rules[0].then.z,-0));assert.equal(b.rules[0].then.x,13);
+ assert.equal(a.rules[0].id,'a-rule');assert.equal(b.rules[0].id,'b-rule');
+});
