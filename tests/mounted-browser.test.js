@@ -2758,7 +2758,7 @@ test('Chromium native Alt reparent live destination '+JSON.stringify({pitch,mode
       const {serializeScene,deserializeScene}=await import('/editor/js/project.js'),{stringifyProjectData}=await import('/src/project-json.js'),{Node}=await import('/src/node.js');
       const {composeWorldTransform,projectWorldTransform}=await import('/src/transform.js');
       const state=createEditorState();state.root.id='alt-root';state.setEditorSettings({snapEnabled:false,nodeSnapThreshold:0});
-      const p=state.addNode('rect',{x:100,y:80}),a=state.addNode('rect',{x:20,y:20},p),leaf=state.addNode('rect',{x:3,y:7},a),grand=state.addNode('rect',{x:400,y:220}),dest=state.addNode('rect',{x:40,y:20},grand);
+      const p=state.addNode('rect',{x:100,y:80}),a=state.addNode('rect',{x:20,y:20},p),leaf=state.addNode('rect',{x:300,y:300},a),grand=state.addNode('rect',{x:400,y:220}),dest=state.addNode('rect',{x:40,y:20},grand);
       for(const [n,id] of [[p,'alt-source-parent'],[a,'alt-source'],[leaf,'alt-leaf'],[grand,'alt-grand'],[dest,'alt-dest']])n.id=id;
       p.transform.position.y=13;p.transform.scale.y=3;a.transform.position.y=-0;leaf.transform.scale.y=-0;
       grand.transform.rotation.y=.17;grand.transform.scale={x:1.2,y:-2,z:.7};grand.transform.position.y=-9;dest.transform.position.y=11;dest.transform.rotation.y=-.3;dest.transform.scale={x:.8,y:2,z:1.1};
@@ -2775,6 +2775,7 @@ test('Chromium native Alt reparent live destination '+JSON.stringify({pitch,mode
     await session.browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',...prepared.point,modifiers:1});
     await session.browser.send('Input.dispatchMouseEvent',{type:'mousePressed',...prepared.point,button:'left',buttons:1,clickCount:1,modifiers:1});
     assert.equal(await session.browser.evaluate('altNative.begins'),1);
+    assert.deepEqual(await session.browser.evaluate('altNative.state.selectionNodes.map(n=>n.id)'),['alt-source'],'Native source hit must not be covered by its descendant');
     const target=await session.browser.evaluate('('+function(mode){const f=altNative;for(const s of [f.state,f.probe]){const m=f.map(s.root),g=m.get('alt-grand'),d=m.get('alt-dest');if(mode==='translate'){g.transform.position.x+=17;g.transform.position.z-=11;}if(mode==='rotate')g.transform.rotation.y+=.21;if(mode==='mixed'){g.transform.scale.x*=-.7;g.transform.scale.z*=1.3;g.transform.position.y+=7;d.transform.rotation.y+=.23;d.transform.position.y-=3;}}return f.point(f.map(f.state.root).get('alt-dest'));}.toString()+')('+JSON.stringify(mode)+')');
     await session.browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',...target,button:'left',buttons:1,modifiers:1});
     await session.browser.send('Input.dispatchMouseEvent',{type:'mouseReleased',...target,button:'left',buttons:0,clickCount:1,modifiers:1});
