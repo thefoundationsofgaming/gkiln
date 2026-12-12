@@ -2821,7 +2821,7 @@ test('Chromium canvas UI remount retires held contacts '+JSON.stringify({pitch,s
     await touch('touchEnd',[]);assert.deepEqual(await read('remount.tick()'),sameRoot?['R','R']:['','R']);
     await touch('touchStart',[{...points[0],id:87}]);await touch('touchEnd',[]);
     assert.deepEqual(await read('remount.tick()'),sameRoot?['RL','RL']:['L','R']);assert.deepEqual(await read('remount.calls'),['current','latest']);
-    const last=await read('remount.graph()');assert.notEqual(last,before);
+    const last=await read('remount.graph()');if(sameRoot)assert.notEqual(last,before);else assert.equal(last,before,'Session variable writes do not rewrite authored start data');
     await read('remount.latest();remount.current();remount.old()');
     await touch('touchStart',[{...points[0],id:88}]);await touch('touchEnd',[]);assert.equal(await read('remount.graph()'),last);assert.deepEqual(await read('remount.calls'),['current','latest']);
     assert.equal(await read('Object.is(remount.first.children[0].transform.position.y,-0)'),true);
