@@ -159,3 +159,50 @@ test('actual mounted editor restores exact native graphs after a browser process
     assert.equal(await session.browser.evaluate('gkilnCreation.inspect().workspace.canUndo'), false);
   });
 });
+
+/** Real editor group inspector keeps independent support data through history. */
+test('actual mounted group support edit retains collapsed signed graphs through history and restart', {timeout:120000}, async()=>{
+  await withBrowser(async session=>{
+    await session.browser.evaluate(String.raw`(async()=>{
+      const {createEditorState}=await import('/editor/js/editor-state.js');
+      const {saveWorkspace}=await import('/editor/js/project.js');
+      const state=createEditorState();state.root.id='group-root';
+      for(let i=0;i<3;i++){
+        const node=state.addNode('rect',{x:100+i*140,y:150+i*30});node.id='group-'+i;node.name='Grouped '+i;
+        node.transform.position.y=i===1?0:-0;node.transform.scale[['x','y','z'][i]]=-0;
+        state.attachBehavior(node,{kind:'physics',groundAxis:'y',groundHeight:i===1?0:-0});
+        state.addRule(node,{id:'group-state-'+i,when:{kind:'worldStart'},then:{kind:'setZPosition',axis:'y',value:i===1?0:-0}});
+      }
+      saveWorkspace('Mounted group support',state.root);
+    })()`);
+    await session.browser.open(session.origin+'/editor/');
+    const before=await session.browser.evaluate(capture);
+    await session.browser.evaluate(String.raw`(()=>{
+      for(let i=0;i<3;i++){
+        const button=document.querySelector('[data-node-id="group-'+i+'"] .tree-label');
+        if(!button)throw new Error('Missing mounted tree selection '+i);
+        button.dispatchEvent(new MouseEvent('click',{bubbles:true,shiftKey:i>0}));
+      }
+      const label=[...document.querySelectorAll('#inspector label')].find(n=>n.firstChild?.textContent.trim()==='Ground axis');
+      const axis=label?.querySelector('select');if(!axis)throw new Error('Missing real grouped support selector');
+      axis.value='x';axis.dispatchEvent(new Event('change',{bubbles:true}));
+    })()`);
+    const after=await session.browser.evaluate(capture);
+    assert.notEqual(after,before);
+    // Check signs in the page realm, before CDP's own JSON can erase them.
+    assert.equal(await session.browser.evaluate(String.raw`(()=>{
+      const nodes=gkilnCreation.inspect().project.world.children;
+      return nodes.length===3&&nodes.every((n,i)=>n.behaviors.find(b=>b.kind==='physics').groundAxis==='x'
+        &&Object.is(n.behaviors.find(b=>b.kind==='physics').groundHeight,i===1?0:-0)
+        &&Object.is(n.position.y,i===1?0:-0)&&Object.is(n.scale[['x','y','z'][i]],-0)
+        &&n.rules[0].then.axis==='y'&&Object.is(n.rules[0].then.value,i===1?0:-0));
+    })()`),true);
+    await session.browser.evaluate("document.querySelector('#workspace-undo').click()");
+    assert.equal(await session.browser.evaluate(capture),before);
+    await session.browser.evaluate("document.querySelector('#workspace-redo').click()");
+    assert.equal(await session.browser.evaluate(capture),after);
+    await session.restart();
+    assert.equal(await session.browser.evaluate(capture),after);
+    assert.equal(await session.browser.evaluate('gkilnCreation.inspect().workspace.canUndo'),false);
+  });
+});
