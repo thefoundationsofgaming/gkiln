@@ -908,3 +908,24 @@ export function dropThroughOneWay(world,id,{target,queued,label} = {}) {
     ...(target !== undefined && {target}), ...(queued !== undefined && {queued}),
     ...(label !== undefined && {label})});
 }
+
+/**
+ * Integrate a canonical parent-local velocity without changing either input.
+ * The returned position belongs to the same local frame as the input. Compose
+ * it with composeZUpWorldTransform for world geometry; never integrate a world
+ * displacement into a local position or invert a parent merely to move locally.
+ * The X/Z plane uses the conjugated arithmetic order, including signed zero.
+ * An omitted independent Y velocity leaves depth untouched, not plus zero.
+ * This staged path is not production admission and reads no schema or flags.
+ * @param {{x:number,y:number,z:number}} position Canonical local position.
+ * @param {{vx:number,vy?:number,vz:number}} velocity Canonical local velocity.
+ * @param {number} dt Fixed step in seconds.
+ * @returns {{x:number,y:number,z:number}} Detached canonical local position.
+ */
+export function integrateZUpVelocity(position, velocity, dt) {
+  return {
+    x: position.x + velocity.vx * dt,
+    y: velocity.vy === undefined ? position.y : position.y + velocity.vy * dt,
+    z: -(-position.z + -velocity.vz * dt),
+  };
+}
