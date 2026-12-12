@@ -1841,3 +1841,69 @@ The forced-cleanup guard still fails if used. Test source locations above refer
 to the earlier 888149f code checkpoint; the shutdown intent comments add three
 lines before those current test definitions. No acceptance assertion or migration
 gate changed. Final HEAD and final raw CI counts are in the PDF.
+
+
+## 2026-12-12: Run twenty-four source seams and acceptance continuation
+
+This is a bounded implementation and mounted-acceptance leg, not the production
+cutover. Three source knots were changed, rather than certifying an entire
+surface from focused tests:
+
+1. editor/js/tiles-panel.js mountTiles now holds strokeNode independently of
+   selection, so point samples use the same owning inherited plane as the
+   stroke writer. It refuses missing/nonfinite viewport inverses and retires
+   on lostpointercapture. Thirty native pointer cases cover brush, rectangle,
+   erase, flood and eyedropper at pitches 0, 0.4 and -0.6, inherited shear and
+   reflection, selection changes, exact cells and collapsed refusal. Still
+   outside this matrix: layer/resize changes during an open stroke, invalid
+   viewport and explicit capture-loss combinations, and broader panel history.
+2. src/input.js bindTouchInput retires an owned pointer as cancelled at the last
+   admitted screen sample when layout vanishes before end/cancel. Six native
+   touch cases cover CSS/backing scaling, inherited planes, explicit native Y
+   reference-plane inversion through the camera, capture targets, layout loss
+   and style/listener cleanup. These use actual Chromium touch delivery, not a
+   physical phone. Wider paused/unpaused multi-pointer and all player-surface
+   lifecycle combinations remain outside this matrix.
+3. editor/js/play-camera-controls.js mountCameraInspector now treats the quick
+   smoothing field as XYZ, never XY alone. Three native keyboard/wheel cases
+   cover unequal-Z display, the common-axis shortcut, zoom, paused/text-focus
+   guards, unbinding, unchanged pitch and exact authored graph preservation.
+   This local mounted control fixture is not the full editor-main Play/history
+   path or every follow-target/bounds/shake interaction.
+4. editor/js/editor-ui.js canonical group poses and workspace-tools.js
+   transformGroup required no new source change for twelve native Rotate/Scale
+   cases with inherited shear and finite-authored overflow. Overflow is an
+   unrepresentable composed plane from finite data, not permission for imported
+   Infinity or NaN. Whole-group refusal, signed depth and exact code parity
+   remain asserted. Further nonfinite and degenerate mounted permutations are
+   still an inventory task, not certified complete here.
+
+All 51 tests are appended to tests/mounted-browser.test.js. Its pre-run bytes
+remain an exact prefix. No old test, frozen fixture or oracle arithmetic was
+changed, removed or disabled. The new fixture-only repairs preserve assertions:
+observe pointerup before a consuming handler, use valid 0.1 shortcut increments,
+and deliver CDP Shift bit 8 rather than Alt bit 1. Final ordered immutable SHAs
+and exact closing CI totals are in the PDF. Code checkpoint 075afaf is green;
+canon HEAD must receive its own closing CI check.
+
+Migration gate remains closed. editor/js/project.js is byte-identical to the
+run start: publication 17 at line 98, unsupported-schema rejection at line 153,
+normalization to 17 at lines 306 and 308. Inventory coherence has not yet been
+established across the remaining mounted paths above. Stop before wiring the
+schema-less candidate codecs or changing this production door. When coherent
+and green, retain the existing historical admission chain and transport the
+whole authored inventory once with honest unknown-schema rejection. No runtime
+legacy mode or compatibility branch is permitted.
+
+Still required at that gated stage: complete before/after migration goldens for
+every position-touching system, frozen standing traces as the before baseline,
+and identical zero-pitch traces for the migrated schema 17 standing project.
+New projects alone receive removable authored-color Z=0 ground. Existing
+projects never receive migration-authored ground or floor. Existing planar
+collider support is preserved, not replaced by a new volumetric stacking solver.
+
+The immutable workflow directory at f61da6c contains only test-only ci.yml, no
+branch deployment. Migration did not land and no live proof was attempted.
+The third-run page-realm capture recipe remains the eventual proof recipe.
+If main remains the deployment route, that proof waits for the separately
+approved merge. Main is not touched or merged by this leg.
