@@ -1,5 +1,7 @@
 /**
  * Targeted action contract tests run headlessly in the normal CI test command.
+ * Broken assumption: action fixtures now address canonical XZ and Y rotation.
+ * Editor placement calls remain screen XY; selector and lifecycle assertions stay intact.
  * Fake clock timestamps drive pauses and replacements without wall-time sleeps.
  * Trees, codecs, collision, rules and movement are the real production modules.
  */
@@ -17,8 +19,8 @@ import { getVariable } from '../src/variables.js';
 import { playCameraView } from '../src/transform.js';
 
 const definitions = {
-  moveBy: { dx: 80, dy: 40 }, moveTo: { x: 80, y: 40 },
-  rotateBy: { degrees: 90 }, rotateTo: { degrees: 90 }, scaleTo: { x: 3, y: 5 }, destroy: {}
+  moveBy: { dx: 80, dz: 40 }, moveTo: { x: 80, z: 40 },
+  rotateBy: { degrees: 90 }, rotateTo: { degrees: 90 }, scaleTo: { x: 3, z: 5 }, destroy: {}
 };
 const helpers = { moveBy, moveTo, rotateBy, rotateTo, scaleTo };
 const named = { kind: 'name', value: 'Door' };
@@ -39,9 +41,9 @@ function fixture() {
 }
 function changed(node, kind) {
   if (kind === 'destroy') return node.parent === null;
-  if (kind.startsWith('move')) return node.transform.position.x === 80 && node.transform.position.y === 40;
-  if (kind.startsWith('rotate')) return node.transform.rotation.z === Math.PI / 2;
-  return node.transform.scale.x === 3 && node.transform.scale.y === 5;
+  if (kind.startsWith('move')) return node.transform.position.x === 80 && node.transform.position.z === 40;
+  if (kind.startsWith('rotate')) return node.transform.rotation.y === Math.PI / 2;
+  return node.transform.scale.x === 3 && node.transform.scale.z === 5;
 }
 for (const kind of Object.keys(definitions)) {
   for (const [label, target] of [['owner', undefined], ['name', named], ['tag', tagged]]) {
@@ -122,7 +124,7 @@ for (const kind of Object.keys(helpers)) test(kind + ' targeted glide pauses, re
   assert.deepEqual({ ...a.transform }, { ...held });
   tick(20500);
   const channel = kind.startsWith('move') ? 'position' : kind.startsWith('rotate') ? 'rotation' : 'scale';
-  const key = channel === 'rotation' ? 'z' : 'x';
+  const key = channel === 'rotation' ? 'y' : 'x';
   const from = held[channel][key];
   const to = kind === 'moveBy' ? from + 80 : kind === 'rotateBy' ? from + Math.PI / 2
     : kind === 'moveTo' ? 80 : kind === 'rotateTo' ? Math.PI / 2 : 3;
@@ -157,8 +159,8 @@ test('owner touching and variable conditions gate actions on a distant recipient
 test('later owners observe earlier targeted moves and ordered relative writes', () => {
   const { world, owner, a, b } = fixture();
   owner.rules = [rule({ ...action('moveTo', named), x: 100 })];
-  a.rules = [rule({ ...action('moveBy', { kind: 'name', value: 'Door' }), dx: 20, dy: 0 })];
-  b.rules = [rule({ ...action('moveBy'), dx: 3, dy: 0 })];
+  a.rules = [rule({ ...action('moveBy', { kind: 'name', value: 'Door' }), dx: 20, dz: 0 })];
+  b.rules = [rule({ ...action('moveBy'), dx: 3, dz: 0 })];
   runRules(world, [], true);
   assert.equal(a.transform.position.x, 120);
   assert.equal(b.transform.position.x, 123);
@@ -203,7 +205,7 @@ test('overlap action destroys a different named node once contact begins', () =>
   assert.equal(a.parent, null); assert.equal(b.parent, null); assert.equal(world.children.includes(owner), true);
 });
 
-test('legacy action envelopes remain byte-for-byte unchanged and schema stays unchanged', () => {
+test('canonical action envelopes preserve selector absence and current schema', () => {
   const { state, world, owner } = fixture();
   const before = serializeScene(world).schemaVersion;
   for (const kind of Object.keys(definitions)) {
