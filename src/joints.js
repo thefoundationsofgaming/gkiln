@@ -5,7 +5,7 @@ import { momentOfInertia, applyContactSpin } from './systems/collision.js';
 
 /**
  * Distance, slider and hinge constraints shared by authoring, serialization and play. Endpoints
- * are {nodeId, x, y} local offsets or {x, y} fixed world points. This is a
+ * are canonical {nodeId, x, y, z} local offsets or {x, y, z} world points. This is a
  * translation-only distance/slider solver. HINGE alone carries anchor torque.
  * Springs kick Drift before movement. Rigid projection follows movement and
  * precedes collision, so walls win any unsatisfiable joint/contact conflict.
@@ -58,11 +58,11 @@ const finite = n => Number.isFinite(n) && n >= 0;
 
 /** Validate and detach one endpoint without coercing strings or infinities. */
 function endpoint(e) {
-  if (!e || !Number.isFinite(e.x ?? 0) || !Number.isFinite(e.y ?? 0)
+  if (!e || !Number.isFinite(e.x ?? 0) || !Number.isFinite(e.y ?? 0) || !Number.isFinite(e.z ?? 0)
       || (e.nodeId !== undefined && (typeof e.nodeId !== 'string' || !e.nodeId))) {
     throw new TypeError('Joint endpoint requires finite coordinates and a node identity or world point.');
   }
-  return { ...(e.nodeId !== undefined && {nodeId:e.nodeId}), x:e.x ?? 0, y:e.y ?? 0 };
+  return { ...(e.nodeId !== undefined && {nodeId:e.nodeId}), x:e.x ?? 0, y:e.y ?? 0, z:e.z ?? 0 };
 }
 
 /**
@@ -110,10 +110,10 @@ export function copyJoints(value) {
         ...(motorStrength !== undefined && {motorStrength})};
     }
     if (j.kind === 'SLIDER') {
-      const axis = j.axis ?? {x:1,y:0}, mode = j.mode ?? 'RIGID';
-      const size = Math.hypot(axis?.x,axis?.y);
+      const axis = j.axis ?? {x:1,y:0,z:0}, mode = j.mode ?? 'RIGID';
+      const size = Math.hypot(axis?.x,axis?.z ?? 0);
       if (!['RIGID','SPRING'].includes(mode) || !Number.isFinite(axis?.x)
-          || !Number.isFinite(axis?.y) || !Number.isFinite(size) || !(size > 0)) {
+          || !Number.isFinite(axis?.y ?? 0) || !Number.isFinite(axis?.z ?? 0) || !Number.isFinite(size) || !(size > 0)) {
         throw new TypeError('Slider requires RIGID or SPRING mode and a finite nonzero axis.');
       }
       const {minTravel,maxTravel,motorEnabled,motorSpeed,motorStrength} = j;
@@ -127,7 +127,7 @@ export function copyJoints(value) {
           || (minTravel !== undefined && maxTravel !== undefined && minTravel > maxTravel)) {
         throw new TypeError('Slider travel limits must be finite, with minTravel <= maxTravel.');
       }
-      return {...(j.name !== undefined && {name:j.name}),kind:j.kind,mode,a,b,axis:{x:axis.x,y:axis.y},
+      return {...(j.name !== undefined && {name:j.name}),kind:j.kind,mode,a,b,axis:{x:axis.x,y:axis.y ?? 0,z:axis.z ?? 0},
         ...(minTravel !== undefined && {minTravel}), ...(maxTravel !== undefined && {maxTravel}),
         ...(j.limitBounce !== undefined && {limitBounce:j.limitBounce}),
         ...(motorEnabled !== undefined && {motorEnabled}),
@@ -219,14 +219,14 @@ function entries(world) {
 
 /** Resolve a local attachment through every ancestor or keep a world anchor. */
 function attachment(e,map) {
-  if (!e.nodeId) return {x:e.x,y:e.y,node:null,parent:identity,ancestors:[]};
+  if (!e.nodeId) return {x:e.x,y:-(e.z ?? 0),node:null,parent:identity,ancestors:[]};
   const row = map.get(e.nodeId);
   if (!row) return null;
   const m = row.matrix;
-  return {...row,x:m[4]+m[0]*e.x+m[2]*e.y,y:m[5]+m[1]*e.x+m[3]*e.y};
+  return {...row,x:m[4]+m[0]*e.x+-m[2]*(e.z ?? 0),y:m[5]+m[1]*e.x+-m[3]*(e.z ?? 0)};
 }
 
-/** Read detached world points for the selected editor gizmo or code tools. */
+/** Read detached projected world points for the selected editor gizmo or code tools. */
 export function jointPoints(world,joint) {
   const map = entries(world), a = attachment(joint.a,map), b = attachment(joint.b,map);
   return a && b ? {a:{x:a.x,y:a.y},b:{x:b.x,y:b.y}} : null;
@@ -247,7 +247,7 @@ export function jointAxis(world,joint) {
 /** Shared axis arithmetic for gizmos, warnings, spring kicks and projection. */
 function axisAt(j,a) {
   const m = a.matrix ?? identity;
-  const x = m[0]*j.axis.x+m[2]*j.axis.y, y = m[1]*j.axis.x+m[3]*j.axis.y;
+  const x = m[0]*j.axis.x+-m[2]*(j.axis.z ?? 0), y = m[1]*j.axis.x+-m[3]*(j.axis.z ?? 0);
   const size = Math.hypot(x,y);
   return size > 0 && Number.isFinite(size) ? {x:x/size,y:y/size} : null;
 }
@@ -306,7 +306,7 @@ export function addJoint(world,definition) {
   return world.joints[world.joints.length-1];
 }
 
-/** Convert a world displacement or velocity into parent-local coordinates. */
+/** Invert projected XY into local X/-Z. Canonical Y is not a planar solver axis. */
 function local(row,x,y) {
   const [a,b,c,d] = row.parent, det = a*d-b*c;
   if (!det) return null;
@@ -340,7 +340,7 @@ function velocity(row,map) {
     const r = map.get(n.id), v = n.behaviors?.drift;
     if (!v || !r) continue;
     const [a,b,c,d] = r.parent;
-    x += a*v.vx+c*v.vy; y += b*v.vx+d*v.vy;
+    x += a*v.vx+-c*(v.vz ?? 0); y += b*v.vx+-d*(v.vz ?? 0);
   }
   return [x,y];
 }
@@ -349,15 +349,15 @@ function velocity(row,map) {
 function kick(row,x,y) {
   if (mass(row) === Infinity) return;
   const v = local(row,x,y), old = row.node.behaviors.drift ?? {kind:'drift',vx:0,vy:0};
-  if (v && [old.vx+v[0],old.vy+v[1]].every(Number.isFinite)) {
-    row.node.behaviors.drift = {...old,vx:old.vx+v[0],vy:old.vy+v[1]};
+  if (v && [old.vx+v[0],(old.vz ?? 0)-v[1]].every(Number.isFinite)) {
+    row.node.behaviors.drift = {...old,vx:old.vx+v[0],vz:(old.vz ?? 0)-v[1]};
   }
 }
 
 /** Finite translation only; no rotation, torque or per-part mass is implied. */
 function shift(row,x,y) {
   const v = local(row,x,y), p = row.node?.transform.position;
-  if (p && v && [p.x+v[0],p.y+v[1]].every(Number.isFinite)) { p.x+=v[0]; p.y+=v[1]; }
+  if (p && v && [p.x+v[0],p.z-v[1]].every(Number.isFinite)) { p.x+=v[0]; p.z-=v[1]; }
 }
 
 /**
@@ -541,8 +541,8 @@ export function retireJoints(world,removed) {
 function angleAt(row) {
   let angle=0, sign=1;
   for (const n of [...row.ancestors,row.node].filter(Boolean)) {
-    angle += sign*n.transform.rotation.z;
-    sign *= Math.sign(n.transform.scale.x*n.transform.scale.y);
+    angle += sign*n.transform.rotation.y;
+    sign *= Math.sign(n.transform.scale.x*n.transform.scale.z);
   }
   return angle;
 }
@@ -589,8 +589,8 @@ function limitHinge(world,j,rebound=true) {
   const target=Math.max(j.minAngle ?? -Infinity,Math.min(j.maxAngle ?? Infinity,angle));
   const error=angle-target;
   if (!Number.isFinite(error)) return;
-  if (wa) rotateAboutMassCenter(a.node,a.node.transform.rotation.z+error*wa*turnSign(a));
-  if (wb) rotateAboutMassCenter(b.node,b.node.transform.rotation.z-error*wb*turnSign(b));
+  if (wa) rotateAboutMassCenter(a.node,a.node.transform.rotation.y+error*wa*turnSign(a));
+  if (wb) rotateAboutMassCenter(b.node,b.node.transform.rotation.y-error*wb*turnSign(b));
   const spin=row=>[...row.ancestors,row.node].filter(Boolean).reduce((sum,n)=>{
     const r=map.get(n.id),p=n.behaviors?.physics;
     return sum+(p?.angularResponse === true ? (p.spin ?? 0)*turnSign(r) : 0);
@@ -716,7 +716,7 @@ function projectMassHinge(world,j,dt,impulses) {
   if (correction) for (const [i,e] of ends.entries()) {
     const sign=i ? -1 : 1, x=correction[0]*sign,y=correction[1]*sign;
     if (e.im) shift(e.row,x*e.im,y*e.im);
-    if (e.ii) rotateAboutMassCenter(e.row.node,e.row.node.transform.rotation.z+
+    if (e.ii) rotateAboutMassCenter(e.row.node,e.row.node.transform.rotation.y+
       cross(e.r,x,y)*e.ii*turnSign(e.row));
   }
   // Recompose after projection: arms must follow the actual new pin positions.
