@@ -4,6 +4,7 @@
  * Keeping these pure copiers separate prevents new runtime XYZ requirements
  * from rejecting valid old saves. No live-state compatibility path exists.
  */
+import { stringifyProjectData } from './project-json.js';
 import { validVariableName } from './variables.js';
 export const Z_ACTIONS = Object.freeze(['copyZStateToVariable', 'setZPosition', 'setZVelocity', 'setGroundHeight', 'clearGroundHeight']);
 export const Z_READ_FIELDS = Object.freeze(['z', 'velocity', 'grounded', 'groundHeight']);
@@ -418,5 +419,60 @@ export function copyZAction(action) {
   if (kind !== 'clearGroundHeight' && !Number.isFinite(action.value)) throw new TypeError('Z write needs a finite value.');
   const target = copyActionTarget(action.target);
   return { kind, ...(kind !== 'clearGroundHeight' && {value:action.value}), ...(target !== undefined && {target}) };
+}
+
+
+/** Frozen input edge kinds are authored identifiers, never sampled state. */
+export const INPUT_TRIGGERS = Object.freeze(['gamepadButton','gamepadRelease','gamepadAxis','touchBegin','touchEnd']);
+
+/** Admit the old input edge envelope without consulting live input sessions. */
+export function copyInputTrigger(when) {
+  const kind=when?.kind;
+  if (!INPUT_TRIGGERS.includes(kind)) throw new TypeError('Invalid input trigger.');
+  if (kind==='touchBegin' || kind==='touchEnd') {
+    if (typeof when.target!=='string' || !when.target) throw new TypeError('Choose a node or screen.');
+    return {kind,target:when.target};
+  }
+  if (kind==='gamepadAxis') {
+    const {axis,threshold=0.5,direction=1}=when;
+    if (!Number.isInteger(axis) || axis<0 || axis>3 || !Number.isFinite(threshold) || threshold<=0 || threshold>1 || ![-1,1].includes(direction)) throw new TypeError('Invalid axis crossing.');
+    return {kind,axis,threshold,direction};
+  }
+  if (!Number.isInteger(when.button) || when.button<0 || when.button>16) throw new TypeError('Invalid standard button.');
+  return {kind,button:when.button};
+}
+
+
+/** Frozen ordered leaf envelope. Nested sequence groups were not old data. */
+export function actionEntries(then) {
+  if (then?.kind !== 'sequence') return [then];
+  if (!Array.isArray(then.actions) || !then.actions.length
+      || then.actions.some(action => !action || typeof action !== 'object' || action.kind === 'sequence')) {
+    throw new TypeError('An action sequence requires a nonempty list of leaf actions.');
+  }
+  return then.actions;
+}
+
+
+/** Frozen preset identities and leaf-kind admission before recursive validation. */
+export function listSequencePresets(root) {
+  const catalog = root.sequencePresets ?? [];
+  if (!Array.isArray(catalog)) throw new TypeError('Sequence presets must be a list.');
+  const ids = new Set();
+  const kinds = [...Z_ACTIONS, 'copyTouchToVariables','copyPositionToVariables','saveToSlot','loadFromSlot','clearSlot','setTile','fillTiles','readTile','setText','setTextColor','showUI','hideUI','cameraFollow','cameraStopFollowing','cameraZoomTo','cameraMoveTo','cameraShake','cameraSetOffset','setServoSpeed', 'setServoStrength', 'setServoTarget', 'changeColor', 'destroy', 'stop', 'reverse', 'push', 'spawn',
+    'setJointMotorSpeed', 'dropThroughOneWay', 'playSound', 'moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy',
+    'cancelQueuedByLabel', 'setVariable', 'changeVariable', 'appendVariable'];
+  return catalog.map(preset => {
+    if (!preset || typeof preset.id !== 'string' || !preset.id.trim() || ids.has(preset.id)
+        || typeof preset.name !== 'string' || !preset.name.trim()
+        || !Array.isArray(preset.actions) || !preset.actions.length
+        || preset.actions.some(action => !action || !kinds.includes(action.kind))) {
+      throw new TypeError('A preset needs a unique identity, a name and leaf actions; nesting and cycles are forbidden.');
+    }
+    ids.add(preset.id);
+    // Catalog detachment includes inherited spawn trees and signed native data.
+    // Standard -0 tokens preserve values without teaching actions about schemas.
+    return JSON.parse(stringifyProjectData(preset));
+  });
 }
 
