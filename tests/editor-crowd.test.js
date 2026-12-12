@@ -638,7 +638,7 @@ for(const pitch of [0,.4,-.6]) for(const targetSpace of ['world','local']) test(
  Object.assign(root.transform.position,{x:12,y:7,z:-20});root.transform.scale.y=2;
  Object.assign(parent.transform.position,{x:3,y:9,z:5});parent.transform.scale.y=-3;parent.transform.rotation.y=.3;
  const target={x:4,y:11,z:-8};node.behaviors={physics:{kind:'physics',positionServo:{enabled:true,targetSpace,target}}};
- const before=structuredClone({root:root.transform,parent:parent.transform,node:node.transform,behaviors:node.behaviors});
+ const before={root:root.transform.clone(),parent:parent.transform.clone(),node:node.transform.clone(),behaviors:structuredClone(node.behaviors)};
  let p={x:target.x,y:-target.z},depth=target.y;
  if(targetSpace==='local'){
   const m=composeWorldTransform(composeWorldTransform([1,0,0,1,0,0],root.transform),parent.transform);
