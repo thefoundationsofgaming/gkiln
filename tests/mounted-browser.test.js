@@ -1979,3 +1979,71 @@ for (const pitch of [0,.4,-.6]) test('detached late camera removal mixed zoom re
     assert.equal(result.detached,true,'The opener authored graph remains untouched');
   });
 });
+
+/** Whole runtime mounts own UI starts independently of world touch capture.
+ * Visibility, removal, cancellation and pause must not retarget an old press.
+ * These are dispatched DOM pointer samples on actual mounts, not hardware proof.
+ */
+for(const mount of ['editor','player'])for(const pitch of [0,.4,-.6])
+test('whole mount UI visibility removal capture '+JSON.stringify({mount,pitch}),{timeout:120000},async()=>{
+  await withBrowser(async session=>{
+    const fixture=await session.browser.evaluate('('+async function(pitch){
+      const {createEditorState}=await import('/editor/js/editor-state.js');
+      const {saveWorkspace,serializeScene,exportFile}=await import('/editor/js/project.js');
+      const {stringifyProjectData}=await import('/src/project-json.js');
+      const s=createEditorState();s.root.id='whole-ui-root';const n=s.addNode('rect');n.id='whole-ui-body';n.transform.position={x:80,y:-0,z:-80};
+      s.setCameraConfig({enabled:true,pitch,offsetY:-0,offsetZ:-0});s.createVariable('clicks','','string');
+      for(const [id,value] of [['lower','L'],['upper','U']]){
+        s.putUI({kind:'button',id,offset:{x:60,y:60},size:{w:40,h:40},template:id});
+        s.addRule(s.root,{id:'click-'+id,when:{kind:'uiClick',id},then:{kind:'appendVariable',variable:'clicks',value}});
+      }
+      saveWorkspace('Whole UI',s.root);
+      return {text:exportFile('Whole UI',s.root),authored:stringifyProjectData(serializeScene(s.root,'Whole UI'))};
+    }.toString()+')('+pitch+')');
+    await session.browser.send('Page.addScriptToEvaluateOnNewDocument',{source:'globalThis.acceptanceFrames=[];const platformFrame=requestAnimationFrame.bind(window);requestAnimationFrame=callback=>callback.name==="frame"?acceptanceFrames.push(callback):platformFrame(callback);cancelAnimationFrame=()=>{};'});
+    await session.browser.open(session.origin+'/'+(mount==='editor'?'editor/':'player/'),mount==='editor'?'globalThis.gkilnCreation':'globalThis.gkilnPlayer');
+    if(mount==='player')await session.browser.evaluate('('+async function(text){
+      const transfer=new DataTransfer();transfer.items.add(new File([text],'ui.gkiln'));const field=document.querySelector('#game-file');field.files=transfer.files;field.dispatchEvent(new Event('change',{bubbles:true}));
+      for(let i=0;i<300&&!gkilnPlayer.inspect().name;i++)await new Promise(r=>setTimeout(r,20));
+    }.toString()+')('+JSON.stringify(fixture.text)+')');
+    await session.browser.evaluate('(async()=>{const {Node}=await import("/src/node.js");globalThis.uiAdd=Node.prototype.addChild;Node.prototype.addChild=function(child){const result=uiAdd.call(this,child);if(this.id==="whole-ui-root")globalThis.wholeUIRoot=this;return result;};})()');
+    const history=mount==='editor'?await session.browser.evaluate('gkilnCreation.inspect().workspace'):null;
+    const start=mount==='editor'?'#play-toggle':'#start',stop=mount==='editor'?'#play-toggle':'#return-start';
+    await session.browser.evaluate('document.querySelector('+JSON.stringify(start)+').click()');
+    assert.equal(await session.browser.evaluate('(async()=>{for(let i=0;i<300;i++){if('+(mount==='editor'?'gkilnRest':'gkilnPlayer')+'.inspect().playing)return true;await new Promise(r=>setTimeout(r,20));}return false;})()'),true);
+    const result=await session.browser.evaluate('('+async function(mount){
+      const {Node}=await import('/src/node.js');Node.prototype.addChild=uiAdd;
+      const {getVariable}=await import('/src/variables.js');const {showUI,removeUI,putUI}=await import('/src/text-ui.js');
+      const root=wholeUIRoot,c=document.querySelector('#viewport'),upper={...root.ui.find(e=>e.id==='upper')};
+      let clock=0;const tick=()=>{const queue=acceptanceFrames.splice(0);if(queue.length!==1)throw new Error('Expected one runtime frame');queue[0](clock++*1000/60);};
+      const event=(type,id=1)=>{const r=c.getBoundingClientRect();c.dispatchEvent(new PointerEvent(type,{pointerId:id,pointerType:'touch',clientX:r.left+80*r.width/c.width,clientY:r.top+80*r.height/c.height,bubbles:true,cancelable:true,buttons:type==='pointerdown'?1:0}));};
+      const values=[],read=()=>values.push(getVariable(root,'clicks'));tick();
+      event('pointerdown');showUI(root,'upper',false);event('pointerup');tick();read();
+      event('pointerdown',2);event('pointerup',2);tick();read();
+      showUI(root,'upper',true);event('pointerdown',3);event('pointerup',3);tick();read();
+      event('pointerdown',4);removeUI(root,'upper');event('pointerup',4);tick();read();
+      event('pointerdown',5);event('pointerup',5);tick();read();
+      putUI(root,upper);event('pointerdown',6);event('pointerup',6);tick();read();
+      event('pointerdown',7);event('lostpointercapture',7);event('pointerup',7);tick();read();
+      event('pointerdown',8);event('pointercancel',8);event('pointerup',8);tick();read();
+      if(mount==='editor'){
+        document.querySelector('#play-pause').click();event('pointerdown',9);event('pointerup',9);tick();read();
+        document.querySelector('#play-pause').click();tick();
+      }
+      event('pointerdown',10);event('pointerup',10);tick();read();
+      // Stop while held must leave no inherited UI or world input in the next mount.
+      event('pointerdown',11);return {values};
+    }.toString()+')('+JSON.stringify(mount)+')');
+    assert.deepEqual(result.values,mount==='editor'?['','L','LU','LU','LUL','LULU','LULU','LULU','LULU','LULUU']:['','L','LU','LU','LUL','LULU','LULU','LULU','LULUU']);
+    await session.browser.evaluate('document.querySelector('+JSON.stringify(stop)+').click()');
+    if(mount==='editor'){
+      assert.equal(await session.browser.evaluate(capture),fixture.authored);
+      assert.deepEqual(await session.browser.evaluate('gkilnCreation.inspect().workspace'),history);
+    }else assert.equal(await session.browser.evaluate('(async()=>{const {stringifyProjectData}=await import("/src/project-json.js");return stringifyProjectData(gkilnPlayer.inspect().project);})()'),fixture.authored);
+    await session.browser.evaluate('(async()=>{acceptanceFrames.length=0;const {Node}=await import("/src/node.js");Node.prototype.addChild=function(child){const result=uiAdd.call(this,child);if(this.id==="whole-ui-root")globalThis.wholeUIRoot=this;return result;};document.querySelector('+JSON.stringify(start)+').click();})()');
+    assert.equal(await session.browser.evaluate('(async()=>{for(let i=0;i<300;i++){if('+(mount==='editor'?'gkilnRest':'gkilnPlayer')+'.inspect().playing)return true;await new Promise(r=>setTimeout(r,20));}return false;})()'),true);
+    const restarted=await session.browser.evaluate('(async()=>{const {Node}=await import("/src/node.js");Node.prototype.addChild=uiAdd;const {getVariable}=await import("/src/variables.js");const c=document.querySelector("#viewport"),r=c.getBoundingClientRect();acceptanceFrames.splice(0).forEach(f=>f(0));c.dispatchEvent(new PointerEvent("pointerup",{pointerId:11,pointerType:"touch",clientX:r.left+80*r.width/c.width,clientY:r.top+80*r.height/c.height,bubbles:true}));acceptanceFrames.splice(0).forEach(f=>f(1000/60));return getVariable(wholeUIRoot,"clicks");})()');
+    assert.equal(restarted,'');
+    await session.browser.evaluate('document.querySelector('+JSON.stringify(stop)+').click()');
+  });
+});
