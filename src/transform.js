@@ -137,6 +137,15 @@ export function composeZUpWorldTransform(parent, transform) {
   // changes are exact, including signed zero; scales stay outside each sum.
   for (let r = 0; r < 3; r++) {
     const i = r*4, sign = r === 2 ? -1 : 1;
+    if (r === 1) {
+      // Depth is an independent one-dimensional affine map. Its absent plane
+      // couplings are structural coefficients, not products of signed scales.
+      out[i] = 0;
+      out[i+1] = parent[i+1]*sy;
+      out[i+2] = 0;
+      out[i+3] = parent[i+3]+parent[i+1]*local[7];
+      continue;
+    }
     const a = sign*parent[i], c = -sign*parent[i+2];
     out[i] = sign*((a*u+c*v)*sx);
     out[i+1] = parent[i+1]*sy;
