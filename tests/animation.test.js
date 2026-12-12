@@ -7,6 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Node } from '../src/node.js';
+import { toZUpClips, toZUpAnimationAction } from '../src/z-up-authored.js';
 import { importAsset, assignAsset } from '../src/assets.js';
 import { EASINGS, ANIMATION_PROPERTIES, copyClips, setClips, listClips, clipDuration,
  sampleTrack, copySprite, setSprite, frameRect, playAnimation, stopAnimation,
@@ -201,4 +202,31 @@ test('animation transform writes alone never wake an already sleeping body',()=>
  assert.equal(readSleepState(node).asleep,true);
  playAnimation(root,node,'Bounce');steps(root,15);assert.equal(readSleepState(node).asleep,true);
  near(node.transform.position.y,12.5);
+});
+
+/** Canonical playback writes authored axes once, with independent depth intact. */
+test('canonical height and scale channels preserve independent depth',()=>{
+ const {root,node}=fixture();node.transform.position.y=17;node.transform.scale.y=7;
+ setClips(root,[clip('Height',false,[{property:'z',keys:[key(0,2),key(1,10)]},
+  {property:'scaleZ',keys:[key(0,1),key(1,3)]}])]);
+ assert.equal(playAnimation(root,node,'Height'),true);steps(root,30);
+ near(node.transform.position.z,6);near(node.transform.scale.z,2);
+ assert.equal(node.transform.position.y,17);assert.equal(node.transform.scale.y,7);
+});
+test('canonical tween rotation uses Y and never writes dormant Euler axes',()=>{
+ const {root,node}=fixture();node.transform.rotation.x=.2;node.transform.rotation.z=.7;
+ assert.equal(tween(node,'rotation',2,1),true);steps(root,30);
+ near(node.transform.rotation.y,1);assert.equal(node.transform.rotation.x,.2);assert.equal(node.transform.rotation.z,.7);
+ assert.equal(tween(node,'z',8,0),true);assert.equal(node.transform.position.z,8);
+});
+test('old animation admission rejects canonical-only channels before transport',()=>{
+ for(const property of ['z','scaleZ']){
+  assert.throws(()=>toZUpClips([clip('Old',false,[{property,keys:[key(0,1)]}])]));
+  assert.throws(()=>toZUpAnimationAction({kind:'tween',property,value:1,duration:1}));
+ }
+});
+test('canonical height animation replay is exact over identical steps',()=>{
+ const trial=()=>{const {root,node}=fixture();setClips(root,[clip('Rise',true,[{property:'z',keys:[key(0,0),key(.5,20),key(1,0)]}])]);
+  playAnimation(root,node,'Rise');const trace=[];for(let i=0;i<240;i++){steps(root,1);trace.push([node.transform.position.z,node.transform.position.y]);}return trace;};
+ assert.deepEqual(trial(),trial());
 });
