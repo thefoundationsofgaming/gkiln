@@ -11,14 +11,14 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { Node } from '../src/node.js';
-import { composeWorldTransform } from '../src/transform.js';
+import { composeWorldTransform, projectWorldTransform } from '../src/transform.js';
 import { EMPTY_TILE, createTilemap, copyTilemap, setTilemap, getTile, setTile,
  fillTiles, floodTiles, paintTiles, tilemapColliders, tileCellAt, visibleTiles,
  copyTileAction, executeTileAction } from '../src/tilemap.js';
 import { createRenderer2D } from '../src/renderer2d.js';
 import { createEditorState } from '../editor/js/editor-state.js';
 import { createHistory } from '../editor/js/workspace-tools.js';
-import { createTileStroke } from '../editor/js/tiles-panel.js';
+import { createTileStroke, mountTiles } from '../editor/js/tiles-panel.js';
 import { serializeScene, deserializeScene, validateProject, copyRule } from '../editor/js/project.js';
 import { runRules } from '../src/systems/rules.js';
 import { copyBehavior, update } from '../src/systems/movement.js';
@@ -194,4 +194,47 @@ test('real shell paths mount Tiles and share renderer for play modes without a n
  const html=readFileSync(new URL('../editor/index.html',import.meta.url),'utf8'),main=readFileSync(new URL('../editor/js/editor-main.js',import.meta.url),'utf8'),player=readFileSync(new URL('../editor/play.html',import.meta.url),'utf8');
  assert.ok(html.includes('data-shape="tilemap"'));assert.ok(html.includes('data-command="create-tilemap"'));assert.ok(html.includes('id="create-tilemap"')); assert.ok(html.includes('data-dock-tab="tiles"'));assert.ok(main.includes('mountTiles(document, editing'));
  assert.ok(player.includes('createRenderer2D'));assert.ok(main.includes('renderer.drawPlay(preview'));
+});
+
+/** Tiny DOM adapter dispatches real mounted painting handlers and records overlays. */
+class TileElement extends EventTarget {
+ constructor(){super();this.children=[];this.style={};this.hidden=false;this.width=1000;this.height=800;}
+ append(...items){this.children.push(...items);}
+ replaceChildren(...items){this.children=items;}
+ setAttribute(name,value){this[name]=value;}
+ setPointerCapture(){}
+ getBoundingClientRect(){return {left:0,top:0,width:this.width,height:this.height};}
+}
+for(const pitch of [0,0.4,-0.6]) test('mounted tile painting and grid share inherited projected plane '+pitch,()=>{
+ const {root,map}=fixture();root.transform.position.x=90;root.transform.position.y=7;root.transform.position.z=-60;
+ root.transform.rotation.y=.3;root.transform.scale.x=-1.5;root.transform.scale.z=.8;
+ map.transform.position.x=12;map.transform.position.y=9;map.transform.position.z=-11;
+ map.transform.rotation.y=-.7;map.transform.scale.x=.6;map.transform.scale.z=1.7;
+ const canvas=new TileElement(),host=new TileElement(),tab=new TileElement(),doc=new TileElement();
+ doc.createElement=()=>new TileElement();doc.querySelector=id=>({'#viewport':canvas,'#dock-tiles':host,'#tab-tiles':tab}[id]);
+ const view={x:80,y:120,zoom:1.5,pitch},reports=[],writes=[];
+ const state={root,selection:map,paintTiles(node,...args){writes.push(args);return paintTiles(node,...args);}};
+ const old=globalThis.addEventListener;globalThis.addEventListener=()=>{};
+ let panel;try{panel=mountTiles(doc,state,{active:()=>true,refresh(){},report:m=>reports.push(m),view});}
+ finally{if(old===undefined)delete globalThis.addEventListener;else globalThis.addEventListener=old;}
+ const world=composeWorldTransform(composeWorldTransform(identity,root.transform),map.transform);
+ const matrix=projectWorldTransform(world,pitch),x=15,y=15;
+ const event=new Event('pointerdown',{cancelable:true});
+ Object.assign(event,{button:0,pointerId:1,clientX:(matrix[0]*x+matrix[2]*y+matrix[4])*view.zoom+view.x,
+ clientY:(matrix[1]*x+matrix[3]*y+matrix[5])*view.zoom+view.y});
+ canvas.dispatchEvent(event);assert.deepEqual(reports,[]);assert.equal(getTile(map,'Ground',1,1),0);
+ assert.deepEqual(writes[0],['Ground','brush',1,1,0,1,1]);
+ const transforms=[],ctx=new Proxy({transform(...a){transforms.push(a);}},{get:(o,k)=>o[k]??(()=>{})});
+ panel.draw(ctx);assert.deepEqual(transforms,[matrix]);
+ const up=new Event('pointerup');Object.assign(up,{pointerId:1,clientX:event.clientX,clientY:event.clientY});doc.dispatchEvent(up);
+});
+for(const pitch of [0,.35,-.6]) test('real renderer culls and draws canonical pitched tiles '+pitch,()=>{
+ const {root,map}=fixture();map.tilemap.assetId=importAsset(root,'Sheet',png).id;fillTiles(map,'Ground',0,0,3,2,0);
+ root.transform.position.x=100;root.transform.position.y=12;root.transform.position.z=-60;root.transform.rotation.y=.3;
+ map.transform.scale.x=-1.2;map.transform.scale.z=.7;map.transform.rotation.y=-.4;
+ const {renderer,calls,canvas}=recorder();canvas.width=400;canvas.height=300;
+ const view={zoom:1.5,x:20,y:30,pitch};
+ const matrix=projectWorldTransform(composeWorldTransform(composeWorldTransform(identity,root.transform),map.transform),pitch);
+ const expected=visibleTiles(map,matrix,view,canvas.width,canvas.height);assert.ok(expected.length>0);
+ renderer.draw(root,view);assert.deepEqual(calls.map(c=>c.slice(5,7)),expected.map(t=>[t.x*10,t.y*10]));
 });
