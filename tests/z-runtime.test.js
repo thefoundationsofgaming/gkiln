@@ -6,7 +6,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Transform, composeWorldTransform } from '../src/transform.js';
 import { Node } from '../src/node.js';
-import { copyBehavior, copyGravity, update, readZState, setZPosition, setZVelocity, setGroundHeight } from '../src/systems/movement.js';
+import { copyBehavior, copyGravity, update, readZState, setZPosition, setZVelocity, setGroundHeight, applyVelocityAction } from '../src/systems/movement.js';
+import { runRules } from '../src/systems/rules.js';
+import { serializeScene, deserializeScene, validateProject } from '../editor/js/project.js';
 import { finishSleepFrame, isSleeping } from '../src/sleep.js';
 
 const identity = () => [1,0,0,1,0,0];
@@ -207,4 +209,80 @@ test('Z writes reject nonfinite values atomically and detach read snapshots', ()
   assert.equal(readZState(body).groundHeight,4);
   assert.equal(body.transform.position.z,0);
   assert.equal(readZState(body).velocity,3);
+});
+
+
+test('Z gravity remains representable when only the planar parent collapses', () => {
+  const {world,body} = scene(0);
+  world.transform.scale.x=0;world.transform.scale.z=2;
+  world.gravity={x:7,y:8,z:-8};
+  update(world,0.5);
+  assert.equal(body.behaviors.drift.vx,2);
+  assert.equal(body.behaviors.drift.vy,4);
+  assert.equal(body.behaviors.drift.vz,-2);
+  assert.equal(body.transform.position.z,-1);
+});
+
+test('an explicitly authored floor does not respond to a sensor body', () => {
+  const {world,body} = scene(-10);
+  body.behaviors.physics.sensor=true;
+  setGroundHeight(body,0);setZPosition(body,1);
+  update(world,1);
+  assert.equal(body.transform.position.z,-9);
+  assert.equal(readZState(body).grounded,false);
+  assert.equal(readZState(body).landed,false);
+});
+
+test('push stop and reverse rules use exactly the direct XYZ velocity core', () => {
+  for(const action of [{kind:'push',vx:1,vy:2,vz:5},{kind:'stop'},{kind:'reverse'}]) {
+    const code=scene(3), visual=scene(3);
+    visual.body.rules=[{id:'velocity',when:{kind:'worldStart'},then:action}];
+    assert.equal(applyVelocityAction(code.body,action),true);
+    runRules(visual.world,[],true);
+    assert.deepEqual(visual.body.behaviors,code.body.behaviors);
+  }
+});
+
+test('velocity action validation is atomic and planar absence stays absent', () => {
+  const {body} = scene(3), before=JSON.stringify(body.behaviors);
+  assert.equal(applyVelocityAction(body,{kind:'push',vx:7,vy:8,vz:NaN}),false);
+  assert.equal(JSON.stringify(body.behaviors),before);
+  delete body.behaviors.drift.vz;
+  for(const action of [{kind:'push',vx:1,vy:2},{kind:'reverse'},{kind:'stop'}]) {
+    applyVelocityAction(body,action);
+    assert.equal(Object.hasOwn(body.behaviors.drift,'vz'),false);
+  }
+});
+
+test('Z gravity ground and impulse roundtrip without publishing a basis migration', () => {
+  const {world,body} = scene(3);
+  body.id='body';world.gravity={x:0,y:0,z:-8};
+  setGroundHeight(body,2);
+  body.rules=[{id:'push-z',when:{kind:'worldStart'},then:{kind:'push',vx:0,vy:0,vz:4}}];
+  const saved=serializeScene(world,'Z authored data');
+  assert.equal(saved.schemaVersion,17);
+  const loaded=deserializeScene(saved,name=>new Node(name));
+  assert.equal(loaded.children[0].behaviors.physics.groundHeight,2);
+  assert.equal(loaded.children[0].behaviors.drift.vz,3);
+  assert.equal(loaded.gravity.z,-8);
+  runRules(loaded,[],true);
+  assert.equal(loaded.children[0].behaviors.drift.vz,7);
+  const invalid=structuredClone(saved);invalid.world.children[0].rules[0].then.vz=Infinity;
+  assert.throws(()=>validateProject(invalid));
+});
+
+test('older project normalization invents no per-body ground data', () => {
+  const {world} = scene(0), saved=serializeScene(world);
+  delete saved.world.children[0].behaviors.find(b=>b.kind==='drift').vz;
+  saved.schemaVersion=12;
+  const loaded=deserializeScene(saved,name=>new Node(name));
+  const physics=loaded.children[0].behaviors.physics;
+  assert.equal(Object.hasOwn(physics,'groundHeight'),false);
+  assert.equal(readZState(loaded.children[0]).groundHeight,undefined);
+});
+
+test('unsupported next schema remains rejected until the coherent runtime gate opens', () => {
+  const {world} = scene(0), saved=serializeScene(world);
+  saved.schemaVersion=18;
+  assert.throws(()=>validateProject(saved),/Unsupported/);
 });
