@@ -56,6 +56,9 @@ export function toZUpBehavior(value) {
     const v=toZUpVector({x:accepted.vx,y:accepted.vy,z:accepted.vz ?? 0});
     return {kind:accepted.kind,vx:v.x,vy:v.y,vz:v.z};
   }
+  // Old depth stays independent native Y. A support plane is geometry data,
+  // never a request to turn the old depth coordinate into native Z height.
+  if (accepted.kind === 'physics' && accepted.groundHeight !== undefined) accepted.groundAxis = 'y';
   if (accepted.kind === 'physics' && accepted.positionServo !== undefined) {
     accepted.positionServo.target=toZUpVector(accepted.positionServo.target);
   }
@@ -209,7 +212,11 @@ export function toZUpTouchReadAction(value) {
 export function toZUpAuthoredAction(value) {
   const out = structuredClone(value);
   let leaf;
-  if (value.kind === 'sequence') {
+  if (Z_ACTIONS.includes(value.kind)) {
+    // Scalar values and variable identities do not rotate. Select the native
+    // image of old depth for all reads, writes and support-plane commands.
+    out.axis = 'y';
+  } else if (value.kind === 'sequence') {
     out.actions = value.actions.map(toZUpAuthoredAction);
   } else if (value.kind === 'spawn') {
     out.template = toZUpAuthoredTree(value.template);
