@@ -3,8 +3,8 @@ import { frameRect } from './animation.js';
 import { drawText, drawUI } from './text-ui.js';
 import { drawingSurface } from './drawing.js';
 import { interpolateText } from './variables.js';
-import { advanceCamera, cameraView, playCameraSession, readPlaySettings, updateCamera, runtimeCameraView } from './play-camera.js';
-import { playCameraView, composeWorldTransform, projectWorldTransform, worldTransformAffine } from './transform.js';
+import { updateCamera, runtimeCameraView } from './play-camera.js';
+import { composeWorldTransform, projectWorldTransform, worldTransformAffine } from './transform.js';
 
 /**
  * gKILN walking skeleton, pre-canon. The founding scene model ruling
@@ -76,31 +76,18 @@ export function createRenderer2D(canvas) {
     ctx.restore();
   }
 
-  /** Resolve nested target transforms through the existing hard-lock path. */
-  function targetPoint(root) {
-    const view = playCameraView(root, canvas.width, canvas.height);
-    return view ? { x: canvas.width / 2 - view.x, y: canvas.height / 2 - view.y } : null;
-  }
-
   return {
     /** Draw play using the current canvas dimensions, including fullscreen. */
     /** Advance only from the unpaused play update, never from drawing.
      * @param {object} root Disposable world. @param {number} seconds Play step.
      */
     updatePlay(root, seconds) {
-      if (root.camera) { updateCamera(root, seconds, canvas.width, canvas.height); return; }
-      const camera = playCameraSession(root);
-      camera.position = advanceCamera(camera.position, targetPoint(root), seconds,
-        readPlaySettings(root).cameraSmoothing);
+      // Every play world uses the same native XYZ session, authored camera or not.
+      updateCamera(root, seconds, canvas.width, canvas.height);
     },
     /** Draw without advancing time, including while paused. */
     drawPlay(root, beforeUI) {
-      if (root.camera) { this.draw(root, runtimeCameraView(root, canvas.width, canvas.height), beforeUI); return; }
-      const camera = playCameraSession(root), target = targetPoint(root);
-      // Hard lock stays exact even before the first update or after target removal.
-      const position = !target || readPlaySettings(root).cameraSmoothing === 0
-        ? advanceCamera(camera.position, target, 0, 0) : camera.position;
-      this.draw(root, cameraView(position, target, canvas.width, canvas.height, camera.zoom), beforeUI);
+      this.draw(root, runtimeCameraView(root, canvas.width, canvas.height), beforeUI);
     },
     draw(root, view, beforeUI) {
       // Clear in canvas coordinates before applying any node transforms.
