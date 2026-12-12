@@ -640,7 +640,7 @@ test('motor action roundtrips snapshots templates sequences and shared presets w
   const s=createEditorState(),b=s.addNode('rect');
   const then=jointMotorSpeedAction(-45,{on:false});assert.equal(s.addRule(b,motorRule(then)),true);
   s.putSequencePreset({id:'drive',name:'Drive',actions:[then]});
-  const p=serializeScene(s.root),c=deserializeScene(JSON.stringify(p),n=>new Node(n));
+  const p=serializeScene(s.root),c=deserializeScene(stringifyProjectData(p),n=>new Node(n));
   assert.deepEqual(serializeScene(c),p);assert.deepEqual(snapshotNode(c),snapshotNode(s.root));
   const captured=spawnAction(snapshotNode(b));assert.deepEqual(captured.template.rules[0].then,then);
   assert.equal(s.addRule(b,{id:'sequence',when:{kind:'worldStart'},then:{kind:'sequence',actions:[then]}}),true);
