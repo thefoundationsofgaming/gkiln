@@ -101,7 +101,9 @@ export function playCameraView(root, width, height) {
  * @param {number[]} parent Canvas affine matrix [a,b,c,d,x,y].
  * @param {object} transform Local Transform data, with rotation in radians.
  * @param {object} [context] Canvas-compatible transform sink for rendering.
- * @returns {number[]} Detached composed affine matrix, never project state.
+ * Z translation and scale travel as non-enumerable z and scaleZ properties.
+ * The six Canvas entries stay byte-for-byte compatible with planar consumers.
+ * @returns {number[]} Detached composed affine matrix with Z chain metadata.
  */
 export function composeWorldTransform(parent, transform, context) {
   const { position: p, rotation, scale } = transform;
@@ -113,7 +115,13 @@ export function composeWorldTransform(parent, transform, context) {
     context.scale(scale.x, scale.y);
   }
   // Postmultiplication matches Canvas: local scale, rotation, translation.
-  return [(a*u+c*v)*scale.x, (b*u+d*v)*scale.x,
+  const matrix = [(a*u+c*v)*scale.x, (b*u+d*v)*scale.x,
     (c*u-a*v)*scale.y, (d*u-b*v)*scale.y,
     a*p.x+c*p.y+x, b*p.x+d*p.y+y];
+  // A missing parent Z chain is the identity, including a valid zero scale.
+  Object.defineProperties(matrix, {
+    z: { value: (parent.z ?? 0) + (parent.scaleZ ?? 1) * (p.z ?? 0) },
+    scaleZ: { value: (parent.scaleZ ?? 1) * (scale.z ?? 1) },
+  });
+  return matrix;
 }
