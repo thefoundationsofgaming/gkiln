@@ -89,7 +89,7 @@ export function playCameraView(root, width, height) {
     }
     return null;
   }
-  const world = visit(root, null);
+  const world = visit(root, [1,0,0,1,0,0]);
   return { zoom: 1, x: width / 2 - world[4], y: height / 2 - world[5] };
 }
 
