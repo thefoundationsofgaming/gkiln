@@ -100,7 +100,10 @@ async function launchBrowser(profile) {
       const timer = setTimeout(() => { forced = true; child.kill('SIGKILL'); }, 5000);
       try {
         if (child.exitCode === null && child.signalCode === null) {
-          await send('Browser.close'); await exited;
+          // Browser.close may end its transport before acknowledging the request.
+          // Process exit, not that optional acknowledgement, certifies shutdown.
+          void send('Browser.close').catch(() => {});
+          await exited;
         }
       } finally {
         clearTimeout(timer); socket.close();
