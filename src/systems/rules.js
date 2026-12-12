@@ -12,7 +12,7 @@ import { copyCollisionParts } from '../collision-parts.js';
 import { actionEntries, expandSequenceActions } from '../rule-authoring.js';
 import { TARGETED_ACTIONS, copyActionTarget, resolveActionTargets } from './action-targets.js';
 import { copyPositionToVariables, resetVariableValues, conditionsPass, setVariable, changeVariable, appendVariable } from '../variables.js';
-import { startMove, cancelMove, retireMove } from './movement.js';
+import { startMove, cancelMove, retireMove, applyVelocityAction } from './movement.js';
 import { forgetOverlaps, matchesOverlap } from './collision.js';
 import { Node, copyTags } from '../node.js';
 import { composeWorldTransform } from '../transform.js';
@@ -389,19 +389,8 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
         else if (then.kind === 'changeColor') {
           if (node.shape) node.shape.color = then.color;
         } else {
-          // Stop cancels pending position ownership as well as velocity.
-          if (then.kind === 'stop') cancelMove(node);
-          const movers = Object.values(node.behaviors ?? {}).filter(b => b.kind === 'drift' || b.kind === 'bounce');
-          if (then.kind === 'push') {
-            // Apply one impulse, not one per behavior, because movement sums them.
-            node.behaviors ??= {};
-            const mover = movers[0] ?? (node.behaviors.drift = { kind: 'drift', vx: 0, vy: 0 });
-            mover.vx += then.vx;
-            mover.vy += then.vy;
-          } else for (const mover of movers) {
-            if (then.kind === 'stop') mover.vx = mover.vy = 0;
-            if (then.kind === 'reverse') { mover.vx = -mover.vx; mover.vy = -mover.vy; }
-          }
+          // One validated core keeps direct code and ordered rule impulses identical.
+          applyVelocityAction(node,then);
         }
         }
         }
