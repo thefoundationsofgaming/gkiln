@@ -2208,3 +2208,59 @@ migration deployment. No live migration proof is attempted. The supplied
 third-run page-realm recipe is retained, not rederived. If main remains the
 only deployment route, live proof waits for the separately approved merge.
 Main is not edited or merged in this leg.
+
+
+## December 12, 2026: run thirty bounded acceptance inventory
+
+The actual shared screen-UI source now leases one binding per canvas. A new
+binding retires previous listeners and contacts before mounting. Late cleanup
+cannot retire its successor. Separate canvases remain independent. These weak
+session owners never enter authored data or the project codec. The per-button
+ownership repair from the preceding leg remains distinct and unchanged.
+
+Thirty appended cases extend, but do not certify, the remaining surfaces:
+1. Three focused contracts cover same-root and different-root canvas replacement,
+   late cleanup, final disposal and independent canvases sharing one graph.
+2. Six Chromium cases combine native concurrent contacts, same/different roots,
+   held-contact remount, one-button replacement, fresh activation and final
+   disposal at pitches 0, 0.4 and -0.6. They mount the actual shared binding on
+   a browser canvas and consume snapshots through production stepPlay. They are
+   not whole editor/player/detached runtime-mount lifecycle certification.
+3. Nine square and nine isometric native Move cases enable a 7.5 grid after
+   fixture creation and edit parent translation, rotation or scale during capture
+   at the same three pitches. Complete exact graphs compare live projected
+   inversion and canonical placement against the actual code door. Node magnet
+   attraction is disabled in this bounded matrix, not silently certified.
+4. Three native Alt reparent plus mirrored Scale Z history itineraries extend
+   actual main-editor authoring, five Undo/Redo visits, editor Play and detached
+   receiveWorld traces, raw/gzip standalone edges and actual process restart.
+   Exact full graphs, not only the edited node, are the history payload.
+
+The build report records actual CI counts and outcomes, not a prediction here.
+A newly added remount fixture initially expected session variable values to
+rewrite authored variable starts in exact JSON. Only that new assertion is
+corrected: untouched first-root authored data must remain identical when the
+replacement uses another root. All prior test bytes remain exact prefixes.
+No standing test, frozen fixture, oracle arithmetic or signed zero is changed,
+removed, skipped, disabled or tolerance-relaxed.
+
+Inventory judgment remains insufficiently coherent for production migration.
+Remaining boundaries include magnet/grid and changing-parent compositions beyond
+this matrix, whole-runtime UI replacement and mount interleavings, and full-graph
+history across tile/catalog edits, presets and further mixed authoring. Passing
+bounded cases never discharge every composition or authoring door. Repair actual
+source gaps as the next mounted surfaces expose them.
+
+Production editor/js/project.js is not rewired. Historical stepping to 18, the
+whole-inventory authored vertical remap, standing-workspace zero-pitch equivalence
+and all before/after migration goldens remain closed. Existing projects must
+never receive migration-authored ground or floor. New projects alone still need
+removable authored-color Z=0 ground. Unknown schemas remain honestly rejected.
+Existing planar support remains; no new volumetric stacking solver, dependency,
+engine legacy flag or compatibility runtime branch is introduced.
+
+The inspected workflow directory contains only test-only ci.yml, not a branch
+deployment. No live proof is attempted. The supplied third-run page-realm recipe
+is retained without rederiving it. If main remains the deployment route, live
+proof waits for the separately approved merge. Main is untouched. Green CI alone
+is never merge authorization.
