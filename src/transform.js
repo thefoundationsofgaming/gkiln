@@ -217,3 +217,33 @@ export function worldTransformAffine(matrix) {
   const [a,b,c,d,x,y] = matrix;
   return matrix.affine ?? [a,0,-c,x, 0,matrix.scaleZ ?? 1,0,matrix.z ?? 0, -b,0,d,-y];
 }
+
+/**
+ * Accept a canonical authored transform directly at the projected consumer door.
+ * Position Z is height, rotation Y is the planar angular axis, and scale Z is
+ * vertical scale. No authored vector is transported again at this door. The
+ * ordinary Transform constructor and clone retain these same three vectors.
+ * This staged door does not yet admit whole scene records or change production
+ * callers. Physics, rules and persistence must cross with their own contracts.
+ * @param {number[]} parent Projected parent carrying its canonical affine chain.
+ * @param {object} transform Canonical local Transform data.
+ * @param {object} [context] Canvas-compatible projection sink.
+ * @returns {number[]} Detached projected matrix with canonical affine geometry.
+ */
+export function composeCanonicalWorldTransform(parent, transform, context) {
+  const {position:p,rotation,scale} = transform;
+  if (context) {
+    // Screen projection is not an authored coordinate conversion.
+    context.translate(p.x,-p.z);
+    context.rotate(rotation.y);
+    context.scale(scale.x,scale.z);
+  }
+  const affine = composeZUpWorldTransform(worldTransformAffine(parent),transform);
+  const matrix = [affine[0],-affine[8],-affine[2],affine[10],affine[3],-affine[11]];
+  // Retain the existing projected-consumer aliases for independent depth only.
+  // Canonical consumers use affine, never these historically named aliases.
+  Object.defineProperties(matrix, {
+    affine:{value:affine}, z:{value:affine[7]}, scaleZ:{value:affine[5]},
+  });
+  return matrix;
+}
