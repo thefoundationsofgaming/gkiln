@@ -1,3 +1,4 @@
+import { stringifyProjectData } from '../src/project-json.js';
 /**
  * Lock down the document API without importing a DOM or starting a loop.
  * These are the same operations the pointer and inspector use.
@@ -295,7 +296,7 @@ test('history restores one complete group gesture and one paste per undo', () =>
   const b = state.addNode('rect', { x: 100 });
   state.selectAll();
   const history = createHistory();
-  const snap = () => JSON.stringify(serializeScene(state.root));
+  const snap = () => stringifyProjectData(serializeScene(state.root));
   const before = snap();
   const poses = [pose(a), pose(b)];
   const pivot = groupCenter(poses);
