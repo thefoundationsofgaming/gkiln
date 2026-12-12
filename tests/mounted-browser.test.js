@@ -1805,12 +1805,12 @@ test('Chromium overlapping UI and world native owners '+JSON.stringify({pitch,la
     const begin=await session.browser.evaluate('overlap.input.sampleInput(overlap.s.root)');assert.equal(begin.activeCount,2);assert.deepEqual(begin.events[0].targets,['overlap-body']);assert.deepEqual(begin.events[1].targets,[]);
     await session.browser.evaluate('overlap.pause()');
     if(layoutLost)await session.browser.evaluate('overlap.canvas.style.width="0px"');
-    await session.browser.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[points[1]]});
+    await session.browser.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[points[0]]});
     const paused=await session.browser.evaluate('overlap.input.sampleInput(overlap.s.root)');assert.equal(paused.activeCount,1);assert.equal(paused.events[0].cancelled,true);assert.deepEqual(paused.events[0].targets,['overlap-body']);assert.deepEqual(paused.events[0].screen,begin.touches.find(t=>t.pointerId===paused.events[0].pointerId).screen);assert.deepEqual(await session.browser.evaluate('overlap.keys.uiClicks'),[]);
     await session.browser.evaluate('overlap.canvas.style.width="";overlap.resume()');
     await session.browser.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...points[0],id:33}]});
     assert.equal((await session.browser.evaluate('overlap.input.sampleInput(overlap.s.root)')).activeCount,2);
-    await session.browser.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[points[1]]});
+    await session.browser.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[{...points[0],id:33}]});
     assert.deepEqual(await session.browser.evaluate('overlap.keys.uiClicks'),['upper']);
     await session.browser.evaluate('overlap.replace()');assert.equal((await session.browser.evaluate('overlap.input.sampleInput(overlap.s.root)')).activeCount,0);
     await session.browser.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});assert.deepEqual(await session.browser.evaluate('overlap.keys.uiClicks'),[]);
