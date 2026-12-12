@@ -649,9 +649,9 @@ test('Chromium native tile ownership '+JSON.stringify({pitch,collapsed,tool}),{t
       node.transform.position.y=-0;node.transform.rotation.y=-.4;node.transform.scale={x:collapsed?0:-.8,y:1,z:1.1};
       for(const n of [node,other])state.setTilemap(n,{...n.tilemap,columns:6,rows:4,layers:[{name:'Ground',solid:false,solidTiles:[],cells:Array(24).fill(-1)}]});
       state.selectNode(node);const hooks={begin:0,end:0},errors=[],events=[],controller=new AbortController();
+      doc.addEventListener('pointerup',e=>events.push({x:e.clientX,y:e.clientY}),true);
       const api=mountTiles(doc,state,{active:()=>true,refresh:()=>{},report:message=>errors.push(message),signal:controller.signal,view,beginGesture:()=>hooks.begin++,endGesture:()=>hooks.end++});
       [...doc.querySelectorAll('button')].find(b=>b.textContent===tool).click();
-      doc.addEventListener('pointerup',e=>events.push({x:e.clientX,y:e.clientY}),true);
       const parent=composeWorldTransform([1,0,0,1,0,0],state.root.transform),m=projectWorldTransform(composeWorldTransform(parent,node.transform),pitch);
       const outer=frame.getBoundingClientRect(),box=doc.querySelector('canvas').getBoundingClientRect();
       const screen=(x,y)=>({x:outer.left+box.left+m[0]*x+m[2]*y+m[4],y:outer.top+box.top+m[1]*x+m[3]*y+m[5]});
