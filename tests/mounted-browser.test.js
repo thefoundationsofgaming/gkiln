@@ -1617,7 +1617,7 @@ test('Chromium pitched workspace repeated tile metadata '+pitch,{timeout:120000}
       assert.equal(await session.browser.evaluate('gkilnCreation.inspect().workspace.gesture'),true);
       const expected=await session.browser.evaluate('('+async function(current,turn,layer){
         const {stringifyProjectData}=await import('/src/project-json.js');const p=JSON.parse(current),m=p.world.children[0].tilemap;
-        for(let y=0;y<=1;y++)for(let x=0;x<=2;x++)m.layers.find(l=>l.name===layer).cells[y*m.columns+x]=turn===2?-1:0;
+        for(let y=0;y<=1;y++)for(let x=0;x<=2;x++)if(turn!==2||(y===0&&x===0)||(y===1&&x>0))m.layers.find(l=>l.name===layer).cells[y*m.columns+x]=turn===2?-1:0;
         const stroke=stringifyProjectData(p);
         if(turn===0)[m.layers[0],m.layers[1]]=[m.layers[1],m.layers[0]];
         if(turn===1){for(const l of m.layers)l.cells=Array.from({length:16},(_,i)=>l.cells[Math.floor(i/4)*6+i%4]);m.columns=4;}
