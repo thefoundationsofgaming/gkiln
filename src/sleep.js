@@ -135,8 +135,9 @@ function stamp(node) {
 function speed(node,parent) {
   let x=0,y=0,z=0;
   for (const b of Object.values(node.behaviors ?? {})) if (b.kind==='drift' || b.kind==='bounce') {x+=b.vx;y+=b.vy;z+=b.vz ?? 0;}
-  // Include the independent Z chain without changing island adjacency.
-  return Math.hypot(parent[0]*x+parent[2]*y,parent[1]*x+parent[3]*y,(parent.scaleZ ?? 1)*z);
+  // Measure canonical XZ in the projected plane and Y on its independent chain.
+  // Island identities and adjacency are positionless and remain unchanged.
+  return Math.hypot(parent[0]*x-parent[2]*z,parent[1]*x-parent[3]*z,(parent.scaleZ ?? 1)*y);
 }
 function driving(node,hasGlide) {
   // Nonvelocity behaviors and glides are active authors of transforms. Even a
@@ -169,7 +170,7 @@ export function beginSleepFrame(world,dt,hasGlide=()=>false) {
       if (!s) {s={asleep:false,rest:0,reason:'new',woken:false};states.set(node,s);}
       const signature=stamp(node);
       if (s.signature !== undefined && (signature!==s.signature || s.parent!==owner)) pending.push([node,'motion or parenting write']);
-      s.parent=owner; s.start={...node.transform.position}; s.angle=node.transform.rotation.z;
+      s.parent=owner; s.start={...node.transform.position}; s.angle=node.transform.rotation.y;
       s.policy=policy; s.active=driving(node,hasGlide); s.woken=false;
       if (s.active) pending.push([node,'active drive']);
       rows.push({node,parent,s});
@@ -243,8 +244,8 @@ export function finishSleepFrame(world,finalContacts=[]) {
   const f=frames.get(world); if (!f) return;
   for (const {node,parent,s} of f.rows) {
     const p=node.transform.position, dx=p.x-s.start.x,dy=p.y-s.start.y,dz=p.z-s.start.z;
-    const travel=Math.hypot(parent[0]*dx+parent[2]*dy,parent[1]*dx+parent[3]*dy,(parent.scaleZ ?? 1)*dz)/f.dt;
-    const angular=Math.abs(node.transform.rotation.z-s.angle)/f.dt;
+    const travel=Math.hypot(parent[0]*dx-parent[2]*dz,parent[1]*dx-parent[3]*dz,(parent.scaleZ ?? 1)*dy)/f.dt;
+    const angular=Math.abs(node.transform.rotation.y-s.angle)/f.dt;
     if (!s.asleep) {
       const quiet=!s.active && !s.woken && speed(node,parent)<s.policy.linearThreshold
         && Math.abs(node.behaviors?.physics?.spin ?? 0)<s.policy.angularThreshold
