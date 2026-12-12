@@ -164,7 +164,7 @@ function cameraTargetPoint(root, id) {
     }
     return null;
   }
-  return visit(root, null);
+  return visit(root, [1,0,0,1,0,0]);
 }
 
 const cameras = new WeakMap();
