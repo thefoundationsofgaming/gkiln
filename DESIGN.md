@@ -4516,3 +4516,41 @@ removable authored-color Z=0 ground; migration authors no ground for existing
 projects. Existing planar support remains unchanged. No schema publication,
 engine legacy flag, tolerance, zero normalization, dependency or main merge is
 part of this leg. Final immutable SHAs and exact CI results are in the PDF.
+
+## December 12, 2026: bounded workspace and preview integration acceptance
+
+Run twenty-six extends real mounted acceptance without changing production
+source, frozen fixtures or standing assertions. Passing paths receive no
+invented source repair and no whole-surface certification.
+
+- Actual main-workspace Tiles uses the existing transaction and codec doors.
+  Native mouse rectangles close on layer reorder or resize as a stroke edge
+  followed by a metadata edge. Mixed selection, tool, layout and capture loss
+  retain the owning map and last admitted sample. Complete graph Undo/Redo and
+  a genuine browser-process restart preserve the result. This matrix covers
+  the main workspace at zero pitch only.
+- Actual main-editor native multi-touch retains the remaining owner through
+  Pause/Resume, cancels a paused release at its exact last sample with layout
+  present or lost, and retires all owners on Stop. Another Play owns fresh
+  input. Detached receiveWorld popups exercise the corresponding lifecycle
+  through dispatched DOM pointers and a second fresh popup realm. Neither is
+  a physical-device claim; detached events are not native touch automation.
+- Actual camera traces span missing and worldStart-destroyed targets, seeded
+  shake, timed zoom, two canvas resizes, three pitches and 121 exact states.
+  Complete authored history survives Pause, Stop, Undo and Redo. Reference
+  graphs use production shared passes, not substitute camera arithmetic.
+- Nested grouped Rotate/Scale refusal adds two reflected, nonuniform ancestors
+  around singular or subnormal inverse planes. Native gestures and capture
+  loss cannot partially edit the group or normalize signed support data.
+
+Acceptance fixtures observe pointer identities before production capture
+handlers and compare samples by pointer identity, never array position. Native
+contact delivery must change only the intended contacts; a fixture that
+reintroduces a released contact does not establish a runtime defect. These
+repairs preserve exact assertions and every pre-run test byte.
+
+The inventory remains bounded: mixed nonfinite composed-plane gestures and
+broader workspace and cross-mount camera/input transitions are not certified.
+Production codec wiring, new-project ground and migration goldens stay closed
+until the coherent inventory is green together. Existing projects never get
+migration-authored ground. Main and the separate merge decision are untouched.
