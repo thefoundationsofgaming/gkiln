@@ -16,7 +16,7 @@ import { copyPositionToVariables, resetVariableValues, conditionsPass, setVariab
 import { startMove, cancelMove, retireMove, applyVelocityAction, readZState } from './movement.js';
 import { forgetOverlaps, matchesOverlap } from './collision.js';
 import { Node, copyTags } from '../node.js';
-import { composeWorldTransform, transformZUpPoint } from '../transform.js';
+import { composeWorldTransform, transformZUpPoint, solveZUpVector } from '../transform.js';
 
 /** Maximum births per play tree, including children and destroyed births. */
 export const SPAWN_CAP = 500;
@@ -34,16 +34,17 @@ const sessions = new WeakMap();
  * opts into composed placement; omitted space keeps old additive root landing.
  * Local offsets and initialVelocity use the actor full affine linear transform.
  * Drift is converted to birth-parent space once, then existing physics owns it.
- * X/Y are world units or actor-local units; Z and copied orientation stay intact.
- * @param {object} [options] x, y, cooldown, parent, atOwner, space, initialVelocity.
+ * Offsets and initial velocity are native XYZ in world or actor-local units.
+ * @param {object} [options] x, y, z, cooldown, parent, atOwner, space, initialVelocity.
  * @returns {object} Detached serializable action with no implicit parent field.
  */
-export function spawnAction(template, { x, y, cooldown, parent, atOwner, space, initialVelocity } = {}) {
+export function spawnAction(template, { x, y, z, cooldown, parent, atOwner, space, initialVelocity } = {}) {
+  if (![x,y,z].every(n => n === undefined || Number.isFinite(n))) throw new TypeError('Spawn offsets require finite coordinates.');
   if (atOwner !== undefined && typeof atOwner !== 'boolean') throw new TypeError('Invalid spawn owner option');
   if (space !== undefined && !['local', 'world'].includes(space)) throw new TypeError('Invalid spawn space');
   if (initialVelocity !== undefined && (!initialVelocity || typeof initialVelocity !== 'object'
-      || Array.isArray(initialVelocity) || ![initialVelocity.x, initialVelocity.y].every(Number.isFinite))) {
-    throw new TypeError('Spawn initial velocity requires finite X and Y');
+      || Array.isArray(initialVelocity) || ![initialVelocity.x, initialVelocity.y, initialVelocity.z].every(Number.isFinite))) {
+    throw new TypeError('Spawn initial velocity requires finite X, Y and Z');
   }
   const selector = copyActionTarget(parent);
   // Validate before JSON copying can turn invalid numeric fields into null.
@@ -51,10 +52,10 @@ export function spawnAction(template, { x, y, cooldown, parent, atOwner, space, 
   const captured = JSON.parse(JSON.stringify(template));
   if (recipes !== undefined) captured.jointRecipes = recipes;
   return { kind: 'spawn', template: captured,
-    ...(x !== undefined && { x }), ...(y !== undefined && { y }),
+    ...(x !== undefined && { x }), ...(y !== undefined && { y }), ...(z !== undefined && { z }),
     ...(cooldown !== undefined && { cooldown }),
     ...(atOwner !== undefined && { atOwner }), ...(space !== undefined && { space }),
-    ...(initialVelocity !== undefined && { initialVelocity: { x: initialVelocity.x, y: initialVelocity.y } }),
+    ...(initialVelocity !== undefined && { initialVelocity: { x: initialVelocity.x, y: initialVelocity.y, z: initialVelocity.z } }),
     ...(selector !== undefined && { parent: selector }) }; 
 }
 
@@ -138,14 +139,14 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
   const positions = new Map();
   // Snapshot all landing edges before any rule can jump or change a floor.
   const landings = new Set();
-  function locate(node, x, y) {
+  function locate(node, x, y, z) {
     const pos = node.transform.position;
-    const here = { x: x + pos.x, y: y + pos.y };
+    const here = { x: x + pos.x, y: y + pos.y, z: z + pos.z };
     positions.set(node, here);
     if (readZState(node).landed) landings.add(node);
-    for (const child of node.children) locate(child, here.x, here.y);
+    for (const child of node.children) locate(child, here.x, here.y, here.z);
   }
-  locate(world, 0, 0);
+  locate(world, 0, 0, 0);
   /** Resolve current composed matrices, including earlier same-pass writes. */
   function matrixOf(target) {
     function walk(node, parent) {
@@ -173,36 +174,30 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
     const wait = then.cooldown ?? (when.kind === 'touch' ? TOUCH_SPAWN_COOLDOWN : 0);
     if (session.time - (session.last.get(rule.then) ?? -Infinity) < wait || session.count >= SPAWN_CAP) return;
     let landing, velocity;
-    // Legacy root placement remains additive unless composed placement is requested.
+    // Parent selection and local offsets choose semantics, never a schema chart.
     const composed = then.parent !== undefined || then.atOwner === true || then.space !== undefined;
     if (composed || then.initialVelocity !== undefined) {
       const origin = matrixOf(anchor), matrix = matrixOf(parent), actor = matrixOf(owner);
       if (!origin || !matrix || !actor) return;
-      // Resolve admission against the same conjugated geometry as hierarchy.
-      // The public recipe is still in the current authored chart. Conjugate
-      // at this boundary, not by renaming its serialized fields prematurely.
       const basis = matrix.affine;
-      const a = basis[0], b = -basis[8], c = -basis[2], d = basis[10];
-      const x = basis[3], y = -basis[11];
-      const det = a*d-b*c;
-      // Like reparenting, a collapsed parent cannot honestly represent a landing.
-      if (!det) return;
-      // Points receive translation; vectors never do. Full chains retain shear.
-      const vector = (vx, vy) => {
-        if (then.space !== 'local') return [vx,vy];
-        const world = transformZUpPoint(actor.affine,{x:vx,y:0,z:-vy},true);
-        return [world.x,-world.z];
+      // Points include origin translation. Velocity and offsets never do.
+      const vector = point => then.space === 'local'
+        ? transformZUpPoint(actor.affine, point, true) : point;
+      const local = point => {
+        const solved = solveZUpVector(basis, point);
+        return solved.plane && solved.depth !== null
+          ? {x:solved.plane.x,y:solved.depth,z:solved.plane.z} : null;
       };
       if (composed) {
-        const [ox, oy] = vector(then.x ?? 0, then.y ?? 0);
-        const dx = origin.affine[3] + ox - x, dy = -origin.affine[11] + oy - y;
-        landing = { x: (d*dx-c*dy)/det, y: (a*dy-b*dx)/det };
-        if (![landing.x, landing.y].every(Number.isFinite)) return;
+        const offset = vector({x:then.x ?? 0,y:then.y ?? 0,z:then.z ?? 0});
+        landing = local({x:origin.affine[3]+offset.x-basis[3],
+          y:origin.affine[7]+offset.y-basis[7],z:origin.affine[11]+offset.z-basis[11]});
+        if (!landing || !Object.values(landing).every(Number.isFinite)) return;
       }
       if (then.initialVelocity !== undefined) {
-        const [vx, vy] = vector(then.initialVelocity.x, then.initialVelocity.y);
-        velocity = { kind: 'drift', vx: (d*vx-c*vy)/det, vy: (a*vy-b*vx)/det };
-        if (![velocity.vx, velocity.vy].every(Number.isFinite)) return;
+        const value = local(vector(then.initialVelocity));
+        if (!value || !Object.values(value).every(Number.isFinite)) return;
+        velocity = {kind:'drift',vx:value.x,vy:value.y,vz:value.z};
       }
     }
     const entries = [then.template];
@@ -279,9 +274,10 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
     const born = build(then.template);
     const origin = positions.get(anchor);
     const rootPosition = positions.get(world);
-    // Preserve the old additive landing byte for byte when no parent is supplied.
+    // Unparented placement retains additive native coordinates, including depth.
     born.transform.position.x = landing?.x ?? origin.x - rootPosition.x + (then.x ?? 0);
     born.transform.position.y = landing?.y ?? origin.y - rootPosition.y + (then.y ?? 0);
+    born.transform.position.z = landing?.z ?? origin.z - rootPosition.z + (then.z ?? 0);
     // This is a birth-time assignment, never a per-frame acceleration or reset.
     if (velocity) born.behaviors.drift = velocity;
     session.count += entries.length;
