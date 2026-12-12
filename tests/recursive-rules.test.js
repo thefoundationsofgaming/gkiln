@@ -581,3 +581,26 @@ test('native height and floor preset actions use the ordinary shared rule path',
  assert.equal(world.children[0].transform.position.z,7);assert.equal(world.children[0].behaviors.drift.vz,9);
  assert.ok(Object.is(getVariable(world,'height'),-0));assert.equal(world.children[0].behaviors.physics.groundHeight,undefined);
 });
+
+/** Detached observations retain authored signs without sharing queue records. */
+test('queue snapshots and rejected actions retain signed numeric data exactly', () => {
+  const { actor } = queueFixture(); setQueueDepthLimit(actor, 1);
+  const first = segment('signed running', { dx: -0, dz: -0 });
+  const second = segment('signed queued', { dx: -0, dz: -0 });
+  const denied = segment('signed rejection', { dx: -0, dz: -0 });
+  assert.equal(enqueueMove(actor, first).accepted, true);
+  assert.equal(enqueueMove(actor, second).accepted, true);
+  assert.equal(enqueueMove(actor, denied).accepted, false);
+  const snapshot = readQueueState(actor);
+  for (const action of [snapshot.channels.position.running.action,
+    snapshot.channels.position.queued[0], snapshot.rejections.position.action]) {
+    assert.ok(Object.is(action.dx, -0)); assert.ok(Object.is(action.dz, -0));
+  }
+  snapshot.channels.position.running.action.dx = 9;
+  snapshot.channels.position.queued[0].dz = 9;
+  snapshot.rejections.position.action.dx = 9;
+  const again = readQueueState(actor);
+  assert.ok(Object.is(again.channels.position.running.action.dx, -0));
+  assert.ok(Object.is(again.channels.position.queued[0].dz, -0));
+  assert.ok(Object.is(again.rejections.position.action.dx, -0));
+});
