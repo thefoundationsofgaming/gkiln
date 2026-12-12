@@ -1411,6 +1411,12 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         select(panel,'Position source node',api.listNodes().map(({node})=>[node.id,node.name]),rule.then.nodeId,nodeId=>change({nodeId}));
         select(panel,'X destination variable',numbers,rule.then.xVariable,xVariable=>change({xVariable}));
         select(panel,'Y destination variable',numbers,rule.then.yVariable,yVariable=>change({yVariable}));
+        // Native height is independent of depth and can be left unwritten.
+        select(panel,'Z destination variable',[['','Leave unchanged'],...numbers],rule.then.zVariable??'',zVariable=>{
+          const then={...current().then};
+          if(zVariable) then.zVariable=zVariable; else delete then.zVariable;
+          edit({then});
+        });
       }
       if (SAVE_ACTIONS.includes(rule.then.kind)) {
         // Resolve only at firing time; authoring retains the source variable name.
