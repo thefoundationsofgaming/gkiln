@@ -948,3 +948,48 @@ test('Chromium native tile metadata retirement '+JSON.stringify({pitch,mode}),{t
     await session.browser.evaluate('nativeTiles.controller.abort()');
   });
 });
+
+/** Paused mounted touch bindings reject new samples but retire owned pointers.
+ * Multiple retained target sets survive layout loss, end and capture loss.
+ * These are Chromium surface events, not physical-device certification.
+ */
+for(const pitch of [0,.4,-.6]) for(const layoutLost of [false,true]) for(const ending of ['end','cancel','lost'])
+test('Chromium paused multi-touch retirement '+JSON.stringify({pitch,layoutLost,ending}),{timeout:120000},async()=>{
+  await withBrowser(async session=>{
+    const prepared=await session.browser.evaluate('('+async function(pitch){
+      const {createEditorState}=await import('/editor/js/editor-state.js');
+      const input=await import('/src/input.js');const camera=await import('/src/play-camera.js');
+      const {serializeScene}=await import('/editor/js/project.js');
+      const {composeWorldTransform,projectWorldTransform}=await import('/src/transform.js');
+      const {stringifyProjectData}=await import('/src/project-json.js');
+      const state=createEditorState();state.root.transform.rotation.y=.3;state.root.transform.scale={x:1.4,y:1,z:.7};
+      const node=state.addNode('rect');node.transform.position.y=27;node.transform.rotation.y=-.2;node.transform.scale.x=-1;
+      state.setCameraConfig({enabled:true,pitch,zoom:1.25});
+      camera.runtimeCamera(state.root,806,606);camera.executeCameraAction(state.root,{kind:'cameraMoveTo',x:0,y:0,z:0,duration:0});
+      const canvas=document.createElement('canvas');canvas.width=806;canvas.height=606;canvas.style.cssText='position:fixed;left:40px;top:40px;width:403px;height:303px;z-index:99999;touch-action:pan-x;user-select:text';document.body.append(canvas);
+      let active=true;
+      const before=stringifyProjectData(serializeScene(state.root)),stop=input.startInput(state.root),unbind=input.bindTouchInput(canvas,state.root,()=>active);
+      const view=camera.runtimeCameraView(state.root,806,606),base=composeWorldTransform([1,0,0,1,0,0],state.root.transform),m=projectWorldTransform(composeWorldTransform(base,node.transform),pitch);
+      const screen={x:m[4]*view.zoom+view.x,y:m[5]*view.zoom+view.y},box=canvas.getBoundingClientRect();
+      globalThis.nativeTouch={setActive:value=>{active=value;},state,node,canvas,input,camera,stop,unbind,before,stringifyProjectData,serializeScene};
+      return {x:box.left+screen.x/2,y:box.top+screen.y/2,id:node.id};
+    }.toString()+')('+pitch+')');
+    await session.browser.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:3});
+    const points=[{x:prepared.x,y:prepared.y,id:7},{x:prepared.x+1,y:prepared.y+1,id:8}];
+    await session.browser.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:points});
+    const begin=await session.browser.evaluate('(()=>{const f=nativeTouch;return f.input.sampleInput(f.state.root);})()');
+    assert.equal(begin.activeCount,2);assert.equal(begin.events.length,2);
+    for(const event of begin.events)assert.deepEqual(event.targets,[prepared.id]);
+    await session.browser.evaluate('nativeTouch.setActive(false)');
+    await session.browser.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:points.map(p=>({...p,x:p.x+20}))});
+    const paused=await session.browser.evaluate('(()=>{const f=nativeTouch;f.canvas.dispatchEvent(new PointerEvent("pointerdown",{pointerType:"touch",pointerId:999,clientX:42,clientY:42}));return f.input.sampleInput(f.state.root);})()');
+    assert.deepEqual(paused.touches,begin.touches);assert.deepEqual(paused.events,[]);
+    if(layoutLost)await session.browser.evaluate("nativeTouch.canvas.style.width='0px';nativeTouch.canvas.style.height='0px'");
+    if(ending==='lost')await session.browser.evaluate('('+function(ids){const f=nativeTouch;for(const pointerId of ids)f.canvas.dispatchEvent(new PointerEvent('lostpointercapture',{pointerType:'touch',pointerId}));}.toString()+')('+JSON.stringify(begin.touches.map(e=>e.pointerId))+')');
+    await session.browser.send('Input.dispatchTouchEvent',{type:ending==='cancel'?'touchCancel':'touchEnd',touchPoints:[]});
+    const end=await session.browser.evaluate('(()=>{const f=nativeTouch;f.setActive(true);const s=f.input.sampleInput(f.state.root);f.unbind();const style={touchAction:f.canvas.style.touchAction,userSelect:f.canvas.style.userSelect};f.stop();return {s,style,before:f.before,after:f.stringifyProjectData(f.serializeScene(f.state.root)),stopped:f.input.readInput(f.state.root)};})()');
+    assert.equal(end.s.activeCount,0);assert.equal(end.s.events.length,2);
+    for(const event of end.s.events){const old=begin.touches.find(e=>e.pointerId===event.pointerId);assert.equal(event.type,'end');assert.equal(event.cancelled,true);assert.deepEqual(event.screen,old.screen);assert.deepEqual(event.targets,old.targets);}
+    assert.deepEqual(end.style,{touchAction:'pan-x',userSelect:'text'});assert.equal(end.after,end.before);assert.equal(end.stopped.steps,0);
+  });
+});
