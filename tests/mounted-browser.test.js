@@ -2745,3 +2745,40 @@ for(const pitch of [0,.4,-.6])test('non-camera node history crosses three real m
     await session.browser.open(session.origin+'/editor/');assert.equal(await session.browser.evaluate(capture),edges[2]);
   });
 });
+
+
+/** Native Alt-Move reparents through current full XYZ ancestry at release.
+ * Destination edits while capture is held must not use a cached plane or depth.
+ */
+for(const pitch of [0,.4,-.6])for(const mode of ['translate','rotate','mixed'])
+test('Chromium native Alt reparent live destination '+JSON.stringify({pitch,mode}),{timeout:120000},async()=>{
+  await withBrowser(async session=>{
+    const prepared=await session.browser.evaluate('('+async function(pitch){
+      const {createEditorState}=await import('/editor/js/editor-state.js'),{createEditorUI}=await import('/editor/js/editor-ui.js');
+      const {serializeScene,deserializeScene}=await import('/editor/js/project.js'),{stringifyProjectData}=await import('/src/project-json.js'),{Node}=await import('/src/node.js');
+      const {composeWorldTransform,projectWorldTransform}=await import('/src/transform.js');
+      const state=createEditorState();state.root.id='alt-root';state.setEditorSettings({snapEnabled:false,nodeSnapThreshold:0});
+      const p=state.addNode('rect',{x:100,y:80}),a=state.addNode('rect',{x:20,y:20},p),leaf=state.addNode('rect',{x:3,y:7},a),grand=state.addNode('rect',{x:400,y:220}),dest=state.addNode('rect',{x:40,y:20},grand);
+      for(const [n,id] of [[p,'alt-source-parent'],[a,'alt-source'],[leaf,'alt-leaf'],[grand,'alt-grand'],[dest,'alt-dest']])n.id=id;
+      p.transform.position.y=13;p.transform.scale.y=3;a.transform.position.y=-0;leaf.transform.scale.y=-0;
+      grand.transform.rotation.y=.17;grand.transform.scale={x:1.2,y:-2,z:.7};grand.transform.position.y=-9;dest.transform.position.y=11;dest.transform.rotation.y=-.3;dest.transform.scale={x:.8,y:2,z:1.1};
+      const frame=document.createElement('iframe');frame.style.cssText='position:fixed;left:0;top:0;width:1000px;height:780px;border:0;z-index:99999';
+      const loaded=new Promise(r=>frame.addEventListener('load',r,{once:true}));frame.srcdoc='<!doctype html><html><body style="margin:0"><div class="toolbar"><button data-tool="move">Move</button></div><canvas id="viewport" width="806" height="606" style="display:block;width:806px;height:606px"></canvas><ul id="tree"></ul><div id="inspector"></div><div id="palette"></div><div id="tool-status"></div><div id="help"></div><div id="asset-list"></div></body></html>';document.body.append(frame);await loaded;
+      const doc=frame.contentDocument,errors=[];let begins=0,ends=0;
+      const api=createEditorUI(doc,state,{view:{x:0,y:0,zoom:1,pitch},error:m=>errors.push(m),beginGesture:()=>begins++,endGesture:()=>ends++});doc.querySelector('[data-tool=move]').click();
+      const before=stringifyProjectData(serializeScene(state.root)),clone=deserializeScene(JSON.parse(before),name=>new Node(name)),probe=createEditorState();Object.assign(probe.root,clone);
+      const map=root=>{const result=new Map();function visit(n){result.set(n.id,n);n.children.forEach(visit);}visit(root);return result;};
+      const point=node=>{const worlds=new Map();function visit(n,pw){const w=composeWorldTransform(pw,n.transform);worlds.set(n,w);n.children.forEach(c=>visit(c,w));}visit(state.root,[1,0,0,1,0,0]);const m=projectWorldTransform(worlds.get(node),pitch),r=doc.querySelector('#viewport').getBoundingClientRect(),o=frame.getBoundingClientRect();return {x:o.left+r.left+m[4]+m[0]*5+m[2]*5,y:o.top+r.top+m[5]+m[1]*5+m[3]*5};};
+      globalThis.altNative={state,probe,map,point,errors,get begins(){return begins;},get ends(){return ends;},stringifyProjectData,serializeScene};
+      await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);return {point:point(a),before};
+    }.toString()+')('+pitch+')');
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',...prepared.point,modifiers:1});
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mousePressed',...prepared.point,button:'left',buttons:1,clickCount:1,modifiers:1});
+    assert.equal(await session.browser.evaluate('altNative.begins'),1);
+    const target=await session.browser.evaluate('('+function(mode){const f=altNative;for(const s of [f.state,f.probe]){const m=f.map(s.root),g=m.get('alt-grand'),d=m.get('alt-dest');if(mode==='translate'){g.transform.position.x+=17;g.transform.position.z-=11;}if(mode==='rotate')g.transform.rotation.y+=.21;if(mode==='mixed'){g.transform.scale.x*=-.7;g.transform.scale.z*=1.3;g.transform.position.y+=7;d.transform.rotation.y+=.23;d.transform.position.y-=3;}}return f.point(f.map(f.state.root).get('alt-dest'));}.toString()+')('+JSON.stringify(mode)+')');
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',...target,button:'left',buttons:1,modifiers:1});
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mouseReleased',...target,button:'left',buttons:0,clickCount:1,modifiers:1});
+    const result=await session.browser.evaluate('(()=>{const f=altNative,m=f.map(f.probe.root),accepted=f.probe.reparentSelection(m.get("alt-source"),m.get("alt-dest"));return {accepted,actual:f.stringifyProjectData(f.serializeScene(f.state.root)),expected:f.stringifyProjectData(f.serializeScene(f.probe.root)),errors:f.errors,ends:f.ends,parent:f.map(f.state.root).get("alt-dest").children.some(n=>n.id==="alt-source")};})()');
+    assert.equal(result.accepted.changed,true);assert.equal(result.parent,true);assert.equal(result.actual,result.expected);assert.notEqual(result.actual,prepared.before);assert.equal(result.ends,1);assert.deepEqual(result.errors,[]);
+  });
+});
