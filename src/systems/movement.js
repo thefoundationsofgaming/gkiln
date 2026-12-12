@@ -37,10 +37,11 @@ export function copyBehavior(data) {
   const { kind, vx, vy, vz, speed, turn, target, distance, amount } = data ?? {};
   // Collision owns impulses; movement alone integrates opted-in spin.
   if (kind === 'physics') {
-    const { mass = 1, bounce = 0, friction = 0, gravityScale, sensor, oneWay, angularResponse, traction, rollingResistance, centerOfMass, spin, positionServo, sleep, rotationalSweep, groundHeight } = data;
+    const { mass = 1, bounce = 0, friction = 0, gravityScale, sensor, oneWay, angularResponse, traction, rollingResistance, centerOfMass, spin, positionServo, sleep, rotationalSweep, groundHeight, groundAxis } = data;
     const servo = copyPositionServo(positionServo);
     const rest = copySleep(sleep);
-    return (groundHeight === undefined || Number.isFinite(groundHeight))
+    return (groundAxis === undefined || ['x','y','z'].includes(groundAxis))
+      && (groundHeight === undefined || Number.isFinite(groundHeight))
       && (rotationalSweep === undefined || typeof rotationalSweep === 'boolean')
       && rest !== null && servo !== null && (centerOfMass === undefined || typeof centerOfMass === 'boolean')
       && (rollingResistance === undefined || rollingResistance === false
@@ -56,6 +57,7 @@ export function copyBehavior(data) {
       ? { kind, mass, bounce, friction, ...(gravityScale !== undefined && { gravityScale }),
         ...(sensor !== undefined && { sensor }),
         ...(groundHeight !== undefined && { groundHeight }),
+        ...(groundAxis !== undefined && { groundAxis }),
         ...(rotationalSweep !== undefined && { rotationalSweep }),
         ...(angularResponse !== undefined && { angularResponse }),
         ...(centerOfMass !== undefined && { centerOfMass }),
@@ -280,36 +282,59 @@ export function setGroundHeight(node, height) {
 }
 
 /**
- * Resolve only an explicitly authored floor crossing. This is not a volumetric
- * body stacking solver and does not replace any existing planar contact edge.
- * A collapsed parent cannot represent a world height and consumes no correction.
+ * Read a world support coordinate without multiplying an absent subspace by zero.
+ * The planar sum retains its established evaluation order and signed-zero path.
+ * @param {number[]} affine Parent affine. @param {object} p Local position.
+ * @param {string} axis Ordinary world support axis. @returns {number} Coordinate.
+ */
+function supportCoordinate(affine, p, axis) {
+  if (axis === 'y') return affine[7] + p.y * affine[5];
+  const row = axis === 'x' ? 0 : 8;
+  return affine[row+3] + affine[row]*p.x + p.z*affine[row+2];
+}
+
+/**
+ * Resolve an explicitly authored axis-aligned support plane, never body stacking.
+ * groundAxis is ordinary geometry data, default Z. A collapsed selected subspace
+ * cannot represent a correction and consumes neither motion nor a landing edge.
+ * Existing planar collider support remains a separate downstream pass.
  */
 function resolveGround(node, parent, before) {
-  const height = node.behaviors?.physics?.groundHeight;
+  const physics = node.behaviors?.physics;
+  const height = physics?.groundHeight;
+  const axis = physics?.groundAxis ?? 'z';
   const affine = worldTransformAffine(parent);
-  const scaleZ = affine[10], origin = affine[11];
-  const plane = solveZUpVector(affine,{x:0,y:0,z:1}).plane;
+  const unit = {x:0,y:0,z:0}; unit[axis] = 1;
+  const inverse = solveZUpVector(affine,unit);
+  const representable = axis === 'y' ? affine[5] !== 0 : !!inverse.plane;
   const previous = groundContacts.get(node);
   const contact = {grounded:false,landed:false};
   groundContacts.set(node,contact);
-  if (!Number.isFinite(height) || !plane || node.behaviors.physics.sensor === true) return;
+  if (!Number.isFinite(height) || !representable || physics.sensor === true) return;
   const p = node.transform.position;
   const movers = Object.values(node.behaviors ?? {}).filter(b => b.kind === 'drift' || b.kind === 'bounce');
-  const velocity = movers.reduce((v,b)=>v+affine[8]*b.vx+scaleZ*(b.vz ?? 0),0);
-  const z = origin+affine[8]*p.x+p.z*scaleZ;
-  if (velocity <= 0 && before >= height && z <= height) {
-    const correction = solveZUpVector(affine,{x:0,y:0,z:height-z}).plane;
-    p.x += correction.x; p.z += correction.z;
-    // Remove only world vertical motion, retaining each mover's tangential speed.
+  const row = axis === 'x' ? 0 : 8;
+  const speed = mover => axis === 'y' ? affine[5]*mover.vy
+    : affine[row]*mover.vx + affine[row+2]*(mover.vz ?? 0);
+  const velocity = movers.reduce((v,mover)=>v+speed(mover),0);
+  const heightNow = supportCoordinate(affine,p,axis);
+  if (velocity <= 0 && before >= height && heightNow <= height) {
+    const displacement = {...unit}; displacement[axis] = height-heightNow;
+    const correction = solveZUpVector(affine,displacement);
+    if (axis === 'y') p.y += correction.depth;
+    else { p.x += correction.plane.x; p.z += correction.plane.z; }
+    // Cancel only the normal component. Tangential channels stay untouched.
     for (const mover of movers) {
-      const vertical = affine[8]*mover.vx+scaleZ*(mover.vz ?? 0);
-      const stop = solveZUpVector(affine,{x:0,y:0,z:vertical}).plane;
-      mover.vx -= stop.x;
-      if (mover.vz !== undefined || stop.z) mover.vz = (mover.vz ?? 0)-stop.z;
+      const normal = {...unit}; normal[axis] = speed(mover);
+      const stop = solveZUpVector(affine,normal);
+      if (axis === 'y') mover.vy -= stop.depth;
+      else {
+        mover.vx -= stop.plane.x;
+        if (mover.vz !== undefined || stop.plane.z) mover.vz = (mover.vz ?? 0)-stop.plane.z;
+      }
     }
     contact.grounded = true;
-    // A gravity kick on a newly created resting body is support, not a fall.
-    // The edge requires travel from strictly above the authored floor.
+    // Resting gravity support is not a falling edge. The edge lasts one step.
     contact.landed = velocity < 0 && before > height && !previous?.grounded;
   }
 }
@@ -383,7 +408,7 @@ export function update(world, dt) {
     countSleepWork(world,node);
     const p = node.transform.position;
     const affine = worldTransformAffine(parent);
-    const beforeZ = affine[11] + affine[8]*p.x + p.z*affine[10];
+    const beforeZ = supportCoordinate(affine,p,node.behaviors?.physics?.groundAxis ?? 'z');
     if (!isSleeping(node)) {
     steerPosition(node,parent,dt);
     for (const behavior of Object.values(node.behaviors ?? {})) {
