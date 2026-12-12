@@ -4326,3 +4326,89 @@ No live proof was attempted, no standing live workspace was touched and the
 supplied third-run page-realm capture recipe remains the later live-proof route.
 Live proof waits for a separately approved merge if main remains the deployment
 route. Main is not a substitute branch acceptance environment.
+
+
+## 2026-12-12: Run twenty-three native execution and mounted acceptance
+
+This is an acceptance leg, not a production codec cutover. Code checkpoint
+888149f872c46f343cfa6f063e279f14fb22de20 passes 2,732 tests, all passing,
+with zero fail, cancelled, skipped or todo. Starting count was 2,696, all passing.
+The build report records final documentation HEAD, exact readbacks and final CI.
+No existing test assertion, frozen fixture or oracle arithmetic was changed,
+removed, disabled or tolerance-relaxed. The one mounted-browser file appends
+36 tests and hardens only its browser tooling. Engine dependencies remain zero.
+
+### Actual detached execution, beyond admission
+
+Three real editor/play.html popup tests use the actual same-origin opener ready
+handshake and postMessage structured clone, at pitches 0, 0.4 and -0.6. Following
+the supplied page-realm recipe, a temporary wrapper around the exact imported
+Node prototype always calls its original method and retains the real deserialized
+root. Only the platform animation-frame scheduler is held. Genuine production
+loop callbacks initialize at dt zero and then produce 120 fixed updates, retaining
+121 complete exact serialized states. Every state matches an independently
+stepped shared-runtime copy; the final state must differ from the first. Native
+signed zeros, mirrored parent scale, independent depth and XYZ Drift are present.
+Pause, Resume clock rebase, Stop stale-callback retirement and unchanged opener
+authored data pass. The wrapper and scheduler are restored and popup is closed.
+This proves actual receiveWorld execution for these graphs, not migration goldens.
+
+### Expanded native mounted doors
+
+Twelve trusted-pointer Chromium cases exercise production grouped Rotate/Scale
+at the same three pitches with valid and collapsed mixed-parent selections.
+Canonical worldEntries poses and explicit-depth inverse rays are compared with
+the shared code door using actual delivered browser samples, never an epsilon.
+The complete graph, independent signed depth and single whole-group refusal are
+asserted. Three more standalone tests advance the actual file/raw/gzip player
+loops for 120 fixed steps after initialization, with 121 exact graph comparisons
+and exact observed update counts. Return and rejected replacement still retire
+play. Their initial admission tests remain unchanged.
+
+Twelve native palette cases cover drag and keyboard activation at the three
+pitches through a translated, rotated, mirrored root and a collapsed root.
+Projected inverse placement matches the code API; a collapsed root creates
+nothing and retains its complete graph. Six actual Alt-drag reparent cases cover
+valid native poses and atomic descendant-cycle refusal, again at three pitches.
+These fixtures use real Chromium iframe DOM and production UI, not a replacement
+transform implementation. They are explicit-view fixtures, not a second full
+editor-main mount, deployed-branch proof or canvas-pixel certification.
+
+The relevant production doors were already canonical in the committed source:
+editor/play.html receiveWorld; player/player.js start/update; editor-ui.js
+creationPoint, canonical rotation/scale poses, applyGroupSample and Alt-drop;
+and workspace-tools.js transformGroup. This run exercises them without claiming
+a fresh source conversion or inventing a source change merely to accompany tests.
+Passing cases do not certify every branch of any entire surface.
+
+### Tooling repairs and honest boundary
+
+The isolated test browser permits popups. A stalled grouped case produced a
+DevTools timeout and left its old workflow pending; that superseded workflow was
+cancelled. Browser teardown now has a bounded forced-cleanup guard, and forced
+cleanup fails rather than passing a restart proof. Exceptions are reported
+immediately and loopback server cleanup runs even when browser cleanup fails.
+Later full checkpoints pass every grouped case, without weakening assertions.
+The palette fixture originally placed its button below dynamically mounted
+inspector content. Keeping the button visible corrected native drag delivery.
+Keyboard activation also required the actual native Enter character. No engine
+behavior was changed to accommodate those fixtures. Transient runs remain in
+GitHub history; final counts belong in the PDF.
+
+The inventory is still not established coherent enough for automatic migration.
+Full native tilted/degenerate tile strokes, input inverse/control integration,
+camera-control and remaining nonfinite/sheared mounted permutations have not
+been discharged by this bounded case set. Production project.js is byte-identical
+to the starting checkpoint: publication 17 at line 98, unsupported-schema gate
+153, normalization 306/308. Do not wire the candidate codecs based on these
+focused proofs. Full all-system before/after migration goldens and the migrated
+standing schema 17 exact zero-pitch trace remain required. The frozen standing
+before traces and arithmetic remain intact. New projects alone need removable
+authored-color Z=0 ground; migration must never author any floor. Existing planar
+collider support remains untouched, with no new volumetric stacking solver.
+
+The workflow directory was freshly enumerated and contains only ci.yml. It runs
+Node tests on main and z-core-cutover and provides no branch deployment. Migration
+has not landed, so the live-proof gate did not open. No live workspace was opened
+or instrumented. Main stays 1fae8a6270eb61aef9c0caa482466457e603a7ea. No merge,
+release, schema increase, new ground default or complete-cutover claim is made.
