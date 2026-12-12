@@ -704,3 +704,34 @@ for(const pitch of [0,.4,-.6]) for(const kind of ['RIGID','HINGE','SLIDER'])
   }
   assert.deepEqual(serializeScene(state.root),before);assert.deepEqual(errors,[]);
  });
+
+/** Group numeric property equality is exact, including signed zero. */
+for (const [key,slot] of [['rotation','rotation'],['scaleX','x'],['scaleY','z']]) {
+  for (const value of [0,-0]) test('group '+key+' accepts sign-only zero edit '+(Object.is(value,-0)?'negative':'positive'),()=>{
+    const state=createEditorState(),parent=state.addNode('rect');parent.id='signed-parent';
+    const child=state.addNode('rect',{},parent);child.id='signed-child';
+    const nodes=[parent,child],before=nodes.map(node=>structuredClone(node.transform.position));
+    for (const node of nodes) {
+      node.transform.position.y=-0;
+      if (slot==='rotation') node.transform.rotation.y=-value;
+      else node.transform.scale[slot]=-value;
+    }
+    assert.equal(state.applyInspectorProperty(nodes.map(n=>n.id),key,value),true);
+    for (const node of nodes) assert.ok(Object.is(slot==='rotation'?node.transform.rotation.y:node.transform.scale[slot],value));
+    assert.equal(state.applyInspectorProperty(nodes.map(n=>n.id),key,value),false);
+    for (const [i,node] of nodes.entries()) {
+      assert.equal(node.transform.position.x,before[i].x);assert.equal(node.transform.position.z,before[i].z);
+      assert.ok(Object.is(node.transform.position.y,-0));
+    }
+    const restored=deserializeScene(serializeScene(state.root),make);
+    for (const node of [restored.children[0],restored.children[0].children[0]]) assert.ok(Object.is(slot==='rotation'?node.transform.rotation.y:node.transform.scale[slot],value));
+  });
+  test('group '+key+' reports mixed signed zeros without changing either node',()=>{
+    const state=createEditorState(),a=state.addNode('rect'),b=state.addNode('rect');a.id='a';b.id='b';
+    if(slot==='rotation') {a.transform.rotation.y=0;b.transform.rotation.y=-0;}
+    else {a.transform.scale[slot]=0;b.transform.scale[slot]=-0;}
+    assert.deepEqual(state.readInspectorProperty(['a','b'],key),{supported:true,mixed:true,value:undefined});
+    assert.ok(Object.is(slot==='rotation'?a.transform.rotation.y:a.transform.scale[slot],0));
+    assert.ok(Object.is(slot==='rotation'?b.transform.rotation.y:b.transform.scale[slot],-0));
+  });
+}
