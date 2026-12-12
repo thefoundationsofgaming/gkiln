@@ -1106,3 +1106,38 @@ projects must receive no authored floor. New-project ground must be removable
 ordinary Z=0 data with authored color. Existing planar vertical body support
 must survive; no new volumetric stacking solver is required. No live editor,
 workspace changes, instrumentation, canvas, phone or gamepad proof is claimed.
+
+
+## 2026-12-11: Tenth-run bounded depth transport correction
+
+Typed Drift and Bounce candidate transport now preserves accepted independent
+depth velocity instead of dropping it. Canonical vy receives old vz; canonical
+vz remains negative old vy. Eight new CI contracts cover both kinds, exact
+240-step conjugated integration, invalid depth, absent depth and signed zeros.
+No existing test or frozen baseline is changed or removed. Actions at the
+source/test checkpoint reports 2473 tests, 2473 pass, zero fail, cancelled,
+skipped or todo. This is not whole migrated scene or landing acceptance.
+
+The requested native movement flip is NOT delivered. The current-chart map at
+movement.js lines 389-392 remains. Adapter stage 4 remains a transform-only
+production-independent door plus candidate typed transport helpers. Whole-record
+canonical authored admission and production stages 5 and 6 are NOT delivered.
+No schema flag, dependency, legacy runtime switch or user-facing release claim
+was added. The tenth-run DESIGN inventory keeps every remaining surface open:
+collision/one-way, joints/axes, authored servos/COM/torque, pursuit/wander/Bounce
+walls/spin/glides, sleep/islands, animation/tweens, tiles, rendering/picking,
+camera, touch/position bridges, editor manipulation, nested rules/spawn/presets,
+typed variables, and persistence/history/saves/links.
+
+The coordinated cutovers were not completed, rather than blocked by sign-in or
+commit permission. Runtime coherence and the migration gate remain unproved.
+Automatic migration, schema-18 acceptance, new-project default ground and golden
+migration traces remain unshipped. Existing projects receive no authored floor;
+new-project ground must be removable ordinary Z=0 data with authored color.
+Existing planar vertical body support survives; only a new volumetric stacking
+solver is excluded. Screen and asset-local raster pixels are not world vectors.
+
+The standing workspace was not opened or modified. No live state proof,
+instrumentation, storage backup/restore, reload/restart equality, visual canvas
+verification, physical phone or gamepad exercise is claimed. The retained
+third-run mounted page-realm capture recipe remains the after-gate proof route.
