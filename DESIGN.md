@@ -3215,3 +3215,71 @@ stacking solver is excluded. No subsystem above is waived as positionless.
 No mounted-editor proof, instrumentation, workspace backup/restore, canvas
 appearance, physical phone or gamepad acceptance is claimed. The third-run
 page-realm capture recipe remains the required proof route after migration.
+
+
+## 2026-12-11: Tenth-run depth-velocity preservation checkpoint
+
+This is a bounded transport correction, not either native cutover. Inspection
+confirmed the current production movement map-in/map-out at movement.js
+lines 389-392 and production transform mapping at transform.js lines 120-123.
+Removing only those expressions would feed the wrong chart to the existing
+published records and surrounding positional consumers. That coordinated
+implementation was not completed in this run. No website permission blocker
+is claimed and no schema or compatibility flag was added.
+
+The old typed Drift and Bounce transport silently discarded an accepted vz.
+src/z-up-authored.js now passes that independent-depth component to the basis
+kernel. Canonical vy receives old vz, while canonical vz remains negative old
+vy. The absent-depth output stays unchanged. Validation still happens through
+copyBehavior before transport; invalid components cannot return partial data.
+This correction does not turn candidate payloads into production admission.
+
+Eight new tests in tests/z-core-authored-depth.test.js cover both linear kinds:
+explicit positive/negative/subnormal/signed-zero depth, detached frozen input,
+240 exact integration steps in each depth direction, unchanged invalid-input
+rejection, absent-depth output and signed-zero preservation on all three axes.
+The integration contract has no force, collision or landing pass and does not
+claim a migrated ballistic scene. The ordinary Actions run executes the tests.
+No existing test, including the frozen baseline and original suite, was edited
+or removed. Source and test commits receive full immutable-content readback.
+
+### Position inventory after the bounded tenth-run correction
+
+- Movement integration: native authored admission remains open. The production
+  current-chart boundary at movement.js lines 389-392 is unchanged.
+- Whole-record adapter: stage 4 remains transform-only, with candidate typed
+  transport helpers. The independent-depth loss is fixed, not full acceptance.
+  Physics state, gravity, vertical animation, nested rules/actions/variables,
+  tile grids, joints, servos and COM are not directly canonical production data.
+- Production authored flip and complete adapter contracts: stages 5 and 6 are
+  not implemented. The eight new tests are not a claim that either stage landed.
+- Collision and one-way geometry: open, including existing planar body support.
+- Joints and axes: open, including endpoints, limits, motors and velocity.
+- Authored servos and COM/torque: open beyond prior canonical inverse geometry.
+- Pursuit, wander, Bounce walls, spin and glides: open.
+- Sleep and islands: open for migrated-state golden proof.
+- Animation and tweens: open for direct canonical vertical channels.
+- Tile rendering, picking and collision: open for coherent X/Z world admission.
+- General rendering and picking: open beyond the staged canonical transform.
+- Camera world surfaces: follow, offsets, bounds, shake and pitch remain open.
+- Touch and position bridges: open for canonical world-coordinate admission.
+- Editor drag, snap, reparent, painting and asset placement: open.
+- Nested rules, spawn and presets: open for full typed recursive admission.
+- Typed position variables: open. Never remap arbitrary names or scalar values.
+- Persistence, history, saves and links: open. The codec still publishes 17.
+
+These open rows inherit the ninth-run audit; this correction closes no entire
+position surface. Screen projection, screen pixels and asset-local raster
+pixels remain distinct. No positional subsystem is waived as positionless.
+
+Runtime coherence was not established. Migration, schema-18 acceptance,
+new-project default ground and migration goldens remain gated and unshipped.
+Existing projects must receive no floor. Only new projects get ordinary removable
+Z=0 ground with authored color. Existing planar vertical body-on-body support
+must survive; only a new volumetric stacking solver is excluded.
+
+The third-run mounted page-realm capture recipe was read and retained. Since
+migration did not go live, the standing workspace was not opened or changed.
+No storage backup, instrumentation, mounted trace, key jump, arc, landing,
+restoration, reload equality or restart hash verification is claimed. No canvas
+appearance was visually verified. No physical phone or gamepad was exercised.
