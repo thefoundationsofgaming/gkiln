@@ -4,6 +4,10 @@
  * Keeping these pure copiers separate prevents new runtime XYZ requirements
  * from rejecting valid old saves. No live-state compatibility path exists.
  */
+import { validVariableName } from './variables.js';
+export const Z_ACTIONS = Object.freeze(['copyZStateToVariable', 'setZPosition', 'setZVelocity', 'setGroundHeight', 'clearGroundHeight']);
+export const Z_READ_FIELDS = Object.freeze(['z', 'velocity', 'grounded', 'groundHeight']);
+
 import { EASINGS } from './animation.js';
 import { copySleep } from './sleep.js';
 import { copyActionTarget } from './systems/action-targets.js';
@@ -383,5 +387,36 @@ export function copyCameraAction(action) {
     }
   }
   return a;
+}
+
+
+/** Frozen old XY read admission. Canonical axis destinations are not old data. */
+export function copyPositionReadAction(action) {
+  if (action?.kind!=='copyPositionToVariables' || typeof action.nodeId!=='string' || !action.nodeId
+      || !validVariableName(action.xVariable) || !validVariableName(action.yVariable) || action.xVariable===action.yVariable) {
+    throw new TypeError('Copy position needs a node and two distinct numeric variable names.');
+  }
+  return {kind:action.kind,nodeId:action.nodeId,xVariable:action.xVariable,yVariable:action.yVariable};
+}
+
+/** Frozen old screen/world touch destinations, before basis transport. */
+export function copyTouchAction(action) {
+  if (action?.kind!=='copyTouchToVariables' || !['screen','world'].includes(action.space)
+      || !validVariableName(action.xVariable) || !validVariableName(action.yVariable) || action.xVariable===action.yVariable) throw new TypeError('Choose a space and two distinct numeric variables.');
+  return {kind:action.kind,space:action.space,xVariable:action.xVariable,yVariable:action.yVariable};
+}
+
+/** Frozen authored height extension admission, without invented floor data. */
+export function copyZAction(action) {
+  if (!action || !Z_ACTIONS.includes(action.kind)) throw new TypeError('Invalid Z action.');
+  const { kind } = action;
+  if (kind === 'copyZStateToVariable') {
+    if (typeof action.nodeId !== 'string' || !action.nodeId || !Z_READ_FIELDS.includes(action.field)
+        || !validVariableName(action.variable)) throw new TypeError('Z read needs a node, field and variable.');
+    return { kind, nodeId:action.nodeId, field:action.field, variable:action.variable };
+  }
+  if (kind !== 'clearGroundHeight' && !Number.isFinite(action.value)) throw new TypeError('Z write needs a finite value.');
+  const target = copyActionTarget(action.target);
+  return { kind, ...(kind !== 'clearGroundHeight' && {value:action.value}), ...(target !== undefined && {target}) };
 }
 
