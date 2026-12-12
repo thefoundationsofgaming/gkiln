@@ -5,6 +5,8 @@
  * Pure advanceCamera accepts and returns plain values for deterministic tests.
  * Runtime cameras live in a WeakMap, never on the serializable scene tree.
  */
+import { composeWorldTransform } from './transform.js';
+
 export const MIN_PLAY_ZOOM = 0.25;
 export const MAX_PLAY_ZOOM = 4;
 const sessions = new WeakMap();
@@ -146,21 +148,23 @@ export function setCameraConfig(root, patch) {
   return true;
 }
 
-/** Resolve the target with full affine X/Y scale and parent composition.
+/** Resolve the target through the canonical hierarchy and projected screen plane.
  * @param {object} root Scene. @param {string|null} id Stable identity.
  * @returns {object|null} World origin, or null after deletion or stale reference.
  */
 function cameraTargetPoint(root, id) {
-  function visit(node, m) {
-    const { position:p, rotation:r, scale:s } = node.transform;
-    const c=Math.cos(r.z), v=Math.sin(r.z), [a,b,d,e,x,y]=m;
-    const world=[(a*c+d*v)*s.x,(b*c+e*v)*s.x,(d*c-a*v)*s.y,(e*c-b*v)*s.y,
-      a*p.x+d*p.y+x,b*p.x+e*p.y+y];
+  // Canonical composition owns hierarchy, mirrored scale and projection.
+  // Camera centers here are projected points, never authored position records.
+  function visit(node, parent) {
+    const world = composeWorldTransform(parent, node.transform);
     if (id && node.id === id) return {x:world[4],y:world[5]};
-    for (const child of node.children) { const found=visit(child,world); if (found) return found; }
+    for (const child of node.children) {
+      const found = visit(child, world);
+      if (found) return found;
+    }
     return null;
   }
-  return visit(root,[1,0,0,1,0,0]);
+  return visit(root, null);
 }
 
 const cameras = new WeakMap();
