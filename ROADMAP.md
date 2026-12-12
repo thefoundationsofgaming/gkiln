@@ -1435,3 +1435,35 @@ single-leaf versus sequence test setup were repaired explicitly. No test was
 removed or disabled. Append-only prefixes are retained. Final Actions totals,
 ordered immutable SHAs and exact continuation boundaries belong to the build
 report. No shell or local Node was run, and nothing outside this repo changed.
+
+## December 12, 2026: run seventeen continuation gates
+
+Landed: unified no-authored-camera renderer/session path; real pitched tile grid
+and pointer paths; canonical mounted selection/translation planes with child
+depth retained; native servo target depth; signed preset/spawn/inherited batch
+source paths; native height/ground preset actions; exact numeric persistence
+seams for rule UI, queue observations, sleep signatures, drawings/assets, joint
+code/signatures and settings. Added actual-caller and signed-data tests. The
+text UI exact clone helper is dormant and is not a claimed live behavior fix.
+
+Next source surfaces remain pitched editor creation, grid snapping, rotation,
+scale and reparenting, plus joint endpoint/hinge/slider diagnostic projection.
+Whole recursive old-authored tree/preset/spawn conjugation and complete
+persistence semantics remain open despite the 52-file JSON seam scan.
+Do not infer completeness from focused tests or the absence of another literal
+JSON clone. Keep every knot small and verify full immutable source after commit.
+
+Only after a coherent green inventory, wire editor/js/project.js migration
+through the existing chain from 17 and older to 18. Unknown schemas must still
+fail honestly. Add removable authored-color Z=0 ground only for new projects,
+never migrated ones. Prove every position-touching system with exact before/
+after goldens, preserving the frozen baseline and standing workspace before
+traces. No tolerance, signed-zero normalization, disabled assertion, legacy
+runtime flag or new volumetric stacking solver is allowed.
+
+No branch deployment is defined beyond test-only ci.yml. Live proof waits for
+the separately approved merge if this remains true. Do not touch main to open
+that gate. Preserve the third-run page-realm capture recipe and workspace bytes.
+No live storage, canvas visual, physical phone/gamepad, tilted player/link, arc
+or landing acceptance was performed in this run. Migration and merge are not
+claimed. Final raw CI counts and all immutable SHAs are in the build report.
