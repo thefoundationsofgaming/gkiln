@@ -2801,3 +2801,57 @@ curves. Existing tests and the frozen preconversion fixtures are unchanged.
 Candidate curve equivalence is not migrated gameplay equivalence. The complete
 Z core milestone remains open. The earlier preservation rulings and all live
 acceptance requirements still apply without relaxation.
+
+
+## Z core runtime checkpoint, fourth run
+
+December 11, 2026. This checkpoint ships executable additive Z motion, not the
+complete coordinate conversion. The release gate above remains open.
+
+The shared transform composer carries an independent Z translation and Z scale
+chain on its detached Canvas affine result. Non-enumerable z and scaleZ metadata
+leave all six planar entries unchanged. This is not yet the conjugated X/Z
+rotation, collision or rendering basis. Drift and Bounce accept optional finite
+vz; the fixed movement pass integrates it. Project gravity accepts optional
+finite Z and applies it through the parent Z scale, independently of a singular
+planar basis. An unrepresentable collapsed Z chain receives no Z impulse.
+
+Optional physics.groundHeight is ordinary removable per-body world Z data.
+Absence creates no floor. A representable falling crossing clamps to the authored
+height and clears Z velocity. Sensors do not receive floor response. The existing
+planar collider support and contact-island graph are unchanged; no volumetric
+body stacking solver is introduced. Sleep qualification now observes composed Z
+speed and travel. Grounded and landed are disposable contact observations, never
+project flags. Landing is exposed as a one-step falling-contact read only, not a
+new visual rule trigger. A resting contact does not repeatedly report landing.
+
+The direct APIs readZState, setZPosition, setZVelocity and setGroundHeight expose
+the new state without engine knowledge of genres. Positive Z velocity permits a
+jump. applyVelocityAction is shared by direct code and ordered Push, Stop and
+Reverse rules, including optional Z impulses. The codec preserves finite Z
+impulses, gravity and explicit per-body floor data while retaining its current
+schema. Missing optional fields remain absent in old planar records.
+
+CI adds twenty-five executable tests in tests/z-runtime.test.js. They cover Z
+composition, unchanged Canvas entries and operations, optional-field validation,
+fixed-step determinism, parent-scale conversion and degeneracy, sensor behavior,
+floor crossing, a one-step landing read, upward departure, distinct ground
+heights, removal, stable sleep and wake, velocity-rule/code parity, authored-data
+round trips, no invented floor during old-schema normalization, and continued
+rejection of the unpublished next schema. No existing test is edited or removed.
+The six frozen preconversion baseline tests remain unchanged. These tests do not
+claim complete before/after migration gameplay traces.
+
+The one-time codec migration is not connected. Project serialization remains
+schema 17 and schema 18 remains unsupported. The remaining release gate includes
+conjugated runtime and authored geometry, rotation, rules and variable bridges,
+queued transforms and spawn, joints and servos, COM, animation and tiles, camera
+and input, editor manipulation, and the cross-system migration golden traces.
+The new-project authored default ground/floor and color are not installed by
+this checkpoint. No existing project receives a floor by default. Full visual
+and code parity for the new Z reads and setters is not yet delivered.
+
+No pitch or inverse projection is shipped here. No standing-workspace migration
+proof is claimed while migration is unavailable. Browser workspace storage was
+not edited for this checkpoint. The owner preservation rulings remain binding,
+and no legacy flag or compatibility runtime branch is introduced.
