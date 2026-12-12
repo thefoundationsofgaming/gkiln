@@ -886,4 +886,25 @@ function advanceMove(node, dt) {
  * @param {object} world Play tree.
  * @param {string} id Stable owner ID.
  * @param {{label:string,target?:object}} options Exact label and optional selector.
- * @returns {boolean} Whether any l
+ * @returns {boolean} Whether any live target accepted cancellation, even no match.
+ */
+export function cancelQueuedByLabel(world, id, { label, target }) {
+  return moveById(world, id, { kind: 'cancelQueuedByLabel', label, ...(target !== undefined && { target }) });
+}
+
+/**
+ * Request deliberate passage through every admitted one-way face for at most
+ * thirty collision passes, ending earlier at full geometric clearance. Refresh
+ * replaces the one countdown. No transform, Drift or saved project data changes.
+ * Optional queued waits behind position work with the existing FIFO depth cap;
+ * labels allow cancellation before dispatch. Looping requests are invalid.
+ * @param {object} world Disposable play tree.
+ * @param {string} id Stable owner identity.
+ * @param {{target?:object,queued?:boolean,label?:string}} [options] Exact name or tag selector.
+ * @returns {boolean} Whether any live recipient accepted the shared command.
+ */
+export function dropThroughOneWay(world,id,{target,queued,label} = {}) {
+  return moveById(world,id,{kind:'dropThroughOneWay',
+    ...(target !== undefined && {target}), ...(queued !== undefined && {queued}),
+    ...(label !== undefined && {label})});
+}
