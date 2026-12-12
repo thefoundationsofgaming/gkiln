@@ -1,6 +1,8 @@
 /**
  * Tilemap contracts execute in the ordinary zero-dependency Node CI suite.
  * These are engine/editor/codec tests, not a second tile implementation.
+ * Broken assumption: world transform fixtures use canonical XZ and Y rotation.
+ * Cell indices, atlas rectangles and pointer samples remain raster/screen XY.
  * Camera draw assertions record actual renderer calls. Browser shell proof is
  * separate. Sparse allocation/culling is tested up to 256 by 256; physics is
  * exercised with 64 unmerged static cells, not a promise for solid-heavy maxima.
@@ -33,7 +35,7 @@ function fixture(columns=4,rows=3) {
 }
 const step=(root,n=1)=>{for(let i=0;i<n;i++){update(root,1/60);collectTouches(root,1/60);}};
 function falling(columns=8) {
- const {root,map}=fixture(columns,4);root.gravity={x:0,y:90};fillTiles(map,'Walls',0,3,columns-1,3,0);
+ const {root,map}=fixture(columns,4);root.gravity={x:0,y:0,z:-90};fillTiles(map,'Walls',0,3,columns-1,3,0);
  const body=new Node('Body');body.id='body';body.shape={kind:'rect',w:4,h:4,color:'#ffffff'};body.transform.position.x=5;
  body.behaviors={physics:copyBehavior({kind:'physics'}),drift:{kind:'drift',vx:0,vy:0}};root.addChild(body);return {root,map,body};
 }
@@ -49,7 +51,7 @@ test('tilemap is a parentable node kind with no hidden authored collider childre
  assert.equal(EMPTY_TILE,-1);assert.equal(map.tilemap.layers[0].cells.length,12);
 });
 test('tilemap node config and empty sentinel roundtrip through actual project codec',()=>{
- const {root,map}=fixture();setTile(map,'Ground',1,1,3);map.transform.rotation.z=.7;map.transform.scale.x=-2;
+ const {root,map}=fixture();setTile(map,'Ground',1,1,3);map.transform.rotation.y=.7;map.transform.scale.x=-2;
  const data=serializeScene(root),copy=deserializeScene(JSON.stringify(data),n=>new Node(n));
  assert.equal(data.schemaVersion,17);assert.equal(copy.children[0].kind,'tilemap');assert.deepEqual(serializeScene(copy),data);
  assert.equal(copy.children[0].tilemap.layers[0].cells.filter(v=>v===-1).length,11);
@@ -98,7 +100,7 @@ test('camera zoom and translation cull exact edge-only cells without changing si
  assert.equal(JSON.stringify(map.tilemap),before);assert.equal(tilemapColliders(map).length,0);
 });
 test('inverse cell picking follows nested rotation reflection and nonuniform scale',()=>{
- const {root,map}=fixture();root.transform.position.x=70;root.transform.rotation.z=.4;map.transform.rotation.z=.8;map.transform.scale.x=-2;map.transform.scale.y=.5;
+ const {root,map}=fixture();root.transform.position.x=70;root.transform.rotation.y=.4;map.transform.rotation.y=.8;map.transform.scale.x=-2;map.transform.scale.z=.5;
  const m=composeWorldTransform(composeWorldTransform(identity,root.transform),map.transform),x=15,y=25;
  assert.deepEqual(tileCellAt(map,m,m[0]*x+m[2]*y+m[4],m[1]*x+m[3]*y+m[5]),{x:1,y:2});
  assert.equal(tileCellAt(map,[0,0,0,1,0,0],0,0),null);
@@ -111,18 +113,18 @@ test('rotated map culling rejects outside camera quad rather than local range al
 test('solid layer creates exactly one stable cached static rectangle per eligible cell',()=>{
  const {map}=fixture();fillTiles(map,'Ground',0,0,3,2,0);fillTiles(map,'Walls',1,1,2,2,0);
  const bodies=tilemapColliders(map);assert.equal(bodies.length,4);assert.equal(tilemapColliders(map),bodies);
- assert.deepEqual(bodies.map(n=>[n.transform.position.x,n.transform.position.y]),[[15,15],[25,15],[15,25],[25,25]]);
+ assert.deepEqual(bodies.map(n=>[n.transform.position.x,-n.transform.position.z]),[[15,15],[25,15],[15,25],[25,25]]);
  assert.ok(bodies.every(n=>!n.behaviors?.physics));setTile(map,'Walls',1,1,-1);assert.equal(tilemapColliders(map).length,3);
  assert.equal(map.children.length,0);
 });
 test('static map transforms move its colliders under existing infinite-mass semantics',()=>{
- const {map}=fixture();setTile(map,'Walls',0,0,0);map.transform.position.x=20;map.transform.rotation.z=Math.PI/2;map.transform.scale.x=2;
+ const {map}=fixture();setTile(map,'Walls',0,0,0);map.transform.position.x=20;map.transform.rotation.y=Math.PI/2;map.transform.scale.x=2;
  const child=tilemapColliders(map)[0],m=composeWorldTransform(composeWorldTransform(identity,map.transform),child.transform),shape=collisionShape(child,m);
  near(shape.x,15);near(shape.y,10);near(Math.hypot(...shape.u),10);near(Math.hypot(...shape.v),5);
 });
 test('dynamic body rests on solid tiles and removing its support updates collision live',()=>{
- const {root,map,body}=falling();step(root,240);near(body.transform.position.y,28);near(body.behaviors.drift.vy,0);
- setTile(map,'Walls',0,3,-1);assert.equal(tilemapColliders(map).length,7);step(root,60);assert.ok(body.transform.position.y>35);
+ const {root,map,body}=falling();step(root,240);near((-body.transform.position.z),28);near((-body.behaviors.drift.vz),0);
+ setTile(map,'Walls',0,3,-1);assert.equal(tilemapColliders(map).length,7);step(root,60);assert.ok((-body.transform.position.z)>35);
 });
 test('non-solid layers never contribute physics even with a nonempty solid list',()=>{
  const {map}=fixture();const m=copyTilemap(map.tilemap);m.layers[0].solidTiles=[0];m.layers[0].cells.fill(0);setTilemap(map,m);assert.equal(tilemapColliders(map).length,0);
@@ -177,7 +179,7 @@ test('Stop boundary keeps authored tiles transforms rules and collider data exac
  assert.deepEqual(serializeScene(deserializeScene(before,n=>new Node(n))),JSON.parse(before));
 });
 test('two identical authored runs produce identical tile collider and dynamic trajectories',()=>{
- const run=()=>{const {root,map,body}=falling(),out=[];for(let i=0;i<180;i++){if(i===90)setTile(map,'Walls',0,3,-1);step(root);out.push([body.transform.position.y,body.behaviors.drift.vy,tilemapColliders(map).length]);}return out;};
+ const run=()=>{const {root,map,body}=falling(),out=[];for(let i=0;i<180;i++){if(i===90)setTile(map,'Walls',0,3,-1);step(root);out.push([(-body.transform.position.z),(-body.behaviors.drift.vz),tilemapColliders(map).length]);}return out;};
  assert.deepEqual(run(),run());
 });
 test('practical sparse 256 by 256 map fills serializes picks and camera-culls bounded work',()=>{
@@ -186,7 +188,7 @@ test('practical sparse 256 by 256 map fills serializes picks and camera-culls bo
  const copy=deserializeScene(serializeScene(root),n=>new Node(n));assert.equal(getTile(copy.children[0],'Ground',255,255),-1);
 });
 test('practical 64-cell solid floor settles with exact body count',()=>{
- const {root,map,body}=falling(64);step(root,120);near(body.transform.position.y,28);assert.equal(tilemapColliders(map).length,64);
+ const {root,map,body}=falling(64);step(root,120);near((-body.transform.position.z),28);assert.equal(tilemapColliders(map).length,64);
 });
 test('real shell paths mount Tiles and share renderer for play modes without a new pass',()=>{
  const html=readFileSync(new URL('../editor/index.html',import.meta.url),'utf8'),main=readFileSync(new URL('../editor/js/editor-main.js',import.meta.url),'utf8'),player=readFileSync(new URL('../editor/play.html',import.meta.url),'utf8');
