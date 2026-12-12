@@ -3619,3 +3619,153 @@ GitHub API truncation was recovered through authenticated whole raw-file reads.
 No unresolved sign-in, source-access or commit-permission blocker occurred.
 The coordinated conversion remains unfinished within this run, not blocked
 by GitHub. Continue on the isolated branch; merge is a separate owner decision.
+
+
+## 2026-12-12: Z core run fourteen branch checkpoint
+
+Branch not green. Work remains isolated on `z-core-cutover`; main is unchanged
+at `1fae8a6270eb61aef9c0caa482466457e603a7ea`. This is not a release or merge
+acceptance. The measured checkpoint at `aec996e776718a0aa0beeda8723237a1a8f625a7`
+is 2491 tests, 2482 pass, 9 fail, zero cancelled, skipped or todo. It started
+at 378 failures. Run: https://github.com/thefoundationsofgaming/gkiln/actions/runs/48938083686
+A later focused runtime-independence fixture admission is committed separately;
+its result must be measured rather than inferred. Three native spawn tests were
+added; no test was removed or disabled. All ten cutover contracts and both
+re-homed frozen oracle proofs pass at the measured checkpoint.
+
+### Source and acceptance inventory
+
+Camera authored transport is isolated from runtime validators first, preserving
+schema 17 codec admission without adding an engine compatibility flag or branch.
+Fixed and runtime follow targets use the canonical hierarchy composer. Their
+root identity repair is explicit. This is not full camera conversion: authored
+XYZ camera channels, offsets, bounds, shake, pitch and inverse remain open.
+
+Compound collision, one-way support, drop-through, physics, angular impulse,
+rolling, mass, joint, servo and movement harnesses now admit original positional
+fixtures through the canonical door. Contact thresholds, timing, exact values,
+identity and projected expectations remain. Existing planar body support is
+retained; no new volumetric stacking solver is claimed. Screen pixels, collider
+solver rows, raster masks, easing, flags and scalar tuning are positionless or
+projected data and are not blindly remapped. This does not waive their containing
+world-position bridges.
+
+Spawn offsets, captured template placement, endpoints, world/local birth velocity
+and public builder use native XYZ. Omitted Y offset preserves captured depth;
+explicit depth placement respects collapsed-axis solvability and atomic rejection.
+Three independent native depth/height contracts supplement inherited fixtures.
+Recursive position/scale queues, rule births and mounted checkbox fixtures now
+use canonical positional leaves; string/numeric variable semantics are positionless.
+Typed position variables and whole authored transport inventory remain open.
+
+Selection alignment writes projected inverse height back to native Z while
+preserving Y depth. Painting fixtures retain asset-local raster strokes. Servo
+target fields and overlays use native XYZ with projection only at display. Joint
+endpoint/axis controls expose XYZ and preserve depth during attachment changes.
+Mounted scale defaults, separate factors and uniform relinking use XZ and do not
+overwrite independent Y. These are focused converted surfaces, not complete
+editor acceptance. Drag, snap, reparent, placement, paste, rotation, scale and
+remaining move-rule controls still require coordinated conversion. Renderer,
+picking, touch/world-position bridges, persistence, history, saves, exports,
+links and inherited whole-tree conjugation remain open.
+
+### Exact remaining acceptance boundaries
+
+At the measured checkpoint, editor-snapping has six failures: runtime-independence
+fixture admission at line 223 and five isometric create/parented Move cases near
+line 585. The former receives the following focused fixture commit. The latter
+still reaches old XY writes in editor-state addNode and moveNode near lines
+532-556; screen grid math must remain distinct from native model writeback.
+The frozen standing baseline near tests/z-core-baseline.test.js:462 still runs
+old codec data through the changed production runtime and changes Wall color
+too early. Frozen workspace bytes and expected trace were not rewritten.
+Two integration cases near tests/z-core-integration.test.js:52 and :100 retain
+exact affine equality failures: native structural coefficient index 6 is -0
+while the six-value old reference expansion supplies +0. Other shown values
+match. No tolerance, signed-zero normalization or assertion removal was used.
+
+### Migration, deployment and proof remain gated
+
+editor/js/project.js remains unchanged. No schema 18 automatic migration,
+new-project ground or per-system migrated golden package is wired. Unknown
+schema rejection must remain honest. Existing projects must receive no floor.
+Only new projects later receive removable authored-color Z=0 ground as data.
+Green tests alone do not substitute for coherent runtime and whole inventory.
+
+The standing Wall, Slider, Corner workspace was not opened or modified. No
+pretest storage backup, mounted migration trace, jump/arc/landing proof,
+instrumentation, restoration or reload/restart hash verification occurred.
+The supplied third-run capture recipe remains required and was not re-derived.
+The branch workflow directory inspected contains only ci.yml, which runs tests;
+no workflow-provided branch deployment was found there. Live proof waits for
+a valid branch deployment or a separate owner-approved merge, never main as
+a substitute. Canvas appearance and physical phone/gamepad operation are not
+verified.
+
+### Ordered immutable implementation and fixture ledger
+
+1. `8ccf99393a55fd816048faa088e7ca1c5f3e3cc7` Freeze camera admission at the schema 17 codec boundary  Preserve old XY camera validation independently before authored basis transport. Zoom, shake strength and time constants are positionless. Runtime camera validators remain unchanged.
+2. `6e02bbf490d6f7ae7e576dfbd0c354ee0deb0206` Isolate authored camera transport from runtime validation  Route old camera settings and actions through frozen schema 17 admission. No runtime compatibility flag or engine branch.
+3. `7a823859474c1911d13e2287ee0b6281536a5316` Conjugate initial compound collision and sweep acceptance  Broken assumption: initial compound fixtures entered canonical transforms and movement with old XY positions, Z angles and vy. Map fixtures to X,0,-Y and native vz; project reads back to the same hand-derived planar answers. Asset-local parts, projected geometry rows and screen controls remain unchanged. Inherited fixtures after the initial sweep block remain pending. No tests removed or disabled.
+4. `3c06c17fc792d80f666cbee02f6cc3d8b7e46ff0` Conjugate linear physics acceptance at canonical doors  Broken assumption: linear response fixtures passed old XY positions, scaleY, Z angles and vy into flipped runtime doors. Map fixtures to canonical X,0,-Y, scaleZ, Y rotation and vz. Read projected values back for unchanged hand-derived distances, mass splits, bounce and friction. Asset geometry remains local raster data. Angular, traction and servo blocks remain explicitly pending. No tests removed or disabled.
+5. `33bdac44ea9b9373c0ecd2fda59127ae2c82e487` Conjugate rotational compound sweep acceptance  Broken assumption: rotational sweep fixtures continued using old Y height and Z rotation after canonical composition flipped. Use canonical fixtures and Y angles, convert parent scale and servo and joint endpoints. Keep raster-local collision parts, projected sample rows, bounded angular intervals, unchanged contact expectations and determinism checks. No tests removed or disabled.
+6. `b5b895781c56d85c4ea9e8cc27e9c132200296cf` Conjugate angular impulse and inertia acceptance  Broken assumption: angular acceptance still authored old XY positions and velocities and Z rotations at canonical production doors. Use canonical fixture positions, Y rotations, scaleZ, negative-Z gravity and native joint endpoints. Hand-derived torque signs, inertias, projected one-way normals and scalar spin remain unchanged. Local collision parts stay raster-local. No tests removed or disabled.
+7. `930234e99108908c30f74fe7ae7a7b6099b9a2f4` Conjugate planar one-way support acceptance  Broken assumption: one-way fixtures authored old XY world height and vy at canonical doors. Use X,0,-Y fixtures, negative-Z gravity, Y angles and projected readbacks. Preserve existing planar body support, one-way face arithmetic, mass sharing, collision events and local raster parts unchanged. Drop-through dependent fixtures are next. No tests removed or disabled.
+8. `786bc0559b58cc0205df1d09eb17155091c39fa9` Conjugate drop-through support and queue acceptance  Broken assumption: drop-through inherited fixtures wrote old Y positions and vy and requested XY glide leaves at canonical runtime doors. Convert only world positions and motion to canonical Z and dz. Preserve countdown frame counts, clearance, ordinary solid support, queue limits, rule dispatch and projected expected distances. No tests removed or disabled.
+9. `b881a1b4ca6956df04de263a404167f127b71ce7` Conjugate traction and planar rolling acceptance  Broken assumption: traction fixtures placed floors and wheels using old Y height after canonical geometry cutover. Convert fixture positions and motion, Y spin reads and hinge world anchors. Keep no-slip equations, scalar spin, mass and impulse budgets, collision gates and asset-local part data unchanged. Existing planar support is required, not waived. No tests removed or disabled.
+10. `ed596b1fe16414833cc8472da52406946194762d` Conjugate compound gravity sensor and event fixtures  Broken assumption: inherited response and collision-event fixtures still supplied old XY world positions, gravity and movement leaves through canonical doors. Conjugate fixtures and read back projected X and negative Z without altering analytic answers, impact thresholds or event counts. Mounted old authoring controls and codec-only detachment tests retain their actual current field contract pending editor conversion. Local raster parts stay unchanged. No tests removed or disabled.
+11. `747219b7b17a72fac6351b16fe201565372b7e78` Conjugate part membership collision acceptance  Broken assumption: vertical one-way membership tests and shared collision fixtures still used old Y and vy at canonical doors. Use canonical fixture positions and velocities with projected readbacks. Layer names, filters, local part offsets, impact thresholds and team admission are positionless or raster-local and remain unchanged. No tests removed or disabled.
+12. `7124ca4dc0119702f5980515ca32f32525a37ef1` Conjugate mixed-mass and spun compound acceptance  Broken assumption: mixed-mass contacts and spun geometry fixtures still used old XY world state and Z rotation after composition flipped. Use canonical fixtures, Y angles and projected negative-Z reads while preserving scalar mass shares, torque expectations and local part inertia recipes. Existing planar support and event admission remain required. No tests removed or disabled.
+13. `1ad9ab88c2ba748e895aadb7823918cc1d64ccb7` Conjugate rolling resistance and tilted contact acceptance  Broken assumption: rolling resistance fixtures authored floor height, tilted angles, gravity and tangent velocity in old XY after canonical composition changed. Map positional fields to X,0,-Y and Y angles; retain the same hand-computed braking, energy, no-slip and timestep arithmetic in projected reads. Asset-local mass offsets and scalar coefficients remain unchanged. No tests removed or disabled.
+14. `c158c3f7176c5fabea2c54b40698c015777263d0` Conjugate physics servo profile and integration acceptance  Broken assumption: servo fixtures supplied old two-axis targets to canonical XYZ admission, yielding null physics before profile tests ran. The fixture factory now transports projected old target samples once into native XYZ. Conjugate gravity, parent rotation, velocity readbacks and glide coordinates. Preserve target-distance, speed, acceleration, no-overshoot, collision authority, detached capture and replay assertions. No tests removed or disabled.
+15. `eade57b4562aac0437406376eb2e0c6c8b94233e` Conjugate COM servo anchor acceptance  Broken assumption: COM anchor acceptance supplied old XY marks, parent world transforms and drift records to canonical XYZ validators and composition. Conjugate authored fixture records once. Preserve the analytic affine observations, COM radius, origin orbit, caps, sleep, detachment and replay assertions. Collision-part mass samples remain asset-local raster data. No tests removed or disabled.
+16. `8670b411377b45d181ac2ad5142c5008c6d20e65` Conjugate local servo frame acceptance  Broken assumption: local servo fixtures used old XY targets and parent transforms at canonical XYZ runtime doors. Conjugate authored world and local marks, scale axes, rotations and velocities. Keep independent affine projected answers, carry versus correction caps, collision authority, rule retargeting, captured recipes and deterministic continuation unchanged. No tests removed or disabled.
+17. `64f18665e44a2c3ed405778a44c5855bf999c170` Conjugate servo retarget and tuning acceptance  Broken assumption: servo action fixtures and presets supplied old two-coordinate targets to canonical XYZ admission. Use explicit canonical targets and projected state observations, preserve tuning, reference identity, three-state flags, actor scope, queues, sleep and replay. Invalid coordinate coverage now checks each XYZ axis and current diagnostic. Mounted controls remain real handlers, not stubbed. No tests removed or disabled.
+18. `140e06aed9c06be146278e9c485008671ad5b6d1` Conjugate distance and slider joint acceptance  Broken assumption: distance and slider fixtures authored old XY positions, endpoints, axes, gravity and velocity at canonical doors. Transport fixture records and retain projected jointPoints and jointAxis observations and hand-derived equilibrium distances. Screen-space editor addNode points stay screen XY. Scalar travel, masses, springs and motor-free constraints remain unchanged. Hinge and motor fixtures are the next knot. No tests removed or disabled.
+19. `8c6a144b7126f5150b0700037244d1458f73d607` Conjugate hinge motor and stop acceptance  Broken assumption: hinge, rail-motor and limit-rebound fixtures used old XY endpoints, gravity, velocity and Z rotation at flipped production doors. Conjugate authored fixtures, use Y orientation and negative-Z projected observations. Retain analytic torque, travel, stop restitution, motor units, collision authority, scalar energy and projected gizmo assertions. Screen creation points and matrix rows remain projected XY. No tests removed or disabled.
+20. `f3a0bf74fa5fc02644010567aab6dfd1cf981bfc` Preserve zero in canonical joint fixture admission  Broken assumption: reflecting a zero fixture coordinate manufactured negative zero before JSON codec round trips. Preserve zero at fixture admission; retain all exact round-trip assertions and canonical runtime arithmetic.
+21. `cab64a3a4a17d8122a7f34d860247cf4a68056da` Keep zero velocity exact in unused servo fixture  Broken assumption: negating a zero old-chart velocity manufactured signed zero in the native fixture. Use literal zero for absent vertical motion and keep the bit-identical unused-support assertion.
+22. `db7f45720d41a91dcebebb949c5e054e493ac810` Conjugate movement acceptance fixtures to native plane  Broken assumptions: drift, bounce and wander samples entered flipped runtime doors in the old XY chart. Admit them in XZ with reflected vertical motion and retain all travel, boundary, heading and scalar pulse expectations.
+23. `e885ca6d209c10e1b2ab648714930664ee69f539` Keep native joint zero leaves representation stable  Broken assumption: mechanically reflecting literal zero authored endpoints and velocities introduced negative zero, unlike original fixture admission and JSON round trips. Keep literal zero native leaves while preserving all exact codec and absent-joint assertions.
+24. `478b45965de1fdf5a0a084788e7057190c1b0e1e` Use canonical composition for fixed camera target  Conjugate fixed follow target traversal through composeWorldTransform. The returned view remains screen pixels; authored positions, rotation and scale no longer pass through an independent old XY traversal. No runtime compatibility path is added.
+25. `c15e9dd831f07612a0614deed5b12bafc143b652` Use canonical hierarchy at runtime camera follow boundary  Conjugate the follow-target world traversal through the shared composition door after camera transport isolation. Smoothing, bounds, shake and move channels remain projected pending their separate authored XYZ conversion; no claim of full camera inventory completion.
+26. `f2d43ef859af68c49d6e111f9e1b63d9e3dd79cf` Admit camera follow fixtures through canonical transforms  Broken assumption: followed nodes and parent transforms still authored old XY positions, Z rotation and Y scale after canonical composition. Conjugate only node world fixtures; retain projected smoothing, offsets, bounds, shake and pixel expectations without pretending those authored channels are yet converted.
+27. `7ce08e31a8712191ebe9ae8a512aa6f64b3295df` Conjugate input hit fixtures without changing pointer pixels  Broken assumption: touch hit-test scene fixtures entered the canonical composition door in old XY coordinates. Move node positions, ancestor scales and rotations to native XZ. Pointer samples, projected world observation pairs and gamepad axes remain unchanged; native touch XYZ inverse is a separate open source boundary.
+28. `fa2c7b16a035b8842d0d2560768a0c1e882317eb` Seed fixed camera traversal with explicit identity  Repair the canonical traversal root: composeWorldTransform requires an explicit projected parent identity rather than null. Keep the shared canonical door and all downstream hierarchy semantics.
+29. `f4179a7237278c12c258a5ad9263253716e93ebb` Seed runtime follow traversal with explicit identity  Repair canonical target traversal root admission to the shared composition API with its explicit identity matrix. No old-chart fallback or validator coupling is restored.
+30. `a0414c87e1f8c4c3a9aec4146ec76f2af9d92910` Conjugate projected selection alignment writeback  World AABB alignment is a projected geometry operation. Reflect only its inverse-parent vertical coordinate into native Z, preserving independent depth Y and parent-before-child transaction ordering. No screen, raster or scalar alignment thresholds change.
+31. `afe5b8919c6b23080f7048ead9d42fa01131ddf1` Complete native wander heading observation  Repair an incomplete fixture rename: the final wander heading inequality still referenced the removed old Y local. Observe native Z and retain the same independent nonconstant-heading inequality.
+32. `e79e63cb9a90c84ed5fb931848cdcf7a8b7dde3b` Conjugate painting scene fixtures while retaining raster strokes  Broken assumption: scene-space brush fixtures used old XY transforms through the canonical drawing matrix. Conjugate only node world position, angle and scale. Asset-local stroke samples, panel pixels, pointer pixels, inverse assertions and history boundaries stay unchanged.
+33. `b95acec0f6eb47ce5c0da10cc8ab169dd0092ee4` Conjugate fixed camera project fixtures to native plane  Broken assumption: the project camera acceptance fixture authored vertical Y and Z rotation through the converted camera world door. Use height Z and Y rotation while preserving exact negative-position, viewport and parented pixel expectations.
+34. `c9ae748a719c0029937ed29331813fd39fbd1f6c` Conjugate recursive queue position fixtures at native admission  Broken assumption: shared queue segments omitted native dz while supplying old dy. Use native XZ move records and Y rotation fixture observations. Preserve FIFO, cap, loop, label, preset identity, recipient order and exact timing assertions; scalar queue administration remains positionless.
+35. `788f2e732d1966c6759ddb04b9d0d7b0858e9990` Conjugate recursive scale channel acceptance fixtures  Broken assumption: scale channel samples still supplied old planar Y scale to canonical admission. Use Z scale without reflecting positive size. Preserve channel-sharing, cap rejection and inspection assertions; queue administration and scalar durations remain positionless.
+36. `a9c67041e14df9279c0ecb8cf97fa7978de33c2a` Conjugate spawn offsets landing and birth velocity to native XYZ  Spawn builder and runtime use native XYZ offsets and velocity. Compose points and vectors through canonical affine geometry, solve parent plane and depth before birth, reject collapsed parents atomically, and retain deterministic whole-subtree and joint-cap admission. No schema switch or old-chart runtime branch.
+37. `bd14dc2a597ce3cedcc715da5e8aab608d7ba93e` Preserve captured depth when spawn depth offset is absent  Keep the transported independent-depth contract: omitted native Y offset leaves captured template depth intact. Explicit native Y requests depth placement. A collapsed depth axis can represent zero displacement but rejects nonzero depth; planar landing remains independently solvable.
+38. `f6f406ba58ba4204a358a805cdf1532dbf336d5b` Conjugate spawn placement and velocity acceptance fixtures  Broken assumptions: birth offsets, initial velocity, ancestor world transforms and projected drift observations still used the old XY chart. Conjugate native fixtures while keeping independent leaf-to-root point arithmetic and all hand-derived projected answers. Captured old depth becomes independent native Y and stays preserved; raster and identity assertions remain.
+39. `603fa700b9fa6619ca33658b8f46dfa34ad085e3` Conjugate rule birth and parent acceptance fixtures  Broken assumptions: spawn offsets, parent fixtures, move queues and copied rotation still entered canonical doors in old XY. Admit native XZ fixtures and reflected velocity while retaining independent projected landing, timing, ordering, singular-parent and identity expectations. Editor click API samples remain unchanged and are separated from exact runtime fixture admission.
+40. `86e5b6c0ba40fd92e481c8e46cb1f4f08a9229a2` Conjugate captured birth recipe endpoints and queue fixtures  Broken assumptions: inherited recipe endpoints, slider axes and birth queue samples used old Y leaves. Use native XZ endpoints and dz admission, preserve literal zero and retain namespace, remapping, cap, subtree, warnings and exact codec assertions. Identity and cap logic is positionless.
+41. `677803bdf2809077bd903ec94279d1b105ecfacc` Add independent native spawn depth and height contracts  Add native XYZ offset and velocity proof, plus collapsed-depth admission and atomic rejection proof. Expected values are hand-derived native coordinates. These extend coverage rather than replacing inherited projected birth or identity tests.
+42. `374b715e4b4276d9a405220f0bb8557384cfa8ad` Admit compound birth velocity as explicit native XYZ  Broken assumption: the inherited compound spawn case passed a two-axis velocity to the new native XYZ birth contract. Add absent depth and height as literal zero; retain collision stop, detached parts, queue-cap and destroy assertions.
+43. `e7ffad201d609908b72c548ac635f20cd31e29a2` Conjugate mounted queue checkbox samples to native position leaves  Broken assumption: checkbox parity fixtures authored moveBy dy and moveTo y through native validators, so no rule existed to render. Use native dz and z while retaining actual mounted checkbox events, codec equality, unchecking and error assertions. String and numeric variable semantics remain positionless.
+44. `a0fa3ef4c691edfd633b6d62f3d188945737395d` Keep integration old-chart oracle independent of canonical production  Broken assumption: inherited integration proofs called the now-canonical production composer as their old-chart reference. Freeze the existing old expression order locally, retaining every fixture, 120-step and 240-step sequence, signed-zero comparison and affine equality. Production canonical composer remains the actual side.
+45. `660a21d6d7b32430cc5ad07e39bde2f015e81eae` Admit frozen spawn fixtures once at canonical runtime boundary  Broken assumption: frozen old-chart spawn inputs were passed directly through flipped production doors. Keep fixture declarations, frozen arithmetic and schema17 proof unchanged; transport actual runtime tree once after expected values are calculated, and compare projected canonical outputs with exact Object.is checks.
+46. `e36c8c02f94fa6cfe01f638b4fb7f3b724573234` Conjugate inverse harness admission without changing frozen arithmetic  Broken assumption: inverse proofs passed old-chart transforms and scale fixtures through canonical production composition. Transport only actual inputs at that door; keep 180-level fixture data, frozen composition, collapsed-subspace predicates, exact arithmetic and input immutability assertions unchanged.
+47. `146dcc78918534cbc8b9ce371b98dc3ff423813b` Rehome additive geometry and collapse fixtures in canonical chart  Broken assumptions: old independent-Z geometry was passed through native composition, and an inherited collapse test still called Z independent depth after Z became planar height. Transport original geometry samples once; conjugate the independent-depth scenario to native Y while preserving exact canvas outputs, zero-scale and partial-subspace invariants.
+48. `22067a612a6099a39ec297e9c93d5883859f8436` Admit frozen gravity and servo traces through authored transport  Broken assumption: frozen old-chart force fixtures stepped directly in canonical production. Preserve all fixture declarations, frozen compose/kick/steer arithmetic and every timestep. Admit only actual live records once, then compare native state against independently mapped frozen expected values with exact deep equality. Existing native floor and overflow cases remain unchanged.
+49. `1fc8c746e966dbe41693eba226d7fed7942b7186` Expose native XYZ servo targets through mounted authoring  Servo attachment and rule authoring share finite XYZ targets. Add missing native Z fields, keep independent depth Y editable, and make default examples valid native records. Sibling edits continue reading latest nested data atomically. No new dock or alternate runtime chart.
+50. `918d09357f15bfdf3c572a8bc5d2092e8bb233ff` Project native servo target height at display boundary  Servo target overlays consume native XYZ. Project world Z to screen Y; local targets use the canonical parent projected matrix with negative local Z. Independent depth does not become raster height, and the overlay never mutates authored targets.
+51. `c401a0120a315b05bc153d8de7c4fa6a020d5698` Conjugate mounted servo and target overlay acceptance fixtures  Broken assumptions: mounted servo fixtures supplied old two-axis targets and old world crosshair transforms. Exercise native XYZ fields and code builders, preserving sibling-edit/invalid-input semantics, exact firing parity and independent projected marker coordinates. Raster COM and screen camera samples remain unchanged.
+52. `cc51abe5f9c36ecab65360c879ff46d31dcb252c` Author native XYZ joint endpoints and slider axes  Joint controls expose XYZ, preserve all coordinates when changing endpoint attachment, and create world anchors from full canonical origins including inherited depth. Default distance offset is native positive height. Gizmo points and axes remain projected drawing geometry, not authored coordinates.
+53. `f08c873d84d5951d49047ff0a27ed17ee48e841e` Conjugate mounted joint origins and exercise independent depth  Broken assumptions: panel fixtures used old XY model positions and omitted native height. Admit X,0,-Y at the model door. Hinge endpoint edits now prove independent Y depth and Z height while exact code parity, angular limits, motor units and projected arrows remain. No assertions removed.
+54. `6f712bba28ce70983e404db4ddf8e9ee39962cf7` Admit transformed crowd alignment fixtures in the canonical chart  Broken assumption: crowd fixture passed old Y positions, Z rotations and Y scales through canonical composition. Preserve original screen geometry with X,0,-Y, Y rotation and Z scale at fixture admission. Alignment/distribution outcomes, fixed extreme centers, independent world measurements and selection semantics remain unchanged.
+55. `d2aec8c2af254ab0d05bc389adfaf02fb6db32cc` Conjugate oriented negative-touch acceptance geometry  Broken assumption: the negative-touch oriented fixture rotated about old Z and moved old Y after the collision world door became canonical. Preserve the original oriented separation, overlap and inclusive circle-contact samples with Y rotation and negative-Z screen vertical. Conditions and contact thresholds are unchanged.
+56. `6491f2d32f83dd1b7bce24ea4d68ec3f4829c25e` Author canonical XZ scale actions through mounted controls  Scale action defaults, separate factors, uniform relinking and fields now use native XZ, preserving independent depth. This fixes a production validation mismatch, not a screen or raster conversion. Move fields remain an explicit open knot.
+57. `aec996e776718a0aa0beeda8723237a1a8f625a7` Conjugate mounted scale factor acceptance to native height  Broken assumption: mounted scale fixtures authored old Y factors through native XZ validators. Preserve uniform factors, separate axis controls, invalid factor rejection, easing, relinking and codec equality. Expect native Z scaling while depth Y stays one.
+58. `1e48d1b0591e6093b05ce6b48764d930e4bdbf4e` Admit runtime quantization independence fixture in native coordinates  Broken assumption: the runtime independence fixture authored old moveBy dy through native validators, leaving no action. Admit its original screen positions at X,0,-Y and use dz. Compare the same projected 123,93 endpoint, exact render commands, whole runtime worlds and pause/resume behavior. No quantizer or tolerance is added to runtime.
+
+Every accepted changed file matched its full intended text at an immutable commit.
+Browser editor guard failures were recovered by direct full-text filling and
+immutable readback. No unresolved source, sign-in or commit permission blocker
+is claimed. Work remains unfinished within run capacity, not prevented by GitHub.
+Continue the smaller remaining editor and exact-trace knots, then the full
+inventory and migration gates. Merge remains a separate owner decision.
