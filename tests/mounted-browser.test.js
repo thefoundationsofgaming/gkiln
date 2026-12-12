@@ -890,3 +890,61 @@ test('Chromium native tile effect tools '+JSON.stringify({pitch,collapsed,tool})
   });
 });
 
+
+/** Tile metadata and capture retirement use the real mounted panel handlers.
+ * The last admitted rectangle is committed before changing a layer or grid.
+ * Cancellation has no new inverse and may not invent a cell from event zeroes.
+ */
+for(const pitch of [0,.4,-.6]) for(const mode of ['resize','rename','remove','lost','invalid','cancel','abort'])
+test('Chromium native tile metadata retirement '+JSON.stringify({pitch,mode}),{timeout:120000},async()=>{
+  await withBrowser(async session=>{
+    const prepared=await session.browser.evaluate('('+async function(pitch){
+      const {createEditorState}=await import('/editor/js/editor-state.js');
+      const {mountTiles}=await import('/editor/js/tiles-panel.js');
+      const {composeWorldTransform,projectWorldTransform}=await import('/src/transform.js');
+      const {serializeScene}=await import('/editor/js/project.js');
+      const {stringifyProjectData}=await import('/src/project-json.js');
+      const frame=document.createElement('iframe');frame.style.cssText='position:fixed;left:0;top:0;width:1000px;height:780px;border:0;z-index:99999';
+      const loaded=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
+      frame.srcdoc='<!doctype html><body style="margin:0"><canvas id="viewport" width="806" height="606" style="display:block;width:806px;height:606px"></canvas><button id="tab-tiles">Tiles</button><div id="dock-tiles"></div>';
+      document.body.append(frame);await loaded;const doc=frame.contentDocument,state=createEditorState(),view={x:0,y:0,zoom:1,pitch};
+      state.root.transform.position={x:400,y:19,z:-110};state.root.transform.rotation.y=.2;state.root.transform.scale={x:1.3,y:1,z:.8};
+      const collapsed=false,tool='rectangle';
+      const node=state.addNode('tilemap'),other=state.addNode('tilemap',{x:90,y:50});
+      node.transform.position.y=-0;node.transform.rotation.y=-.4;node.transform.scale={x:collapsed?0:-.8,y:1,z:1.1};
+      for(const n of [node,other])state.setTilemap(n,{...n.tilemap,columns:6,rows:4,layers:[{name:'Ground',solid:false,solidTiles:[],cells:Array(24).fill(-1)},{name:'Other',solid:false,solidTiles:[],cells:Array(24).fill(-1)}]});
+      state.selectNode(node);const hooks={begin:0,end:0},errors=[],events=[],controller=new AbortController();
+      doc.addEventListener('pointerup',e=>events.push({x:e.clientX,y:e.clientY}),true);
+      const api=mountTiles(doc,state,{active:()=>true,refresh:()=>{},report:message=>errors.push(message),signal:controller.signal,view,beginGesture:()=>hooks.begin++,endGesture:()=>hooks.end++});
+      [...doc.querySelectorAll('button')].find(b=>b.textContent===tool).click();
+      const parent=composeWorldTransform([1,0,0,1,0,0],state.root.transform),m=projectWorldTransform(composeWorldTransform(parent,node.transform),pitch);
+      const outer=frame.getBoundingClientRect(),box=doc.querySelector('canvas').getBoundingClientRect();
+      const screen=(x,y)=>({x:outer.left+box.left+m[0]*x+m[2]*y+m[4],y:outer.top+box.top+m[1]*x+m[3]*y+m[5]});
+      const before=stringifyProjectData(serializeScene(state.root));
+      globalThis.nativeTiles={doc,view,canvas:doc.querySelector('canvas'),state,node,other,api,controller,hooks,errors,events,before,stringifyProjectData,serializeScene};
+      return {start:screen(16,16),end:screen(144,80)};
+    }.toString()+')('+pitch+')');
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',...prepared.start});
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mousePressed',...prepared.start,button:'left',buttons:1,clickCount:1});
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',...prepared.end,button:'left',buttons:1});
+    await session.browser.evaluate('('+function(mode){
+      const f=nativeTiles;
+      const field=(label,value)=>{const e=f.doc.querySelector('[aria-label="'+label+'"]');e.value=value;e.dispatchEvent(new Event('change'));};
+      if(mode==='resize')field('Map columns','8');
+      if(mode==='rename')field('Layer name','Renamed');
+      if(mode==='remove')[...f.doc.querySelectorAll('button')].find(b=>b.textContent==='Remove tile layer').click();
+      if(mode==='invalid')f.view.zoom=0;
+      if(mode==='abort')f.controller.abort();
+      if(['lost','cancel','invalid'].includes(mode))f.canvas.dispatchEvent(new PointerEvent(mode==='lost'?'lostpointercapture':'pointercancel',{pointerId:1,clientX:0,clientY:0,bubbles:true}));
+    }.toString()+')('+JSON.stringify(mode)+')');
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mouseReleased',...prepared.start,button:'left',buttons:0,clickCount:1});
+    const result=await session.browser.evaluate('(()=>{const f=nativeTiles;return {map:f.node.tilemap,hooks:f.hooks,errors:f.errors};})()');
+    assert.deepEqual(result.hooks,{begin:1,end:1});assert.deepEqual(result.errors,[]);
+    const columns=mode==='resize'?8:6,expected=Array(columns*4).fill(-1);
+    if(mode!=='remove')for(let y=0;y<=2;y++)for(let x=0;x<=4;x++)expected[y*columns+x]=0;
+    assert.equal(result.map.columns,columns);
+    assert.equal(result.map.layers[0].name,mode==='rename'?'Renamed':mode==='remove'?'Other':'Ground');
+    assert.deepEqual(result.map.layers[0].cells,expected);
+    await session.browser.evaluate('nativeTiles.controller.abort()');
+  });
+});
