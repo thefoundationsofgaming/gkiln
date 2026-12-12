@@ -234,7 +234,7 @@ test('Chromium mounted mixed-parent Move '+JSON.stringify({pitch,collapsed}),{ti
       a.transform.position.y=-0;b.transform.position.y=17;parent.transform.scale.x=collapsed?0:1;
       const trace=[];const move=state.moveNode.bind(state);
       state.moveNode=(node,point,placement)=>{const result=move(node,point,placement);trace.push({id:node.id,point:{...point},result,position:{...node.transform.position}});return result;};
-      const events=[];for(const type of ['pointerdown','pointermove','pointerup','lostpointercapture'])doc.addEventListener(type,event=>events.push({type,x:event.clientX,y:event.clientY,id:event.pointerId,target:event.target.id,point:{x:(event.clientX-doc.querySelector('#viewport').getBoundingClientRect().left)*806/doc.querySelector('#viewport').getBoundingClientRect().width,y:(event.clientY-doc.querySelector('#viewport').getBoundingClientRect().top)*606/doc.querySelector('#viewport').getBoundingClientRect().height}}),true);
+      const events=[];for(const type of ['pointerdown','pointermove','pointerup','gotpointercapture','lostpointercapture'])doc.addEventListener(type,event=>events.push({type,x:event.clientX,y:event.clientY,id:event.pointerId,buttons:event.buttons,target:event.target.id,point:{x:(event.clientX-doc.querySelector('#viewport').getBoundingClientRect().left)*806/doc.querySelector('#viewport').getBoundingClientRect().width,y:(event.clientY-doc.querySelector('#viewport').getBoundingClientRect().top)*606/doc.querySelector('#viewport').getBoundingClientRect().height}}),true);
       state.selectNodes([a,b]);const api=createEditorUI(doc,state,{view,error:message=>errors.push(message)});
       const rootWorld=composeWorldTransform([1,0,0,1,0,0],state.root.transform);
       const parentWorld=composeWorldTransform(rootWorld,parent.transform);
@@ -262,7 +262,7 @@ test('Chromium mounted mixed-parent Move '+JSON.stringify({pitch,collapsed}),{ti
     await session.browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:prepared.x,y:prepared.y});
     await session.browser.send('Input.dispatchMouseEvent',{type:'mousePressed',x:prepared.x,y:prepared.y,button:'left',buttons:1,clickCount:1});
     assert.equal(await session.browser.evaluate('mountedPlane.api.snapEvidence.active'),true,'Trusted pointerdown reached the new mounted canvas');
-    await session.browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:prepared.x+13,y:prepared.y+7,buttons:1});
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',x:prepared.x+13,y:prepared.y+7,button:'left',buttons:1});
     await session.browser.evaluate('new Promise(requestAnimationFrame)');
     await session.browser.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:prepared.x+13,y:prepared.y+7,button:'left',buttons:0,clickCount:1});
     const result=await session.browser.evaluate(String.raw`(()=>{
