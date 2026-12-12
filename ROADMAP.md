@@ -1141,3 +1141,39 @@ The standing workspace was not opened or modified. No live state proof,
 instrumentation, storage backup/restore, reload/restart equality, visual canvas
 verification, physical phone or gamepad exercise is claimed. The retained
 third-run mounted page-realm capture recipe remains the after-gate proof route.
+
+
+## 2026-12-11: Eleventh-run opening map removal, central cutovers incomplete
+
+Shipped first, before new tests: movement.js calls integrateZUpVelocity with
+parent-local XYZ position and velocity directly, without the current-chart
+map-in/map-out. Commit 9be1d032ad0e4e959249c3529ed2238d981ca7a2 received
+exact immutable readback and Actions run 48922516535 passed all 2473 tests.
+All existing tests remain unchanged, including all 2396 originals. No tests
+were added or removed. No shell or local Node runner was used.
+
+This is not the requested native movement end-to-end cutover. Gravity, servos,
+Bounce walls, pursuit, spin, glides and floor geometry retain old-chart
+assumptions. The production adapter at transform.js lines 120-123 remains
+unchanged. Full typed authored admission and adapter stages 5 and 6 did not
+land. The implementation is incomplete; no website permission blocker is claimed.
+No side helper or replacement test package is presented as either cutover.
+
+Every positional surface remains open as listed in the eleventh-run DESIGN
+entry: collision/one-way support, joints/axes, servos/COM/torque, movement
+behaviors, sleep/islands, animation/tweens, tiles, rendering/picking, camera,
+touch/world-position bridges, editor manipulation, recursive rules/spawn/presets,
+typed position variables and persistence/history/saves/links. No whole surface
+was closed or declared positionless. Screen and raster pixels remain distinct.
+
+Runtime coherence is unproved. Automatic project migration, new-project Z=0
+ground, migration goldens and mounted migrated proof remain gated and unshipped.
+Existing projects must receive no new floor. Only new projects receive ordinary
+removable authored ground. Existing planar body-on-body support must survive;
+only a new volumetric stacking solver is excluded. No runtime compatibility flag,
+schema branch, dependency or genre knowledge was introduced.
+
+The third-run capture recipe was read, not re-derived. The standing workspace
+was not opened or changed. No migrated live state trace, key jump, one-shot
+landing, storage restoration or restart hash verification is claimed. Canvas
+appearance was not verified; no physical phone or gamepad was exercised.
