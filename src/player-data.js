@@ -1,4 +1,4 @@
-import { stringifyProjectJSON } from './project-json.js';
+import { stringifyProjectData } from './project-json.js';
 import { listVariables, getVariable, setVariable, variableType, validVariableName, restoreCapturedVariables } from './variables.js';
 
 /**
@@ -92,7 +92,7 @@ export function saveToSlot(root, slot) {
     const session=ready(root), name=encodeURIComponent(slotName(root,slot));
     const values=listVariables(root).map(entry=>({name:entry.name,type:entry.type??'number',value:getVariable(root,entry.name)}));
     // Numeric variables may carry exact native position channels, including -0.
-    const raw=stringifyProjectJSON({variables:values});
+    const raw=stringifyProjectData({variables:values});
     session.storage.setItem(playerDataPrefix(root)+name,raw);
     session.slots.set(name,raw);
     return true;
