@@ -8,7 +8,7 @@ import { importAsset, replaceAsset, listAssetVersions } from '../src/assets.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createEditorState } from '../editor/js/editor-state.js';
-import { createEditorUI } from '../editor/js/editor-ui.js';
+import { createEditorUI, drawIsometricGrid } from '../editor/js/editor-ui.js';
 import { Node } from '../src/node.js';
 import { serializeScene, deserializeScene, validateProject, saveWorkspace, loadWorkspace } from '../editor/js/project.js';
 import { readEditorSettings, setEditorSettings, snapPosition, snapRotation, createHistory, transformGroup, worldEntries, nodeBounds, snapBounds, snapNodePlacement, worldToLattice, latticeToWorld, snapGridPoint, parentDelta } from '../editor/js/workspace-tools.js';
@@ -782,3 +782,15 @@ for(const pitch of [0,.4,-.6]) for(const gridType of ['square','isometric'])
   assert.deepEqual(moving.transform.position,{x:expected.position.x,y:8,z:-expected.position.y});
   assert.deepEqual(s.snapGuides,expected.guides);assert.deepEqual(errors,[]);
  });
+
+/** The visible diamond grid is the projection of the canonical world lattice. */
+for(const pitch of [0,.4,-.6]) test('pitched authoring lattice retains exact world intersections '+pitch,()=>{
+ const canvas={width:100,height:100},view={x:0,y:0,zoom:1,pitch},size=10,tilt=pitch===0?1:Math.cos(pitch),actual=[];
+ const ctx=new Proxy({moveTo:(...p)=>actual.push(p),lineTo:(...p)=>actual.push(p)},{get:(o,k)=>o[k]??(()=>{})});
+ drawIsometricGrid(ctx,canvas,view,size);
+ const maxY=100/tilt,lowU=0,highU=Math.ceil(5+maxY/size),lowV=-5,highV=Math.ceil(maxY/size),expected=[];
+ const point=(u,v)=>{const p=latticeToWorld({u,v},size);return [p.x,pitch===0?p.y:p.y*tilt];};
+ for(let u=lowU;u<=highU;u++)expected.push(point(u,lowV),point(u,highV));
+ for(let v=lowV;v<=highV;v++)expected.push(point(lowU,v),point(highU,v));
+ assert.deepEqual(actual,expected);
+});
