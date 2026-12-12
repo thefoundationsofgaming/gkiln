@@ -52,7 +52,9 @@ export function toZUpBehavior(value) {
   const accepted = copyBehavior(value);
   if (!accepted) throw new TypeError('Invalid old behavior.');
   if (accepted.kind === 'drift' || accepted.kind === 'bounce') {
-    const v=toZUpVector({x:accepted.vx,y:accepted.vy});
+    // Independent authored depth is a real velocity, not an omitted axis.
+    // Preserve it on canonical Y while planar old Y becomes negative Z.
+    const v=toZUpVector({x:accepted.vx,y:accepted.vy,z:accepted.vz ?? 0});
     return {kind:accepted.kind,vx:v.x,vy:v.y,vz:v.z};
   }
   if (accepted.kind === 'physics' && accepted.positionServo !== undefined) {
