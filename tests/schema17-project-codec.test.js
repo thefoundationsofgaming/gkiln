@@ -162,3 +162,57 @@ test('frozen old input edges and signed preset captures remain accepted without 
   assert.ok(Object.is(out.sequencePresets[0].actions[0].dx,-0));
   assert.deepEqual(out.world.children[0].rules[0].then,{kind:'runPreset',presetId:'p'});
 });
+
+import { update, readZState } from '../src/systems/movement.js';
+import { runRules } from '../src/systems/rules.js';
+import { createVariable, getVariable } from '../src/variables.js';
+
+/** Mount admitted native data without inventing a schema or using old admission. */
+function mountCandidate(data) {
+  const live=new Node(data.name);live.id=data.id;
+  for(const key of ['position','rotation','scale']) if(data[key]) Object.assign(live.transform[key],data[key]);
+  live.behaviors=Object.fromEntries((data.behaviors??[]).map(b=>[b.kind,structuredClone(b)]));
+  live.rules=structuredClone(data.rules??[]);
+  for(const child of data.children) live.addChild(mountCandidate(child));
+  return live;
+}
+
+test('whole candidate transports height state through unused sequences and recursive captures',()=>{
+  const p=project(),birth=node('birth'),inner=node('inner');
+  inner.behaviors=[{kind:'physics',groundHeight:-0}];
+  inner.rules=[{id:'edge',when:{kind:'landed'},then:{kind:'setZVelocity',value:-0}}];
+  birth.rules=[rule({kind:'spawn',template:inner})];
+  p.sequencePresets=[{id:'unused',name:'Unused',actions:[{kind:'spawn',template:birth},
+    {kind:'copyZStateToVariable',nodeId:'old',field:'groundHeight',variable:'height'},
+    {kind:'setGroundHeight',value:-0},{kind:'clearGroundHeight'}]}];
+  const q=prepareZUpAuthoredProject(freeze(p)).payload;
+  const actions=q.sequencePresets[0].actions;
+  const captured=actions[0].template.rules[0].then.template;
+  assert.equal(captured.behaviors[0].groundAxis,'y');
+  assert.ok(Object.is(captured.behaviors[0].groundHeight,-0));
+  assert.deepEqual(captured.rules[0].when,{kind:'landed'});
+  assert.deepEqual(captured.rules[0].then,{kind:'setZVelocity',value:-0,axis:'y'});
+  assert.deepEqual(actions[1],{...p.sequencePresets[0].actions[1],axis:'y'});
+  assert.ok(Object.is(actions[2].value,-0));assert.equal(actions[2].axis,'y');
+  assert.deepEqual(actions[3],{kind:'clearGroundHeight',axis:'y'});
+  assert.equal(Object.hasOwn(q,'schemaVersion'),false);
+  assert.equal(q.world.behaviors.some(b=>b.groundHeight!==undefined),false);
+});
+
+test('admitted old falling depth produces exact native support and real landed rule traces',()=>{
+  const p=project();p.world=node('root');p.world.behaviors=[];
+  const body=node('body');body.position={x:10,y:20,z:1};
+  body.behaviors=[{kind:'physics',groundHeight:0},{kind:'drift',vx:0,vy:0,vz:-3}];
+  body.rules=[{id:'land',when:{kind:'landed'},then:{kind:'changeVariable',variable:'landings',value:1}}];
+  p.world.children=[body];p.gravity={x:0,y:0,z:-2};
+  const q=prepareZUpAuthoredProject(freeze(p)).payload,world=mountCandidate(q.world);
+  world.gravity=q.gravity;createVariable(world,'landings',0);
+  const live=world.children[0],trace=[];
+  for(let frame=0;frame<4;frame++) {
+    update(world,.25);runRules(world,[],false,undefined,.25);
+    const state=readZState(live,'y');
+    trace.push([state.z,state.velocity,state.grounded,state.landed,getVariable(world,'landings')]);
+    assert.equal(live.transform.position.x,10);assert.equal(live.transform.position.z,-20);
+  }
+  assert.deepEqual(trace,[[.125,-3.5,false,false,0],[0,0,true,true,1],[0,0,true,false,1],[0,0,true,false,1]]);
+});
