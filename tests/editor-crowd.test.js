@@ -7,7 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createEditorState } from '../editor/js/editor-state.js';
 import { createEditorUI } from '../editor/js/editor-ui.js';
-import { mountJointsPanel } from '../editor/js/joints-panel.js';
+import { mountJointsPanel, jointOverlayPoint } from '../editor/js/joints-panel.js';
 import { Node } from '../src/node.js';
 import { composeWorldTransform } from '../src/transform.js';
 import { nodeBounds, createHistory } from '../editor/js/workspace-tools.js';
@@ -666,3 +666,41 @@ test('inspector batches retain sign-only nested camera edits without copying sib
  assert.ok(Object.is(a.rules[0].then.z,-0));assert.ok(Object.is(b.rules[0].then.z,-0));assert.equal(b.rules[0].then.x,13);
  assert.equal(a.rules[0].id,'a-rule');assert.equal(b.rules[0].id,'b-rule');
 });
+
+/** Joint diagnostics follow native depth without changing planar constraint data. */
+import { jointPoints, jointAxis, hingeAngles } from '../src/joints.js';
+for(const pitch of [0,.4,-.6]) for(const kind of ['RIGID','HINGE','SLIDER'])
+ test('mounted joint overlay projects endpoints and limits '+[pitch,kind],()=>{
+  class JointElement extends Element {set innerHTML(v){assert.equal(v,'');this.replaceChildren();}}
+  const doc=new JointElement(),host=new JointElement();doc.createElement=t=>new JointElement(t);
+  const state=createEditorState(),parent=state.addNode('rect'),node=state.addNode('rect',{},parent),errors=[];
+  Object.assign(parent.transform.position,{x:13,y:17,z:-19});parent.transform.scale.y=-2;
+  parent.transform.rotation.y=.3;Object.assign(node.transform.position,{x:7,y:11,z:-5});
+  const definition={kind,a:{nodeId:node.id,x:3,y:4,z:-9},b:{x:81,y:23,z:-47},
+   ...(kind==='RIGID'?{distance:30}:kind==='SLIDER'?{mode:'RIGID',axis:{x:1,y:0,z:-1},minTravel:-20,maxTravel:40,motorEnabled:true,motorSpeed:10}:
+    {minAngle:-.2,maxAngle:.5,motorEnabled:true,motorSpeed:1})};
+  state.addJoint(definition);
+  const view={x:5,y:7,zoom:2,pitch},j=state.root.joints[0],points=jointPoints(state.root,j);
+  const before=structuredClone(serializeScene(state.root)),calls=[];
+  const api=mountJointsPanel(doc,host,state,{active:()=>true,changed(){},report:e=>errors.push(e),view});
+  const ctx=new Proxy({},{get:(_,key)=>(...a)=>calls.push([key,...a])});api.draw(ctx);
+  const world=composeWorldTransform(composeWorldTransform(composeWorldTransform([1,0,0,1,0,0],state.root.transform),parent.transform),node.transform);
+  const depth=world.affine[7]+world.affine[5]*4;
+  const expected=(p,y)=>({x:5+p.x*2,y:7+(pitch===0?p.y:Math.sin(pitch)*y+Math.cos(pitch)*p.y)*2});
+  const a=expected(points.a,depth),b=expected(points.b,23);
+  assert.deepEqual(jointOverlayPoint(state.root,j.a,points.a,view),a);
+  assert.deepEqual(calls.filter(c=>c[0]==='arc'&&c[3]===4),[['arc',a.x,a.y,4,0,Math.PI*2],['arc',b.x,b.y,4,0,Math.PI*2]]);
+  if(kind==='HINGE'){
+   const angles=hingeAngles(state.root,j),start=angles.base+j.minAngle,end=angles.base+j.maxAngle;
+   assert.ok(calls.some(c=>c[0]===(pitch===0?'arc':'ellipse')&&c[1]===a.x&&c[2]===a.y&&c[3]===38));
+   if(pitch!==0)assert.deepEqual(calls.find(c=>c[0]==='ellipse'),['ellipse',a.x,a.y,38,38*Math.abs(Math.cos(pitch)),0,start,end,false]);
+  }
+  if(kind==='SLIDER'){
+   const axis=jointAxis(state.root,j);
+   for(const t of [-20,40]){
+    const p=expected({x:points.a.x+axis.x*t,y:points.a.y+axis.y*t},depth);
+    assert.ok(calls.some(c=>(c[0]==='moveTo'||c[0]==='lineTo')&&c[1]===p.x&&c[2]===p.y));
+   }
+  }
+  assert.deepEqual(serializeScene(state.root),before);assert.deepEqual(errors,[]);
+ });
