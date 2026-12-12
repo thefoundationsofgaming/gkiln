@@ -267,9 +267,9 @@ function recipeFixture(kind = 'HINGE') {
     n.behaviors.physics = recipePhysics({kind:'physics',mass:1,angularResponse:true});
   }
   source.addChild(a); source.addChild(b); world.addChild(source); world.addChild(owner);
-  recipeJoint(world,{name:'Axle',kind,a:{nodeId:a.id,x:0,y:0},b:{nodeId:b.id,x:0,y:0},
+  recipeJoint(world,{name:'Axle',kind,a:{nodeId:a.id,x:0,y:0,z:0},b:{nodeId:b.id,x:0,y:0,z:0},
     ...(kind === 'HINGE' ? {minAngle:-35,maxAngle:70,motorEnabled:true,motorSpeed:90,motorStrength:180}
-      : kind === 'SLIDER' ? {mode:'SPRING',axis:{x:2,y:1},minTravel:-4,maxTravel:18,stiffness:12,damping:3,motorEnabled:true,motorSpeed:-24,motorStrength:120}
+      : kind === 'SLIDER' ? {mode:'SPRING',axis:{x:2,y:0,z:-(1)},minTravel:-4,maxTravel:18,stiffness:12,damping:3,motorEnabled:true,motorSpeed:-24,motorStrength:120}
       : {distance:20,...(kind === 'SPRING' && {stiffness:12,damping:3})})});
   return {state,world,source,a,b,owner};
 }
@@ -313,7 +313,7 @@ for (const kind of ['RIGID','SPRING','SLIDER','HINGE']) test('recipe codec snaps
 test('recipe multi-link parent child assembly remaps every local endpoint', () => {
   const f = recipeFixture('RIGID'); f.source.children.pop(); f.a.addChild(f.b);
   const c = node('C'); c.id = 'c'; f.b.addChild(c);
-  recipeJoint(f.world,{name:'Rail',kind:'SLIDER',a:{nodeId:'b'},b:{nodeId:'c'},axis:{x:1,y:0}});
+  recipeJoint(f.world,{name:'Rail',kind:'SLIDER',a:{nodeId:'b'},b:{nodeId:'c'},axis:{x:1,y:0,z:0}});
   const born = recipeArm(f), a = born.children[0], b = a.children[0], c2 = b.children[0];
   assert.deepEqual(f.world.joints.slice(2).map(j=>[j.a.nodeId,j.b.nodeId]),[[a.id,b.id],[b.id,c2.id]]);
   assert.equal(f.world.joints.length,4);
@@ -321,7 +321,7 @@ test('recipe multi-link parent child assembly remaps every local endpoint', () =
 test('recipe capture omits one-endpoint and world-point links', () => {
   const f = recipeFixture();
   recipeJoint(f.world,{name:'Outside',kind:'RIGID',a:{nodeId:'a'},b:{nodeId:'owner'},distance:0});
-  recipeJoint(f.world,{name:'World',kind:'RIGID',a:{nodeId:'b'},b:{x:1,y:2},distance:0});
+  recipeJoint(f.world,{name:'World',kind:'RIGID',a:{nodeId:'b'},b:{x:1,y:0,z:-(2)},distance:0});
   const captured = f.state.makeSpawnAction(f.source).template.jointRecipes;
   assert.deepEqual(captured.map(j=>j.name),['Axle']);
   assert.equal(f.state.makeSpawnAction(f.a).template.jointRecipes,undefined);
@@ -359,7 +359,7 @@ test('recipe mapping miss logs loudly and admits no nodes joints or identity res
 });
 for (const field of ['axis','motorStrength','minAngle']) test('recipe invalid authored '+field+' rejects capture API and codec', () => {
   const f = recipeFixture(field === 'axis' ? 'SLIDER' : 'HINGE'), action = f.state.makeSpawnAction(f.source);
-  action.template.jointRecipes[0][field] = field === 'axis' ? {x:0,y:0} : field === 'motorStrength' ? -1 : Infinity;
+  action.template.jointRecipes[0][field] = field === 'axis' ? {x:0,y:0,z:0} : field === 'motorStrength' ? -1 : Infinity;
   assert.throws(()=>spawnAction(action.template),TypeError);
   const saved = serializeScene(f.world); saved.world.rules = [birth(action)];
   assert.throws(()=>validateProject(saved));
@@ -420,7 +420,7 @@ test('recipe birth and movement queue limits remain whole-subtree and persistent
   for(let i=0;i<SPAWN_CAP;i++) action.template.children.push(snapshotNode(node('Extra '+i)));
   recipeArm(f,action); assert.equal(f.world.children.length,2); assert.equal(f.world.joints.length,1);
   const born = recipeArm(f);
-  const move = {kind:'moveBy',dx:1,dy:0,seconds:1,easing:'linear',queued:true};
+  const move = {kind:'moveBy',dx:1,dz:0,seconds:1,easing:'linear',queued:true};
   assert.equal(startMove(born,move),true); assert.equal(startMove(born,move),false);
   assert.equal(startMove(born.children[1],move),true); assert.equal(startMove(born.children[1],move),true);
   assert.equal(startMove(born.children[1],move),false);
