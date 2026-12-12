@@ -174,7 +174,7 @@ test('spawn detaches parts and destroy retirement and queue caps still apply',()
   const source=solid(canonicalBox()),owner=new Node('Owner'),w=world(owner,canonicalBox(5,0,2,100));
   setCollisionParts(source,[part()]);setQueueDepthLimit(source,0);
   owner.rules=[{id:'birth',when:{kind:'worldStart'},then:spawnAction(snapshotNode(source),
-    {atOwner:true,space:'local',initialVelocity:{x:100,y:0}})}];
+    {atOwner:true,space:'local',initialVelocity:{x:100,y:0,z:0}})}];
   runRules(w,[],true);const born=w.children.at(-1);step(w);near(born.transform.position.x,3);
   assert.notEqual(born.collisionParts,source.collisionParts);
   startMove(born,{kind:'moveBy',dx:1,dz:0,seconds:1});
