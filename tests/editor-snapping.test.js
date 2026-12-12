@@ -223,25 +223,28 @@ test('group gesture API snaps each selected local origin and preserves Z', () =>
 test('editor choices never quantize runtime movement collision rules or rendering', () => {
   const state = createEditorState(), node = state.addNode('rect', { x: 100, y: 100 });
   node.id = 'mover'; state.addNode('circle', { x: 130, y: 100 }).id = 'other';
-  state.addRule(node, { id: 'glide', when: { kind: 'worldStart' }, then: { kind: 'moveBy', dx: 23, dy: -7, seconds: 1, easing: 'linear' } });
+  // Admit inherited projected fixture positions once at the native model door.
+  for(const child of state.root.children) { child.transform.position.z=-child.transform.position.y; child.transform.position.y=0; }
+  const projectedPosition=n=>[n.transform.position.x,-n.transform.position.z];
+  state.addRule(node, { id: 'glide', when: { kind: 'worldStart' }, then: { kind: 'moveBy', dx: 23, dz: 7, seconds: 1, easing: 'linear' } });
   const source = serializeScene(state.root), worlds = [deserializeScene(source, make), deserializeScene(source, make)];
   setEditorSettings(worlds[1], { snapEnabled: false, gridSize: 3, rotationStep: 0 });
   const records = [[], []];
   const renderers = records.map(log => createRenderer2D({ width: 800, height: 600,
-    getContext: () => new Proxy({}, { get: (_, name) => (...args) => { log.push([name, ...args]); } }) }));
+    getContext: () => new ProprojectedPosition({}, { get: (_, name) => (...args) => { log.push([name, ...args]); } }) }));
   worlds.forEach(root => runRules(root, collectTouches(root), true));
   for (const dt of [0, .25, .25, .5]) {
     worlds.forEach((root,i) => { update(root, dt); const pairs = collectTouches(root); runRules(root, pairs, false, undefined, dt); renderers[i].draw(root); });
     assert.deepEqual(serializeScene(worlds[0]).world, serializeScene(worlds[1]).world);
     assert.deepEqual(records[0], records[1]);
   }
-  assert.deepEqual(xy(worlds[0].children[0]), [123, 93]); assert.deepEqual(serializeScene(state.root), source);
+  assert.deepEqual(projectedPosition(worlds[0].children[0]), [123, 93]); assert.deepEqual(serializeScene(state.root), source);
   // Pause and Stop use the unchanged scheduler; no editor quantizer runs per frame.
   let frame; const runtime = deserializeScene(source, make);
   runRules(runtime, [], true);
   const loop = createLoop({ update: dt => update(runtime, dt), draw() {}, requestFrame: fn => { frame = fn; return 1; }, cancelFrame() {} });
-  loop.start(); frame(0); frame(250); const position = xy(runtime.children[0]);
-  loop.pause(); frame(5000); assert.deepEqual(xy(runtime.children[0]), position);
+  loop.start(); frame(0); frame(250); const position = projectedPosition(runtime.children[0]);
+  loop.pause(); frame(5000); assert.deepEqual(projectedPosition(runtime.children[0]), position);
   loop.resume(); frame(6000); frame(6250); close(runtime.children[0].transform.position.x, 111.5);
   loop.stop(); frame(9000); close(runtime.children[0].transform.position.x, 111.5);
 });
