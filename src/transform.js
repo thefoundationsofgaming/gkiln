@@ -1,9 +1,9 @@
 /**
  * The local position, rotation, and scale of a scene object.
  *
- * Every axis is stored even before a renderer uses it. The 2D renderer can
- * ignore position.z and scale.z and use rotation.z for rotation in the XY plane.
- * That keeps the same data shape available to a future 3D renderer.
+ * Position Z is authored height. Y is independent depth. The projected 2.5D
+ * plane uses X/Z, rotation Y and scale X/Z. Stored old-chart records belong
+ * at the project migration boundary, never at a runtime composition door.
  *
  * Rotation uses Euler angles in radians. A future 3D workflow may need a
  * richer representation; this module does not define a rotation order yet.
@@ -102,34 +102,14 @@ export function playCameraView(root, width, height) {
  * @param {object} transform Local Transform data, with rotation in radians.
  * @param {object} [context] Canvas-compatible transform sink for rendering.
  * The authoritative affine property is a conjugated Z-up 3 by 4 matrix.
- * The six Canvas entries remain its exact old-coordinate projection.
- * z and scaleZ are retained read aliases for the current authored boundary.
+ * The six Canvas entries are a screen projection of canonical geometry.
+ * z and scaleZ remain projected-consumer aliases for independent depth.
  * @returns {number[]} Detached Canvas projection with the full affine chain.
  */
 export function composeWorldTransform(parent, transform, context) {
-  const { position: p, rotation, scale } = transform;
-  const [a,b,c,d,x,y] = parent;
-  if (context) {
-    context.translate(p.x, p.y);
-    context.rotate(rotation.z);
-    context.scale(scale.x, scale.y);
-  }
-  // Canvas is a projection at this API boundary, not the affine world itself.
-  // B maps old authored Y to negative world Z and old depth to world Y.
-  const basis = worldTransformAffine(parent);
-  const affine = composeZUpWorldTransform(basis, {
-    position:{x:p.x,y:p.z ?? 0,z:-p.y},
-    rotation:{y:rotation.z}, scale:{x:scale.x,y:scale.z ?? 1,z:scale.y},
-  });
-  const matrix = [affine[0],-affine[8],-affine[2],affine[10],affine[3],-affine[11]];
-  // Existing consumers retain their exact projection while the complete chain
-  // remains available. These aliases are not the source of world geometry.
-  Object.defineProperties(matrix, {
-    affine: { value: affine },
-    z: { value: affine[7] },
-    scaleZ: { value: affine[5] },
-  });
-  return matrix;
+  // Production and explicit canonical admission share one authored contract.
+  // Schema conversion is exclusively the codec's responsibility.
+  return composeCanonicalWorldTransform(parent, transform, context);
 }
 
 /**
@@ -223,8 +203,8 @@ export function worldTransformAffine(matrix) {
  * Position Z is height, rotation Y is the planar angular axis, and scale Z is
  * vertical scale. No authored vector is transported again at this door. The
  * ordinary Transform constructor and clone retain these same three vectors.
- * This staged door does not yet admit whole scene records or change production
- * callers. Physics, rules and persistence must cross with their own contracts.
+ * This is also the production transform door. Whole-record validation belongs
+ * to typed authored admission, not to this geometry-only composition function.
  * @param {number[]} parent Projected parent carrying its canonical affine chain.
  * @param {object} transform Canonical local Transform data.
  * @param {object} [context] Canvas-compatible projection sink.
