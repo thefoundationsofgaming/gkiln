@@ -15,7 +15,7 @@ export const EASINGS = Object.freeze({
   'ease-in-out-cubic': t => t < .5 ? 4*t*t*t : 1-(-2*t+2)**3/2,
   step: () => 0,
 });
-export const ANIMATION_PROPERTIES = Object.freeze(['x','y','rotation','scaleX','scaleY','frame','color']);
+export const ANIMATION_PROPERTIES = Object.freeze(['x','y','z','rotation','scaleX','scaleY','scaleZ','frame','color']);
 export const ANIMATION_ACTIONS = Object.freeze(['playAnimation','stopAnimation','tween']);
 const clips = new WeakMap(), tweens = new WeakMap(), frames = new WeakMap();
 const finite = Number.isFinite;
@@ -104,12 +104,14 @@ export function frameRect(sprite, width, height) {
   return {x:(s.frame%s.columns)*w,y:Math.floor(s.frame/s.columns)*h,w,h};
 }
 
-/** Read/write only supported local properties. Never call physics wake helpers. */
+/** Read/write canonical local channels. Y remains independent depth, Z height.
+ * Rotation is the planar Y-axis angle. Sprite frame/raster math stays asset-local.
+ * Never call physics wake helpers or reinterpret authored values at playback. */
 function read(node, property) {
   if (!node?.transform) return undefined;
-  if (property === 'x' || property === 'y') return node.transform.position[property];
-  if (property === 'rotation') return node.transform.rotation.z;
-  if (property === 'scaleX' || property === 'scaleY') return node.transform.scale[property === 'scaleX'?'x':'y'];
+  if (property === 'x' || property === 'y' || property === 'z') return node.transform.position[property];
+  if (property === 'rotation') return node.transform.rotation.y;
+  if (property === 'scaleX' || property === 'scaleY' || property === 'scaleZ') return node.transform.scale[property === 'scaleX'?'x':property === 'scaleY'?'y':'z'];
   if (property === 'frame') return node.sprite?.frame;
   if (property === 'color') return node.shape?.color;
 }
@@ -119,9 +121,9 @@ function accepts(node, property, value) {
 }
 function write(node, property, value) {
   if (!accepts(node,property,value)) return;
-  if (property === 'x' || property === 'y') node.transform.position[property]=value;
-  else if (property === 'rotation') node.transform.rotation.z=value;
-  else if (property === 'scaleX' || property === 'scaleY') node.transform.scale[property === 'scaleX'?'x':'y']=value;
+  if (property === 'x' || property === 'y' || property === 'z') node.transform.position[property]=value;
+  else if (property === 'rotation') node.transform.rotation.y=value;
+  else if (property === 'scaleX' || property === 'scaleY' || property === 'scaleZ') node.transform.scale[property === 'scaleX'?'x':property === 'scaleY'?'y':'z']=value;
   else if (property === 'frame') node.sprite.frame=value;
   else node.shape.color=value;
 }
