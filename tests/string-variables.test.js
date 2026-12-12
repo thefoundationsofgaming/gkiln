@@ -13,7 +13,7 @@ import { serializeScene, deserializeScene, validateProject, copyRule } from '../
 import { createRenderer2D } from '../src/renderer2d.js';
 import { runRules } from '../src/systems/rules.js';
 import { createVariable, getVariable, setVariable, changeVariable, resetVariableValues,
-  variableAction, copyConditions, conditionsPass, interpolateText, validateVariableRule } from '../src/variables.js';
+  copyPositionToVariables, copyPositionReadAction, variableAction, copyConditions, conditionsPass, interpolateText, validateVariableRule } from '../src/variables.js';
 
 const make = name => new Node(name);
 const start = { kind: 'worldStart' };
@@ -345,4 +345,20 @@ test('actual drag controls reorder rules, entries, groups and sequence actions',
   dragControl(v, 'Drag action 1', 'Drop action at end');
   assert.deepEqual(v.node.rules[0].then.actions.map(a => a.kind), ['appendVariable', 'setVariable']);
   assert.deepEqual(v.errors, []);
+});
+
+/** Native position reads preserve independent depth and height atomically. */
+test('position variable bridge copies XYZ and rejects partial invalid writes', () => {
+  const {state,node,root}=fixture();
+  for(const name of ['savedX','savedY','savedZ']) state.createVariable(name,99);
+  Object.assign(node.transform.position,{x:12,y:34,z:-56});
+  const action=copyPositionReadAction({kind:'copyPositionToVariables',nodeId:node.id,xVariable:'savedX',yVariable:'savedY',zVariable:'savedZ'});
+  assert.deepEqual(copyRule({when:start,then:action}).then,action);
+  assert.equal(copyPositionToVariables(root,node.id,'savedX','savedY','savedZ'),true);
+  assert.deepEqual(['savedX','savedY','savedZ'].map(name=>getVariable(root,name)),[12,34,-56]);
+  node.transform.position.x=777;
+  assert.equal(copyPositionToVariables(root,node.id,'savedX','savedY','playerName'),false);
+  assert.equal(getVariable(root,'savedX'),12);
+  assert.equal(copyPositionToVariables(root,node.id,'savedX','savedY','savedY'),false);
+  assert.throws(()=>copyPositionReadAction({...action,zVariable:'savedY'}));
 });
