@@ -316,30 +316,37 @@ export function restoreCapturedVariables(root, entries) {
 }
 
 /**
- * Copy a named node's local XY into two existing numeric variables. This is an
+ * Copy a named node's local XYZ into existing numeric variables. This is an
  * explicit general-purpose rules bridge, not world persistence. Parent transforms
  * are not baked into these numbers; creators decide which frame they want to save.
- * Both destinations and the source must be valid before either value changes.
+ * Every selected destination and source must be valid before any value changes.
  * @param {object} root Play root. @param {string} nodeId Exact node identity.
  * @param {string} xVariable Existing numeric X destination.
  * @param {string} yVariable Existing distinct numeric Y destination.
- * @returns {boolean} Whether both values were copied.
+ * @param {string} [zVariable] Optional distinct numeric height destination.
+ * @returns {boolean} Whether every selected value was copied.
  */
-export function copyPositionToVariables(root,nodeId,xVariable,yVariable) {
+export function copyPositionToVariables(root,nodeId,xVariable,yVariable,zVariable) {
   let found;
   function visit(node){if(node.id===nodeId)found=node;for(const child of node.children??[])visit(child);}
   visit(root);
   const point=found?.transform?.position;
-  if (!point || ![point.x,point.y].every(Number.isFinite) || xVariable===yVariable
-      || variableType(root,xVariable)!=='number' || variableType(root,yVariable)!=='number') return false;
-  setVariable(root,xVariable,point.x);setVariable(root,yVariable,point.y);return true;
+  const channels=[['x',xVariable],['y',yVariable]];
+  if (zVariable!==undefined) channels.push(['z',zVariable]);
+  // Validate the entire write set before changing any variable. Y remains depth.
+  if (!point || new Set(channels.map(([,name])=>name)).size!==channels.length
+      || channels.some(([axis,name])=>!Number.isFinite(point[axis]) || variableType(root,name)!=='number')) return false;
+  for (const [axis,name] of channels) setVariable(root,name,point[axis]);
+  return true;
 }
 
 /** Validate the explicit position-copy leaf shared by both authoring doors. */
 export function copyPositionReadAction(action) {
   if (action?.kind!=='copyPositionToVariables' || typeof action.nodeId!=='string' || !action.nodeId
-      || !validVariableName(action.xVariable) || !validVariableName(action.yVariable) || action.xVariable===action.yVariable) {
-    throw new TypeError('Copy position needs a node and two distinct numeric variable names.');
+      || !validVariableName(action.xVariable) || !validVariableName(action.yVariable) || action.xVariable===action.yVariable
+      || (action.zVariable!==undefined && (!validVariableName(action.zVariable)
+        || action.zVariable===action.xVariable || action.zVariable===action.yVariable))) {
+    throw new TypeError('Copy position needs a node and distinct numeric variable names.');
   }
-  return {kind:action.kind,nodeId:action.nodeId,xVariable:action.xVariable,yVariable:action.yVariable};
+  return {kind:action.kind,nodeId:action.nodeId,xVariable:action.xVariable,yVariable:action.yVariable,...(action.zVariable===undefined?{}:{zVariable:action.zVariable})};
 }
