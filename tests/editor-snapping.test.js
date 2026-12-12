@@ -836,3 +836,39 @@ for(const pitch of [0,.4,-.6]) test('mounted magnetic guide retains source depth
  assert.deepEqual(serializeScene(s.root),saved);assert.deepEqual(errors,[]);
  ui.pointer(ui.doc,'pointerup',x-12,y-10);
 });
+
+import { stringifyProjectData } from '../src/project-json.js';
+
+/** Complete native history restore, including selected support and dormant data. */
+test('prepared undo redo restore every native coordinate without aliasing or zero normalization',()=>{
+  const root=new Node('Scene'),body=new Node('Body');root.addChild(body);
+  body.transform.position={x:-0,y:-0,z:-0};
+  body.transform.scale={x:0,y:-0,z:-2};
+  body.behaviors={physics:{kind:'physics',groundHeight:-0,groundAxis:'y'}};
+  body.rules=[{id:'state',when:{kind:'worldStart'},then:{kind:'setZPosition',value:-0,axis:'y'}}];
+  const history=createHistory(),before=stringifyProjectData(serializeScene(root,'History'));
+  body.transform.position={x:11,y:7,z:-19};
+  const after=stringifyProjectData(serializeScene(root,'History'));history.record(before,after);
+  const prepare=snapshot=>({snapshot,world:deserializeScene(validateProject(JSON.parse(snapshot)),make)});
+  const undo=history.undo(prepare);
+  assert.equal(undo.snapshot,before);
+  assert.equal(stringifyProjectData(serializeScene(undo.world,'History')),before);
+  undo.world.children[0].transform.position.y=99;
+  const redo=history.redo(prepare);
+  assert.equal(stringifyProjectData(serializeScene(redo.world,'History')),after);
+  const again=history.undo(prepare);
+  assert.ok(Object.is(again.world.children[0].transform.position.y,-0));
+  assert.ok(Object.is(again.world.children[0].behaviors.physics.groundHeight,-0));
+  assert.equal(again.world.children[0].rules[0].then.axis,'y');
+});
+
+test('failed complete-graph preparation consumes neither undo nor redo edge',()=>{
+  const history=createHistory();history.record('before','after');
+  const reject=()=>{throw new TypeError('Invalid native graph');};
+  assert.throws(()=>history.undo(reject),TypeError);
+  assert.equal(history.canUndo,true);assert.equal(history.canRedo,false);
+  assert.equal(history.undo(),'before');
+  assert.throws(()=>history.redo(reject),TypeError);
+  assert.equal(history.canUndo,false);assert.equal(history.canRedo,true);
+  assert.equal(history.redo(),'after');
+});
