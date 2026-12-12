@@ -1774,3 +1774,48 @@ test('Chromium native detached fullscreen and world replacement '+JSON.stringify
     }finally{await session.browser.send('Target.detachFromTarget',{sessionId:attached.sessionId});await session.browser.evaluate('nativePopup.close()');}
   });
 });
+
+
+/** Real native contacts share the canvas without conflating screen UI ownership
+ * with world hits. Pause and layout loss retire only the released pointer; a
+ * fresh topmost-button click remains singular after adapter replacement.
+ */
+for(const pitch of [0,.4,-.6])for(const layoutLost of [false,true])
+test('Chromium overlapping UI and world native owners '+JSON.stringify({pitch,layoutLost}),{timeout:120000},async()=>{
+  await withBrowser(async session=>{
+    const prepared=await session.browser.evaluate('('+async function(pitch){
+      const {createEditorState}=await import('/editor/js/editor-state.js');const {serializeScene}=await import('/editor/js/project.js');const {stringifyProjectData}=await import('/src/project-json.js');
+      const input=await import('/src/input.js');const {bindUIInput}=await import('/src/text-ui.js');
+      const s=createEditorState();s.root.id='overlap-root';const n=s.addNode('rect');n.id='overlap-body';n.transform.position={x:480,y:-0,z:-300};
+      s.setCameraConfig({enabled:true,followTarget:n.id,pitch,offsetY:-0,offsetZ:-0});
+      for(const id of ['lower','upper'])s.putUI({kind:'button',id,offset:{x:383,y:283},size:{w:40,h:40},template:id});
+      const canvas=document.createElement('canvas');canvas.width=806;canvas.height=606;canvas.style.cssText='position:fixed;left:0;top:0;width:806px;height:606px;z-index:99999';document.body.append(canvas);
+      const {updateCamera}=await import('/src/play-camera.js');updateCamera(s.root,0,806,606);
+      let active=true,keys={uiClicks:[]},stop,offTouch,offUI;
+      const arm=()=>{stop=input.startInput(s.root);offTouch=input.bindTouchInput(canvas,s.root,()=>active);offUI=bindUIInput(canvas,s.root,()=>active,update=>{keys=update(keys);});};
+      const retire=()=>{offUI();offTouch();stop();};arm();
+      const before=stringifyProjectData(serializeScene(s.root));
+      globalThis.overlap={canvas,s,input,get keys(){return keys;},pause(){active=false;},resume(){active=true;},replace(){retire();keys={uiClicks:[]};arm();},retire,before,serializeScene,stringifyProjectData};
+      return {x:403,y:303,before};
+    }.toString()+')('+pitch+')');
+    await session.browser.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:3});
+    const points=[{x:prepared.x,y:prepared.y,id:31},{x:prepared.x+80,y:prepared.y+80,id:32}];
+    await session.browser.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:points});
+    const begin=await session.browser.evaluate('overlap.input.sampleInput(overlap.s.root)');assert.equal(begin.activeCount,2);assert.deepEqual(begin.events[0].targets,['overlap-body']);assert.deepEqual(begin.events[1].targets,[]);
+    await session.browser.evaluate('overlap.pause()');
+    if(layoutLost)await session.browser.evaluate('overlap.canvas.style.width="0px"');
+    await session.browser.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[points[1]]});
+    const paused=await session.browser.evaluate('overlap.input.sampleInput(overlap.s.root)');assert.equal(paused.activeCount,1);assert.equal(paused.events[0].cancelled,true);assert.deepEqual(paused.events[0].targets,['overlap-body']);assert.deepEqual(paused.events[0].screen,begin.touches.find(t=>t.pointerId===paused.events[0].pointerId).screen);assert.deepEqual(await session.browser.evaluate('overlap.keys.uiClicks'),[]);
+    await session.browser.evaluate('overlap.canvas.style.width="";overlap.resume()');
+    await session.browser.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...points[0],id:33}]});
+    assert.equal((await session.browser.evaluate('overlap.input.sampleInput(overlap.s.root)')).activeCount,2);
+    await session.browser.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[points[1]]});
+    assert.deepEqual(await session.browser.evaluate('overlap.keys.uiClicks'),['upper']);
+    await session.browser.evaluate('overlap.replace()');assert.equal((await session.browser.evaluate('overlap.input.sampleInput(overlap.s.root)')).activeCount,0);
+    await session.browser.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});assert.deepEqual(await session.browser.evaluate('overlap.keys.uiClicks'),[]);
+    await session.browser.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{...points[0],id:34}]});
+    await session.browser.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});assert.deepEqual(await session.browser.evaluate('overlap.keys.uiClicks'),['upper']);
+    assert.equal(await session.browser.evaluate('overlap.stringifyProjectData(overlap.serializeScene(overlap.s.root))'),prepared.before);
+    await session.browser.evaluate('overlap.retire();overlap.canvas.remove()');
+  });
+});
