@@ -1,3 +1,4 @@
+import { stringifyProjectData } from './project-json.js';
 import { validateDrawing, clearDrawingSurface } from './drawing.js';
 import { rememberAssetSnapshot } from './asset-history.js';
 
@@ -14,7 +15,7 @@ export function isImageDataURL(value) {
 export function listAssets(root) {
   return (root.assets ?? []).map(({ id, name, dataURL, drawing, versions }) => ({ id, name, dataURL,
     ...(versions !== undefined && { versions: structuredClone(versions) }),
-    ...(drawing !== undefined && { drawing: JSON.parse(JSON.stringify(drawing)) }) }));
+    ...(drawing !== undefined && { drawing: JSON.parse(stringifyProjectData(drawing)) }) }));
 }
 
 /** Import a base64 image data URL; no external URL is retained. */
@@ -101,7 +102,7 @@ export function replaceAsset(root, id, dataURL, name) {
  */
 export function replaceDrawing(root, id, drawing, dataURL, name) {
   validateDrawing(drawing);
-  const detached = JSON.parse(JSON.stringify(drawing));
+  const detached = JSON.parse(stringifyProjectData(drawing));
   replaceAsset(root, id, dataURL, name);
   root.assets.find(asset => asset.id === id).drawing = detached;
   return listAssets(root).find(asset => asset.id === id);
