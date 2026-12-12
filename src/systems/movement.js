@@ -199,10 +199,11 @@ function applyGravity(world,dt) {
     const physics = node.kind === 'text' || node.shape?.kind === 'text' ? null : node.behaviors?.physics;
     const scale = physics?.gravityScale ?? 1;
     const [a,b,c,d] = parent, det = a*d-b*c;
-    if (!isSleeping(node) && physics?.kind === 'physics' && scale && det) {
+    if (!isSleeping(node) && physics?.kind === 'physics' && scale
+        && (det || (gravity.z && (parent.scaleZ ?? 1)))) {
       const x = gravity.x*scale*dt, y = gravity.y*scale*dt;
       const drift = node.behaviors.drift ?? { kind:'drift',vx:0,vy:0 };
-      const vx = drift.vx+(d*x-c*y)/det, vy = drift.vy+(a*y-b*x)/det;
+      const vx = drift.vx+(det ? (d*x-c*y)/det : 0), vy = drift.vy+(det ? (a*y-b*x)/det : 0);
       // Z is parent-local too. A collapsed Z chain cannot accept an impulse.
       const scaleZ = parent.scaleZ ?? 1;
       const dz = gravity.z && scaleZ ? gravity.z*scale*dt/scaleZ : 0;
@@ -276,7 +277,7 @@ function resolveGround(node, parent, before) {
   const previous = groundContacts.get(node);
   const contact = {grounded:false,landed:false};
   groundContacts.set(node,contact);
-  if (!Number.isFinite(height) || !scaleZ) return;
+  if (!Number.isFinite(height) || !scaleZ || node.behaviors.physics.sensor === true) return;
   const p = node.transform.position;
   const movers = Object.values(node.behaviors ?? {}).filter(b => b.kind === 'drift' || b.kind === 'bounce');
   const velocity = movers.reduce((v,b)=>v+(b.vz ?? 0),0)*scaleZ;
