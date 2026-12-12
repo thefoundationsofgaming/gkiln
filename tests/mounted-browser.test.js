@@ -1206,7 +1206,7 @@ test('Chromium main workspace tile history '+mode,{timeout:120000},async()=>{
     const points=await session.browser.evaluate(String.raw`(()=>{
       document.querySelector('[data-node-id="tile-history-map"] .tree-label').click();document.querySelector('#tab-tiles').click();
       [...document.querySelectorAll('#dock-tiles button')].find(b=>b.textContent==='rectangle').click();
-      const canvas=document.querySelector('#viewport');canvas.addEventListener('pointerdown',e=>globalThis.tilePointer=e.pointerId,{capture:true});
+      const canvas=document.querySelector('#viewport');window.addEventListener('pointerdown',e=>globalThis.tilePointer=e.pointerId,{capture:true});
       const r=canvas.getBoundingClientRect(),v=gkilnCreation.inspect().view;
       return [48,80].map((x,i)=>({x:r.left+(x*v.zoom+v.x)*r.width/canvas.width,y:r.top+((i?64:48)*v.zoom+v.y)*r.height/canvas.height}));
     })()`);
