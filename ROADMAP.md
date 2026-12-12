@@ -2352,3 +2352,21 @@ The first source-repair checkpoint after absolute magnetic bounds is green:
 are retained in the build report. Later preset and closing-head results are
 reported there from actual CI, never inferred from this checkpoint. The overall
 inventory and migration gates above remain closed.
+
+
+### Run thirty-one continuation: repeated Play world initialization
+
+The preset history path exposed three exact frame-one mismatches after the
+positive-factor fixture correction: 3,073 tests, 3,070 pass and three failures.
+The editor's persistent loop had already initialized its clock on an earlier
+world. Replacement Play worlds could therefore miss their zero-time shared pass.
+The actual editor source now gives each fresh preview one zero-time worldStart
+before elapsed fixed steps, including draw-only rebase frames. This changes no
+project codec or authored coordinates.
+
+The same three newly appended preset cases now include immediate source and
+loaded-preset colors, independently exercising frame zero as well as queued
+movement at frame one. First-difference diagnostics retain exact full-graph
+comparisons. No pre-run test, frozen baseline or arithmetic is edited. Final CI
+results belong in the build report; these changes do not predict green or close
+the remaining inventory, migration, deployment or separate merge gates.
