@@ -13,6 +13,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { Node } from '../src/node.js';
+import { toZUpTransform, toZUpBehavior } from '../src/z-up-authored.js';
 import { deserializeScene, serializeScene, exportFile } from '../editor/js/project.js';
 import { createKeyState } from '../src/key-state.js';
 import { stepPlay } from '../src/play-step.js';
@@ -429,6 +430,15 @@ const make = name => new Node(name);
  */
 function trace(project) {
   const world = deserializeScene(project, make);
+  // The codec still owns old-chart data until migration is accepted. Admit only
+  // this disposable runtime side once; frozen bytes and oracle samples stay old.
+  function admit(node) {
+    Object.assign(node.transform, toZUpTransform(node.transform));
+    node.behaviors = Object.fromEntries(Object.entries(node.behaviors ?? {})
+      .map(([key, value]) => [key, toZUpBehavior(value)]));
+    node.children.forEach(admit);
+  }
+  admit(world);
   let keys = createKeyState();
   const frames = [];
   for (let frame = 0; frame <= 120; frame++) {
@@ -436,8 +446,8 @@ function trace(project) {
       first: frame === 0, keys, schedule: () => {}, camera: () => {},
     });
     frames.push({frame, nodes:world.children.map(node => ({
-      name:node.name, position:{...node.transform.position}, color:node.shape?.color,
-      drift:node.behaviors?.drift ? {...node.behaviors.drift} : null,
+      name:node.name, position:{x:node.transform.position.x,y:-node.transform.position.z,z:node.transform.position.y}, color:node.shape?.color,
+      drift:node.behaviors?.drift ? {kind:node.behaviors.drift.kind,vx:node.behaviors.drift.vx,vy:-node.behaviors.drift.vz} : null,
     }))});
   }
   return frames;
