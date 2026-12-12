@@ -7,7 +7,7 @@
 import { composeWorldTransform, projectWorldTransform, inverseProjectedPoint, unprojectWorldPoint } from './transform.js';
 import { textPickBounds } from './text-ui.js';
 import { runtimeCameraView } from './play-camera.js';
-import { validVariableName, variableType, setVariable } from './variables.js';
+import { validVariableName, variableType, setVariable, copyReadMultipliers, copyPointToVariables } from './variables.js';
 
 export const INPUT_TRIGGERS = ['gamepadButton','gamepadRelease','gamepadAxis','touchBegin','touchEnd'];
 export const GAMEPAD_BUTTONS = ['A','B','X','Y','Left bumper','Right bumper','Left trigger','Right trigger','Back','Start','Left stick','Right stick','D-pad up','D-pad down','D-pad left','D-pad right','Home'];
@@ -46,7 +46,8 @@ export function copyTouchAction(action) {
     names.push(name);out[key]=name;
   }
   if(!names.length) throw new TypeError('Choose at least one touch destination.');
-  return out;
+  const multipliers=copyReadMultipliers(action.multipliers,['x','y','z'].filter(axis=>out[axis+'Variable']!==undefined));
+  return {...out,...(multipliers===undefined?{}:{multipliers})};
 }
 
 /** Start a disposable input session. Browser access is injected for CI. */
@@ -155,17 +156,11 @@ export function inputTriggerEvents(root,when) {
 /** Atomic copy of the most recent sampled touch, not a per-rule hidden cursor.
  * Missing world data or incompatible destinations spend the triggering event.
  */
-export function copyTouchToVariables(root,space,xVariable,yVariable,zVariable) {
+export function copyTouchToVariables(root,space,xVariable,yVariable,zVariable,multipliers) {
   const s=sessions.get(root),point=s?.recent?.[space];
-  if(!['screen','world'].includes(space) || !point)return false;
+  if(!['screen','world'].includes(space) || !point || (space==='screen' && zVariable!==undefined))return false;
   const channels=[['x',xVariable],['y',yVariable],['z',zVariable]].filter(([,name])=>name!==undefined);
-  const names=channels.map(([,name])=>name);
-  // Validate the entire write set before the first mutation. A bad later axis
-  // must not leave an earlier variable changed or fabricate a screen Z value.
-  if(!channels.length || new Set(names).size!==names.length || channels.some(([axis,name])=>
-    (axis==='z' && space==='screen') || !Number.isFinite(point[axis]) || variableType(root,name)!=='number'))return false;
-  for(const [axis,name] of channels)setVariable(root,name,point[axis]);
-  return true;
+  return copyPointToVariables(root,point,channels,multipliers);
 }
 
 /** Pointer Events are the single play-surface door. Chrome stays untouched.
