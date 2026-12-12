@@ -4618,3 +4618,28 @@ Migration remains gated on a coherent inventory and exact before/after goldens.
 Existing projects never gain migration-authored ground. Only new projects may
 receive removable authored-color ground at native Z=0. Existing planar support
 continues unchanged; no new volumetric stacking solver is authorized here.
+
+
+## 2026-12-12: live UI press ownership and current reparent ancestry
+
+A screen-button ID is a lookup key, not a lease on a held press. Successful
+replacement, removal or hiding of that button retires the session-only owner.
+Showing or re-adding the same ID cannot complete a retired press. A concurrent
+press on another ID keeps its own owner. The ownership tokens live in a weak
+root-keyed session map, never in authored records, project JSON or migration.
+The actual editor, detached and standalone bindUIInput mounts share this law.
+Pointer cancellation and capture loss still retire only their own pointer.
+
+A native Alt-Move drop resolves its destination from the release sample and
+uses the full current XYZ ancestry. Valid ancestor translation, rotation, depth
+and mixed nonuniform scale changes during capture are not a cached-inverse
+lease. Group Move retains its frozen projected origins while rotation and
+scale retain their frozen canonical origins and source axes; all convert through
+current parents after atomic preflight. Independent support depth remains data.
+
+Run twenty-nine adds bounded native and cross-mount acceptance for these actual
+source surfaces. No passing finite matrix alone certifies a coherent production
+cutover. Zero-Z bit identity, signed-zero exact JSON, the frozen oracle and old
+authored admission remain standing constraints. No runtime compatibility branch,
+new dependency or volumetric stacking solver is introduced. Production codec
+wiring and migration-authored floor remain prohibited while inventory is open.
