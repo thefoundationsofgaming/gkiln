@@ -21,7 +21,7 @@ function fixture() {
   const root = new Node('World'), target = new Node('Target');
   target.id = 'target';
   target.transform.position.x = 100;
-  target.transform.position.y = -40;
+  target.transform.position.z = 40;
   root.addChild(target);
   setCameraTarget(root, target.id);
   let view;
@@ -41,7 +41,7 @@ test('catch-up positions equal closed form at known play seconds', () => {
 
 test('zero catch-up reproduces exact hard lock including nested target transforms', () => {
   const { root, target, renderer, view } = fixture();
-  root.transform.rotation.z = 0.3;
+  root.transform.rotation.y = 0.3;
   target.transform.scale.x = 2;
   for (const dt of [0, 0.001, 1]) {
     renderer.updatePlay(root, dt);
@@ -216,15 +216,15 @@ import { composeWorldTransform } from '../src/transform.js';
 
 function cameraFixture(patch={}) {
   const root=new Node('World'),target=new Node('Wanderer');target.id='wanderer';
-  target.transform.position.x=100;target.transform.position.y=-40;root.addChild(target);
+  target.transform.position.x=100;target.transform.position.z=40;root.addChild(target);
   setCameraConfig(root,{enabled:true,followTarget:target.id,...patch});
   runtimeCamera(root,0,0);
   return {root,target};
 }
 
-test('camera hard lock and offset use composed independent X and Y scales',()=> {
+test('camera hard lock and offset use composed independent X and Z scales',()=> {
   const {root,target}=cameraFixture({offsetX:7,offsetY:-9});
-  root.transform.scale.x=2;root.transform.scale.y=3;root.transform.rotation.z=0.4;
+  root.transform.scale.x=2;root.transform.scale.z=3;root.transform.rotation.y=0.4;
   const m=composeWorldTransform(composeWorldTransform([1,0,0,1,0,0],root.transform),target.transform);
   const s=updateCamera(root,1/60);
   near(s.position.x,m[4]+7);near(s.position.y,m[5]-9);
@@ -243,7 +243,7 @@ for(const [name,x,y,expected] of [
   ['top',0,-500,{x:0,y:-30}],['bottom',0,500,{x:0,y:40}],
 ]) test('camera center clamps '+name+' after follow smoothing',()=> {
   const {root,target}=cameraFixture({bounds:{minX:-10,maxX:20,minY:-30,maxY:40}});
-  target.transform.position.x=x;target.transform.position.y=y;
+  target.transform.position.x=x;target.transform.position.z=y===0?0:-y;
   assert.deepEqual(updateCamera(root,1/60).position,expected);
 });
 
