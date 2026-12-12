@@ -1673,3 +1673,75 @@ positive exact transport contracts. One new signed-zero expectation and one new
 Transform prototype fixture were corrected without loosening their assertions.
 No existing frozen test was changed, removed or disabled. This leg remains a
 partial whole-build delivery despite its green code boundary.
+
+## 2026-12-12: Run twenty-two acceptance workdown, migration still closed
+
+Code checkpoint 9a24de3cc172359c9bb18727af42ece4d4403361 is green:
+2,696 tests, 2,696 pass, zero fail/cancelled/skipped/todo. This adds 18 tests to
+the starting 2,678. The build report records the final documentation HEAD and CI.
+This is a bounded acceptance/source leg, not completed whole-build migration.
+
+Per-surface continuation after this leg:
+1. editor/js/workspace-tools.js:108 parentDelta refuses nonfinite/overflow
+   inverse candidates; :124 transformGroup stages all selected root poses before
+   any mutation. Earlier valid members no longer change when a later parent is
+   collapsed. All finite valid arithmetic keeps its existing evaluation order.
+2. editor/js/editor-ui.js:294 gesturePoint retains the explicit depth ray;
+   :2118 applyGroupSample consumes complete-group admission with one error per
+   gesture; :2127 moveSample and the rotation/scale handler share it. Expanded
+   native grouped rotation/scale acceptance remains outstanding, not certified
+   by a shared helper alone.
+3. tests/mounted-browser.test.js:124 actual-editor restart uses a real process
+   termination, a different OS process and the same disk profile/loopback origin.
+   Exact signed storage, mounted palette, Undo/Redo and session-history reset pass.
+   :164 real tree multi-selection edits support axis while retaining independent
+   signed floors and collapsed transforms through history and another restart.
+4. The same test file :215 mounts production UI on real Chromium DOM at pitches
+   0, 0.4 and -0.6, with valid/collapsed mixed-parent Move. Native pointer delivery
+   and capture are observed. Expected exact code parity uses delivered CSS
+   coordinates, not ideal fractional CDP requests. No epsilon or zero repair is
+   introduced. Committed iframe load, compositor readiness and explicit pressed
+   button continuity are test-platform preconditions, not alternate engine math.
+5. The same test file :284 uses actual standalone-player file, raw hash and gzip
+   hash routes on signed tilted graphs. Exact admitted data, trusted Start,
+   step-zero play, Return and invalid-import retirement pass. Platform rAF is
+   held only to inspect admission/start. This is not stepped tilted runtime or
+   detached structured-clone acceptance.
+6. Seven appended editor-snapping.test.js contracts cover grouped code atomicity,
+   mounted semantic-DOM tilted mixed-parent rejection and inverse admission.
+   Existing pre-run tests and frozen oracle fixtures/arithmetic are unchanged.
+
+New fixture assumptions were corrected rather than weakened: stable authored
+IDs precede inspector mounting; native iframe documents must finish loading;
+Chromium fractional pointer delivery must be compared exactly as delivered;
+Start needs actual activation; a native drag keeps its left button explicit.
+Transient failures, full ordered SHAs and exact code readbacks are in the report.
+No test was removed, disabled or tolerance-relaxed. Chromium is installed CI test
+tooling, not an engine or npm dependency. Missing Chrome fails rather than skips.
+
+The inventory is not coherent enough to wire production migration. Stop before
+editor/js/project.js:98 schema publication, :153 unsupported rejection and
+:306/:308 historical normalization. Its complete text is unchanged from this
+leg's starting HEAD. Known-schema shared admission remains strict. No old codec
+or candidate preparation is rewired by this acceptance leg.
+
+Remaining implementation/acceptance boundary:
+- Actual detached receiveWorld structured-clone runtime capture, plus expanded
+  grouped rotation/scale and the rest of the tilted/degenerate mounted inventory.
+  Reuse the supplied third-run page-realm Node/rAF capture technique for eventual
+  live proof; no standing live workspace was opened or instrumented in this leg.
+- Full before/after migration goldens for every position-touching system and the
+  migrated standing schema 17 identical zero-pitch state trace. Existing frozen
+  baselines remain the before traces; source-only or step-zero admission tests
+  do not discharge these requirements.
+- Once coherent and green together, wire the existing historical chain through
+  frozen admission, basis kernel and authored/candidate preparation exactly once,
+  then publish 18 with honest unknown-schema rejection and no engine legacy mode.
+- New projects alone need removable authored-color Z=0 ground. Migrated projects
+  receive no new ground or floor. Existing planar support remains; no new
+  volumetric stacking solver is introduced.
+
+The freshly enumerated workflow directory still contains only ci.yml and no
+branch deployment. No live proof was attempted. It waits for the separately
+approved merge if main remains the deployment route. Main was not touched and
+no merge is authorized by this leg's green acceptance checkpoint.
