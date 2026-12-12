@@ -3554,7 +3554,7 @@ for(const pitch of [0,.4,-.6])test('preset rename and loading history crosses th
       const tile=s.addNode('tilemap');tile.id='history-tiles';tile.transform.position={x:400,y:-0,z:-80};
       if(!s.setTilemap(tile,{...tile.tilemap,tileWidth:16,tileHeight:16,columns:6,rows:4,layers:['Ground','Other'].map((name,index)=>({name,solid:false,solidTiles:[],cells:Array.from({length:24},(_,i)=>index===0&&i<3?0:-1)}))}))throw new Error('Tile history fixture was not admitted');
       if(!s.addRule(n,{id:'history-source',when:{kind:'worldStart'},then:{kind:'sequence',actions:[{kind:'moveBy',dx:7,dz:-11,seconds:1,easing:'linear',queued:true}]}}))throw new Error('Preset source was not admitted');
-      s.putSequencePreset({id:'history-preset',name:'History preset',actions:[{kind:'moveBy',dx:-0,dz:17,seconds:.75,easing:'linear',queued:true},{kind:'scaleBy',x:-1,z:1.25,seconds:.25,easing:'linear',queued:true}]});
+      s.putSequencePreset({id:'history-preset',name:'History preset',actions:[{kind:'moveBy',dx:-0,dz:17,seconds:.75,easing:'linear',queued:true},{kind:'scaleBy',x:.75,z:1.25,seconds:.25,easing:'linear',queued:true}]});
       saveWorkspace('History mounts',s.root);return stringifyProjectData(serializeScene(s.root,'History mounts'));
     }.toString()+')('+pitch+')');
     await session.browser.send('Page.addScriptToEvaluateOnNewDocument',{source:'globalThis.acceptanceFrames=[];const platformFrame=requestAnimationFrame.bind(window);requestAnimationFrame=callback=>callback.name==="frame"?acceptanceFrames.push(callback):platformFrame(callback);cancelAnimationFrame=()=>{};'});
