@@ -364,9 +364,9 @@ test('angular replay is byte deterministic for a fixed timestep history',()=>{
  * coordinates. Assertions compare measurable state, never a second solver.
  */
 function rollingFixture(options={}) {
-  const wheel=physics(shape(),{angularResponse:true,traction:true,friction:1,...options});
+  const wheel=physics(canonicalShape(),{angularResponse:true,traction:true,friction:1,...options});
   wheel.id='rolling-wheel';
-  const floor=shape('rect',0,2);floor.shape.w=100000;
+  const floor=canonicalShape('rect',0,2);floor.shape.w=100000;
   return {wheel,floor,root:world(wheel,floor)};
 }
 for(const value of [0,1,'true',null,NaN])test('traction rejects nonboolean '+String(value),()=>{
@@ -385,7 +385,7 @@ for(const sign of [-1,1])test('traction spin drives linear rolling with no overs
   assert.ok(slips.every((v,i)=>v>=-1e-8 && (!i||v<=slips[i-1]+1e-8)));
 });
 for(const sign of [-1,1])test('shoved traction wheel gains matching spin '+sign,()=>{
-  const {wheel,root}=rollingFixture();drift(wheel,sign*3,0);
+  const {wheel,root}=rollingFixture();canonicalDrift(wheel,sign*3,0);
   for(let i=0;i<1200;i++)step(root,1/60);
   near(wheel.behaviors.drift.vx,sign*2,1e-6);
   near(wheel.behaviors.physics.spin,sign*2,1e-6);
@@ -414,8 +414,8 @@ for(const angularResponse of [false,true])test('traction false and absent keep e
   for(const traction of [undefined,false]){
     const {wheel,root}=rollingFixture({angularResponse,spin:3,friction:0.7,...(traction===undefined?{}:{traction})});
     if(traction===undefined)delete wheel.behaviors.physics.traction;
-    drift(wheel,2,0);const states=[];
-    for(let i=0;i<90;i++){step(root,1/60);states.push([wheel.transform.position.x,wheel.transform.position.y,wheel.transform.rotation.z,{...wheel.behaviors}]);}
+    canonicalDrift(wheel,2,0);const states=[];
+    for(let i=0;i<90;i++){step(root,1/60);states.push([wheel.transform.position.x,(-wheel.transform.position.z),wheel.transform.rotation.y,{...wheel.behaviors}]);}
     // Compare numerical response separately from the intentionally present flag.
     runs.push(states.map(s=>[...s.slice(0,3),s[3].drift.vx,s[3].physics.spin]));
   }
@@ -428,7 +428,7 @@ test('traction flag alone does not activate angular-off wheel',()=>{
 for(const sensor of [true,false])test('traction bypasses sensors and upward one-way passes '+sensor,()=>{
   const {wheel,floor,root}=rollingFixture({spin:3});
   if(sensor)physics(floor,{sensor:true});
-  else {physics(floor,{oneWay:true});wheel.transform.position.y=3;drift(wheel,0,-1);}
+  else {physics(floor,{oneWay:true});wheel.transform.position.z=-3;canonicalDrift(wheel,0,-1);}
   step(root,0.1);near(wheel.behaviors.drift?.vx ?? 0,0);near(wheel.behaviors.physics.spin,3);
 });
 test('traction chosen part mass composes with origin inertia',()=>{
@@ -444,7 +444,7 @@ test('traction chosen part mass composes with origin inertia',()=>{
 });
 for(const sign of [-1,1])test('hinge speed motor drives translating traction wheel '+sign,()=>{
   const {wheel,root}=rollingFixture();
-  const axle=physics(shape('circle'),{gravityScale:0,sensor:true});axle.id='axle';axle.shape.r=0.1;root.addChild(axle);
+  const axle=physics(canonicalShape('circle'),{gravityScale:0,sensor:true});axle.id='axle';axle.shape.r=0.1;root.addChild(axle);
   addJoint(root,{name:'Drive',kind:'HINGE',a:{nodeId:axle.id},b:{nodeId:wheel.id},motorEnabled:true,motorSpeed:sign*90});
   for(let i=0;i<3600;i++)step(root,1/60);
   assert.ok(wheel.transform.position.x*sign>20);
@@ -482,14 +482,14 @@ test('traction obeys mutual body and part collision layer gates',()=>{
   }
 });
 test('moving nonphysics platform contributes measured relative surface velocity',()=>{
-  const {wheel,floor,root}=rollingFixture();drift(floor,2,0);
+  const {wheel,floor,root}=rollingFixture();canonicalDrift(floor,2,0);
   for(let i=0;i<1200;i++)step(root,1/60);
   near(wheel.behaviors.drift.vx-wheel.behaviors.physics.spin,2,1e-6);
   near(floor.behaviors.drift.vx,2);assert.ok(wheel.transform.position.x>1);
 });
 test('two angular endpoints share equal opposite rolling momentum',()=>{
-  const a=physics(shape(),{angularResponse:true,traction:true,spin:3,friction:1});
-  const b=physics(shape('circle',0,2),{angularResponse:true});
+  const a=physics(canonicalShape(),{angularResponse:true,traction:true,spin:3,friction:1});
+  const b=physics(canonicalShape('circle',0,2),{angularResponse:true});
   collectTouches(world(a,b),1);
   near(a.behaviors.drift.vx+b.behaviors.drift.vx,0);
   near(a.behaviors.drift.vx,0.5*(1-Math.exp(-1)));
@@ -502,21 +502,21 @@ test('rolling clamp is no-slip budget not the impact spin clamp',()=>{
 });
 test('collision remains final over an impossible traction hinge projection',()=>{
   const {wheel,root}=rollingFixture({spin:3});
-  addJoint(root,{name:'Pin',kind:'HINGE',a:{x:0,y:0.5},b:{nodeId:wheel.id}});
-  for(let i=0;i<30;i++){step(root,1/60);assert.ok(wheel.transform.position.y<=1e-8);}
+  addJoint(root,{name:'Pin',kind:'HINGE',a:{x:0,y:0,z:-0.5},b:{nodeId:wheel.id}});
+  for(let i=0;i<30;i++){step(root,1/60);assert.ok((-wheel.transform.position.z)<=1e-8);}
 });
 test('hinge locked limits outrank outward motor drive with traction enabled',()=>{
   const {wheel,root}=rollingFixture();
   addJoint(root,{name:'Locked',kind:'HINGE',a:{x:0,y:0},b:{nodeId:wheel.id},minAngle:0,maxAngle:0,motorEnabled:true,motorSpeed:90});
   for(let i=0;i<120;i++)step(root,1/60);
-  near(wheel.transform.rotation.z,0);near(wheel.behaviors.physics.spin ?? 0,0);near(wheel.transform.position.x,0);
+  near(wheel.transform.rotation.y,0);near(wheel.behaviors.physics.spin ?? 0,0);near(wheel.transform.position.x,0);
 });
 
 
 /** Rules consume the post-contact world and do not integrate a second solve. */
 test('motor rule follows rolling response and takes effect next movement',()=>{
   const {wheel,root}=rollingFixture({spin:3});
-  const axle=physics(shape(),{sensor:true});axle.id='rule-axle';root.addChild(axle);
+  const axle=physics(canonicalShape(),{sensor:true});axle.id='rule-axle';root.addChild(axle);
   addJoint(root,{name:'Rule drive',kind:'HINGE',a:{nodeId:axle.id},b:{nodeId:wheel.id}});
   wheel.rules=[{id:'reverse',when:{kind:'worldStart'},then:jointMotorSpeedAction(-90,{on:true})}];
   const pairs=step(root,1/60);
@@ -528,15 +528,15 @@ test('motor rule follows rolling response and takes effect next movement',()=>{
   update(root,1/60);assert.ok(wheel.behaviors.physics.spin<spinAfter);
 });
 test('traction templates retain atomic subtree birth caps and queue admission',()=>{
-  const template=physics(shape(),{angularResponse:true,traction:true,spin:3,friction:1});
-  template.queueDepthLimit=0;const child=shape();child.queueDepthLimit=1;template.addChild(child);
+  const template=physics(canonicalShape(),{angularResponse:true,traction:true,spin:3,friction:1});
+  template.queueDepthLimit=0;const child=canonicalShape();child.queueDepthLimit=1;template.addChild(child);
   const owner=new Node('Launcher'),root=world(owner);
   owner.rules=[{id:'birth',when:{kind:'key',code:'KeyS',mode:'tapped'},then:spawnAction(snapshotNode(template))}];
   for(let i=0;i<SPAWN_CAP/2+2;i++)runRules(root,[],i===0,{taps:['KeyS']});
   assert.equal(root.children.length,1+SPAWN_CAP/2);
   const born=root.children.at(-1);assert.equal(born.id,'spawn-'+(SPAWN_CAP-1));
   assert.equal(born.children[0].id,'spawn-'+SPAWN_CAP);assert.equal(born.behaviors.physics.traction,true);
-  const action={kind:'moveBy',dx:1,dy:0,seconds:1,easing:'linear'};
+  const action={kind:'moveBy',dx:1,dz:0,seconds:1,easing:'linear'};
   assert.equal(startMove(born,action),true);assert.equal(startMove(born,{...action,queued:true}),false);
   assert.equal(executeNodeAction(root,born,{kind:'destroy'}),1);assert.equal(startMove(born,action),false);
 });
