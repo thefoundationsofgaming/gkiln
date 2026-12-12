@@ -21,11 +21,20 @@ function checksum(bytes) {
   return (crc ^ 0xffffffff) >>> 0;
 }
 
-/** The player accepts only the current known schema, never speculative migration. */
-export function readSharedProject(text) {
-  const project = JSON.parse(text);
+/** Admit one complete native graph for file, hash and structured-clone handoff.
+ * Known-schema gating precedes graph validation. No transport may guess an old
+ * basis or round-trip an object through a lossy JSON writer to gain admission.
+ * @param {object} project Parsed or structured-cloned authored project.
+ * @returns {object} Detached, validated graph with exact coordinate signs.
+ */
+export function admitSharedProject(project) {
   if (project?.schemaVersion !== 17) throw new Error('This game uses an unsupported project schema. Ask the creator to export it from the current editor.');
   return validateProject(project);
+}
+
+/** Read portable text through the same admission used by detached preview. */
+export function readSharedProject(text) {
+  return admitSharedProject(JSON.parse(text));
 }
 
 /** Bound streamed output as well as input so a small compressed bomb fails closed. */
