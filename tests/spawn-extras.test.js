@@ -499,3 +499,21 @@ for(const depth of [0,1])test('collapsed birth-parent depth admits only represen
   if(depth===0){const born=f.parent.children[1];assert.equal(born.id,'spawn-1');
     assert.equal(born.transform.position.y,7);assert.equal(born.behaviors.drift.vz,2);}
 });
+
+test('captured inherited recipes and each birth retain signed native payloads',()=>{
+ const world=node('World'),owner=node('Owner'),source=node('Source'),child=node('Child'),nested=node('Nested');
+ world.addChild(owner);source.addChild(child);
+ for(const current of [source,child,nested]){
+  Object.assign(current.transform.position,{x:-0,y:-0,z:-0});Object.assign(current.transform.scale,{x:-0,y:1,z:-0});
+  current.behaviors={drift:{kind:'drift',vx:-0,vy:-0,vz:-0}};
+ }
+ child.rules=[{id:'later',when:{kind:'after',seconds:1000},then:{kind:'sequence',actions:[
+ {kind:'cameraSetOffset',x:-0,y:-0,z:-0},spawnAction(snapshotNode(nested))]}}];
+ const template=snapshotNode(source),expected=structuredClone(template),action=spawnAction(template,{atOwner:true});
+ assert.deepEqual(action.template,expected);template.children[0].position.z=99;assert.deepEqual(action.template,expected);
+ owner.rules=[birth(action)];runRules(world,[],true);const born=world.children.at(-1);
+ assert.notEqual(born,owner);assert.deepEqual(born.children[0].transform.position,expected.children[0].position);
+ assert.deepEqual(born.transform.scale,expected.scale);assert.deepEqual(born.behaviors.drift,{kind:'drift',vx:-0,vy:-0,vz:-0});
+ assert.deepEqual(born.children[0].rules,expected.children[0].rules);
+ born.children[0].rules[0].then.actions[1].template.position.z=87;assert.deepEqual(action.template,expected);
+});
