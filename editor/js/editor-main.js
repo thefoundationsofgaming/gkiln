@@ -1,4 +1,5 @@
 import { stringifyProjectData } from '../../src/project-json.js';
+import { readCameraConfig } from '../../src/play-camera.js';
 import { stepPlay } from '../../src/play-step.js';
 import { mountShareDialog } from './share-dialog.js';
 import { startInput, sampleInput, readInput, bindTouchInput } from '../../src/input.js';
@@ -72,8 +73,11 @@ let disarmKeys;
 let disarmUI;
 let firstPlayFrame = false;
 let playRevision = 0;
-// The camera belongs to the editor session, never the serialized project.
-const view = { x: 0, y: 0, zoom: 1 };
+// Pan and magnification belong to the editor session, never authored data.
+// The existing project pitch is shared by raster, overlays and inverse input.
+// Read it at use time so history and model replacement cannot leave stale pitch.
+const view = { x: 0, y: 0, zoom: 1,
+  get pitch() { return readCameraConfig(state?.root).pitch; } };
 const history = createHistory();
 let baseline;
 let gesture = false;
