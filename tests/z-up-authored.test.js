@@ -242,3 +242,71 @@ test('typed Z helpers do not publish schema support or change existing default p
   assert.equal('floor' in before,false); assert.equal('ground' in before,false);
   assert.throws(()=>validateProject({...before,schemaVersion:18}),/Unsupported/);
 });
+
+import { toZUpAuthoredAction, toZUpAuthoredTree, toZUpAuthoredPresets } from '../src/z-up-authored.js';
+import { Transform, composeWorldTransform } from '../src/transform.js';
+
+/** A detached old authored tree with reflected and independent depth axes. */
+function oldTree(depth = 0) {
+  return {name:'y',id:'node-'+depth,position:{x:3+depth,y:depth ? -0 : 7,z:11},
+    rotation:{x:0,y:0,z:.25},scale:{x:-2,y:depth === 2 ? 0 : 3,z:-1},
+    tags:['y'],behaviors:[{kind:'drift',vx:-0,vy:2,vz:5}],rules:[],
+    children:depth < 3 ? [oldTree(depth+1)] : []};
+}
+/** Frozen planar arithmetic from the standing old-door contract, not runtime. */
+function oldCompose(parent,t) {
+  const [a,b,c,d,x,y]=parent,p=t.position,u=Math.cos(t.rotation.z),v=Math.sin(t.rotation.z);
+  return [(a*u+c*v)*t.scale.x,(b*u+d*v)*t.scale.x,
+    (c*u-a*v)*t.scale.y,(d*u-b*v)*t.scale.y,
+    a*p.x+c*p.y+x,b*p.x+d*p.y+y];
+}
+for (const collapsed of [false,true]) test('recursive authored conjugation retains exact inherited plane collapsed='+collapsed,()=>{
+  const source=oldTree();
+  if (!collapsed) source.children[0].children[0].scale.y=-3;
+  frozen(source);
+  const out=toZUpAuthoredTree(source);
+  function visit(old,next,a=[1,0,0,1,0,0],b=[1,0,0,1,0,0]) {
+    a=oldCompose(a,old);b=composeWorldTransform(b,new Transform(next));
+    assert.deepEqual([...b],a);
+    assert.deepEqual(next.position,{x:old.position.x,y:old.position.z,z:-old.position.y});
+    assert.deepEqual(next.behaviors[0],{kind:'drift',vx:-0,vy:5,vz:-2});
+    assert.equal(next.id,old.id);assert.deepEqual(next.tags,old.tags);
+    old.children.forEach((child,i)=>visit(child,next.children[i],a,b));
+  }
+  visit(source,out);
+  out.children[0].tags.push('detached');assert.deepEqual(source.children[0].tags,['y']);
+});
+test('recursive authored sequences retain envelopes and recurse into spawn rules',()=>{
+  const template=oldTree(3);
+  template.rules=[{id:'inner',when:{kind:'worldStart'},then:{kind:'moveBy',dx:2,dy:-0,seconds:0,easing:'linear'}}];
+  const source=frozen({kind:'sequence',actions:[
+    {kind:'moveTo',x:1,y:-0,seconds:0,easing:'linear',target:{kind:'tag',value:'y'},queued:true,label:'y'},
+    {kind:'spawn',template,y:0,z:-0,initialVelocity:{x:1,y:-0,z:4},parent:{kind:'tag',value:'y'}}]});
+  const out=toZUpAuthoredAction(source),move=out.actions[0],birth=out.actions[1];
+  assert.equal(Object.hasOwn(move,'y'),false);assert.ok(Object.is(move.z,0));
+  assert.equal(move.queued,true);assert.equal(move.label,'y');assert.deepEqual(move.target,source.actions[0].target);
+  assert.ok(Object.is(birth.y,-0));assert.ok(Object.is(birth.z,-0));
+  assert.deepEqual(birth.initialVelocity,{x:1,y:4,z:0});
+  assert.deepEqual(birth.template.rules[0].then,{kind:'moveBy',dx:2,dz:0,seconds:0,easing:'linear'});
+  assert.deepEqual(birth.parent,source.actions[1].parent);
+});
+test('recursive authored births preserve omitted offsets and detached scalar data',()=>{
+  const source=frozen({kind:'spawn',template:oldTree(3),cooldown:2});
+  const out=toZUpAuthoredAction(source);
+  for (const key of ['x','y','z','initialVelocity']) assert.equal(Object.hasOwn(out,key),false);
+  assert.equal(out.cooldown,2);assert.equal(out.template.name,'y');
+});
+test('recursive authored presets transport unreferenced templates without expanding identities',()=>{
+  const source=frozen([{id:'y',name:'y',actions:[{kind:'spawn',template:oldTree(3),y:9},
+    {kind:'copyPositionToVariables',nodeId:'node-3',xVariable:'x',yVariable:'y'}]}]);
+  const out=toZUpAuthoredPresets(source);
+  assert.equal(out[0].id,'y');assert.equal(out[0].actions[0].z,-9);
+  assert.equal(out[0].actions[0].template.position.z,0);
+  assert.deepEqual(out[0].actions[1],{kind:'copyPositionToVariables',nodeId:'node-3',xVariable:'x',zVariable:'y',multipliers:{z:-1}});
+  out[0].actions[0].template.tags.push('detached');assert.deepEqual(source[0].actions[0].template.tags,['y']);
+  assert.deepEqual(toZUpAuthoredAction({kind:'runPreset',presetId:'y'}),{kind:'runPreset',presetId:'y'});
+});
+test('recursive authored push retains signed velocity depth and scalar targets',()=>{
+  const out=toZUpAuthoredAction(frozen({kind:'push',vx:-0,vy:0,vz:-0,target:{kind:'tag',value:'y'}}));
+  assert.deepEqual(out,{kind:'push',vx:-0,vy:-0,vz:-0,target:{kind:'tag',value:'y'}});
+});
