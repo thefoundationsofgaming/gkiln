@@ -148,7 +148,8 @@ export function composeZUpWorldTransform(parent, transform) {
     }
     const a = sign*parent[i], c = -sign*parent[i+2];
     out[i] = sign*((a*u+c*v)*sx);
-    out[i+1] = parent[i+1]*sy;
+    // The plane has no depth-input coupling in this affine contract.
+    out[i+1] = 0;
     out[i+2] = -sign*((c*u-a*v)*sz);
     const planar = a*local[3]+c*(-local[11])+sign*parent[i+3];
     const depth = sign*parent[i+1]*local[7];
