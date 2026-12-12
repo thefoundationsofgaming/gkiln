@@ -379,7 +379,7 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
         if (['push','stop','reverse'].includes(then.kind)) wakeBody(node,'rule motion write');
         // Save primitives are global leaves, once per consumed event, never per target.
         if (Z_ACTIONS.includes(then.kind)) executeZAction(world,node,then);
-        else if (then.kind === 'copyPositionToVariables') copyPositionToVariables(world,then.nodeId,then.xVariable,then.yVariable);
+        else if (then.kind === 'copyPositionToVariables') copyPositionToVariables(world,then.nodeId,then.xVariable,then.yVariable,then.zVariable);
         else if (SAVE_ACTIONS.includes(then.kind)) executeSaveAction(world,then);
         else if (then.kind === 'copyTouchToVariables') copyTouchToVariables(world,then.space,then.xVariable,then.yVariable);
         else if (TILE_ACTIONS.includes(then.kind)) executeTileAction(world,then,(name,value)=>setVariable(world,name,value));
