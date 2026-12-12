@@ -66,3 +66,45 @@ test('canonical integration is detached and retains conjugated signed zeros', ()
     assert.notEqual(actual,p);
   }
 });
+
+/** Build ballistic traces in local coordinates, then inspect real affine output. */
+function arc(parent) {
+  let old = {x:3,y:-20,z:7}, canonical = basis(old);
+  const drift = {vx:2.5,vy:-12,vz:0.75};
+  const rows = [];
+  for (let frame=0;frame<240;frame++) {
+    // Old downward acceleration becomes canonical negative-Z acceleration.
+    drift.vy += 9.8*(1/60);
+    old = oldStep(old,drift,1/60);
+    canonical = integrateZUpVelocity(canonical,velocity(drift),1/60);
+    assert.deepEqual(canonical,basis(old));
+    const local = {position:old,rotation:{z:0.2},scale:{x:1.5,y:-0.75,z:2}};
+    const actual = composeZUpWorldTransform(worldTransformAffine(parent),{...transform(local),position:canonical});
+    assert.deepEqual(actual,worldTransformAffine(composeWorldTransform(parent,local)));
+    rows.push({...canonical});
+  }
+  return rows;
+}
+
+test('canonical nonzero-Z arcs repeat all 240 steps with parent and nested reflection', () => {
+  let parent = [1,0,0,1,0,0];
+  for (const angle of [0,0.7,-0.4]) {
+    parent = composeWorldTransform(parent,{position:{x:12,y:-8,z:4},
+      rotation:{z:angle},scale:{x:-1.2,y:0.8,z:2}});
+    const first = arc(parent);
+    assert.deepEqual(first,arc(parent));
+    assert.ok(first[0].z>20);
+    assert.ok(first.at(-1).z<20);
+    assert.ok(first.some((p,i) => i>0 && p.z<first[i-1].z));
+  }
+});
+
+test('canonical integration leaves frozen inputs intact and optional depth unaddressed', () => {
+  const p = Object.freeze({x:3,y:-0,z:24});
+  const v = Object.freeze({vx:2,vz:5});
+  const next = integrateZUpVelocity(p,v,1/60);
+  assert.ok(Object.is(next.y,-0));
+  assert.deepEqual(p,{x:3,y:-0,z:24});
+  assert.deepEqual(v,{vx:2,vz:5});
+  assert.notEqual(next,p);
+});
