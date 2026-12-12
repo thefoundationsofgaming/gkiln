@@ -231,7 +231,7 @@ test('editor choices never quantize runtime movement collision rules or renderin
   setEditorSettings(worlds[1], { snapEnabled: false, gridSize: 3, rotationStep: 0 });
   const records = [[], []];
   const renderers = records.map(log => createRenderer2D({ width: 800, height: 600,
-    getContext: () => new ProprojectedPosition({}, { get: (_, name) => (...args) => { log.push([name, ...args]); } }) }));
+    getContext: () => new Proxy({}, { get: (_, name) => (...args) => { log.push([name, ...args]); } }) }));
   worlds.forEach(root => runRules(root, collectTouches(root), true));
   for (const dt of [0, .25, .25, .5]) {
     worlds.forEach((root,i) => { update(root, dt); const pairs = collectTouches(root); runRules(root, pairs, false, undefined, dt); renderers[i].draw(root); });
