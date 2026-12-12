@@ -749,7 +749,8 @@ test('Chromium camera controls XYZ shortcut and zoom '+pitch,{timeout:120000},as
     for(const key of ['smoothingX','smoothingY','smoothingZ'])assert.equal(equal[key],.7);
     const before=await session.browser.evaluate('nativeCamera.stringifyProjectData(nativeCamera.serializeScene(nativeCamera.state.root))');
     await session.browser.evaluate('nativeCamera.canvas.focus()');
-    async function plus(){await session.browser.send('Input.dispatchKeyEvent',{type:'keyDown',key:'+',code:'Equal',modifiers:1});await session.browser.send('Input.dispatchKeyEvent',{type:'keyUp',key:'+',code:'Equal',modifiers:1});}
+    // CDP uses bit 8 for Shift. Bit 1 is Alt, which production correctly ignores.
+    async function plus(){await session.browser.send('Input.dispatchKeyEvent',{type:'keyDown',key:'+',code:'Equal',modifiers:8});await session.browser.send('Input.dispatchKeyEvent',{type:'keyUp',key:'+',code:'Equal',modifiers:8});}
     await plus();assert.equal(await session.browser.evaluate('nativeCamera.camera.playCameraSession(nativeCamera.state.root).zoom'),1.25);
     const point=await session.browser.evaluate('(()=>{const b=nativeCamera.canvas.getBoundingClientRect();return {x:b.left+20,y:b.top+20};})()');
     await session.browser.send('Input.dispatchMouseEvent',{type:'mouseWheel',...point,deltaX:0,deltaY:100});
