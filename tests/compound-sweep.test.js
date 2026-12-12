@@ -1400,24 +1400,24 @@ import { angularPivot } from '../src/mass-properties.js';
 import { readSleepState } from '../src/sleep.js';
 function arcScene(...args) {
   const flag=args.length?args[0]:true;
-  const a=box(),b=box(0,10,4,0.2);
+  const a=canonicalBox(),b=canonicalBox(0,10,4,0.2);
   a.id='spinner';b.id='wall';
   a.behaviors={physics:copyBehavior({kind:'physics',angularResponse:true,spin:4*Math.PI,
     ...(flag!==undefined && {rotationalSweep:flag})})};
   setCollisionParts(a,[part(10,0,2,2)]);
   return {a,b,w:world(a,b)};
 }
-const arcMotion=a=>[a.transform.position.x,a.transform.position.y,a.transform.rotation.z,a.behaviors.physics.spin];
+const arcMotion=a=>[a.transform.position.x,-a.transform.position.z,a.transform.rotation.y,a.behaviors.physics.spin];
 for(const dt of [0.25,0.241,0.263]) test('rotational sweep catches endpoint-clear thin wall in one pass '+dt,()=>{
   const {a,w}=arcScene();const pairs=step(w,dt);
-  assert.ok(a.transform.rotation.z>1 && a.transform.rotation.z<Math.PI/2);
+  assert.ok(a.transform.rotation.y>1 && a.transform.rotation.y<Math.PI/2);
   assert.ok(a.behaviors.physics.spin<4*Math.PI,'contact changes angular motion');
   assert.ok(Math.abs(a.behaviors.physics.spin-4*Math.PI)<=20);
   assert.equal(pairs.collisionEdges.begins.length,1);
   assert.equal(pairs.length,1,'actual final contact, not merely a synthesized event');
 });
 for(const flag of [false,undefined]) test('rotational sweep disabled tunnels through arc exactly as before '+flag,()=>{
-  const {a,w}=arcScene(flag);step(w,0.25);near(a.transform.rotation.z,Math.PI);
+  const {a,w}=arcScene(flag);step(w,0.25);near(a.transform.rotation.y,Math.PI);
   near(a.behaviors.physics.spin,4*Math.PI);
 });
 test('rotational sweep false and absent have identical old-project numerical paths',()=>{
@@ -1445,7 +1445,7 @@ test('extreme full turns retain unwrapped travel and bounded samples',()=>{
   step(w,0.25);assert.ok(arcMotion(a).every(Number.isFinite));
 });
 test('first angular wall wins even when authored later',()=>{
-  function run(reverse){const {a,b,w}=arcScene();const early=box(7,7,0.2,4);
+  function run(reverse){const {a,b,w}=arcScene();const early=canonicalBox(7,7,0.2,4);
     if(reverse){w.children=[a,early,b];}else w.addChild(early);
     step(w,0.25);return arcMotion(a);}
   const a=run(false),b=run(true);assert.deepEqual(a,b);assert.ok(a[2]<1);
@@ -1470,11 +1470,11 @@ for(const sensor of ['body','part','partner']) test('rotational sensor crossing 
   if(sensor==='body')a.behaviors.physics.sensor=true;
   if(sensor==='part')a.collisionParts[0].sensor=true;
   if(sensor==='partner')b.behaviors={physics:copyBehavior({kind:'physics',sensor:true})};
-  const pairs=step(w,0.25);near(a.transform.rotation.z,Math.PI);near(a.behaviors.physics.spin,4*Math.PI);
+  const pairs=step(w,0.25);near(a.transform.rotation.y,Math.PI);near(a.behaviors.physics.spin,4*Math.PI);
   assert.equal(pairs.collisionEdges.begins.length,1);
 });
 test('sensor beyond an angular blocking wall is not reached',()=>{
-  const {a,b,w}=arcScene();const sensor=box(-7,7,0.2,4);
+  const {a,b,w}=arcScene();const sensor=canonicalBox(-7,7,0.2,4);
   sensor.behaviors={physics:copyBehavior({kind:'physics',sensor:true})};w.addChild(sensor);
   const pairs=step(w,0.25);
   assert.ok(pairs.collisionEdges.begins.some(p=>p.includes(b)));
@@ -1482,48 +1482,48 @@ test('sensor beyond an angular blocking wall is not reached',()=>{
 });
 test('COM rotation clamps around the preserved world mass pivot',()=>{
   const {a,b,w}=arcScene();a.behaviors.physics.centerOfMass=true;
-  b.transform.position.x=5;b.transform.position.y=5;
+  b.transform.position.x=5;b.transform.position.z=-5;
   const before=angularPivot(a,composeWorldTransform(identity,a.transform));
   const pairs=step(w,0.25),after=angularPivot(a,composeWorldTransform(identity,a.transform));
   near(before[0],5);near(after[0],before[0]);near(after[1],before[1]);
-  assert.ok(a.transform.rotation.z<Math.PI/2);assert.equal(pairs.collisionEdges.begins.length,1);
+  assert.ok(a.transform.rotation.y<Math.PI/2);assert.equal(pairs.collisionEdges.begins.length,1);
 });
 test('sample composition preserves rotated reflected nonuniform parent path',()=>{
   const {a,b}=arcScene(),parent=new Node('Parent');
-  parent.transform.rotation.z=0.3;parent.transform.scale.x=-2;parent.transform.scale.y=0.7;
+  parent.transform.rotation.y=0.3;parent.transform.scale.x=-2;parent.transform.scale.z=0.7;
   parent.addChild(a);parent.addChild(b);const w=world(parent);
-  const pairs=step(w,0.25);assert.ok(a.transform.rotation.z<Math.PI/2);
+  const pairs=step(w,0.25);assert.ok(a.transform.rotation.y<Math.PI/2);
   assert.equal(pairs.collisionEdges.begins.length,1);
 });
 test('ancestor-driven rotation is swept and collision can truncate its path',()=>{
   const {a,b}=arcScene();a.behaviors.physics.spin=0;
   const parent=new Node('Driver');parent.behaviors={physics:copyBehavior({kind:'physics',angularResponse:true,spin:4*Math.PI})};
   parent.addChild(a);const w=world(parent,b);const pairs=step(w,0.25);
-  assert.ok(parent.transform.rotation.z<Math.PI/2);assert.equal(pairs.collisionEdges.begins.length,1);
+  assert.ok(parent.transform.rotation.y<Math.PI/2);assert.equal(pairs.collisionEdges.begins.length,1);
 });
 test('rotation glide uses the same arc as spin',()=>{
   const {a,w}=arcScene();a.behaviors.physics.spin=0;
   assert.equal(startMove(a,{kind:'rotateBy',degrees:180,seconds:0.25,easing:'linear'}),true);
-  const pairs=step(w,0.25);assert.ok(a.transform.rotation.z<Math.PI/2);assert.equal(pairs.collisionEdges.begins.length,1);
+  const pairs=step(w,0.25);assert.ok(a.transform.rotation.y<Math.PI/2);assert.equal(pairs.collisionEdges.begins.length,1);
 });
 test('position servo stays torque-free while authored spin sweeps',()=>{
-  const {a,w}=arcScene();a.behaviors.physics.positionServo={enabled:true,target:{x:0,y:0},speed:120,strength:360};
-  step(w,0.25);assert.ok(a.transform.rotation.z<Math.PI/2);
+  const {a,w}=arcScene();a.behaviors.physics.positionServo={enabled:true,target:{x:0,y:0,z:0},speed:120,strength:360};
+  step(w,0.25);assert.ok(a.transform.rotation.y<Math.PI/2);
   near(a.transform.position.x,0);near(a.transform.position.y,0);
 });
 test('hinge motor rotation sweeps after motor forces and joint projection',()=>{
   const {a,w}=arcScene();a.behaviors.physics.spin=0;
-  addJoint(w,{kind:'HINGE',name:'Motor',a:{x:0,y:0},b:{nodeId:a.id,x:0,y:0},motorEnabled:true,motorSpeed:720,motorStrength:10000});
-  const pairs=step(w,0.25);assert.ok(a.transform.rotation.z>1 && a.transform.rotation.z<Math.PI/2);
+  addJoint(w,{kind:'HINGE',name:'Motor',a:{x:0,y:0,z:0},b:{nodeId:a.id,x:0,y:0,z:0},motorEnabled:true,motorSpeed:720,motorStrength:10000});
+  const pairs=step(w,0.25);assert.ok(a.transform.rotation.y>1 && a.transform.rotation.y<Math.PI/2);
   assert.equal(pairs.collisionEdges.begins.length,1);
-  const stopped=a.transform.rotation.z;
-  for(let i=0;i<12;i++){step(w,0.25);near(a.transform.rotation.z,stopped,1e-5);}
+  const stopped=a.transform.rotation.y;
+  for(let i=0;i<12;i++){step(w,0.25);near(a.transform.rotation.y,stopped,1e-5);}
 });
 for(const oneWay of [false,true]) test('one-way face policy is unchanged by angular sampling '+oneWay,()=>{
   const {a,b,w}=arcScene();b.behaviors={physics:copyBehavior({kind:'physics',oneWay})};
   const pairs=step(w,0.25);
   // The offset part starts above the platform and enters its top face.
-  assert.ok(a.transform.rotation.z<Math.PI/2);assert.equal(pairs.collisionEdges.begins.length,1);
+  assert.ok(a.transform.rotation.y<Math.PI/2);assert.equal(pairs.collisionEdges.begins.length,1);
 });
 for(const bad of [null,0,1,'true',[],{}]) test('rotationalSweep rejects nonboolean '+JSON.stringify(bad),()=>{
   const state=createEditorState(),node=state.addNode('rect');
@@ -1564,16 +1564,16 @@ test('mounted rotational sweep toggle agrees with shared code authoring',()=>{
 test('rotational catches dispatch normal collision rules at the contact pose',()=>{
   const {a,w}=arcScene();a.rules=[{id:'catch',when:{kind:'collidesWith'},then:{kind:'changeColor',color:'#12ab34'}}];
   const pairs=step(w,0.25);runRules(w,pairs,true,undefined,0.25);
-  assert.equal(a.shape.color,'#12ab34');assert.ok(a.transform.rotation.z<Math.PI/2);
+  assert.equal(a.shape.color,'#12ab34');assert.ok(a.transform.rotation.y<Math.PI/2);
 });
 test('rotation-only opt-in does not replace existing straight-line sweep',()=>{
   const {a,b,w}=arcScene();a.behaviors.physics.spin=0;setCollisionParts(a,[part()]);
-  a.behaviors.drift={kind:'drift',vx:100,vy:0};b.transform.position.x=5;b.transform.position.y=0;b.shape={kind:'rect',w:0.2,h:100,color:'#ffffff'};
+  a.behaviors.drift={kind:'drift',vx:100,vy:0};b.transform.position.x=5;b.transform.position.z=0;b.shape={kind:'rect',w:0.2,h:100,color:'#ffffff'};
   step(w,0.25);near(a.transform.position.x,3.9);near(a.behaviors.drift.vx,0);
 });
 test('collision filters still suppress every rotational pose',()=>{
   const {a,b,w}=arcScene();addCollisionLayer(w,'Spinner');addCollisionLayer(w,'Wall');
   setCollisionFilter(a,{collisionLayer:'Spinner',collidesWithLayers:['Spinner']});
   setCollisionFilter(b,{collisionLayer:'Wall',collidesWithLayers:['Wall']});
-  const pairs=step(w,0.25);near(a.transform.rotation.z,Math.PI);assert.equal(pairs.collisionEdges.begins.length,0);
+  const pairs=step(w,0.25);near(a.transform.rotation.y,Math.PI);assert.equal(pairs.collisionEdges.begins.length,0);
 });
