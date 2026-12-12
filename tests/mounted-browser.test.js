@@ -83,7 +83,7 @@ async function launchBrowser(profile) {
     return value.result.value;
   }
   return { pid: child.pid, evaluate, send,
-    async open(url) {
+    async open(url, ready = 'globalThis.gkilnCreation') {
       await send('Page.enable');
       const loaded = new Promise((resolve, reject) => {
         const timer = setTimeout(() => { socket.removeEventListener('message', listen); reject(new Error('Editor document did not load')); }, 20000);
@@ -91,7 +91,7 @@ async function launchBrowser(profile) {
         socket.addEventListener('message', listen);
       });
       await send('Page.navigate', { url }); await loaded;
-      assert.equal(await evaluate('(async()=>{for(let i=0;i<300;i++){if(globalThis.gkilnCreation)return true;await new Promise(r=>setTimeout(r,50));}return false;})()'), true, 'Actual editor entry point mounted');
+      assert.equal(await evaluate('(async()=>{for(let i=0;i<300;i++){if('+ready+')return true;await new Promise(r=>setTimeout(r,50));}return false;})()'), true, 'Actual page entry point mounted');
     },
     async close() {
       // Await real process termination before another process touches this profile.
@@ -272,5 +272,45 @@ test('Chromium mounted mixed-parent Move '+JSON.stringify({pitch,collapsed}),{ti
     assert.equal(result.signedDepth,true);
     if(collapsed){assert.equal(result.text,prepared.before);assert.deepEqual(result.errors,['Cannot transform a selection through a collapsed or nonfinite plane.']);}
     else {assert.notEqual(result.text,prepared.before);assert.deepEqual(result.errors,[]);}
+  });
+});
+
+/** File and both link transports mount the actual standalone player unchanged. */
+for(const door of ['file','raw','gzip']) test('Chromium signed tilted player admission through '+door,{timeout:120000},async()=>{
+  await withBrowser(async session=>{
+    const fixture=await session.browser.evaluate('(async()=>{const door='+JSON.stringify(door)+';'+String.raw`
+      const {createEditorState}=await import('/editor/js/editor-state.js');
+      const {exportFile,validateProject}=await import('/editor/js/project.js');
+      const {stringifyProjectData}=await import('/src/project-json.js');
+      const {packProject}=await import('/editor/js/sharing.js');
+      const state=createEditorState();state.root.id='player-native-root';
+      const parent=state.addNode('rect',{x:100,y:100}),body=state.addNode('rect',{x:20,y:30},parent);
+      parent.id='player-parent';body.id='player-body';parent.transform.rotation.y=.4;parent.transform.scale.x=-2;
+      parent.transform.position.y=17;body.transform.position={x:-0,y:-0,z:-0};body.transform.scale.y=-0;
+      state.attachBehavior(body,{kind:'physics',groundAxis:'y',groundHeight:-0});
+      state.addRule(body,{id:'player-state',when:{kind:'worldStart'},then:{kind:'setZPosition',axis:'y',value:-0}});
+      state.setCameraConfig({enabled:true,pitch:door==='raw'?-.6:.4,offsetY:-0,offsetZ:-0});
+      const text=exportFile('Tilted signed player',state.root),expected=stringifyProjectData(validateProject(JSON.parse(text)));
+      return {text,expected,hash:await packProject(text,{Compression:door==='gzip'?CompressionStream:null})};
+    })()`);
+    // Hold only the platform frame queue so admission/start is observed at step 0.
+    // The production loop, renderer, input and shared step modules are unchanged.
+    await session.browser.send('Page.addScriptToEvaluateOnNewDocument',{source:'globalThis.acceptanceFrames=[];requestAnimationFrame=callback=>acceptanceFrames.push(callback);cancelAnimationFrame=()=>{};'});
+    await session.browser.open(session.origin+'/player/'+(door==='file'?'':'#'+fixture.hash),'globalThis.gkilnPlayer');
+    if(door==='file')await session.browser.evaluate('(()=>{const transfer=new DataTransfer();transfer.items.add(new File(['+JSON.stringify(fixture.text)+'],"native.gkiln",{type:"application/json"}));const input=document.querySelector("#game-file");input.files=transfer.files;input.dispatchEvent(new Event("change",{bubbles:true}));})()');
+    assert.equal(await session.browser.evaluate('(async()=>{for(let i=0;i<300;i++){if(gkilnPlayer.inspect().name)return true;await new Promise(r=>setTimeout(r,20));}return document.querySelector("#status").textContent;})()'),true);
+    const snapshot=String.raw`(async()=>{const {stringifyProjectData}=await import('/src/project-json.js');return stringifyProjectData(gkilnPlayer.inspect().project);})()`;
+    assert.equal(await session.browser.evaluate(snapshot),fixture.expected);
+    assert.equal(await session.browser.evaluate('gkilnPlayer.inspect().playing'),false);
+    await session.browser.evaluate('document.querySelector("#start").click()');
+    assert.equal(await session.browser.evaluate('(async()=>{for(let i=0;i<300;i++){if(gkilnPlayer.inspect().playing)return true;await new Promise(r=>setTimeout(r,20));}return document.querySelector("#status").textContent;})()'),true);
+    assert.equal(await session.browser.evaluate('gkilnPlayer.inspect().steps'),0);
+    assert.equal(await session.browser.evaluate(snapshot),fixture.expected);
+    await session.browser.evaluate('document.querySelector("#return-start").click()');
+    assert.equal(await session.browser.evaluate('gkilnPlayer.inspect().playing'),false);
+    assert.equal(await session.browser.evaluate(snapshot),fixture.expected);
+    // A new invalid import must retire, not retain, the formerly valid game.
+    await session.browser.evaluate('(()=>{const transfer=new DataTransfer();transfer.items.add(new File(["{}"],"bad.gkiln"));const input=document.querySelector("#game-file");input.files=transfer.files;input.dispatchEvent(new Event("change",{bubbles:true}));})()');
+    assert.equal(await session.browser.evaluate('(async()=>{for(let i=0;i<300;i++){if(gkilnPlayer.inspect().project===null&&document.querySelector("#start").disabled)return true;await new Promise(r=>setTimeout(r,20));}return false;})()'),true);
   });
 });
