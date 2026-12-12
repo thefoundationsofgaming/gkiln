@@ -4695,3 +4695,19 @@ The mounted acceptance inventory remains bounded. Passing magnetic, catalog or
 preset cases does not authorize production migration, a new floor for an existing
 project, branch deployment or merge. The closing build report records actual CI
 outcomes and any new fixture corrections. Frozen oracle arithmetic is unchanged.
+
+
+## December 12, 2026: each editor Play world owns initialization
+
+The editor frame clock outlives disposable Play worlds. A clock already initialized
+for editing or an earlier Play cannot stand in for a replacement world's zero-time
+start. Each fresh preview receives exactly one shared stepPlay pass at dt zero
+with worldStart, before positive fixed steps spend its queued actions. A draw-only
+rebase frame must initialize the fresh world before rendering it. External input
+and save preparation stay outside the simulation and precede that initial pass.
+The editor, detached preview and standalone player retain the same ordered runtime
+systems. No compatibility engine branch or authored lifecycle field is added.
+
+Immediate worldStart effects and queued first-step effects are separate acceptance
+conditions. Exact complete graphs across repeated history visits cover both; a
+frame-zero graph unchanged by a queued action is not proof it was initialized.
