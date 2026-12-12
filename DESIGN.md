@@ -4412,3 +4412,18 @@ Node tests on main and z-core-cutover and provides no branch deployment. Migrati
 has not landed, so the live-proof gate did not open. No live workspace was opened
 or instrumented. Main stays 1fae8a6270eb61aef9c0caa482466457e603a7ea. No merge,
 release, schema increase, new ground default or complete-cutover claim is made.
+
+
+### Run twenty-three final teardown follow-up
+
+The documentation checkpoint b28986c31dcf81dc59f2766dc4a62853cca92282
+exposed one harness-only failure: 2,732 tests, 2,731 pass, one fail, with the raw
+error DevTools timed out: Browser.close. Chrome can end the DevTools transport
+before acknowledging that command. Commit d7ca1fd940a26ed24e0e136435a5267f8a091e3d
+sends Browser.close and observes actual OS process termination instead of
+requiring the optional closing-transport acknowledgement. The bounded forced
+cleanup remains a failure, never a passing restart. No runtime or test assertion
+changed. Its full run 48970684358 passes 2,732 of 2,732, with zero fail, cancelled,
+skipped or todo, including the canonical frozen and schema 17 equivalence tests.
+The PDF records the final documentation HEAD and CI. Earlier transient failures
+remain visible, not reclassified as successful runs.
