@@ -1,3 +1,4 @@
+import { stringifyProjectData } from './project-json.js';
 import { rememberAssetSnapshot } from './asset-history.js';
 /**
  * Retained drawing records and session-local authoring transactions.
@@ -6,7 +7,7 @@ import { rememberAssetSnapshot } from './asset-history.js';
  * shares the same history whether samples came from a panel or a scene node.
  */
 import { composeWorldTransform } from './transform.js';
-const clone = value => JSON.parse(JSON.stringify(value));
+const clone = value => JSON.parse(stringifyProjectData(value));
 export const BRUSH_HISTORY_LIMIT = 100;
 const surfaces = new WeakMap();
 
@@ -49,9 +50,9 @@ export function createBrushSession(drawing, changed = () => {}) {
   const notify = () => changed(clone(data));
   const edit = fn => {
     if (closed) throw new Error('Painting session ended.');
-    const before = JSON.stringify(data), next = clone(data);
+    const before = stringifyProjectData(data), next = clone(data);
     fn(next); validateDrawing(next);
-    if (before === JSON.stringify(next)) return false;
+    if (before === stringifyProjectData(next)) return false;
     past.push(before); if (past.length > BRUSH_HISTORY_LIMIT) past.shift();
     future = []; data = next; active = Math.min(active, data.layers.length - 1); notify(); return true;
   };
@@ -86,12 +87,12 @@ export function createBrushSession(drawing, changed = () => {}) {
     stroke(record, i = active) { return edit(d => { layer(d, i).strokes.push(clone(record)); }); },
     undo() {
       if (!api.canUndo) return false;
-      future.push(JSON.stringify(data)); data = JSON.parse(past.pop());
+      future.push(stringifyProjectData(data)); data = JSON.parse(past.pop());
       active = Math.min(active, data.layers.length - 1); notify(); return true;
     },
     redo() {
       if (!api.canRedo) return false;
-      past.push(JSON.stringify(data)); data = JSON.parse(future.pop());
+      past.push(stringifyProjectData(data)); data = JSON.parse(future.pop());
       active = Math.min(active, data.layers.length - 1); notify(); return true;
     },
     end() { closed = true; past = []; future = []; return clone(data); },
@@ -157,7 +158,7 @@ export function clearDrawingSurface(asset) { surfaces.delete(asset); }
 export function publishDrawing(asset, drawing, canvas, { preview = false } = {}) {
   validateDrawing(drawing);
   const dataURL = canvas.toDataURL('image/png');
-  if (!preview && (asset.dataURL !== dataURL || JSON.stringify(asset.drawing) !== JSON.stringify(drawing))) {
+  if (!preview && (asset.dataURL !== dataURL || stringifyProjectData(asset.drawing) !== stringifyProjectData(drawing))) {
     rememberAssetSnapshot(asset);
     asset.drawing = clone(drawing); asset.dataURL = dataURL;
   }
