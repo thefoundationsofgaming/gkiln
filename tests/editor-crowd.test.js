@@ -80,12 +80,14 @@ function uiFixture(view = { x: 0, y: 0, zoom: 1 }, errors = []) {
 function crowd() {
   const state = createEditorState(); state.setEditorSettings({ snapEnabled: false });
   const p = state.addNode('rect', { x: 40, y: -15 }); p.id = 'p';
-  p.transform.rotation.z = .63; p.transform.scale.x = 2; p.transform.scale.y = .6;
+  p.transform.rotation.y = .63; p.transform.scale.x = 2; p.transform.scale.z = .6;
   const a = state.addNode('rect', { x: -30, y: 70 }, p); a.id = 'a';
   const q = state.addNode('rect', { x: -15, y: 55 }); q.id = 'q';
-  q.transform.rotation.z = -.41; q.transform.scale.x = -.8; q.transform.scale.y = 1.7;
+  q.transform.rotation.y = -.41; q.transform.scale.x = -.8; q.transform.scale.z = 1.7;
   const b = state.addNode('circle', { x: 80, y: -22 }, q); b.id = 'b';
   const c = state.addNode('rect', { x: 170, y: 120 }); c.id = 'c'; c.shape.w = 44;
+  // Fixture positions were authored in the old planar chart; retain their projected geometry.
+  for(const node of [p,q,a,b,c]) { const y=node.transform.position.y; node.transform.position.y=0; node.transform.position.z=y===0?0:-y; }
   state.selectNodes([c,b,a]);
   return { state, p,q,a,b,c, nodes: [a,b,c] };
 }
