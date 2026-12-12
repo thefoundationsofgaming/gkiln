@@ -1770,7 +1770,7 @@ test('Chromium native detached fullscreen and world replacement '+JSON.stringify
       await deliver('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
       // receiveWorld is intentionally one-shot. A replacement is a new page,
       // not an ignored second message to a retired module realm.
-      await session.browser.evaluate('globalThis.nativePopupReady=new Promise(resolve=>{function ready(e){if(e.source===nativePopup&&e.data?.type==="gkiln-play-ready"){removeEventListener("message",ready);resolve();}}addEventListener("message",ready);})');
+      await session.browser.evaluate('void(globalThis.nativePopupReady=new Promise(resolve=>{function ready(e){if(e.source===nativePopup&&e.data?.type==="gkiln-play-ready"){removeEventListener("message",ready);resolve();}}addEventListener("message",ready);}))');
       await deliver('Page.reload');
       await session.browser.evaluate('(async()=>{await nativePopupReady;await armNativePopup();})()');
       await read('nativeEvidence.frame(10000)');const fresh=await read('nativeEvidence.sample()');assert.equal(fresh.activeCount,0);assert.deepEqual(fresh.events,[]);
