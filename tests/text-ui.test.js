@@ -273,3 +273,32 @@ test('optional player diagnostics cannot paint over screen UI',()=>{
   renderer.drawPlay(w,ctx=>ctx.fillText('diagnostic',0,0));
   const text=calls.filter(c=>c[0]==='fillText').map(c=>c[1]);assert.ok(text.indexOf('final UI')>text.indexOf('diagnostic'));
 });
+
+/** Canvas mount replacement retires listeners and contacts, not authored data. */
+for(const sameRoot of [false,true])test('UI canvas mount owner survives late cleanup '+sameRoot,()=>{
+  const {w}=fixture(),other=sameRoot?w:fixture().w;
+  const handlers=new Map(),canvas={width:400,height:300,getBoundingClientRect:()=>({left:0,top:0,width:400,height:300}),
+    addEventListener(k,f){if(!handlers.has(k))handlers.set(k,new Set());handlers.get(k).add(f);},
+    removeEventListener(k,f){handlers.get(k)?.delete(f);}};
+  const emit=(kind,id=1)=>{for(const fn of [...(handlers.get(kind)??[])])fn({pointerId:id,clientX:30,clientY:30});};
+  const before=serializeScene(w),seen=[];
+  const mount=(root,label)=>bindUIInput(canvas,root,()=>true,update=>seen.push([label,update(createKeyState()).uiClicks]));
+  const old=mount(w,'old');emit('pointerdown');
+  const current=mount(other,'current');old();emit('pointerup');assert.deepEqual(seen,[]);
+  emit('pointerdown');emit('pointerup');assert.deepEqual(seen,[['current',['button']]]);
+  old();const latest=mount(w,'latest');current();emit('pointerdown');emit('pointerup');
+  assert.deepEqual(seen,[['current',['button']],['latest',['button']]]);
+  latest();latest();emit('pointerdown');emit('pointerup');assert.equal(seen.length,2);
+  for(const set of handlers.values())assert.equal(set.size,0);
+  assert.deepEqual(serializeScene(w),before);
+});
+
+/** Separate canvases remain independent even when they share one graph. */
+test('UI binding replacement is canvas-local',()=>{
+  const {w}=fixture(),seen=[];
+  const makeCanvas=()=>{const listeners=new Map();return {width:400,height:300,getBoundingClientRect:()=>({left:0,top:0,width:400,height:300}),addEventListener(k,f){if(!listeners.has(k))listeners.set(k,new Set());listeners.get(k).add(f);},removeEventListener(k,f){listeners.get(k)?.delete(f);},emit(k){for(const f of [...listeners.get(k)])f({pointerId:7,clientX:30,clientY:30});}};};
+  const a=makeCanvas(),b=makeCanvas(),bind=(c,label)=>bindUIInput(c,w,()=>true,()=>seen.push(label));
+  const old=bind(a,'old'),second=bind(b,'second');a.emit('pointerdown');b.emit('pointerdown');
+  const next=bind(a,'next');old();a.emit('pointerup');b.emit('pointerup');assert.deepEqual(seen,['second']);
+  a.emit('pointerdown');a.emit('pointerup');assert.deepEqual(seen,['second','next']);next();second();
+});
