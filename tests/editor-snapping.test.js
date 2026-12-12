@@ -872,3 +872,46 @@ test('failed complete-graph preparation consumes neither undo nor redo edge',()=
   assert.equal(history.canUndo,false);assert.equal(history.canRedo,true);
   assert.equal(history.redo(),'after');
 });
+
+/** Read a real inspector select by its fixed label in the semantic DOM adapter. */
+function inspectorSelect(ui,label) {
+  return ui.doc.querySelector('#inspector').all().find(n=>n.tagName==='label' && n.children[0]===label)?.children.find(n=>n.tagName==='select');
+}
+
+test('actual physics inspector names and edits the selected native support normal',()=>{
+  const ui=uiFixture(),node=ui.drop('rect',200,200);
+  ui.state.attachBehavior(node,{kind:'physics',groundAxis:'y',groundHeight:-0});ui.api.refresh();
+  assert.ok(ui.field('World Y ground height'));
+  assert.equal(ui.field('World Z ground height'),undefined);
+  const axis=inspectorSelect(ui,'Ground axis');assert.equal(axis.value,'y');
+  axis.value='x';axis.onchange();
+  assert.equal(node.behaviors.physics.groundAxis,'x');
+  assert.ok(Object.is(node.behaviors.physics.groundHeight,-0));
+  assert.ok(ui.field('World X ground height'));
+});
+
+test('actual state action inspector edits native channels without changing signed values',()=>{
+  const ui=uiFixture(),node=ui.drop('rect',200,200);
+  ui.state.addRule(node,{id:'state-axis',when:{kind:'worldStart'},then:{kind:'setZPosition',axis:'y',value:-0}});ui.api.refresh();
+  assert.ok(ui.field('Y value'));
+  const axis=inspectorSelect(ui,'State axis');assert.equal(axis.value,'y');
+  axis.value='x';axis.onchange();
+  assert.equal(node.rules[0].then.axis,'x');assert.ok(Object.is(node.rules[0].then.value,-0));
+  assert.ok(ui.field('X value'));
+});
+
+test('grouped native support edits retain distinct signed heights and collapsed transforms',()=>{
+  const ui=groupFixture(),nodes=[ui.a,ui.b,ui.c];
+  nodes.forEach((node,i)=>{
+    node.transform.scale[['x','y','z'][i]]=-0;
+    ui.state.attachBehavior(node,{kind:'physics',groundAxis:'y',groundHeight:i===1?0:-0});
+  });
+  const transforms=nodes.map(n=>structuredClone(n.transform));ui.api.refresh();
+  const axis=inspectorSelect(ui,'Ground axis');assert.equal(axis.value,'y');
+  axis.value='x';axis.onchange();
+  nodes.forEach((node,i)=>{
+    assert.equal(node.behaviors.physics.groundAxis,'x');
+    assert.ok(Object.is(node.behaviors.physics.groundHeight,i===1?0:-0));
+    assert.deepEqual(node.transform,transforms[i]);
+  });
+});
