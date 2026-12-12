@@ -1,3 +1,4 @@
+import { stringifyProjectData } from '../../src/project-json.js';
 import { composeWorldTransform, projectWorldTransform, worldTransformAffine } from '../../src/transform.js';
 import { Z_ACTIONS, Z_READ_FIELDS, copyZAction } from '../../src/z-state-actions.js';
 import { GAMEPAD_BUTTONS, GAMEPAD_AXES } from '../../src/input.js';
@@ -1516,7 +1517,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         const help=doc.createElement('p');
         help.textContent='Camera actions change the disposable play camera, never the authored view. Missing follow targets spend this event without retrying. Move to releases follow. Zoom pivots on the camera center.';
         const code=doc.createElement('pre');
-        code.textContent='executeCameraAction(world, '+JSON.stringify(rule.then)+');';
+        code.textContent='executeCameraAction(world, '+stringifyProjectData(rule.then)+');';
         panel.append(help,code);
       }
       if (['setServoSpeed','setServoStrength'].includes(rule.then.kind)) {
@@ -1570,7 +1571,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         panel.append(help);
         const code = doc.createElement('pre');
         code.textContent = 'import { setServoTargetAction } from "./src/servo-actions.js";\nstate.addRule(node, {when:{kind:"key",code:"KeyT",label:"t",mode:"tapped"}, then:setServoTargetAction('
-          + JSON.stringify(rule.then.target) + ',' + JSON.stringify({...(rule.then.on !== undefined && {on:rule.then.on}),...(rule.then.targetSpace !== undefined && {targetSpace:rule.then.targetSpace}),...(rule.then.targetAnchor !== undefined && {targetAnchor:rule.then.targetAnchor})}) + ')});';
+          + stringifyProjectData(rule.then.target) + ',' + stringifyProjectData({...(rule.then.on !== undefined && {on:rule.then.on}),...(rule.then.targetSpace !== undefined && {targetSpace:rule.then.targetSpace}),...(rule.then.targetAnchor !== undefined && {targetAnchor:rule.then.targetAnchor})}) + ')});';
         panel.append(code);
       }
       if (rule.then.kind === 'setJointMotorSpeed') {
@@ -1600,7 +1601,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         panel.append(help);
         const code = doc.createElement('pre');
         code.textContent = 'import { jointMotorSpeedAction } from "./src/joints.js";\nstate.addRule(node, {when:{kind:"key",code:"KeyO",label:"o",mode:"tapped"}, then:jointMotorSpeedAction('
-          + (rule.then.speed*factor) + ', ' + JSON.stringify({jointKind:rule.then.jointKind,on:rule.then.on,jointName:rule.then.jointName}) + ')});';
+          + (rule.then.speed*factor) + ', ' + stringifyProjectData({jointKind:rule.then.jointKind,on:rule.then.on,jointName:rule.then.jointName}) + ')});';
         panel.append(code);
       }
       if (rule.then.kind === 'dropThroughOneWay') {
@@ -1897,7 +1898,8 @@ export function createEditorUI(doc, state, assetHooks = {}) {
        */
       function conditionRows(host, entries, path = []) {
         const save = change => {
-          const conditions = JSON.parse(JSON.stringify(current().conditions ?? []));
+          // Scalar condition data and copied code keep signed native values.
+          const conditions = JSON.parse(stringifyProjectData(current().conditions ?? []));
           let list = conditions;
           for (const index of path) list = list[index].conditions;
           change(conditions, list);
@@ -2376,13 +2378,13 @@ export function mountQueueInspector(doc, host, { getRoot, getSelectedId = () => 
     function visit(node) { if (!node) return; if (node.id) rows.push(node); for (const child of node.children ?? []) visit(child); }
     visit(getRoot()); return rows;
   };
-  const describe = action => action ? JSON.stringify({ ...action, label: action.label ?? '', loop: action.loop ?? false }) : 'Idle';
+  const describe = action => action ? stringifyProjectData({ ...action, label: action.label ?? '', loop: action.loop ?? false }) : 'Idle';
   function refresh() {
     if (disposed) return;
     const rows = nodes(), nextExternal = getSelectedId();
     if (nextExternal !== external) { external = nextExternal; selected = external; }
     if (!rows.some(node => node.id === selected)) selected = rows[0]?.id ?? null;
-    const nextSignature = JSON.stringify(rows.map(node => [node.id, node.name]));
+    const nextSignature = stringifyProjectData(rows.map(node => [node.id, node.name]));
     if (signature !== nextSignature) {
       signature = nextSignature; picker.replaceChildren();
       for (const node of rows) { const option = doc.createElement('option'); option.value = node.id;
@@ -2392,7 +2394,7 @@ export function mountQueueInspector(doc, host, { getRoot, getSelectedId = () => 
     const node = rows.find(entry => entry.id === selected);
     snapshot = node ? readQueueState(node) : null;
     // Detached DOM evidence also works when automation uses an isolated realm.
-    panel.dataset.snapshot = JSON.stringify(snapshot);
+    panel.dataset.snapshot = stringifyProjectData(snapshot);
     cancel.disabled = !node;
     content.replaceChildren();
     if (!snapshot) { content.textContent = 'Select a node to inspect its live queues.'; return; }
@@ -2421,7 +2423,7 @@ export function mountQueueInspector(doc, host, { getRoot, getSelectedId = () => 
   });
   function tick() { if (disposed) return; refresh(); frame = requestFrame(tick); }
   tick();
-  return { refresh, inspect: () => snapshot ? JSON.parse(JSON.stringify(snapshot)) : null,
+  return { refresh, inspect: () => snapshot ? JSON.parse(stringifyProjectData(snapshot)) : null,
     dispose() { disposed = true; cancelFrame(frame); panel.remove(); } };
 }
 
