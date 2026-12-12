@@ -14,6 +14,8 @@
  * payloads. They must be rebuilt by the matching runtime, not copied here.
  */
 import { toZUpVector, toZUpScale, toZUpBounds } from './z-up-basis.js';
+import { validateSchema17Project } from './schema17-project-codec.js';
+import { Z_ACTIONS } from './schema17-authored-codec.js';
 import { validVariableName } from './variables.js';
 import { copyBehavior, copyGravity, copyMoveAction, copyServoTargetAction, copyJoints, copyClips, copyAnimationAction, readCameraConfig, copyCameraAction } from './schema17-authored-codec.js';
 
@@ -260,4 +262,42 @@ export function toZUpAuthoredTree(value) {
 export function toZUpAuthoredPresets(value) {
   return value.map(preset => ({...structuredClone(preset),
     actions:preset.actions.map(toZUpAuthoredAction)}));
+}
+
+/** Prepare an admitted whole-envelope candidate without publishing a schema.
+ * This boundary coordinates catalogs and recursive authored trees exactly once.
+ * The payload deliberately lacks schemaVersion: it is not a loadable project
+ * and must never be saved as schema 17 after its basis has changed.
+ * Old depth-floor and Z-state extensions need an independent axis contract;
+ * fail closed instead of silently reinterpreting old depth as native height.
+ * @param {object} project Old project. @returns {object} Source and payload.
+ */
+export function prepareZUpAuthoredProject(project) {
+  const accepted = validateSchema17Project(project);
+  /** Walk every dormant definition and captured birth before producing output. */
+  function action(value, path) {
+    if (Z_ACTIONS.includes(value.kind)) throw new TypeError('Unsettled old Z-state transport at '+path);
+    if (value.kind === 'sequence') value.actions.forEach((leaf,i)=>action(leaf,path+'.actions['+i+']'));
+    if (value.kind === 'spawn') tree(value.template,path+'.template');
+  }
+  function tree(value, path) {
+    if (value.behaviors?.some(behavior => behavior.groundHeight !== undefined)) {
+      throw new TypeError('Unsettled old ground-height transport at '+path);
+    }
+    value.rules?.forEach((rule,i)=>{
+      if (rule.when.kind === 'landed') throw new TypeError('Unsettled old landing transport at '+path+'.rules['+i+']');
+      action(rule.then,path+'.rules['+i+'].then');
+    });
+    value.children.forEach((child,i)=>tree(child,path+'.children['+i+']'));
+  }
+  tree(accepted.world,'world');
+  accepted.sequencePresets?.forEach((preset,i)=>preset.actions.forEach((leaf,j)=>action(leaf,'sequencePresets['+i+'].actions['+j+']')));
+  const {schemaVersion, cameraTargetId, ...payload} = accepted;
+  payload.world = toZUpAuthoredTree(accepted.world);
+  payload.camera = toZUpCameraConfig(accepted);
+  payload.clips = toZUpClips(accepted.clips);
+  if (accepted.gravity !== undefined) payload.gravity = toZUpGravity(accepted.gravity);
+  if (accepted.joints !== undefined) payload.joints = toZUpJoints(accepted.joints);
+  if (accepted.sequencePresets !== undefined) payload.sequencePresets = toZUpAuthoredPresets(accepted.sequencePresets);
+  return {sourceSchemaVersion:project.schemaVersion,payload};
 }
