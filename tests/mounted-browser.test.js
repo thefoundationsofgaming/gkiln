@@ -2783,3 +2783,48 @@ test('Chromium native Alt reparent live destination '+JSON.stringify({pitch,mode
     assert.equal(result.accepted.changed,true);assert.equal(result.parent,true);assert.equal(result.actual,result.expected);assert.notEqual(result.actual,prepared.before);assert.equal(result.ends,1);assert.deepEqual(result.errors,[]);
   });
 });
+
+/** Native canvas replacement exercises the actual shared binding and Play pass.
+ * This bounded binding mount is not certification of every whole-runtime mount.
+ */
+for(const pitch of [0,.4,-.6])for(const sameRoot of [false,true])
+test('Chromium canvas UI remount retires held contacts '+JSON.stringify({pitch,sameRoot}),{timeout:120000},async()=>{
+  await withBrowser(async session=>{
+    const before=await session.browser.evaluate('('+async function(pitch,sameRoot){
+      const {createEditorState}=await import('/editor/js/editor-state.js');const {serializeScene}=await import('/editor/js/project.js');
+      const {stringifyProjectData}=await import('/src/project-json.js');const api=await import('/src/text-ui.js');
+      const {stepPlay}=await import('/src/play-step.js');const {createKeyState}=await import('/src/key-state.js');const {getVariable}=await import('/src/variables.js');
+      const make=()=>{const s=createEditorState();s.root.id='remount-root';const n=s.addNode('rect');n.id='remount-body';n.transform.position.y=-0;
+        s.setCameraConfig({enabled:true,pitch,offsetY:-0,offsetZ:-0});s.createVariable('clicks','','string');
+        for(const [id,x] of [['left',40],['right',140]]){s.putUI({kind:'button',id,offset:{x,y:40},size:{w:60,h:60},template:id});s.addRule(n,{when:{kind:'uiClick',id},then:{kind:'appendVariable',variable:'clicks',value:id==='left'?'L':'R'}});}return s.root;};
+      const first=make(),second=sameRoot?first:make(),canvas=document.createElement('canvas');canvas.width=300;canvas.height=200;canvas.style='position:fixed;left:0;top:0;width:600px;height:400px;z-index:999999;touch-action:none;background:white';document.body.append(canvas);
+      const states=new Map(),calls=[];let active=true;
+      const mount=(root,label)=>{if(!states.has(root))states.set(root,createKeyState());return api.bindUIInput(canvas,root,()=>active,update=>{calls.push(label);states.set(root,update(states.get(root)));});};
+      const old=mount(first,'old');
+      globalThis.remount={first,second,canvas,api,old,current:null,latest:null,calls,mount,
+        tick(){for(const [root,keys]of states)states.set(root,stepPlay(root,0,{first:false,keys,schedule:()=>{},camera:()=>{}}));return [getVariable(first,'clicks'),getVariable(second,'clicks')];},
+        graph:()=>stringifyProjectData(serializeScene(first)),active:v=>active=v};
+      return remount.graph();
+    }.toString()+')('+pitch+','+sameRoot+')');
+    await session.browser.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:3});
+    const points=[{x:140,y:140,id:81},{x:340,y:140,id:82}];
+    const touch=(type,touchPoints)=>session.browser.send('Input.dispatchTouchEvent',{type,touchPoints});
+    const read=expression=>session.browser.evaluate(expression);
+    await touch('touchStart',points);
+    await read('remount.current=remount.mount(remount.second,"current");remount.old()');
+    await touch('touchEnd',[]);assert.deepEqual(await read('remount.tick()'),['','']);assert.deepEqual(await read('remount.calls'),[]);
+    await touch('touchStart',points.map(p=>({...p,id:p.id+2})));
+    await read('remount.api.putUI(remount.second,{...remount.second.ui.find(e=>e.id==="left"),template:"new left"});remount.old()');
+    await touch('touchEnd',[]);assert.deepEqual(await read('remount.tick()'),sameRoot?['R','R']:['','R']);assert.deepEqual(await read('remount.calls'),['current']);
+    await touch('touchStart',points.map(p=>({...p,id:p.id+4})));
+    await read('remount.latest=remount.mount(remount.first,"latest");remount.current();remount.old()');
+    await touch('touchEnd',[]);assert.deepEqual(await read('remount.tick()'),sameRoot?['R','R']:['','R']);
+    await touch('touchStart',[{...points[0],id:87}]);await touch('touchEnd',[]);
+    assert.deepEqual(await read('remount.tick()'),sameRoot?['RL','RL']:['L','R']);assert.deepEqual(await read('remount.calls'),['current','latest']);
+    const last=await read('remount.graph()');assert.notEqual(last,before);
+    await read('remount.latest();remount.current();remount.old()');
+    await touch('touchStart',[{...points[0],id:88}]);await touch('touchEnd',[]);assert.equal(await read('remount.graph()'),last);assert.deepEqual(await read('remount.calls'),['current','latest']);
+    assert.equal(await read('Object.is(remount.first.children[0].transform.position.y,-0)'),true);
+    await read('remount.canvas.remove()');
+  });
+});
