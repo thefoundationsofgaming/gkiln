@@ -55,7 +55,7 @@ function copyRuleContents({ id, when, then, conditions, conditionMode: mode }) {
       : then.kind === 'runPreset' ? { kind: 'runPreset', presetId: then.presetId }
       : then.kind === 'spawn' ? JSON.parse(JSON.stringify(then))
       : then.kind === 'playSound' ? { kind: then.kind, soundId: then.soundId, cooldown: then.cooldown }
-      : then.kind === 'push' ? { kind: then.kind, vx: then.vx, vy: then.vy }
+      : then.kind === 'push' ? { kind: then.kind, vx: then.vx, vy: then.vy, ...(then.vz !== undefined && {vz:then.vz}) }
       : then.kind === 'changeColor' ? { kind: then.kind, color: then.color } : { kind: then.kind, ...(then.kind === 'destroy' && then.target !== undefined && { target: copyActionTarget(then.target) }) } };
 }
 
@@ -256,7 +256,8 @@ export function validateProject(project) {
         if (then.kind === 'setJointMotorSpeed') copyJointMotorAction(then);
         if (then.kind === 'scaleBy' && scaleByError(then)) throw new Error(scaleByError(then));
         if ((['moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy', 'cancelQueuedByLabel', 'dropThroughOneWay'].includes(then.kind)) && !copyMoveAction(then)) return false;
-        if (then.kind === 'push' && ![then.vx, then.vy].every(Number.isFinite)) return false;
+        if (then.kind === 'push' && (![then.vx, then.vy].every(Number.isFinite)
+            || (then.vz !== undefined && !Number.isFinite(then.vz)))) return false;
         }
       }
     }
