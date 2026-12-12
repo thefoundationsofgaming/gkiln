@@ -322,18 +322,21 @@ function resolveGround(node, parent, before) {
   const row = axis === 'x' ? 0 : 8;
   const speed = mover => axis === 'y' ? affine[5]*mover.vy
     : affine[row]*mover.vx + affine[row+2]*(mover.vz ?? 0);
-  const velocity = movers.reduce((v,mover)=>v+speed(mover),0);
+  // Independent support sums local speeds before scaling, matching its direct
+  // scalar affine contract without changing rounding or signed-zero results.
+  const velocity = axis === 'y' ? movers.reduce((v,mover)=>v+mover.vy,0)*affine[5]
+    : movers.reduce((v,mover)=>v+speed(mover),0);
   const heightNow = supportCoordinate(affine,p,axis);
   if (velocity <= 0 && before >= height && heightNow <= height) {
     const displacement = {...unit}; displacement[axis] = height-heightNow;
     const correction = solveZUpVector(affine,displacement);
-    if (axis === 'y') p.y += correction.depth;
+    if (axis === 'y') p.y = (height-affine[7])/affine[5];
     else { p.x += correction.plane.x; p.z += correction.plane.z; }
     // Cancel only the normal component. Tangential channels stay untouched.
     for (const mover of movers) {
       const normal = {...unit}; normal[axis] = speed(mover);
       const stop = solveZUpVector(affine,normal);
-      if (axis === 'y') mover.vy -= stop.depth;
+      if (axis === 'y') mover.vy = 0;
       else {
         mover.vx -= stop.plane.x;
         if (mover.vz !== undefined || stop.plane.z) mover.vz = (mover.vz ?? 0)-stop.plane.z;
