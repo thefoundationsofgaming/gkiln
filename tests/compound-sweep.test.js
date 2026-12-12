@@ -1225,13 +1225,13 @@ test('admitted part history still reports a real geometric exit',()=>{
  */
 import { addJoint } from '../src/joints.js';
 function massScene(mass, y=0, sweep=false) {
-  const a=drift(solid(box(),0.5,0.7,4),sweep?10:4,2);
-  const b=solid(box(sweep?5:1,y,2,10),0,0,1);
+  const a=canonicalDrift(solid(canonicalBox(),0.5,0.7,4),sweep?10:4,2);
+  const b=solid(canonicalBox(sweep?5:1,y,2,10),0,0,1);
   setCollisionParts(a,[{...part(),...(mass!==undefined&&{mass})},part(0,20)]);
   return {a,b,w:world(a,b)};
 }
 for(const mass of [0,-1,NaN,Infinity,-Infinity,null,'2',true]) test('part mass rejects invalid '+String(mass),()=>{
-  const n=box();setCollisionParts(n,[part()]);const before=snapshotNode(n);
+  const n=canonicalBox();setCollisionParts(n,[part()]);const before=snapshotNode(n);
   assert.equal(setCollisionParts(n,[{...part(),mass}]),false);
   assert.throws(()=>copyCollisionParts([{...part(),mass}]));
   assert.deepEqual(snapshotNode(n),before);
@@ -1243,7 +1243,7 @@ test('heavy and light contact sides of one mixed compound weight only the chosen
   near(heavy.a.transform.position.x,-0.1);near(light.a.transform.position.x,-0.5);
   near(heavy.b.transform.position.x,1.9);near(light.b.transform.position.x,1.5);
   assert.ok(Math.abs(heavy.a.transform.position.x)<Math.abs(light.a.transform.position.x));
-  near(heavy.a.transform.rotation.z,0);near(light.a.transform.rotation.z,0);
+  near(heavy.a.transform.rotation.y,0);near(light.a.transform.rotation.y,0);
 });
 test('mixed inherited part and base primitive keep whole-node mass exactly',()=>{
   const {a,b,w}=massScene(9,20);collectTouches(w,0.25);
@@ -1259,13 +1259,13 @@ test('absent part mass has exact legacy arithmetic and no authored default',()=>
 });
 test('swept selected part shares residual travel and preserves bounce and friction',()=>{
   for(const mass of [1,9]) {
-    const {a,b,w}=massScene(mass,0,true);a.behaviors.drift.vy=0;
+    const {a,b,w}=massScene(mass,0,true);a.behaviors.drift.vz=-(0);
     step(w,1);near(a.transform.position.x,10-7/(mass+1));
     near(b.transform.position.x,5+7*mass/(mass+1));near(a.behaviors.drift.vx,-5);
     const discrete=massScene(mass);collectTouches(discrete.w,0.25);
     near(discrete.a.transform.position.x,-1/(mass+1));
     near(discrete.a.behaviors.drift.vx,-2);
-    near(discrete.a.behaviors.drift.vy,2*Math.exp(-0.175));
+    near((-discrete.a.behaviors.drift.vz),2*Math.exp(-0.175));
   }
 });
 test('both explicit masses and extreme finite masses use stable normalized shares',()=>{
@@ -1285,12 +1285,12 @@ test('part mass codec snapshots templates and spawned instances detach and round
   assert.throws(()=>validateProject(bad));
 });
 test('gravity accelerates heavy and light parts equally',()=>{
-  const trial=mass=>{const a=solid(box());setCollisionParts(a,[{...part(),mass}]);
-    const w=world(a);setGravity(w,{x:0,y:20});for(let i=0;i<10;i++)step(w,0.1);
+  const trial=mass=>{const a=solid(canonicalBox());setCollisionParts(a,[{...part(),mass}]);
+    const w=world(a);setGravity(w,{x:0,y:0,z:-20});for(let i=0;i<10;i++)step(w,0.1);
     return [a.transform,a.behaviors];};assert.deepEqual(trial(1),trial(100));
 });
 for(const kind of ['RIGID','SPRING']) test('part mass does not flow into '+kind+' joints',()=>{
-  const trial=mass=>{const a=solid(box(),0,0,4),b=solid(box(20));a.id='a';b.id='b';
+  const trial=mass=>{const a=solid(canonicalBox(),0,0,4),b=solid(canonicalBox(20));a.id='a';b.id='b';
     setCollisionParts(a,[{...part(),...(mass!==undefined&&{mass})}]);const w=world(a,b);
     addJoint(w,{name:'Link',kind,a:{nodeId:'a',x:0,y:0},b:{nodeId:'b',x:0,y:0},distance:10,stiffness:20,damping:2});
     for(let i=0;i<12;i++)step(w,1/60);return [a.transform,a.behaviors,b.transform,b.behaviors];};
@@ -1324,7 +1324,7 @@ test('mounted optional mass input inherits rejects and matches the code API',()=
   doc.querySelector=s=>s==='.toolbar'?toolbar:query(s);state.selectNode(node);createEditorUI(doc,state,{});
   doc.all().find(e=>e.tag==='button'&&e.textContent==='Add collision part').onclick();
   const input=doc.all().find(e=>e['aria-label']==='Part 1 mass');assert.equal(input.value,'');
-  input.value='9';input.oninput();const code=box();setCollisionParts(code,[{...part(0,0,100,64),mass:9}]);
+  input.value='9';input.oninput();const code=canonicalBox();setCollisionParts(code,[{...part(0,0,100,64),mass:9}]);
   assert.deepEqual(node.collisionParts,code.collisionParts);
   for(const bad of ['0','-1','Infinity','NaN']){input.value=bad;input.oninput();assert.equal(node.collisionParts[0].mass,9);assert.ok(input.validationMessage);}
   input.value='';input.oninput();assert.equal(Object.hasOwn(node.collisionParts[0],'mass'),false);assert.equal(input.validationMessage,'');
@@ -1332,15 +1332,15 @@ test('mounted optional mass input inherits rejects and matches the code API',()=
 
 /** Angular motion must retain collision admission and event contracts. */
 test('live off-center strike regression survives rotated swept event metadata',()=>{
-  const a=solid(box(400,300,100,100),0),b=drift(box(200,270,20,20),200),w=world(a,b);
+  const a=solid(canonicalBox(400,300,100,100),0),b=canonicalDrift(canonicalBox(200,270,20,20),200),w=world(a,b);
   a.behaviors.physics.angularResponse=true;a.behaviors.physics.spin=0;
   let firstSpin,firstAngle;
   for(let i=0;i<240;i++){
     const pairs=step(w,1/60);
     if(firstSpin===undefined && a.behaviors.physics.spin>0)firstSpin=a.behaviors.physics.spin;
-    if(firstAngle===undefined && a.transform.rotation.z>0)firstAngle=a.transform.rotation.z;
+    if(firstAngle===undefined && a.transform.rotation.y>0)firstAngle=a.transform.rotation.y;
     for(const p of pairs.collisionEdges.begins)assert.ok(p.impactSpeed===undefined||Number.isFinite(p.impactSpeed));
-    assert.ok(Number.isFinite(a.transform.rotation.z));
+    assert.ok(Number.isFinite(a.transform.rotation.y));
   }
   assert.ok(firstSpin>0);assert.ok(firstAngle>0);
 });
@@ -1362,26 +1362,26 @@ for(const threshold of [4,10,21])test('angular strength and consumed gate '+thre
   a.rules[0].when.minImpactSpeed=0;collisionStep(w,0.1);near(getVariable(w,'hits'),threshold<=20?1:0);
 });
 for(const direction of [-1,1])test('spun one-way plane gates composed landing '+direction,()=>{
-  const parent=new Node('Parent');parent.transform.rotation.z=0.3;
+  const parent=new Node('Parent');parent.transform.rotation.y=0.3;
   const p=solid(oneWayFloor(),0,0,1e20);p.behaviors.physics.angularResponse=true;p.behaviors.physics.spin=Math.PI/2;
   parent.addChild(p);const w=world(parent);step(w,1);p.behaviors.physics.spin=0;
   const angle=0.3+Math.PI/2,up=[Math.sin(angle),-Math.cos(angle)];
   const a=fallingBox(up[0]*5*direction,up[1]*5*direction,-up[0]*10*direction,-up[1]*10*direction);
-  a.behaviors.physics.angularResponse=true;a.transform.rotation.z=angle;w.addChild(a);step(w,1);
-  near(a.transform.position.x,up[0]*(direction===1?2:5));near(a.transform.position.y,up[1]*(direction===1?2:5));
-  near(a.behaviors.drift.vx,direction===1?0:up[0]*10);near(a.behaviors.drift.vy,direction===1?0:up[1]*10);
-  near(p.transform.rotation.z,Math.PI/2);near(a.behaviors.physics.spin??0,0);
+  a.behaviors.physics.angularResponse=true;a.transform.rotation.y=angle;w.addChild(a);step(w,1);
+  near(a.transform.position.x,up[0]*(direction===1?2:5));near((-a.transform.position.z),up[1]*(direction===1?2:5));
+  near(a.behaviors.drift.vx,direction===1?0:up[0]*10);near((-a.behaviors.drift.vz),direction===1?0:up[1]*10);
+  near(p.transform.rotation.y,Math.PI/2);near(a.behaviors.physics.spin??0,0);
 });
 test('spinning sensor parts detect only their realized composed location',()=>{
-  const p=solid(box(),0);p.behaviors.physics={...p.behaviors.physics,angularResponse:true,spin:Math.PI/2,sensor:true};
+  const p=solid(canonicalBox(),0);p.behaviors.physics={...p.behaviors.physics,angularResponse:true,spin:Math.PI/2,sensor:true};
   setCollisionParts(p,[{x:5,y:0,w:2,h:2}]);const w=world(p);step(w,1);p.behaviors.physics.spin=0;
-  const atNew=solid(box(0,5),0),atOld=solid(box(5,0),0);w.addChild(atNew);w.addChild(atOld);
+  const atNew=solid(canonicalBox(0,5),0),atOld=solid(canonicalBox(5,0),0);w.addChild(atNew);w.addChild(atOld);
   const pairs=step(w,0.1);assert.ok(pairs.some(pair=>pair.includes(p)&&pair.includes(atNew)));
   assert.ok(!pairs.some(pair=>pair.includes(p)&&pair.includes(atOld)));
-  near(atNew.transform.position.y,5);near(atNew.behaviors.physics.spin??0,0);near(p.behaviors.physics.spin,0);
+  near((-atNew.transform.position.z),5);near(atNew.behaviors.physics.spin??0,0);near(p.behaviors.physics.spin,0);
 });
 test('angular templates obey the global birth cap with detached spin records',()=>{
-  const template=solid(box(),0);template.behaviors.physics={...template.behaviors.physics,angularResponse:true,spin:2};
+  const template=solid(canonicalBox(),0);template.behaviors.physics={...template.behaviors.physics,angularResponse:true,spin:2};
   const anchor=new Node('Anchor'),w=world(anchor);
   anchor.rules=Array.from({length:SPAWN_CAP+1},(_,i)=>({id:'birth'+i,when:{kind:'worldStart'},then:spawnAction(snapshotNode(template))}));
   runRules(w,[],true,undefined,0.1);assert.equal(w.children.length,SPAWN_CAP+1);
