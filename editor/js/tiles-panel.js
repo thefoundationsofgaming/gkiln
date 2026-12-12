@@ -1,5 +1,5 @@
 import { copyTilemap, tileCellAt, paintTiles } from '../../src/tilemap.js';
-import { composeWorldTransform } from '../../src/transform.js';
+import { composeWorldTransform, projectWorldTransform } from '../../src/transform.js';
 
 /**
  * Tiles authoring uses the existing dock, scene Add palette and workspace
@@ -63,7 +63,10 @@ export function mountTiles(doc,state,{active,refresh,report,signal,view,beginGes
   function matrix(node) {
     let found;
     const walk=(n,p)=>{const m=composeWorldTransform(p,n.transform);if(n===node)found=m;for(const child of n.children)walk(child,m);};
-    walk(state.root,[1,0,0,1,0,0]);return found;
+    walk(state.root,[1,0,0,1,0,0]);
+    // Raster cells live on the node plane. Project once after full inheritance,
+    // then use that identical matrix for picking, grid and hover rendering.
+    return found && projectWorldTransform(found,view.pitch ?? 0);
   }
   function point(event) {
     const node=map(),m=node && matrix(node);if(!m)return null;
