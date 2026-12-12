@@ -298,15 +298,17 @@ test('mounted hinge panel matches code for anchors degree stops lock and blank f
   doc.createElement=tag=>new JointElement(tag);
   const state=createEditorState(),code=createEditorState(),errors=[];
   const a=state.addNode('rect',{x:10,y:20}),b=code.addNode('rect',{x:10,y:20});b.id=a.id;
+  // Admit the inherited planar fixture at the native model door, not in the panel.
+  for(const node of [a,b]) Object.assign(node.transform.position,{x:10,y:0,z:-20});
   let changed=0;
   const api=mountJointsPanel(doc,host,state,{active:()=>true,changed:()=>changed++,report:e=>errors.push(e),view:{x:0,y:0,zoom:1}});
   const click=text=>{const e=host.all().find(e=>e.tagName==='button'&&e.textContent===text);assert.ok(e,text);e.emit('click');};
   const input=(label,value)=>{const e=host.all().find(e=>e.attrs['aria-label']===label);assert.ok(e,label);e.value=value;e.emit('change');};
-  click('Add hinge joint');code.addJoint({name:'Hinge 1',kind:'HINGE',a:{x:10,y:20},b:{nodeId:b.id,x:0,y:0}});
+  click('Add hinge joint');code.addJoint({name:'Hinge 1',kind:'HINGE',a:{x:10,y:0,z:-20},b:{nodeId:b.id,x:0,y:0}});
   assert.deepEqual(state.root.joints,code.root.joints);
-  input('Endpoint B X','2');input('Endpoint B Y','-3');
+  input('Endpoint B X','2');input('Endpoint B Y','4');input('Endpoint B Z','3');
   input('Minimum angle degrees (blank unbounded)','-30');input('Maximum angle degrees (blank unbounded)','60');
-  code.setJoints([{...code.root.joints[0],b:{nodeId:b.id,x:2,y:-3},minAngle:-Math.PI/6,maxAngle:Math.PI/3}]);
+  code.setJoints([{...code.root.joints[0],b:{nodeId:b.id,x:2,y:4,z:3},minAngle:-Math.PI/6,maxAngle:Math.PI/3}]);
   assert.deepEqual(state.root.joints,code.root.joints);
   const arcs=[];api.draw({save(){},restore(){},beginPath(){},moveTo(){},lineTo(){},arc(...args){arcs.push(args);},closePath(){},fill(){},stroke(){},setLineDash(){}});
   assert.equal(arcs.length,3);close(arcs[0][3],-Math.PI/6);close(arcs[0][4],Math.PI/3);
@@ -325,12 +327,14 @@ test('mounted motor panel matches degree code API and signed free hinge arrow',(
   const doc=new JointElement(),host=new JointElement();doc.append(host);doc.createElement=tag=>new JointElement(tag);
   const state=createEditorState(),code=createEditorState(),errors=[];
   const a=state.addNode('rect',{x:10,y:20}),b=code.addNode('rect',{x:10,y:20});b.id=a.id;
+  // Admit the inherited planar fixture at the native model door, not in the panel.
+  for(const node of [a,b]) Object.assign(node.transform.position,{x:10,y:0,z:-20});
   const api=mountJointsPanel(doc,host,state,{active:()=>true,changed:()=>{},report:e=>errors.push(e),view:{x:0,y:0,zoom:1}});
   const click=text=>{const e=host.all().find(e=>e.tagName==='button'&&e.textContent===text);assert.ok(e,text);e.emit('click');};
   const input=(label,value)=>{const e=host.all().find(e=>e.attrs['aria-label']===label);assert.ok(e,label);e.value=value;e.emit('change');};
   click('Add hinge joint');input('Hinge motor','on');input('Motor speed degrees per second','-90');
   input('Motor strength degrees per second squared (blank 360)','180');
-  code.addJoint({name:'Hinge 1',kind:'HINGE',a:{x:10,y:20},b:{nodeId:b.id},motorEnabled:true,motorSpeed:-90,motorStrength:180});
+  code.addJoint({name:'Hinge 1',kind:'HINGE',a:{x:10,y:0,z:-20},b:{nodeId:b.id},motorEnabled:true,motorSpeed:-90,motorStrength:180});
   assert.deepEqual(state.root.joints,code.root.joints);
   const codeBlock=host.all().find(e=>e.tagName==='pre').textContent;
   close(Number(codeBlock.match(/"motorSpeed": (-?[0-9.]+)/)[1]),-90);
@@ -434,12 +438,14 @@ test('mounted slider motor panel matches world-unit code API and display-only ra
   const doc=new JointElement(),host=new JointElement();doc.append(host);doc.createElement=tag=>new JointElement(tag);
   const state=createEditorState(),code=createEditorState(),errors=[];
   const a=state.addNode('rect',{x:10,y:20}),b=code.addNode('rect',{x:10,y:20});b.id=a.id;
+  // Admit the inherited planar fixture at the native model door, not in the panel.
+  for(const node of [a,b]) Object.assign(node.transform.position,{x:10,y:0,z:-20});
   const api=mountJointsPanel(doc,host,state,{active:()=>true,changed:()=>{},report:e=>errors.push(e),view:{x:0,y:0,zoom:1}});
   const click=text=>{const e=host.all().find(e=>e.tagName==='button'&&e.textContent===text);assert.ok(e,text);e.emit('click');};
   const input=(label,value)=>{const e=host.all().find(e=>e.attrs['aria-label']===label);assert.ok(e,label);e.value=value;e.emit('change');};
   click('Add slider joint');input('Slider motor','on');input('Motor speed units per second','-90');
   input('Motor strength units per second squared (blank 360)','180');
-  code.addJoint({name:'Rail 1',kind:'SLIDER',a:{x:10,y:20},b:{nodeId:b.id},motorEnabled:true,motorSpeed:-90,motorStrength:180});
+  code.addJoint({name:'Rail 1',kind:'SLIDER',a:{x:10,y:0,z:-20},b:{nodeId:b.id},motorEnabled:true,motorSpeed:-90,motorStrength:180});
   assert.deepEqual(state.root.joints,code.root.joints);
   const codeBlock=host.all().find(e=>e.tagName==='pre').textContent;
   close(Number(codeBlock.match(/"motorSpeed": (-?[0-9.]+)/)[1]),-90);
