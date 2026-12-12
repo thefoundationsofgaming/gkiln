@@ -6,6 +6,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { Node } from '../src/node.js';
 import { composeWorldTransform, worldTransformAffine, solveZUpVector } from '../src/transform.js';
+import { toZUpTransform } from '../src/z-up-authored.js';
 import { update, readZState } from '../src/systems/movement.js';
 
 /** Frozen pre-run composition. Never delegate oracle arithmetic to production. */
@@ -46,7 +47,7 @@ test('canonical inverse preserves exact frozen arithmetic through 180 parent lev
   for(let i=0;i<180;i++) {
     const t={position:{x:Math.sin(i)*17,y:Math.cos(i)*11,z:i%3-1},
       rotation:{z:Math.sin(i)*.2},scale:{x:.999,y:1.001,z:.98}};
-    old=compose(old,t);current=composeWorldTransform(current,t);
+    old=compose(old,t);current=composeWorldTransform(current,toZUpTransform(t));
     const [a,b,c,d]=old,det=a*d-b*c,x=Math.sin(i)*7,y=Math.cos(i)*3,z=i-90;
     const local=solveZUpVector(worldTransformAffine(current),{x,y:z,z:-y});
     assert.deepEqual(local,{plane:{x:(d*x-c*y)/det,z:-((a*y-b*x)/det)},depth:z/old.scaleZ});
@@ -56,7 +57,7 @@ test('canonical inverse preserves exact frozen arithmetic through 180 parent lev
 test('canonical inverse reports each collapsed subspace without mutating geometry',()=>{
   for(const scale of [{x:0,y:2,z:3},{x:-2,y:0,z:-3},{x:2,y:-4,z:0}]) {
     const n=new Node('Frame');Object.assign(n.transform.scale,scale);
-    const m=worldTransformAffine(composeWorldTransform([1,0,0,1,0,0],n.transform));
+    const m=worldTransformAffine(composeWorldTransform([1,0,0,1,0,0],toZUpTransform(n.transform)));
     const before=structuredClone(m),v={x:3,y:5,z:-7},saved={...v};
     const result=solveZUpVector(m,v);
     assert.equal(result.plane===null,scale.x===0||scale.y===0);
