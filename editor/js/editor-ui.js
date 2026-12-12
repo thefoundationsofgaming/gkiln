@@ -2355,13 +2355,25 @@ export function createEditorUI(doc, state, assetHooks = {}) {
  * @param {object} view Editor camera. @param {number} size World cell size.
  */
 export function drawIsometricGrid(ctx, canvas, view, size) {
+  // The authoring lattice lives on native Y=0 in X/Z world units. Camera
+  // pitch changes only its projection, never lattice spacing or snap data.
+  const pitch=view.pitch ?? 0,tilt=pitch===0?1:Math.cos(pitch);
+  if(!Number.isFinite(tilt) || tilt===0)return;
   const corners = [[0,0], [canvas.width,0], [0,canvas.height], [canvas.width,canvas.height]]
-    .map(([x,y]) => worldToLattice(screenToWorld(view, { x,y }), size));
+    .map(([x,y]) => {
+      const p=screenToWorld(view,{x,y});
+      return worldToLattice(pitch===0?p:{x:p.x,y:p.y/tilt},size);
+    });
+  if(corners.some(p=>![p.u,p.v].every(Number.isFinite)))return;
   const lowU = Math.floor(Math.min(...corners.map(p => p.u))), highU = Math.ceil(Math.max(...corners.map(p => p.u)));
   const lowV = Math.floor(Math.min(...corners.map(p => p.v))), highV = Math.ceil(Math.max(...corners.map(p => p.v)));
   const stride = Math.max(1, Math.ceil(Math.max(highU-lowU, highV-lowV) / 500));
   const line = (a,b) => {
-    a = worldToScreen(view, latticeToWorld(a,size)); b = worldToScreen(view, latticeToWorld(b,size));
+    const project=p=>{
+      const world=latticeToWorld(p,size);
+      return worldToScreen(view,pitch===0?world:{x:world.x,y:world.y*tilt});
+    };
+    a=project(a);b=project(b);
     ctx.moveTo(a.x,a.y); ctx.lineTo(b.x,b.y);
   };
   ctx.save(); ctx.strokeStyle = 'rgba(131,246,239,.16)'; ctx.lineWidth = 1; ctx.beginPath();
