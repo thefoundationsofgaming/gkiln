@@ -4427,3 +4427,42 @@ changed. Its full run 48970684358 passes 2,732 of 2,732, with zero fail, cancell
 skipped or todo, including the canonical frozen and schema 17 equivalence tests.
 The PDF records the final documentation HEAD and CI. Earlier transient failures
 remain visible, not reclassified as successful runs.
+
+
+## 2026-12-12: Run twenty-four native surface ownership and control admission
+
+This bounded leg fixes three real source seams without opening production
+migration. Tiles retain the stroke-owning node for every inverse sample even
+when selection changes. Invalid viewport dimensions, zoom or nonfinite screen
+coordinates cannot manufacture a tile coordinate. Capture loss retires the
+existing stroke. The input adapter cancels an owned touch at its last admitted
+screen sample if layout disappears before release or cancellation, rather than
+stranding a held pointer. The camera catch-up shortcut displays a common value
+only when all native X, Y and Z smoothing channels agree.
+
+The appended mounted acceptance uses actual Chromium pointer, touch, keyboard
+and wheel delivery and production state APIs. It adds thirty tile tool cases
+across pitches 0, 0.4 and -0.6, inherited shear/reflection and collapsed refusal;
+six CSS-scaled touch and layout-loss cases; three camera shortcut and disposable
+zoom cases; and twelve grouped Rotate/Scale shear or finite-authored overflow
+cases. Exact integer cells, complete graph equality, signed depth, transaction
+ownership and atomic group refusal remain asserted. Overflow means finite
+authored values composing to an unrepresentable world plane, not admission of
+nonfinite authored project data. These are finite acceptance boundaries, not
+blanket certification of any whole source surface or migration goldens.
+
+All pre-run mounted test bytes remain an exact prefix. No old assertion, frozen
+fixture or oracle arithmetic changed. New fixture repairs moved a release
+observer before a consuming handler, used the shortcut's valid 0.1 step, and
+corrected CDP Shift bit 8 instead of Alt bit 1. Production validation and modifier
+guards were retained, not bypassed. Final immutable SHAs and CI totals belong in
+the run report and any later green checkpoint entry. No dependency was added.
+
+The remaining inventory is not yet established coherent enough to wire
+editor/js/project.js. Its production schema publication, rejection and
+normalization remain unchanged. Candidate authored/project codecs stay unwired.
+No migration-authored floor, new-project ground, migration golden, engine legacy
+flag or compatibility branch is introduced here. Existing planar support and
+exact signed zero contracts remain standing gates. No main edit or merge is
+authorized by these tests. The eventual live proof still uses the supplied
+third-run page-realm capture recipe and waits for an approved deployment gate.
