@@ -1014,7 +1014,7 @@ test('Chromium main editor native camera Play history '+pitch,{timeout:120000},a
       saveWorkspace('Native camera editor',state.root);
       return stringifyProjectData(serializeScene(state.root,'Native camera editor'));
     }.toString()+')('+pitch+')');
-    await session.browser.send('Page.addScriptToEvaluateOnNewDocument',{source:'globalThis.acceptanceFrames=[];requestAnimationFrame=callback=>acceptanceFrames.push(callback);cancelAnimationFrame=()=>{};'});
+    await session.browser.send('Page.addScriptToEvaluateOnNewDocument',{source:'globalThis.acceptanceFrames=[];const platformFrame=requestAnimationFrame.bind(window);requestAnimationFrame=callback=>callback.name==="frame"?acceptanceFrames.push(callback):platformFrame(callback);cancelAnimationFrame=()=>{};'});
     await session.browser.open(session.origin+'/editor/');
     assert.equal(await session.browser.evaluate(capture),fixture);
     await session.browser.evaluate('document.querySelector("#camera-offsetY").value="-0";document.querySelector("#camera-offsetY").dispatchEvent(new Event("change"))');
@@ -1034,7 +1034,7 @@ test('Chromium main editor native camera Play history '+pitch,{timeout:120000},a
       const actual=[],expected=[],centers=[];let keys=createKeyState();
       const canvas=document.querySelector('#viewport'),width=canvas.width,height=canvas.height;
       for(let frame=0;frame<=120;frame++){
-        const callbacks=acceptanceFrames.splice(0);if(callbacks.length!==1)throw new Error('Expected one main editor callback');callbacks[0](frame*1000/60);
+        const callbacks=acceptanceFrames.splice(0);if(callbacks.length!==1)throw new Error('Expected one main editor callback, got '+callbacks.length+' '+callbacks.map(callback=>callback.name).join(','));callbacks[0](frame*1000/60);
         keys=stepPlay(reference,frame?1/60:0,{first:frame===0,keys,schedule:()=>{},camera:(root,dt)=>camera.updateCamera(root,dt,width,height)});
         actual.push(stringifyProjectData({project:serializeScene(actualRoot,project.name),camera:camera.runtimeCamera(actualRoot,width,height),view:camera.runtimeCameraView(actualRoot,width,height)}));
         expected.push(stringifyProjectData({project:serializeScene(reference,project.name),camera:camera.runtimeCamera(reference,width,height),view:camera.runtimeCameraView(reference,width,height)}));
