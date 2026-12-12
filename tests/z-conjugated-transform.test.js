@@ -24,7 +24,7 @@ test('conjugated nested zero-depth composition keeps exact projected position tr
   for (let i=1;i<=120;i++) {
     const transform = {position:{x:i*1.125,y:21-i*0.375,z:0},
       rotation:{z:Math.sin(i)*0.27},scale:{x:1.002,y:0.997,z:1}};
-    old=composeWorldTransform(old,transform);
+    old=frozenCanvasTransform(old,transform);
     next=composeZUpWorldTransform(next,toZUpTransform(transform));
     same(next[3],old[4]);
     same(-next[11],old[5]);
@@ -50,4 +50,40 @@ test('conjugated composition and point evaluation do not mutate inputs', () => {
   transformZUpPoint(matrix,Object.freeze({x:1,y:2,z:3}));
   assert.equal(JSON.stringify([parent,local]),snapshot);
   assert.notEqual(matrix,parent);
+});
+
+/** Frozen pre-run arithmetic. It must not delegate to production composition. */
+function frozenCanvasTransform(parent, transform, context) {
+  const { position: p, rotation, scale } = transform;
+  const [a,b,c,d,x,y] = parent;
+  const u = Math.cos(rotation.z), v = Math.sin(rotation.z);
+  if (context) {
+    context.translate(p.x, p.y);
+    context.rotate(rotation.z);
+    context.scale(scale.x, scale.y);
+  }
+  // Postmultiplication matches Canvas: local scale, rotation, translation.
+  const matrix = [(a*u+c*v)*scale.x, (b*u+d*v)*scale.x,
+    (c*u-a*v)*scale.y, (d*u-b*v)*scale.y,
+    a*p.x+c*p.y+x, b*p.x+d*p.y+y];
+  // A missing parent Z chain is the identity, including a valid zero scale.
+  Object.defineProperties(matrix, {
+    z: { value: (parent.z ?? 0) + (parent.scaleZ ?? 1) * (p.z ?? 0) },
+    scaleZ: { value: (parent.scaleZ ?? 1) * (scale.z ?? 1) },
+  });
+  return matrix;
+}
+
+test('production boundary projects canonical geometry exactly like frozen arithmetic', () => {
+  let old=[1,0,0,1,0,0], current=[1,0,0,1,0,0];
+  for (let i=0;i<180;i++) {
+    const t={position:{x:Math.sin(i)*17,y:Math.cos(i)*11,z:i%3-1},
+      rotation:{x:0,y:0,z:Math.sin(i)*0.2},scale:{x:0.999,y:1.001,z:0.98}};
+    old=frozenCanvasTransform(old,t);
+    current=composeWorldTransform(current,t);
+    assert.deepEqual(current,old);
+    same(current.z,old.z);
+    same(current.scaleZ,old.scaleZ);
+    assert.equal(current.affine.length,12);
+  }
 });
