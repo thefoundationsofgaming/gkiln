@@ -202,10 +202,15 @@ export function hitUIButton(root,x,y,width,height) {
   }
   return null;
 }
+/** One live input binding owns each canvas across runtime mount replacement. */
+const uiInputBindings = new WeakMap();
+
 /** Real pointer clicks join the same input snapshot and consumption path as keys.
  * Gate before hit testing: stopped/paused players never enqueue events.
  */
 export function bindUIInput(canvas,root,active,publish) {
+  // A new mount retires old contacts before installing its own listeners.
+  uiInputBindings.get(canvas)?.();
   const starts=new Map();
   const hit=event=>{
     const r=canvas.getBoundingClientRect();if(!r.width || !r.height)return null;
@@ -227,7 +232,13 @@ export function bindUIInput(canvas,root,active,publish) {
   const cancel=event=>starts.delete(event.pointerId);
   canvas.addEventListener('pointerdown',down);canvas.addEventListener('pointerup',up);
   canvas.addEventListener('pointercancel',cancel);canvas.addEventListener('lostpointercapture',cancel);
-  return ()=>{starts.clear();canvas.removeEventListener('pointerdown',down);canvas.removeEventListener('pointerup',up);canvas.removeEventListener('pointercancel',cancel);canvas.removeEventListener('lostpointercapture',cancel);};
+  const dispose=()=>{
+    starts.clear();canvas.removeEventListener('pointerdown',down);canvas.removeEventListener('pointerup',up);canvas.removeEventListener('pointercancel',cancel);canvas.removeEventListener('lostpointercapture',cancel);
+    // Late cleanup from an old mount cannot retire the new canvas owner.
+    if(uiInputBindings.get(canvas)===dispose)uiInputBindings.delete(canvas);
+  };
+  uiInputBindings.set(canvas,dispose);
+  return dispose;
 }
 
 /** Read-only editor pick bounds share the browser font and wrapping algorithm.
