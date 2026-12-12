@@ -19,8 +19,8 @@ import { createLoop } from '../src/loop.js';
 
 const defaults = { snapEnabled: true, gridSize: 10, rotationStep: 15, gridType: 'square', nodeSnapThreshold: 6 };
 const make = name => new Node(name);
-const xy = node => [node.transform.position.x, node.transform.position.y];
-const angle = node => node.transform.rotation.z * 180 / Math.PI;
+const xy = node => [node.transform.position.x, -node.transform.position.z];
+const angle = node => node.transform.rotation.y * 180 / Math.PI;
 const close = (actual, expected) => assert.ok(Math.abs(actual - expected) < 1e-10, actual + ' != ' + expected);
 
 /** A minimal affine DOMMatrix adapter for the actual viewport hit testing. */
@@ -130,7 +130,7 @@ for (const schema of [8, 9, 10]) test('old project gains defaults without snappi
   const original = JSON.stringify(old), next = validateProject(old);
   assert.equal(JSON.stringify(old), original); assert.equal(next.schemaVersion, 17);
   assert.deepEqual(next.editorSettings, defaults);
-  assert.deepEqual(next.world.children[0].position, { x: 13, y: -27, z: 0 });
+  assert.deepEqual(next.world.children[0].position, { x: 13, y: 0, z: 27 });
   assert.deepEqual(next.world.children[0].rotation, old.world.children[0].rotation);
   assert.deepEqual(next.world.children[0].rules, old.world.children[0].rules);
   assert.deepEqual(next.world.children[0].behaviors, old.world.children[0].behaviors);
@@ -148,14 +148,14 @@ for (const kind of ['rect', 'circle', 'text']) test('actual palette drop and key
 
 for (const gridSize of [2.5, 5, 10, 16, 32]) test('actual Move samples land on grid: ' + gridSize, () => {
   const ui = uiFixture(); ui.state.setEditorSettings({ gridSize });
-  const node = ui.drop('rect', 201, 201); node.transform.position.z = 9;
+  const node = ui.drop('rect', 201, 201); node.transform.position.y = 9;
   const [x, y] = xy(node); ui.choose('move'); ui.pointer(ui.canvas, 'pointerdown', x, y);
   for (const [dx, dy] of [[3, -7], [14, 19], [-23, -31]]) {
     ui.pointer(ui.doc, 'pointermove', x+dx, y+dy);
     close(node.transform.position.x/gridSize, Math.round((x+dx)/gridSize));
-    close(node.transform.position.y/gridSize, Math.round((y+dy)/gridSize));
+    close(-node.transform.position.z/gridSize, Math.round((y+dy)/gridSize));
   }
-  ui.pointer(ui.doc, 'pointerup', x-23, y-31); assert.equal(node.transform.position.z, 9);
+  ui.pointer(ui.doc, 'pointerup', x-23, y-31); assert.equal(node.transform.position.y, 9);
 });
 
 test('actual Rotate gesture quantizes absolute angles while typed 23 stays exact', () => {
@@ -165,9 +165,9 @@ test('actual Rotate gesture quantizes absolute angles while typed 23 stays exact
   ui.pointer(ui.doc, 'pointermove', 230, 221); ui.pointer(ui.doc, 'pointerup', 230, 221);
   close(angle(node), 45); assert.deepEqual(xy(node), [200, 200]);
   const input = ui.field('Rotation (deg)'); input.value = '23'; input.oninput();
-  assert.equal(node.transform.rotation.z, 23*(Math.PI/180));
+  assert.equal(node.transform.rotation.y, 23*(Math.PI/180));
   ui.state.applyInspectorProperty([node.id], 'rotation', -23);
-  assert.equal(node.transform.rotation.z, -23*(Math.PI/180));
+  assert.equal(node.transform.rotation.y, -23*(Math.PI/180));
 });
 
 test('toolbar zero step and disabled snap preserve free gestures and placements', () => {
@@ -211,11 +211,11 @@ test('snapped placement and settings undo redo use complete project snapshots', 
   history.record(after, settings); assert.equal(history.undo(), after); assert.equal(history.redo(), settings);
 });
 
-test('group gesture API snaps each selected local origin and preserves Z', () => {
+test('group gesture API snaps each selected local origin and preserves native Y', () => {
   const state = createEditorState(); state.setEditorSettings({ nodeSnapThreshold: 0 });
   const a = state.addNode('rect'), b = state.addNode('circle');
   state.moveNode(a, { x: 13, y: 27 }); state.moveNode(b, { x: 36, y: 42 });
-  const poses = [a,b].map(node => ({ node, parent: new Matrix(), matrix: new Matrix().translate(...xy(node)), rotation: 0, scale: { x: 1, y: 1 } }));
+  const poses = [a,b].map(node => ({ node, parent: new Matrix(), matrix: new Matrix().translate(...xy(node)), rotation: 0, scale: { x: 1, y: 1, z: 1 } }));
   transformGroup(state, poses, { x: 0, y: 0 }, { dx: 3, dy: -1, placement: true });
   assert.deepEqual([xy(a),xy(b)], [[20,30],[40,40]]);
 });
@@ -223,8 +223,7 @@ test('group gesture API snaps each selected local origin and preserves Z', () =>
 test('editor choices never quantize runtime movement collision rules or rendering', () => {
   const state = createEditorState(), node = state.addNode('rect', { x: 100, y: 100 });
   node.id = 'mover'; state.addNode('circle', { x: 130, y: 100 }).id = 'other';
-  // Admit inherited projected fixture positions once at the native model door.
-  for(const child of state.root.children) { child.transform.position.z=-child.transform.position.y; child.transform.position.y=0; }
+  // Editor creation already admits projected placement into the native model.
   const projectedPosition=n=>[n.transform.position.x,-n.transform.position.z];
   state.addRule(node, { id: 'glide', when: { kind: 'worldStart' }, then: { kind: 'moveBy', dx: 23, dz: 7, seconds: 1, easing: 'linear' } });
   const source = serializeScene(state.root), worlds = [deserializeScene(source, make), deserializeScene(source, make)];
@@ -284,7 +283,7 @@ for (const delta of [{ x: -13.25, y: 7.125 }, { x: 0.1, y: -0.5 }, { x: -100, y:
     assert.equal(ui.state.shiftSelection(delta), true);
     for (const [index, node] of [ui.a, ui.b, ui.c].entries()) {
       close(node.transform.position.x, before[index][0] + delta.x);
-      close(node.transform.position.y, before[index][1] + delta.y);
+      close(-node.transform.position.z, before[index][1] + delta.y);
     }
     close(ui.b.transform.position.x - ui.a.transform.position.x, before[1][0] - before[0][0]);
     assert.notDeepEqual(xy(ui.a), xy(ui.b));
@@ -304,17 +303,17 @@ test('actual group delta fields commit once on change, reset, and match code API
   assert.deepEqual(serializeScene(ui.state.root), before);
 });
 
-test('group delta edits only outer roots in each parent local frame and preserves Z', () => {
+test('group delta edits only outer roots in each parent local frame and preserves native Y', () => {
   const state = createEditorState(); state.setEditorSettings({ nodeSnapThreshold: 0 });
   const parent = state.addNode('rect', { x: 100, y: 100 });
   const child = state.addNode('circle', { x: 20, y: 30 }, parent);
   const otherParent = state.addNode('rect'); state.rotateNode(otherParent, 90); state.scaleNode(otherParent, 2, -1);
   const cousin = state.addNode('circle', { x: -20, y: 40 }, otherParent);
-  cousin.transform.position.z = 9;
+  cousin.transform.position.y = 9;
   state.selectNodes([parent, child, cousin]);
   assert.equal(state.shiftSelection({ x: -1.5, y: 3.25 }), true);
   assert.deepEqual(xy(parent), [98.5,103.25]); assert.deepEqual(xy(child), [20,30]);
-  assert.deepEqual(xy(cousin), [-21.5,43.25]); assert.equal(cousin.transform.position.z, 9);
+  assert.deepEqual(xy(cousin), [-21.5,43.25]); assert.equal(cousin.transform.position.y, 9);
 });
 
 test('actual group Move still snaps each root using project grid settings', () => {
@@ -606,11 +605,11 @@ test('actual grid type and threshold controls have code parity and deterministic
   type.value='isometric';type.onchange();threshold.value='0';threshold.onchange();
   assert.equal(ui.state.readEditorSettings().gridType,'isometric');
   assert.equal(ui.state.readEditorSettings().nodeSnapThreshold,0);
-  const created=ui.drop('circle',337,251),lattice=worldToLattice(created.transform.position,10);
+  const created=ui.drop('circle',337,251),lattice=worldToLattice({x:created.transform.position.x,y:-created.transform.position.z},10);
   close(lattice.u,Math.round(lattice.u));close(lattice.v,Math.round(lattice.v));
-  ui.choose('move');ui.pointer(ui.canvas,'pointerdown',created.transform.position.x,created.transform.position.y);
+  ui.choose('move');ui.pointer(ui.canvas,'pointerdown',created.transform.position.x,-created.transform.position.z);
   ui.pointer(ui.doc,'pointermove',352,267);ui.pointer(ui.doc,'pointerup',352,267);
-  const final=worldToLattice(created.transform.position,10);close(final.u,Math.round(final.u));close(final.v,Math.round(final.v));
+  const final=worldToLattice({x:created.transform.position.x,y:-created.transform.position.z},10);close(final.u,Math.round(final.u));close(final.v,Math.round(final.v));
   const source=serializeScene(ui.state.root);assert.deepEqual(serializeScene(deserializeScene(source,make)),source);
 });
 
