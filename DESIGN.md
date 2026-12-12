@@ -4102,3 +4102,73 @@ contains only ci.yml, which runs tests and does not deploy the branch. Live proo
 was not attempted and waits for the separately approved merge unless a branch
 deployment appears. The third-run page-realm capture recipe is retained, not
 re-derived. Final immutable SHAs, CI counts and evidence belong to the build PDF.
+
+
+### December 12, 2026: run twenty frozen admission and coordinated candidate envelope
+
+This working-branch source leg does not enable automatic project migration.
+Main, the standing workspace and live storage are not part of these edits.
+
+Delivered source inventory:
+- src/schema17-authored-codec.js now freezes old XY position/touch read leaves,
+  height-action admission, input trigger envelopes, ordered action sequences and
+  preset identities/kinds. These are codec-only copiers, not runtime switches.
+- src/schema17-project-codec.js:65 admits and detaches the full old project graph,
+  normalizing schemas 1 through 17 through the existing checks. Position-bearing
+  movement, physics/servo, gravity, camera, clips and joint records use frozen old
+  copiers. Noncoordinate catalogs retain their shared data validators. Unused
+  presets and recursively captured spawn templates receive leaf validation too.
+- admitSpawnEnvelope at :34 accepts old XY initial velocity without requiring a
+  native third component. Optional finite depth retains its sign. Template-local
+  joint endpoints are checked in the captured subtree ID namespace, not the live
+  project namespace. No native spawn constructor is substituted for old admission.
+- src/z-up-authored.js:275 prepareZUpAuthoredProject coordinates admitted world,
+  sequence presets, gravity, camera, clips and joint catalogs. Its wrapper records
+  sourceSchemaVersion. Its payload intentionally omits schemaVersion, so changed
+  basis data cannot masquerade as a loadable old project. No runtime calls it.
+  Existing action/tree/preset walkers continue at :209/:246/:262.
+
+The candidate deliberately refuses old Z-state actions, authored physics
+groundHeight and landed triggers, including dormant presets and captured births.
+The actual movement solver at src/systems/movement.js:287 resolves a native world
+Z floor; old depth becomes native Y under the committed basis. Keeping old depth
+floor or Z-state data as native Z would silently change its physical meaning.
+This is an explicit unresolved source-inventory gate, not completed semantics.
+A future implementation must preserve those old traces through a general data
+contract, without an engine legacy flag or compatibility branch. No such generic
+axis/plane contract is shipped in this leg. Old admission accepts these records;
+candidate refusal is not a declaration that valid old projects are invalid.
+
+Acceptance lives in the new tests/schema17-project-codec.test.js: 39 tests cover
+recursive old XY data, schemas 1 through 17, honest unknown-schema rejection,
+exact detached signs, coordinated catalogs, absent optional catalogs, explicit
+height-boundary refusal, and frozen input/sequence/preset envelopes. No pre-run
+assertion or fixture was edited, removed or disabled. No tolerance or zero
+normalization was introduced. One new integration fixture incorrectly invented
+DISTANCE/length joint fields; it was corrected to the actual RIGID/distance data
+shape without weakening assertions. A prior new test exposed a missing spawn
+binding in the new admission module; the source dependency was repaired, not the
+test. Both transient CI failures had one failure and were repaired.
+
+Remaining inventory and release gates:
+- Resolve old authored Z-state, depth-floor and landing semantics in real source,
+  then remove candidate refusal only with exact before/after behavior proof.
+- Complete mounted history/undo/redo, storage restart and every shared-link door,
+  plus broader grouped and degenerate-plane acceptance. Focused source tests do
+  not certify these surfaces or whole-inventory coherence.
+- editor/js/project.js is unchanged: publication remains 17 at :98, unknown
+  schema rejection at :153 and normalization at :306/:308. Automatic older-to-18
+  migration, full per-system goldens and migrated standing-workspace trace proof
+  remain unimplemented. New-project-only removable authored-color Z=0 ground is
+  also pending. Existing projects receive no new ground or floor.
+
+The immutable workflow directory contains only ci.yml, a test-only push workflow
+for main and z-core-cutover. No branch deployment or live migration proof exists
+in this leg. Live proof waits for the separately approved merge if deployment
+continues to follow main. The third-run page-realm capture recipe is retained,
+not re-derived. No new volumetric stacking solver, dependency, genre-aware path,
+main merge or standing-workspace instrumentation was introduced.
+
+Every committed file receives full immutable intended-text equality. Canon
+entries preserve the entire prior DESIGN and ROADMAP prefixes. Final immutable
+SHAs, exact Actions counts and links belong to the run-twenty build report.
