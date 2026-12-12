@@ -2227,6 +2227,8 @@ for(const pitch of [0,.4,-.6])test('workspace history crosses three real mounts 
     // history edges only after the editor's complete Undo/Redo itinerary.
     for(const [index,authored] of edges.entries()){
       const hash=await session.browser.evaluate('(async()=>{const {packProject}=await import("/editor/js/sharing.js");return packProject('+JSON.stringify(authored)+',{Compression:'+ (index%2?'CompressionStream':'null')+'});})()');
+      // A changed hash is same-document navigation, not a fresh admission realm.
+      await session.browser.open('about:blank','true');
       await session.browser.open(session.origin+'/player/#'+hash,'globalThis.gkilnPlayer');
       assert.equal(await session.browser.evaluate('(async()=>{for(let i=0;i<300;i++){if(gkilnPlayer.inspect().name)return true;await new Promise(r=>setTimeout(r,20));}return false;})()'),true);
       await activate('#start');
