@@ -25,17 +25,21 @@ export function createHistory(limit = HISTORY_LIMIT) {
       future.length = 0;
       return true;
     },
-    undo() {
-      const entry = past.pop();
+    // Decode the complete native graph before consuming either history edge.
+    // A rejected coordinate, captured action or catalog leaves both stacks intact.
+    undo(prepare = snapshot => snapshot) {
+      const entry = past.at(-1);
       if (!entry) return null;
-      future.push(entry);
-      return entry.before;
+      const restored = prepare(entry.before);
+      past.pop();future.push(entry);
+      return restored;
     },
-    redo() {
-      const entry = future.pop();
+    redo(prepare = snapshot => snapshot) {
+      const entry = future.at(-1);
       if (!entry) return null;
-      past.push(entry);
-      return entry.after;
+      const restored = prepare(entry.after);
+      future.pop();past.push(entry);
+      return restored;
     },
   };
 }
