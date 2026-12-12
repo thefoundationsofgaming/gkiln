@@ -4172,3 +4172,83 @@ main merge or standing-workspace instrumentation was introduced.
 Every committed file receives full immutable intended-text equality. Canon
 entries preserve the entire prior DESIGN and ROADMAP prefixes. Final immutable
 SHAs, exact Actions counts and links belong to the run-twenty build report.
+
+
+### December 12, 2026: run twenty-one native support semantics and real persistence doors
+
+Shipped on z-core-cutover only. This is a bounded implementation leg, not the
+whole migration release. Main remains 1fae8a6270eb61aef9c0caa482466457e603a7ea.
+The current production project codec still publishes 17. No merge is part of
+this leg and no migration is enabled by a green focused acceptance file.
+
+Height-state contract:
+- The basis remains (old x, old y, old depth) to (native x, native depth,
+  negative old y). Old depth is native Y, never silently native Z height.
+- Physics supports an optional ordinary groundAxis of x, y or z. Absence means
+  native Z. groundHeight is a scalar coordinate of that world support plane.
+  An absent groundHeight still means no floor. This is general geometry data,
+  not an old-runtime flag, genre rule or second engine path.
+- State actions and direct state functions accept an optional native axis.
+  Absence retains native Z. Position and speed use that local coordinate;
+  support height is world data, and grounded/landed remain derived contact.
+  The public read field named z retains its slot while axis chooses its value.
+- Frozen old admission stays in schema17-authored-codec and
+  schema17-project-codec. It does not call native coordinate validators as a
+  substitute. Authored transport assigns native Y to old depth-state commands
+  and old authored depth floors, including unused presets and captured trees.
+  Scalar values, variable identities, optional absence and signed zero survive.
+- Independent support uses the exact old scalar affine arithmetic: sum local
+  normal speeds before inherited scale, assign the inverse floor coordinate
+  directly, and stop normal movers with positive zero. No numeric tolerance or
+  blanket zero normalization is introduced. Existing planar collider support
+  is unchanged; no new volumetric body-stacking solver was added.
+- prepareZUpAuthoredProject now accepts this contract but still returns only
+  sourceSchemaVersion plus a schema-less candidate. It is not a loadable migrated
+  project. Production publication, historical-chain wiring and defaults stay shut.
+
+Real source inventory advanced:
+- workspace-tools createHistory prepares a full graph before consuming undo or
+  redo. editor-main restore validates and deserializes before replacing model,
+  title or baseline. Rejected preparation retains both history stacks.
+- sharing admitSharedProject is one strict known-native-schema admission for
+  parsed text and structured-clone objects. File and raw/gzip hash routes keep
+  using it through readSharedProject. Detached editor/play.html now admits the
+  received object there before decode, without JSON rewriting or sign loss.
+- Existing physics and state-rule inspectors expose the actual support/state
+  axis and truthful coordinate labels. Grouped support-axis edits preserve
+  distinct signed heights and collapsed transforms rather than rewriting them.
+
+Acceptance and limits:
+The suite at code commit 9bcd8d16999eda8fb1829720ad11ec8114ff1dfd has 2,678
+passing tests, zero failing, cancelled, skipped or todo. This leg adds 25 tests.
+Exact old-depth before/after traces cover 120 steps each with positive, negative,
+fractional and collapsed inherited scales, including unrelated collapsed planes.
+Full-envelope tests reach dormant captured floors and real landed rule execution.
+Native action code/rule/project parity, prepared history, file/raw/gzip/clipboard
+and actual single/group inspector handlers have added exact contracts.
+
+A private pinned-source editor rehearsal at commit 92b494e exercised the actual
+palette Rectangle handler, mounted Undo/Redo, real localStorage save/load and a
+fresh-module page reload. Whole-project strings matched exactly. Signed XYZ,
+signed floor and selected support/action axes survived. This used original branch
+HTML/CSS/modules with only import resolution adapted in an isolated preview.
+It was not a deployed branch, browser-process restart, standing workspace proof,
+physical device test or whole migration acceptance. No rehearsal page was published.
+
+Six prior candidate refusal cases now assert positive exact typed height
+transport because their unsettled-semantics assumption was replaced by the above
+contract. Frozen fixture data and arithmetic remain untouched. Two new fixtures
+needed correction: negative-scale inverse zero must be negative zero; a cloned
+Transform expectation must retain its prototype. Exact assertions remain. None
+of the tests were removed or disabled. GitHub Actions supplies test execution;
+no local shell or Node execution is claimed.
+
+Remaining inventory is explicit: browser-process storage restart, broader tilted
+and grouped/degenerate acceptance, complete all-system before/after migration
+goldens and the standing old workspace migrated trace are not certified. Source
+and focused acceptance do not dispose of those gates. Automatic historical
+conversion, schema publication and new-project-only removable authored-color
+Z=0 ground remain unimplemented. Existing projects receive no authored floor.
+Only ci.yml is present in the inspected workflow directory and it deploys no
+branch. Live proof was not attempted and waits for the separately approved merge
+if main remains the deployment route. The third-run capture recipe is retained.
