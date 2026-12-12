@@ -1,6 +1,8 @@
 /**
  * Rest contracts run in ordinary deterministic headless CI. These exercise the
  * actual movement/collision/rules order, not a second sleep implementation.
+ * Broken assumption: authored motion fixtures now use canonical XZ and Y rotation.
+ * Raster shapes, screen pointer samples, rest times and island expectations stay intact.
  * Work counters measure movement visits; collision and rule work remains real.
  */
 import test from 'node:test';
@@ -19,16 +21,16 @@ const asleep=n=>readSleepState(n).asleep;
 const step=(w,dt=1/60)=>{update(w,dt);return collectTouches(w,dt);};
 function body(name='Crate',sleep=true){
   const n=new Node(name);n.id=name;n.shape={kind:'rect',w:10,h:10,color:'#ffffff'};
-  n.behaviors={physics:copyBehavior({kind:'physics',sleep}),drift:{kind:'drift',vx:0,vy:0}};
+  n.behaviors={physics:copyBehavior({kind:'physics',sleep}),drift:{kind:'drift',vx:0,vy:0,vz:0}};
   return n;
 }
 function fixture(sleep=true){
   const w=new Node('World'),n=body('Crate',sleep),floor=new Node('Ground');
-  floor.shape={kind:'rect',w:10000,h:10,color:'#ffffff'};floor.transform.position.y=10;
-  w.addChild(n);w.addChild(floor);w.gravity={x:0,y:90};return {w,n,floor};
+  floor.shape={kind:'rect',w:10000,h:10,color:'#ffffff'};floor.transform.position.z=-10;
+  w.addChild(n);w.addChild(floor);w.gravity={x:0,y:0,z:-90};return {w,n,floor};
 }
 function settle(w,schedule=[1/60],count=120){for(let i=0;i<count;i++)step(w,schedule[i%schedule.length]);}
-const motion=n=>[n.transform.position.x,n.transform.position.y,n.transform.rotation.z,n.behaviors.drift?.vx,n.behaviors.drift?.vy,n.behaviors.physics?.spin];
+const motion=n=>[n.transform.position.x,n.transform.position.y,n.transform.position.z,n.transform.rotation.y,n.behaviors.drift?.vx,n.behaviors.drift?.vy,n.behaviors.drift?.vz,n.behaviors.physics?.spin];
 for(const schedule of [[1/60],[.013,.027,.009,.031]])test('sleep accumulates simulation time and holds exactly '+schedule,()=>{
   const {w,n}=fixture();let t=0,i=0;
   while(t<.5-1e-12){const dt=Math.min(schedule[i++%schedule.length],.5-t);step(w,dt);t+=dt;
@@ -59,7 +61,7 @@ test('fresh moving contact wakes before correction and preserves impact events',
   const {w,n}=fixture();settle(w);assert.equal(asleep(n),true);
   // Keep the striker off the ground: the retained time-zero ground sweep
   // discards residual tangential travel independently of sleep.
-  const mover=body('Mover',false);mover.transform.position.x=-20;mover.transform.position.y=-1;mover.behaviors.physics.gravityScale=0;mover.behaviors.drift.vx=123;w.addChild(mover);
+  const mover=body('Mover',false);mover.transform.position.x=-20;mover.transform.position.z=1;mover.behaviors.physics.gravityScale=0;mover.behaviors.drift.vx=123;w.addChild(mover);
   // Nonintegral travel crosses the face, proving correction sharing as well
   // as exact-touch wake, without assuming legacy momentum exchange.
   let hit=false;
@@ -80,7 +82,7 @@ test('sleep leaves overlap color rules and timers running',()=>{
   for(let i=0;i<12;i++)runRules(w,step(w),false,undefined,1/60);
   assert.equal(n.shape.color,'#abcdef');assert.equal(asleep(n),true);
 });
-for(const action of [{kind:'push',vx:5,vy:0},{kind:'moveTo',x:20,y:0,seconds:0,easing:'linear'},{kind:'stop'},{kind:'reverse'}])test('rule motion write wakes immediately '+action.kind,()=>{
+for(const action of [{kind:'push',vx:5,vy:0},{kind:'moveTo',x:20,z:0,seconds:0,easing:'linear'},{kind:'stop'},{kind:'reverse'}])test('rule motion write wakes immediately '+action.kind,()=>{
   const {w,n}=fixture();settle(w);n.rules=[{id:'motion',when:{kind:'worldStart'},then:action}];
   runRules(w,[],true);assert.equal(asleep(n),false);
   if(action.kind==='push'){assert.equal(n.behaviors.drift.vx,5);update(w,1/60);assert.ok(n.transform.position.x>0);collectTouches(w,1/60);}
@@ -92,10 +94,10 @@ test('lossless manual wake retains every motion field and re-sleeps',()=>{
   n.behaviors.drift.vx=0;n.behaviors.physics.spin=0;settle(w);assert.equal(asleep(n),true);
 });
 test('servo steering and glides prevent sleep until released and settled',()=>{
-  const {w,n}=fixture();settle(w);setNodeServoTarget(n,setServoTargetAction({x:40,y:0},{on:true}));
+  const {w,n}=fixture();settle(w);setNodeServoTarget(n,setServoTargetAction({x:40,y:0,z:0},{on:true}));
   assert.equal(asleep(n),false);settle(w);assert.equal(asleep(n),false);
-  setNodeServoTarget(n,setServoTargetAction({x:40,y:0},{on:false}));n.behaviors.drift.vx=0;settle(w);assert.equal(asleep(n),true);
-  assert.equal(startMove(n,{kind:'moveBy',dx:1,dy:0,seconds:1,easing:'linear'}),true);assert.equal(asleep(n),false);
+  setNodeServoTarget(n,setServoTargetAction({x:40,y:0,z:0},{on:false}));n.behaviors.drift.vx=0;settle(w);assert.equal(asleep(n),true);
+  assert.equal(startMove(n,{kind:'moveBy',dx:1,dz:0,seconds:1,easing:'linear'}),true);assert.equal(asleep(n),false);
   step(w,.25);assert.equal(asleep(n),false);settle(w);assert.equal(asleep(n),true);
 });
 test('active behaviors keep bodies awake',()=>{
@@ -117,7 +119,7 @@ test('parenting changes wake immediately',()=>{
 for(const kind of ['HINGE','SLIDER'])test('awake connected motor wakes sleeper before force integration '+kind,()=>{
   const {w,n}=fixture();n.behaviors.physics.angularResponse=true;settle(w);
   const a=body('Axle',false);a.behaviors.physics.sensor=true;a.behaviors.physics.gravityScale=0;a.behaviors.physics.angularResponse=true;w.addChild(a);
-  addJoint(w,{name:'Drive',kind,a:{nodeId:a.id},b:{nodeId:n.id},...(kind==='SLIDER'?{axis:{x:1,y:0}}:{}),motorEnabled:true,motorSpeed:10});
+  addJoint(w,{name:'Drive',kind,a:{nodeId:a.id},b:{nodeId:n.id},...(kind==='SLIDER'?{axis:{x:1,y:0,z:0}}:{}),motorEnabled:true,motorSpeed:10});
   step(w);assert.equal(asleep(n),false);
   assert.ok(kind==='HINGE'?Math.abs(n.behaviors.physics.spin)>0:Math.abs(n.behaviors.drift.vx)>0);
 });
@@ -218,10 +220,10 @@ test('production Physics panel and code share sleep settings and rejection',()=>
 for(const kind of ['remove','edit','glide'])test('persistent support wakes on '+kind,()=>{
   const {w,n,floor}=fixture();settle(w);assert.equal(asleep(n),true);
   if(kind==='remove')w.children.splice(w.children.indexOf(floor),1);
-  if(kind==='edit')floor.transform.position.y+=20;
-  if(kind==='glide')startMove(floor,{kind:'moveBy',dx:1,dy:0,seconds:1,easing:'linear'});
+  if(kind==='edit')floor.transform.position.z-=20;
+  if(kind==='glide')startMove(floor,{kind:'moveBy',dx:1,dz:0,seconds:1,easing:'linear'});
   step(w);assert.equal(asleep(n),false);
-  if(kind!=='glide')assert.ok(n.transform.position.y>0);
+  if(kind!=='glide')assert.ok(n.transform.position.z<0);
 });
 test('fresh play on reused nodes discards earned rest',()=>{
   const {w,n}=fixture();settle(w);assert.equal(asleep(n),true);resetOverlaps(w);assert.equal(asleep(n),false);
@@ -247,7 +249,7 @@ test('spawned overlap begins awake and wakes sleeping recipient before response'
 });
 for(const traction of [false,true])test('rolling or traction mover contact wakes before friction response '+traction,()=>{
   const {w,n}=fixture();n.behaviors.physics.angularResponse=true;n.behaviors.physics.traction=true;n.behaviors.physics.friction=1;settle(w);
-  const mover=body('Roller',false);mover.transform.position.x=-11;mover.transform.position.y=-1;
+  const mover=body('Roller',false);mover.transform.position.x=-11;mover.transform.position.z=1;
   Object.assign(mover.behaviors.physics,{gravityScale:0,angularResponse:true,traction,rollingResistance:12,spin:1,friction:1});
   mover.behaviors.drift.vx=20;w.addChild(mover);step(w,.1);assert.equal(asleep(n),false);
   assert.ok(n.transform.position.x>0);assert.ok(Number.isFinite(n.behaviors.physics.spin ?? 0));
@@ -297,7 +299,7 @@ for(const kind of ['HINGE','SLIDER'])test('island motor vetoes whole group '+kin
   const f=islandPair();f.w.joints=[];
   f.a.behaviors.physics.angularResponse=true;f.b.behaviors.physics.angularResponse=true;
   addJoint(f.w,{name:'Motor',kind,a:{nodeId:f.a.id,x:10},b:{nodeId:f.b.id,x:-10},
-    ...(kind==='SLIDER'?{axis:{x:1,y:0}}:{}),motorEnabled:true,motorSpeed:0});
+    ...(kind==='SLIDER'?{axis:{x:1,y:0,z:0}}:{}),motorEnabled:true,motorSpeed:0});
   settle(f.w);assert.deepEqual(flags(f),[false,false]);
 });
 test('island overlap rules and timers do not wake settled members',()=>{
