@@ -275,6 +275,17 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       y: (e.clientY - box.top) * canvas.height / box.height };
   };
   const point = e => screenToWorld(view, screen(e));
+  /** Invert the root's authored X/Z plane for both palette creation doors.
+   * Native depth stays on the root plane. A collapsed pitched plane cannot
+   * produce a finite placement and must not create a guessed node.
+   */
+  function creationPoint(screenPoint) {
+    const p=screenToWorld(view,screenPoint);
+    const world=composeWorldTransform([1,0,0,1,0,0],state.root.transform);
+    const [a,b,c,d,e,f]=projectWorldTransform(world,view.pitch ?? 0);
+    const local=parentDelta({a,b,c,d},p.x-e,p.y-f);
+    return local && [local.x,local.y].every(Number.isFinite) ? local : null;
+  }
   /** Compose exactly the same local matrices as the canvas renderer. */
   function entries() {
     const pitch=view.pitch ?? 0;
@@ -2156,7 +2167,9 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     if (!kind) return;
     const p = screen(e);
     if (p.x < 0 || p.y < 0 || p.x >= canvas.width || p.y >= canvas.height) return;
-    state.selectNode(state.addNode(kind, screenToWorld(view, p), state.root, { suppressed: !!e.ctrlKey }));
+    const local=creationPoint(p);
+    if(!local)return;
+    state.selectNode(state.addNode(kind, local, state.root, { suppressed: !!e.ctrlKey }));
     refresh();
     canvas.focus({ preventScroll: true });
   });
@@ -2172,7 +2185,9 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     if (playing) return;
     const kind = e.target.closest('[data-shape]')?.dataset.shape;
     if (!kind || e.detail !== 0) return;
-    state.selectNode(state.addNode(kind, screenToWorld(view, { x: canvas.width / 2, y: canvas.height / 2 })));
+    const local=creationPoint({ x: canvas.width / 2, y: canvas.height / 2 });
+    if(!local)return;
+    state.selectNode(state.addNode(kind, local));
     refresh();
     canvas.focus({ preventScroll: true });
   });
