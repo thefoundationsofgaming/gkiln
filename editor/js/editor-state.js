@@ -1,3 +1,4 @@
+import { stringifyProjectData } from '../../src/project-json.js';
 import { Z_ACTIONS } from '../../src/z-state-actions.js';
 import { SAVE_ACTIONS } from '../../src/player-data.js';
 import { createTilemap, copyTilemap, setTilemap, getTile, paintTiles, TILE_ACTIONS } from '../../src/tilemap.js';
@@ -386,15 +387,17 @@ export function createEditorState() {
       if (operation.endsWith('Rule') && operation !== 'addRule' && (!Number.isInteger(key) || key < 0)) return false;
       // Replace a changed discriminator as a unit. Otherwise retain each node's
       // untouched sibling settings, including its own selectors and conditions.
+      // Signed zero is a native authored edit, including inside inherited trees.
+      // Compare exact JSON tokens before deciding whether a batch is unchanged.
       function patch(current, old, next) {
-        if (JSON.stringify(old) === JSON.stringify(next)) return structuredClone(current);
+        if (stringifyProjectData(old) === stringifyProjectData(next)) return structuredClone(current);
         if (!old || !next || typeof old !== 'object' || typeof next !== 'object'
           || Array.isArray(old) || Array.isArray(next) || old.kind !== next.kind) return structuredClone(next);
         const result = structuredClone(current ?? {});
         for (const name of new Set([...Object.keys(old), ...Object.keys(next)])) {
           if (name === 'id') continue;
           if (!Object.hasOwn(next, name)) delete result[name];
-          else if (JSON.stringify(old[name]) !== JSON.stringify(next[name])) result[name] = patch(result[name], old[name], next[name]);
+          else if (stringifyProjectData(old[name]) !== stringifyProjectData(next[name])) result[name] = patch(result[name], old[name], next[name]);
         }
         return result;
       }
@@ -418,7 +421,7 @@ export function createEditorState() {
         if (!accepted) break;
       }
       const changed = accepted && saved.some(({ node, behaviors, rules }) =>
-        JSON.stringify(behaviors) !== JSON.stringify(node.behaviors) || JSON.stringify(rules) !== JSON.stringify(node.rules));
+        stringifyProjectData(behaviors) !== stringifyProjectData(node.behaviors) || stringifyProjectData(rules) !== stringifyProjectData(node.rules));
       if (!changed) for (const { node, behaviors, rules } of saved) {
         if (behaviors === undefined) delete node.behaviors; else node.behaviors = behaviors;
         if (rules === undefined) delete node.rules; else node.rules = rules;
