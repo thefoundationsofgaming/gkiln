@@ -146,7 +146,7 @@ test('owner touching and variable conditions gate actions on a distant recipient
   owner.rules = [{ ...rule(action('moveTo', named)), conditions: [
     { kind: 'atLeast', variable: 'score', value: 1 }, { kind: 'isTouching', name: 'Contact' }] }];
   state.renameNode(bystander, 'Contact');
-  bystander.transform.position.x = bystander.transform.position.y = 0;
+  bystander.transform.position.x = bystander.transform.position.z = 0;
   runRules(world, collectTouches(world), true);
   assert.equal(a.transform.position.x, 80);
   // Recipients touch Contact now but the owner does not: the event is consumed.
@@ -199,7 +199,7 @@ test('targeted destruction of followed node falls back to fixed view and Stop co
 test('overlap action destroys a different named node once contact begins', () => {
   const { world, owner, a, b, bystander } = fixture();
   a.transform.position.x = b.transform.position.x = 500;
-  bystander.name = 'Contact'; bystander.transform.position.x = bystander.transform.position.y = 0;
+  bystander.name = 'Contact'; bystander.transform.position.x = bystander.transform.position.z = 0;
   owner.rules = [{ when: { kind: 'overlapBegins', name: 'Contact' }, then: action('destroy', named) }];
   runRules(world, collectTouches(world), true);
   assert.equal(a.parent, null); assert.equal(b.parent, null); assert.equal(world.children.includes(owner), true);
