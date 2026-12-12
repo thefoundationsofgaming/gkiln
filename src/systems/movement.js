@@ -236,46 +236,52 @@ function applyGravity(world,dt) {
 }
 
 /**
- * Read detached local Z motion and the latest fixed-step world-floor contact.
+ * Read detached selected local motion and the latest world support contact.
+ * Optional axis is ordinary XYZ channel data; absent axis selects native Z.
  * Ground height is opt-in ordinary physics data. Absence never creates a floor.
  * Landing is a one-step falling-contact edge, not an authored or consumed flag.
  * @param {object} node Live node. @returns {object} Read-only-by-copy diagnostics.
  */
-export function readZState(node) {
+export function readZState(node, axis = 'z') {
+  if (!['x','y','z'].includes(axis)) return null;
   const contact = groundContacts.get(node);
   const movers = Object.values(node.behaviors ?? {}).filter(b => b.kind === 'drift' || b.kind === 'bounce');
-  return { z:node.transform.position.z, velocity:movers.reduce((v,b)=>v+(b.vz ?? 0),0),
+  return { z:node.transform.position[axis], velocity:movers.reduce((v,b)=>v+(b['v'+axis] ?? 0),0),
     groundHeight:node.behaviors?.physics?.groundHeight,
     grounded:contact?.grounded ?? false, landed:contact?.landed ?? false };
 }
 
-/** Set a finite local Z position through the same wake boundary as other writes. */
-export function setZPosition(node, z) {
-  if (!node?.transform || !Number.isFinite(z)) return false;
-  node.transform.position.z = z;
+/** Set a finite selected local position through the shared wake boundary. */
+export function setZPosition(node, z, axis = 'z') {
+  if (!node?.transform || !Number.isFinite(z) || !['x','y','z'].includes(axis)) return false;
+  node.transform.position[axis] = z;
   groundContacts.delete(node);
   wakeBody(node,'Z position write');
   return true;
 }
 
-/** Replace summed local Z velocity once; positive values jump off a floor. */
-export function setZVelocity(node, vz) {
-  if (!node?.transform || !Number.isFinite(vz)) return false;
+/** Replace one summed local velocity channel; other channels stay untouched. */
+export function setZVelocity(node, vz, axis = 'z') {
+  if (!node?.transform || !Number.isFinite(vz) || !['x','y','z'].includes(axis)) return false;
   node.behaviors ??= {};
   const movers = Object.values(node.behaviors).filter(b => b.kind === 'drift' || b.kind === 'bounce');
   const first = movers[0] ?? (node.behaviors.drift = {kind:'drift',vx:0,vy:0});
-  for (const mover of movers) if (mover.vz !== undefined) mover.vz = 0;
-  first.vz = vz;
+  const key = 'v'+axis;
+  for (const mover of movers) if (mover[key] !== undefined) mover[key] = 0;
+  first[key] = vz;
   groundContacts.delete(node);
   wakeBody(node,'Z velocity write');
   return true;
 }
 
-/** Set or remove an authored world Z floor for this body, with no hidden default. */
-export function setGroundHeight(node, height) {
+/** Set or remove a selected world support plane with no hidden default floor. */
+export function setGroundHeight(node, height, axis) {
+  if (axis !== undefined && !['x','y','z'].includes(axis)) return false;
   if (node?.behaviors?.physics?.kind !== 'physics' || (height !== undefined && !Number.isFinite(height))) return false;
   if (height === undefined) delete node.behaviors.physics.groundHeight;
   else node.behaviors.physics.groundHeight = height;
+  if (axis === undefined) delete node.behaviors.physics.groundAxis;
+  else node.behaviors.physics.groundAxis = axis;
   groundContacts.delete(node);
   wakeBody(node,'ground height write');
   return true;
