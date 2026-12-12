@@ -2290,13 +2290,18 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       }
       if (drag?.poses && tool === 'move') {
         ctx.save(); ctx.strokeStyle = '#83f6ef'; ctx.lineWidth = 1;
+        const sourceRows=entries(),pitch=view.pitch ?? 0;
         for (const guide of state.snapGuides) {
           ctx.beginPath();
           if (guide.axis === 'x') {
             const x = worldToScreen(view, { x: guide.value, y: 0 }).x;
             ctx.moveTo(x, 0); ctx.lineTo(x, canvas.height);
           } else {
-            const y = worldToScreen(view, { x: 0, y: guide.value }).y;
+            // Canonical height alignment is displayed on the moving body's
+            // independent depth plane, not silently flattened onto native Y=0.
+            const depth=sourceRows.find(row=>row.node.id===guide.sourceId)?.depth ?? 0;
+            const height=pitch===0?guide.value:Math.sin(pitch)*depth+Math.cos(pitch)*guide.value;
+            const y = worldToScreen(view, { x: 0, y: height }).y;
             ctx.moveTo(0, y); ctx.lineTo(canvas.width, y);
           }
           ctx.stroke();
