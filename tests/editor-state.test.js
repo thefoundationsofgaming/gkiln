@@ -432,3 +432,34 @@ test('absolute inspector edits detect mixed values, isolate targets and survive 
   const restored = deserializeScene(JSON.parse(snap()), name => new Node(name));
   assert.deepEqual(serializeScene(restored), JSON.parse(snap()));
 });
+
+/** Native depth is authored independently from projected editor placement. */
+test('native editor depth survives create Move paste shifts and planar edits', () => {
+  const state = freeEditorState(), node = state.addNode('rect', {x:12,y:18});
+  assert.equal(state.setNodeDepth(node, 7), true);
+  assert.equal(state.setNodeDepth(node, Infinity), false);
+  assert.equal(state.setNodeDepth(new Node('Detached'), 3), false);
+  state.moveNode(node, {x:21,y:-13});
+  state.rotateNode(node, 30); state.scaleNode(node, 2, 3);
+  state.selectNode(node); state.shiftSelection({x:2,y:4});
+  assert.deepEqual(node.transform.position, {x:23,y:7,z:9});
+  assert.deepEqual(node.transform.scale, {x:2,y:1,z:3});
+  const [copy] = (state.copySelection(), state.pasteSelection());
+  assert.deepEqual(copy.transform.position, {x:43,y:7,z:-11});
+});
+
+/** Reparenting solves independent depth through all ancestors before mutation. */
+test('native reparent preserves independent world depth and rejects collapsed depth', () => {
+  const {scene,from,to,child} = parentingFixture();
+  from.transform.position.y=3; from.transform.scale.y=2;
+  to.transform.position.y=-5; to.transform.scale.y=-4;
+  child.transform.position.y=7;
+  assert.equal(scene.reparent('child','to').changed,true);
+  assert.deepEqual(child.transform.position,{x:21,y:-5.5,z:-4});
+  const before=JSON.stringify(serializeScene(scene.root));
+  from.transform.scale.y=0;
+  const collapsed=JSON.stringify(serializeScene(scene.root));
+  assert.equal(scene.reparent('child','from').changed,false);
+  assert.equal(JSON.stringify(serializeScene(scene.root)),collapsed);
+  assert.notEqual(before,collapsed);
+});
