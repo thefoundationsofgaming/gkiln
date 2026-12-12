@@ -202,7 +202,7 @@ function cameraWorld() {
   a.id = 'a';
   b.id = 'b';
   a.transform.position.x = -40;
-  a.transform.position.y = 80;
+  a.transform.position.z = -80;
   a.behaviors = [{ kind: 'wander', speed: 42, turn: 1 }];
   root.addChild(a);
   a.addChild(b);
@@ -214,7 +214,7 @@ test('play camera centers negative and parented positions across viewport sizes'
   setCameraTarget(root, a.id);
   assert.deepEqual(playCameraView(root, 500, 200), { zoom: 1, x: 290, y: 20 });
   a.transform.scale.x = 2;
-  a.transform.rotation.z = Math.PI / 2;
+  a.transform.rotation.y = Math.PI / 2;
   b.transform.position.x = 10;
   setCameraTarget(root, b.id);
   assert.deepEqual(playCameraView(root, 800, 300), { zoom: 1, x: 440, y: 50 });
