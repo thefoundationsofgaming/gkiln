@@ -1363,7 +1363,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         : kind === 'moveBy' ? { kind, dx: 0, dy: 0, seconds: 1, easing: 'linear' }
         : kind === 'moveTo' ? { kind, x: 0, y: 0, seconds: 1, easing: 'linear' }
         : kind === 'rotateBy' || kind === 'rotateTo' ? { kind, degrees: 0, seconds: 1, easing: 'linear' }
-        : kind === 'scaleTo' || kind === 'scaleBy' ? { kind, x: 1, y: 1, seconds: 1, easing: 'linear' }
+        : kind === 'scaleTo' || kind === 'scaleBy' ? { kind, x: 1, z: 1, seconds: 1, easing: 'linear' }
         : kind === 'cancelQueuedByLabel' ? { kind, label: 'sequence' }
         : kind === 'runPreset' ? { kind, presetId: listSequencePresets(state.root)[0]?.id ?? 'missing' }
         : kind === 'push' ? { kind, vx: 0, vy: 0 }
@@ -1575,13 +1575,14 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         field(axis, 'number', rule.then[axis] ?? 0, value => edit({ then: { ...current().then, [axis]: value } }), panel);
       }
       // Reuse inspector fields so inline edits keep the latest sibling values.
+      // Scale controls author the canonical XZ plane; depth Y is never overwritten.
       if (['moveBy', 'moveTo', 'rotateBy', 'rotateTo', 'scaleTo', 'scaleBy'].includes(rule.then.kind)) {
         const axes = rule.then.kind === 'moveBy' ? [['dx', 'Delta X'], ['dy', 'Delta Y']]
           : rule.then.kind.startsWith('rotate') ? [['degrees', 'Degrees']]
-          : rule.then.kind === 'scaleTo' ? [['x', 'Scale X'], ['y', 'Scale Y']]
+          : rule.then.kind === 'scaleTo' ? [['x', 'Scale X'], ['z', 'Scale Z']]
           : [['x', 'X'], ['y', 'Y']];
         if (rule.then.kind === 'scaleBy') {
-          const separate = separateScaleFactors.has(rule.id) || rule.then.x !== rule.then.y;
+          const separate = separateScaleFactors.has(rule.id) || rule.then.x !== rule.then.z;
           const label = doc.createElement('label');
           const toggle = doc.createElement('input');
           toggle.type = 'checkbox'; toggle.checked = separate;
@@ -1589,16 +1590,16 @@ export function createEditorUI(doc, state, assetHooks = {}) {
             if (toggle.checked) { separateScaleFactors.add(rule.id); refresh(); }
             else {
               separateScaleFactors.delete(rule.id);
-              if (edit({ then: { ...current().then, y: current().then.x } })) refresh();
+              if (edit({ then: { ...current().then, z: current().then.x } })) refresh();
             }
           });
           const caption = doc.createElement('span'); caption.textContent = 'Separate factors';
           label.append(toggle, caption); panel.append(label);
           if (!separate) {
             field('Factor', 'number', rule.then.x, value =>
-              edit({ then: { ...current().then, x: value, y: value } }), panel);
+              edit({ then: { ...current().then, x: value, z: value } }), panel);
             axes.length = 0;
-          } else axes.splice(0, axes.length, ['x', 'Factor X'], ['y', 'Factor Y']);
+          } else axes.splice(0, axes.length, ['x', 'Factor X'], ['z', 'Factor Z']);
         }
         for (const [key, label] of [...axes, ['seconds', 'Seconds']]) {
           field(label, 'number', rule.then[key], value =>
