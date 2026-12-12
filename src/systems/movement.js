@@ -31,7 +31,7 @@ const runtime = new WeakMap();
  * @returns {object|null} Detached parameters, or null for invalid settings.
  */
 export function copyBehavior(data) {
-  const { kind, vx, vy, speed, turn, target, distance, amount } = data ?? {};
+  const { kind, vx, vy, vz, speed, turn, target, distance, amount } = data ?? {};
   // Collision owns impulses; movement alone integrates opted-in spin.
   if (kind === 'physics') {
     const { mass = 1, bounce = 0, friction = 0, gravityScale, sensor, oneWay, angularResponse, traction, rollingResistance, centerOfMass, spin, positionServo, sleep, rotationalSweep } = data;
@@ -63,7 +63,8 @@ export function copyBehavior(data) {
   }
   const nonnegative = n => Number.isFinite(n) && n >= 0;
   if (kind === 'drift' || kind === 'bounce') {
-    return [vx, vy].every(Number.isFinite) ? { kind, vx, vy } : null;
+    return [vx, vy].every(Number.isFinite) && (vz === undefined || Number.isFinite(vz))
+      ? { kind, vx, vy, ...(vz !== undefined && { vz }) } : null;
   }
   if (!nonnegative(speed)) return null;
   if (kind === 'wander' && nonnegative(turn)) return { kind, speed, turn };
@@ -161,14 +162,15 @@ function steerPosition(node,parent,dt) {
 /**
  * Validate an optional world-space acceleration vector. Missing data means off.
  * @param {object|undefined} value Project gravity in world units per second squared.
- * @returns {object|undefined} Detached finite XY vector, preserving absence.
+ * @returns {object|undefined} Detached finite XYZ vector, preserving absence.
  */
 export function copyGravity(value) {
   if (value === undefined) return undefined;
-  if (!value || !Number.isFinite(value.x) || !Number.isFinite(value.y)) {
+  if (!value || !Number.isFinite(value.x) || !Number.isFinite(value.y)
+      || (value.z !== undefined && !Number.isFinite(value.z))) {
     throw new TypeError('Gravity requires finite X and Y.');
   }
-  return { x:value.x, y:value.y };
+  return { x:value.x, y:value.y, ...(value.z !== undefined && { z:value.z }) };
 }
 
 /** Set project gravity atomically; undefined restores absent, off behavior. */
@@ -188,7 +190,7 @@ export function setGravity(world,value) {
  */
 function applyGravity(world,dt) {
   const gravity = copyGravity(world.gravity);
-  if (!gravity || !(dt > 0) || !Number.isFinite(dt) || (!gravity.x && !gravity.y)) return;
+  if (!gravity || !(dt > 0) || !Number.isFinite(dt) || (!gravity.x && !gravity.y && !gravity.z)) return;
   function visit(node,parent) {
     const physics = node.kind === 'text' || node.shape?.kind === 'text' ? null : node.behaviors?.physics;
     const scale = physics?.gravityScale ?? 1;
@@ -197,9 +199,14 @@ function applyGravity(world,dt) {
       const x = gravity.x*scale*dt, y = gravity.y*scale*dt;
       const drift = node.behaviors.drift ?? { kind:'drift',vx:0,vy:0 };
       const vx = drift.vx+(d*x-c*y)/det, vy = drift.vy+(a*y-b*x)/det;
+      // Z is parent-local too. A collapsed Z chain cannot accept an impulse.
+      const scaleZ = parent.scaleZ ?? 1;
+      const dz = gravity.z && scaleZ ? gravity.z*scale*dt/scaleZ : 0;
+      const vz = (drift.vz ?? 0) + dz;
       // Reject an unrepresentable impulse instead of poisoning future frames.
-      if (Number.isFinite(vx) && Number.isFinite(vy)) {
-        node.behaviors.drift = { ...drift, vx, vy };
+      if ([vx,vy,vz].every(Number.isFinite)) {
+        node.behaviors.drift = { ...drift, vx, vy,
+          ...((drift.vz !== undefined || dz) && { vz }) };
       }
     }
     const matrix = composeWorldTransform(parent,node.transform);
@@ -254,6 +261,8 @@ export function update(world, dt) {
       }
       p.x += behavior.vx * dt;
       p.y += behavior.vy * dt;
+      // Optional Z velocity preserves the exact planar path when absent.
+      p.z += (behavior.vz ?? 0) * dt;
       if (behavior.kind === 'bounce') {
         const shape = node.shape;
         const rx = shape?.kind === 'circle' ? shape.r : (shape?.w ?? 0) / 2;
