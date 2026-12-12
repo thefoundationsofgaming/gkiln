@@ -1,3 +1,4 @@
+import { stringifyProjectData } from '../project-json.js';
 import { Z_ACTIONS, executeZAction } from '../z-state-actions.js';
 import { INPUT_TRIGGERS, inputTriggerEvents, copyTouchToVariables } from '../input.js';
 import { SAVE_ACTIONS, executeSaveAction } from '../player-data.js';
@@ -49,7 +50,8 @@ export function spawnAction(template, { x, y, z, cooldown, parent, atOwner, spac
   const selector = copyActionTarget(parent);
   // Validate before JSON copying can turn invalid numeric fields into null.
   const recipes = copyJointRecipes(template);
-  const captured = JSON.parse(JSON.stringify(template));
+  // Capture the complete inherited recipe with lossless standard -0 tokens.
+  const captured = JSON.parse(stringifyProjectData(template));
   if (recipes !== undefined) captured.jointRecipes = recipes;
   return { kind: 'spawn', template: captured,
     ...(x !== undefined && { x }), ...(y !== undefined && { y }), ...(z !== undefined && { z }),
@@ -257,8 +259,8 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
       Object.assign(node,copyCollisionFilter(data));
       if (data.collisionParts !== undefined) node.collisionParts = copyCollisionParts(data.collisionParts);
       // Detach nested plain data so each birth owns its servo target, too.
-      node.behaviors = Object.fromEntries(data.behaviors.map(b => [b.kind, { ...JSON.parse(JSON.stringify(b)), ...(ids.has(b.target) && { target: ids.get(b.target) }) }]));
-      node.rules = JSON.parse(JSON.stringify(data.rules));
+      node.behaviors = Object.fromEntries(data.behaviors.map(b => [b.kind, { ...JSON.parse(stringifyProjectData(b)), ...(ids.has(b.target) && { target: ids.get(b.target) }) }]));
+      node.rules = JSON.parse(stringifyProjectData(data.rules));
       // Remap only this recipe's internal joint references. Nested spawn templates
       // own their own namespaces and must not be traversed at this birth.
       for (const rule of node.rules) for (const action of actionEntries(rule.then)) {
