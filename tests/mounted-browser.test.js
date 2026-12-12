@@ -232,6 +232,9 @@ test('Chromium mounted mixed-parent Move '+JSON.stringify({pitch,collapsed}),{ti
       const a=state.addNode('rect',{x:120,y:100}),parent=state.addNode('rect',{x:400,y:300}),b=state.addNode('rect',{x:20,y:10},parent);
       a.id='tilted-a';parent.id='tilted-parent';b.id='tilted-b';
       a.transform.position.y=-0;b.transform.position.y=17;parent.transform.scale.x=collapsed?0:1;
+      const trace=[];const move=state.moveNode.bind(state);
+      state.moveNode=(node,point,placement)=>{const result=move(node,point,placement);trace.push({id:node.id,point:{...point},result,position:{...node.transform.position}});return result;};
+      const events=[];for(const type of ['pointerdown','pointermove','pointerup','lostpointercapture'])doc.addEventListener(type,event=>events.push({type,x:event.clientX,y:event.clientY,id:event.pointerId,target:event.target.id}),true);
       state.selectNodes([a,b]);const api=createEditorUI(doc,state,{view,error:message=>errors.push(message)});
       const rootWorld=composeWorldTransform([1,0,0,1,0,0],state.root.transform);
       const parentWorld=composeWorldTransform(rootWorld,parent.transform);
@@ -251,7 +254,7 @@ test('Chromium mounted mixed-parent Move '+JSON.stringify({pitch,collapsed}),{ti
       const expected=stringifyProjectData(serializeScene(probe.root));
       doc.querySelector('[data-tool=move]').click();
       const box=doc.querySelector('#viewport').getBoundingClientRect(),outer=frame.getBoundingClientRect();
-      globalThis.mountedPlane={state,errors,frame,api,before,expected,accepted,stringifyProjectData,serializeScene};
+      globalThis.mountedPlane={state,errors,events,trace,frame,api,before,expected,accepted,stringifyProjectData,serializeScene};
       // Let Chromium publish the new iframe's compositor hit-test surface.
       await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
       return {x:outer.left+box.left+poses[0].matrix.e+10,y:outer.top+box.top+poses[0].matrix.f+10,before,expected,accepted};
@@ -264,11 +267,11 @@ test('Chromium mounted mixed-parent Move '+JSON.stringify({pitch,collapsed}),{ti
     await session.browser.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:prepared.x+13,y:prepared.y+7,button:'left',buttons:0,clickCount:1});
     const result=await session.browser.evaluate(String.raw`(()=>{
       const f=mountedPlane,nodes=f.state.root.children;
-      return {text:f.stringifyProjectData(f.serializeScene(f.state.root)),errors:f.errors,
+      return {text:f.stringifyProjectData(f.serializeScene(f.state.root)),errors:f.errors,events:f.events,trace:f.trace,
         signedDepth:Object.is(nodes[0].transform.position.y,-0)&&nodes[1].children[0].transform.position.y===17};
     })()`);
     assert.equal(prepared.accepted,!collapsed);
-    assert.equal(result.text,prepared.expected);
+    assert.equal(result.text,prepared.expected,'Native gesture evidence '+JSON.stringify({events:result.events,trace:result.trace,errors:result.errors}));
     assert.equal(result.signedDepth,true);
     if(collapsed){assert.equal(result.text,prepared.before);assert.deepEqual(result.errors,['Cannot transform a selection through a collapsed or nonfinite plane.']);}
     else {assert.notEqual(result.text,prepared.before);assert.deepEqual(result.errors,[]);}
