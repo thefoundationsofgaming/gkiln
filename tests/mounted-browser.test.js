@@ -673,3 +673,42 @@ test('Chromium native tile ownership '+JSON.stringify({pitch,collapsed,tool}),{t
     await session.browser.evaluate('nativeTiles.controller.abort()');
   });
 });
+
+/** Native touch delivery uses the real camera inverse and captured target set.
+ * CSS/backing-store scaling, inherited shear and layout-loss retirement share
+ * the production reducer. No phone hardware or canvas-pixel proof is implied.
+ */
+for(const pitch of [0,.4,-.6]) for(const layoutLost of [false,true])
+test('Chromium native touch camera and retirement '+JSON.stringify({pitch,layoutLost}),{timeout:120000},async()=>{
+  await withBrowser(async session=>{
+    const prepared=await session.browser.evaluate('('+async function(pitch){
+      const {createEditorState}=await import('/editor/js/editor-state.js');
+      const input=await import('/src/input.js');const camera=await import('/src/play-camera.js');
+      const {serializeScene}=await import('/editor/js/project.js');
+      const {composeWorldTransform,projectWorldTransform}=await import('/src/transform.js');
+      const {stringifyProjectData}=await import('/src/project-json.js');
+      const state=createEditorState();state.root.transform.rotation.y=.3;state.root.transform.scale={x:1.4,y:1,z:.7};
+      const node=state.addNode('rect');node.transform.position.y=27;node.transform.rotation.y=-.2;node.transform.scale.x=-1;
+      state.setCameraConfig({enabled:true,pitch,zoom:1.25});
+      camera.runtimeCamera(state.root,806,606);camera.executeCameraAction(state.root,{kind:'cameraMoveTo',x:0,y:0,z:0,duration:0});
+      const canvas=document.createElement('canvas');canvas.width=806;canvas.height=606;canvas.style.cssText='position:fixed;left:40px;top:40px;width:403px;height:303px;z-index:99999;touch-action:pan-x;user-select:text';document.body.append(canvas);
+      const before=stringifyProjectData(serializeScene(state.root)),stop=input.startInput(state.root),unbind=input.bindTouchInput(canvas,state.root,()=>true);
+      const view=camera.runtimeCameraView(state.root,806,606),base=composeWorldTransform([1,0,0,1,0,0],state.root.transform),m=projectWorldTransform(composeWorldTransform(base,node.transform),pitch);
+      const screen={x:m[4]*view.zoom+view.x,y:m[5]*view.zoom+view.y},box=canvas.getBoundingClientRect();
+      globalThis.nativeTouch={state,node,canvas,input,camera,stop,unbind,before,stringifyProjectData,serializeScene};
+      return {x:box.left+screen.x/2,y:box.top+screen.y/2,id:node.id};
+    }.toString()+')('+pitch+')');
+    await session.browser.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:1});
+    await session.browser.send('Input.dispatchTouchEvent',{type:'touchStart',touchPoints:[{x:prepared.x,y:prepared.y,id:7}]});
+    const begin=await session.browser.evaluate('(()=>{const f=nativeTouch,s=f.input.sampleInput(f.state.root),e=s.events[0],v=f.camera.runtimeCameraView(f.state.root,806,606);return {s,expected:f.input.touchWorldPosition(f.state.root,e.screen,806,606,v)};})()');
+    assert.equal(begin.s.activeCount,1);assert.equal(begin.s.events.length,1);assert.deepEqual(begin.s.events[0].targets,[prepared.id]);
+    assert.deepEqual(begin.s.events[0].world,begin.expected);assert.equal(begin.s.events[0].world.y,0);
+    if(layoutLost)await session.browser.evaluate("nativeTouch.canvas.style.width='0px';nativeTouch.canvas.style.height='0px'");
+    else await session.browser.send('Input.dispatchTouchEvent',{type:'touchMove',touchPoints:[{x:prepared.x+120,y:prepared.y+60,id:7}]});
+    await session.browser.send('Input.dispatchTouchEvent',{type:'touchEnd',touchPoints:[]});
+    const end=await session.browser.evaluate('(()=>{const f=nativeTouch,s=f.input.sampleInput(f.state.root);f.unbind();const style={touchAction:f.canvas.style.touchAction,userSelect:f.canvas.style.userSelect};f.stop();return {s,style,before:f.before,after:f.stringifyProjectData(f.serializeScene(f.state.root)),stopped:f.input.readInput(f.state.root)};})()');
+    assert.equal(end.s.activeCount,0);const event=end.s.events.at(-1);assert.equal(event.type,'end');assert.deepEqual(event.targets,[prepared.id]);
+    assert.equal(event.cancelled,layoutLost);if(layoutLost)assert.deepEqual(event.screen,begin.s.events[0].screen);
+    assert.deepEqual(end.style,{touchAction:'pan-x',userSelect:'text'});assert.equal(end.after,end.before);assert.equal(end.stopped.steps,0);
+  });
+});
