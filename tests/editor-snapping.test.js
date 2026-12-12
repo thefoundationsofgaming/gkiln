@@ -821,7 +821,7 @@ for(const pitch of [0,.4,-.6]) for(const collapsed of [false,true])
 for(const pitch of [0,.4,-.6]) test('mounted magnetic guide retains source depth '+pitch,()=>{
  const view={x:20,y:30,zoom:2,pitch},errors=[],ui=uiFixture(view,errors),s=ui.state;
  s.setEditorSettings({snapEnabled:false,nodeSnapThreshold:0});
- const target=s.addNode('rect',{x:100,y:100}),moving=s.addNode('rect',{x:210,y:205});
+ const target=s.addNode('rect',{x:100,y:100}),moving=s.addNode('rect',{x:210,y:169});
  s.root.transform.position.y=15;target.transform.position.y=-31;moving.transform.position.y=8;
  s.setEditorSettings({snapEnabled:true,nodeSnapThreshold:6,gridSize:10});s.selectNode(moving);ui.api.refresh();
  const m=projectWorldTransform(composeWorldTransform(composeWorldTransform([1,0,0,1,0,0],s.root.transform),moving.transform),pitch);
