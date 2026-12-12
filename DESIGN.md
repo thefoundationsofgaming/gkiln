@@ -4252,3 +4252,77 @@ Z=0 ground remain unimplemented. Existing projects receive no authored floor.
 Only ci.yml is present in the inspected workflow directory and it deploys no
 branch. Live proof was not attempted and waits for the separately approved merge
 if main remains the deployment route. The third-run capture recipe is retained.
+
+## 2026-12-12: Run twenty-two mounted persistence and grouped plane admission
+
+This leg advances remaining acceptance doors on z-core-cutover. It does not
+publish a migrated schema, change the production codec or authorize a merge.
+The code checkpoint at 9a24de3cc172359c9bb18727af42ece4d4403361 passes all
+2,696 tests with zero fail, cancelled, skipped or todo. The starting suite had
+2,678 tests. Final documentation HEAD evidence belongs in the build report.
+
+The real grouped transform surface had an atomicity gap: transformGroup wrote
+earlier representable roots, then silently skipped a later collapsed parent.
+workspace-tools.js now prepares every inverse point, representable axis, angle
+and planar scale before the first write. Any invalid member rejects the entire
+sample. parentDelta refuses nonfinite inputs, determinants and inverse results;
+valid scalar evaluation order is unchanged. editor-ui.js routes Move and
+rotation/scale samples through that shared result and reports one rejection per
+gesture. This is a real source conversion, not a test-only surface certificate.
+
+Seven appended semantic-DOM contracts cover atomic collapsed/nonfinite/overflow
+code admission, mounted mixed-parent Move at pitches 0, 0.4 and -0.6, and inverse
+admission. No pre-run test is edited, removed, disabled or tolerance-relaxed.
+
+A dependency-free Chromium acceptance harness now serves unchanged repository
+bytes at an isolated loopback origin and mounts the actual editor. Node built-in
+HTTP, child processes and WebSocket are test tooling only. CI supplies installed
+Chrome; missing Chrome is an explicit failure, never a skip or npm dependency.
+The same on-disk browser profile survives complete OS-process shutdown and a
+new process launch. Native signed XYZ, collapsed signed scales, selected support
+and state axes, exact localStorage text, real palette edits, mounted Undo/Redo
+and session-only history all pass. A second actual-editor test multi-selects
+three tree rows and changes their shared support axis, preserving distinct signed
+heights and transforms through exact history and process restart.
+
+Six more Chromium cases mount the production editor UI in a real iframe DOM
+with explicit pitch. Trusted native pointer input exercises valid and collapsed
+mixed-parent Move at 0, 0.4 and -0.6. Exact full-graph comparison uses the shared
+code API and the actual delivered CSS samples. Chromium rounds fractional CDP
+coordinates; assuming an ideal requested delta was a broken fixture assumption,
+not grounds to add epsilon comparisons. The fixture waits for a committed iframe
+document and compositor frames, keeps the pressed button explicit, records native
+capture/input evidence and asserts that the intended gesture really activated.
+This is not a second editor entry point, substitute transform solver or visual
+pixel proof. Group rotation/scale share converted admission, but their expanded
+native-browser tilted acceptance is not certified by these Move cases.
+
+Three actual standalone-player cases load signed tilted native projects through
+file input, raw hash and gzip hash. They compare exact admitted graphs, enter
+Start with real native user activation, and verify step-zero play, return and
+invalid-import retirement. Only the platform frame queue is held to observe the
+admission/start boundary. The production renderer, input, loop and shared step
+modules are unmodified. No stepped tilted runtime trace is claimed.
+
+Several new fixtures required repair: missing stable inspector IDs, premature
+iframe input/capture, idealized fractional pointer deltas and synthetic Start
+activation. Full exact comparisons remain. Transient failed CI runs and their
+counts are retained in the report. Frozen fixture data/arithmetic and standing
+canonical contracts remain unchanged and green.
+
+Inventory coherence for automatic migration is not yet established. Actual
+detached structured-clone runtime capture, expanded native grouped rotation/scale
+and the rest of the whole-inventory tilted/degenerate runtime acceptance remain
+open. File/link admission at step zero is not all-system simulation proof. The
+production project.js remains byte-identical to this leg's starting point,
+publishing 17 and normalizing the historical chain to 17. Automatic conversion
+to 18, all-system migration goldens, the migrated standing zero-pitch trace and
+new-project-only removable authored-color Z=0 ground remain unimplemented.
+Migration creates no floor for existing projects. No legacy runtime flag, new
+volumetric stacking solver, engine genre knowledge or dependency is introduced.
+
+The workflow directory still contains only ci.yml and no branch deployment.
+No live proof was attempted, no standing live workspace was touched and the
+supplied third-run page-realm capture recipe remains the later live-proof route.
+Live proof waits for a separately approved merge if main remains the deployment
+route. Main is not a substitute branch acceptance environment.
