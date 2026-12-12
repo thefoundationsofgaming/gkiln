@@ -8,6 +8,8 @@ import { composeWorldTransform } from '../transform.js';
 
 /** Maximum total spin kick per resolved body pair, in radians per second. */
 export const MAX_CONTACT_SPIN_CHANGE = 20;
+// Narrow-phase geometry and raster collider recipes stay projected XY.
+// Only authored position, velocity and angular bridges use canonical XZ/Y.
 const inertiaWarnings = new WeakSet();
 
 /**
@@ -304,7 +306,7 @@ function captureRotationFrame(world) {
   const frame = new Map();
   function visit(node,path) {
     const chain = [...path,node];
-    frame.set(node,{angle:node.transform.rotation.z,chain});
+    frame.set(node,{angle:node.transform.rotation.y,chain});
     node.children.forEach(child=>visit(child,chain));
   }
   visit(world,[]); rotationFrames.set(world,frame);
@@ -316,10 +318,10 @@ function rotationPose(entry,frame,time) {
   if (!record || entry.node.behaviors?.physics?.rotationalSweep !== true || isSleeping(entry.node)) return null;
   let matrix = [1,0,0,1,0,0], parent = matrix, travel = 0;
   for (const node of record.chain) {
-    const old = frame.get(node).angle, delta = node.transform.rotation.z-old;
+    const old = frame.get(node).angle, delta = node.transform.rotation.y-old;
     travel += Math.abs(delta);
     parent = matrix;
-    matrix = composeWorldTransform(parent,{...node.transform,rotation:{...node.transform.rotation,z:old+delta*time}});
+    matrix = composeWorldTransform(parent,{...node.transform,rotation:{...node.transform.rotation,y:old+delta*time}});
   }
   if (!travel) return null;
   const pivot = angularPivot(entry.node,composeWorldTransform(entry.parent,entry.node.transform));
@@ -386,9 +388,9 @@ function clampRotation(entries,frame,time) {
   const angles=new Map();
   for (const pose of poses) if (pose) for (const node of pose.chain) {
     const old=frame.get(node).angle;
-    angles.set(node,old+(node.transform.rotation.z-old)*time);
+    angles.set(node,old+(node.transform.rotation.y-old)*time);
   }
-  for (const [node,angle] of angles) node.transform.rotation.z=angle;
+  for (const [node,angle] of angles) node.transform.rotation.y=angle;
   entries.forEach((entry,index)=>{
     const pose=poses[index]; if (!pose) return;
     let matrix=[1,0,0,1,0,0],parent=matrix;
@@ -719,7 +721,7 @@ function responseShapes(world) {
 }
 
 /**
- * Translate a world vector into parent-local coordinates, without changing z.
+ * Invert a projected world vector into local X/-Z, preserving independent Y.
  * A singular parent cannot represent arbitrary world translations and is fixed.
  */
 function localVector(parent,x,y) {
@@ -735,7 +737,7 @@ const solid = entry => !isSleeping(entry.node) && body(entry);
 /** Apply a world correction through the full inverse parent linear transform. */
 function translate(entry,x,y) {
   const v = localVector(entry.parent,x,y);
-  if (v) { entry.node.transform.position.x += v[0]; entry.node.transform.position.y += v[1]; }
+  if (v) { entry.node.transform.position.x += v[0]; entry.node.transform.position.z -= v[1]; }
 }
 
 /**
@@ -750,12 +752,13 @@ function respondVelocity(entry,normal,dt,traction=false) {
   const settings = solid(entry), drift = entry.node.behaviors?.drift;
   if (!settings || drift?.kind !== 'drift') return;
   const [a,b,c,d] = entry.parent;
-  const v = [a*drift.vx+c*drift.vy,b*drift.vx+d*drift.vy];
+  const v = [a*drift.vx+-c*(drift.vz ?? 0),b*drift.vx+-d*(drift.vz ?? 0)];
   const incoming = dot(v,normal), outgoing = incoming > 0 ? -incoming*settings.bounce : incoming;
   const damping = traction ? 1 : Math.exp(-settings.friction*dt);
   const x = normal[0]*outgoing+(v[0]-normal[0]*incoming)*damping;
   const y = normal[1]*outgoing+(v[1]-normal[1]*incoming)*damping;
-  [drift.vx,drift.vy] = localVector(entry.parent,x,y);
+  const local = localVector(entry.parent,x,y);
+  drift.vx = local[0]; drift.vz = -local[1];
   // The actual node-owned linear impulse includes normal stopping/bounce and tangent friction.
   return [(x-v[0])*settings.mass,(y-v[1])*settings.mass];
 }
@@ -803,11 +806,11 @@ function respondTraction(a,b,hit,velocity,dt) {
     const delta = t.map(v=>v*j*e.inverseMass);
     const local = localVector(e.entry.parent,...delta);
     const old = e.entry.node.behaviors.drift;
-    const vx = (old?.vx ?? 0)+local[0], vy = (old?.vy ?? 0)+local[1];
+    const vx = (old?.vx ?? 0)+local[0], vy = -(old?.vz ?? 0)+local[1];
     const spin = (e.p.spin ?? 0)+cross(e.arm,t)*j*e.inverseInertia*e.sign;
     if (![vx,vy,spin].every(Number.isFinite)) continue;
     // A spin-only wheel acquires its first node-owned linear response here.
-    e.entry.node.behaviors.drift = {kind:'drift',vx,vy};
+    e.entry.node.behaviors.drift = {kind:'drift',vx,vy:e.entry.node.behaviors.drift?.vy ?? 0,vz:-vy};
     e.p.spin = spin;
     velocity.set(e.entry.node,velocity.get(e.entry.node).map((v,i)=>v+delta[i]));
   }
@@ -883,7 +886,7 @@ function respondRollingTraction(a,b,hit,velocity,dt) {
     const local = localVector(e.entry.parent,...delta);
     if (!local) return;
     const old = e.entry.node.behaviors.drift;
-    let vx = (old?.vx ?? 0)+local[0], vy = (old?.vy ?? 0)+local[1];
+    let vx = (old?.vx ?? 0)+local[0], vy = -(old?.vz ?? 0)+local[1];
     let spin = (e.p.spin ?? 0)+e.direction*e.c*Q*e.inverseInertia*e.sign;
     const other = ends.find(partner=>partner !== e);
     const [a,b,c,d] = e.entry.parent;
@@ -894,15 +897,15 @@ function respondRollingTraction(a,b,hit,velocity,dt) {
         && velocity.get(other.entry.node).every(value=>value === 0)
         && Math.hypot(a*vx+c*vy,b*vx+d*vy) <= 1e-8
         && Math.abs(spin*e.c) <= 1e-8) {
-      delta[0] = -(a*(old?.vx ?? 0)+c*(old?.vy ?? 0));
-      delta[1] = -(b*(old?.vx ?? 0)+d*(old?.vy ?? 0));
+      delta[0] = -(a*(old?.vx ?? 0)+-c*(old?.vz ?? 0));
+      delta[1] = -(b*(old?.vx ?? 0)+-d*(old?.vz ?? 0));
       vx = 0; vy = 0; spin = 0;
     }
     if (![vx,vy,spin].every(Number.isFinite)) return;
     changes.push({e,delta,vx,vy,spin});
   }
   for (const {e,delta,vx,vy,spin} of changes) {
-    e.entry.node.behaviors.drift = {kind:'drift',vx,vy};
+    e.entry.node.behaviors.drift = {kind:'drift',vx,vy:e.entry.node.behaviors.drift?.vy ?? 0,vz:-vy};
     e.p.spin = spin;
     velocity.set(e.entry.node,velocity.get(e.entry.node).map((v,i)=>v+delta[i]));
   }
@@ -1053,7 +1056,7 @@ export function resolvePhysics(world,dt) {
     const [a,b,c,d] = entry.parent;
     return [entry.node, previous ? sub(usesMassCenter(entry.node) ? now.origin : center(now),
       usesMassCenter(entry.node) ? previous.origin : center(previous)).map(v=>v/dt)
-      : [a*(drift?.vx ?? 0)+c*(drift?.vy ?? 0),b*(drift?.vx ?? 0)+d*(drift?.vy ?? 0)]];
+      : [a*(drift?.vx ?? 0)+-c*(drift?.vz ?? 0),b*(drift?.vx ?? 0)+-d*(drift?.vz ?? 0)]];
   }));
   // Keep gates tied to the original frame, not to geometry after a correction.
   const gatedContact = (a,b) => responseContact(a.shapes,b.shapes,
