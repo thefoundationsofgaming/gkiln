@@ -1052,3 +1052,25 @@ visual follow-up ships. Existing worlds receive no floor. Existing planar body
 support remains. No legacy flag, dependency or genre-specific rule was added.
 Next: complete the remaining position inventory, replace the authored adapter
 at that cutover, then prove whole-project migration before opening its gate.
+
+
+## Seventh-run force dependency checkpoint
+
+December 11, 2026. Partial only. Production gravity and origin-servo inverses
+now use the shared canonical affine subspace solve; existing floor samples
+read the same geometry. Seven independent frozen-arithmetic CI contracts cover
+the force dependency, singular admission, nonmutation, exact multi-step traces,
+overflow rejection and one reflected-parent landing. All 2450 pre-run tests are
+unchanged and pass with the seven additions. An incomplete movement replacement
+was repaired by restoring its complete immutable original suffix.
+
+The coherent movement integration and authored adapter cutovers remain open.
+movement.js still integrates old vy into position.y and additive vz into
+position.z. No per-surface sweep row is newly closed by the force dependency.
+The appended DESIGN inventory records every open geometry, solver, animation,
+tile, camera, input, editor, rules, persistence and link boundary. No positional
+subsystem is waived as visual. No automatic migration, schema increase,
+new-project default ground, migrated golden project or live acceptance ships.
+The owner no-migrated-floor and preserved planar support rulings remain binding.
+The standing workspace was not opened or changed. No live instrumentation,
+visual verification, physical phone or gamepad exercise is claimed.
