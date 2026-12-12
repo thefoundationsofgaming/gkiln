@@ -1,6 +1,7 @@
 import { stringifyProjectData } from './project-json.js';
 import { validateDrawing, clearDrawingSurface } from './drawing.js';
 import { rememberAssetSnapshot } from './asset-history.js';
+import { actionEntries } from './rule-authoring.js';
 
 /**
  * Manage embedded image records on a scene root. Records are plain data and
@@ -57,11 +58,18 @@ export function removeAsset(root, id) {
   root.assets.splice(index, 1);
   function clear(node) {
     if (node.assetId === id) delete node.assetId;
-    // Templates share the workspace catalog, so clear their references too.
-    for (const { then } of node.rules ?? []) if (then.kind === 'spawn') clear(then.template);
+    // Inline sequences and captured births share the same catalog identity.
+    // Visit authored actions, never runtime queue copies or detached list reads.
+    for (const { then } of node.rules ?? []) for (const action of actionEntries(then)) {
+      if (action?.kind === 'spawn' && action.template) clear(action.template);
+    }
     node.children.forEach(clear);
   }
   clear(root);
+  // Preset births remain authored even before a rule first invokes the preset.
+  for (const preset of root.sequencePresets ?? []) for (const action of preset.actions) {
+    if (action.kind === 'spawn' && action.template) clear(action.template);
+  }
   return true;
 }
 
