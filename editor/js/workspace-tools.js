@@ -126,14 +126,16 @@ export function transformGroup(state, poses, pivot, { dx = 0, dy = 0, angle = 0,
   const c = Math.cos(angle), s = Math.sin(angle), prepared = [];
   // Prepare every selected root before the first write. A collapsed or
   // nonfinite parent must never leave a partially transformed selection.
-  for (const { node, matrix, parent, rotation, scale } of poses) {
+  for (const { node, matrix, parent, rotation, scale, axisParent = parent } of poses) {
     const x = matrix.e - pivot.x, y = matrix.f - pivot.y;
     const local = parentDelta(parent, pivot.x + dx + factor * (c * x - s * y) - parent.e,
       pivot.y + dy + factor * (s * x + c * y) - parent.f);
     if (!local) return false;
+    // The frozen source basis defines the requested angular edit. A live
+    // parent may differ; only its inverse converts that world axis to local.
     // A rotated axis stays representable even if inherited shear does not.
-    const u = parent.a * Math.cos(rotation) + parent.c * Math.sin(rotation);
-    const v = parent.b * Math.cos(rotation) + parent.d * Math.sin(rotation);
+    const u = axisParent.a * Math.cos(rotation) + axisParent.c * Math.sin(rotation);
+    const v = axisParent.b * Math.cos(rotation) + axisParent.d * Math.sin(rotation);
     const axis = parentDelta(parent, c * u - s * v, s * u + c * v);
     const degrees = (angle && axis ? Math.atan2(axis.y, axis.x) : rotation) * 180 / Math.PI;
     const sx = scale.x * factor, sz = scale.z * factor;
