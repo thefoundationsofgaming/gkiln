@@ -27,11 +27,11 @@ const sessions = new WeakMap();
 /**
  * Build the same detached spawn recipe used by the visual action editor.
  * Offsets remain relative to the owner, not absolute scene coordinates.
- * Omitted parent preserves legacy root landing. A selector requests world-space
+ * Omitted parent preserves additive root landing. A selector requests world-space
  * owner origin plus offsets, converted into each matching parent's local space.
  * @param {object} template Serialized subtree, including attached data.
- * atOwner chooses the actor rather than the legacy touch anchor. Explicit space
- * opts into composed placement; omitted space keeps old additive root landing.
+ * atOwner chooses the actor rather than the touch anchor. Explicit space
+ * opts into composed placement; omitted space keeps additive root landing.
  * Local offsets and initialVelocity use the actor full affine linear transform.
  * Drift is converted to birth-parent space once, then existing physics owns it.
  * Offsets and initial velocity are native XYZ in world or actor-local units.
@@ -185,8 +185,8 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
         ? transformZUpPoint(actor.affine, point, true) : point;
       const local = point => {
         const solved = solveZUpVector(basis, point);
-        return solved.plane && solved.depth !== null
-          ? {x:solved.plane.x,y:solved.depth,z:solved.plane.z} : null;
+        return solved.plane && (solved.depth !== null || point.y === 0)
+          ? {x:solved.plane.x,y:solved.depth ?? 0,z:solved.plane.z} : null;
       };
       if (composed) {
         const offset = vector({x:then.x ?? 0,y:then.y ?? 0,z:then.z ?? 0});
@@ -276,7 +276,8 @@ export function runRules(world, pairs, firstFrame, keys, dt = 0, scheduleSound) 
     const rootPosition = positions.get(world);
     // Unparented placement retains additive native coordinates, including depth.
     born.transform.position.x = landing?.x ?? origin.x - rootPosition.x + (then.x ?? 0);
-    born.transform.position.y = landing?.y ?? origin.y - rootPosition.y + (then.y ?? 0);
+    // Omitted depth offset preserves captured independent depth, as before.
+    if (then.y !== undefined) born.transform.position.y = landing?.y ?? origin.y - rootPosition.y + then.y;
     born.transform.position.z = landing?.z ?? origin.z - rootPosition.z + (then.z ?? 0);
     // This is a birth-time assignment, never a per-frame acceleration or reset.
     if (velocity) born.behaviors.drift = velocity;
