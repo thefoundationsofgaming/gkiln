@@ -579,3 +579,47 @@ test('Chromium native palette '+JSON.stringify({door,pitch,collapsed}),{timeout:
     if(collapsed)assert.equal(result.after,result.before);
   });
 });
+
+/** Actual Alt-drag reparenting shares the complete native pose preparation.
+ * A descendant drop rejects the whole edit, retaining the authored graph.
+ */
+for(const pitch of [0,.4,-.6]) for(const cycle of [false,true])
+test('Chromium tilted native reparent '+JSON.stringify({pitch,cycle}),{timeout:120000},async()=>{
+  await withBrowser(async session=>{
+    const prepared=await session.browser.evaluate('('+async function(pitch,cycle){
+      const {createEditorState}=await import('/editor/js/editor-state.js');
+      const {createEditorUI}=await import('/editor/js/editor-ui.js');
+      const {serializeScene,deserializeScene}=await import('/editor/js/project.js');
+      const {Node}=await import('/src/node.js');
+      const {stringifyProjectData}=await import('/src/project-json.js');
+      const {composeWorldTransform,projectWorldTransform}=await import('/src/transform.js');
+      const frame=document.createElement('iframe');frame.style.cssText='position:fixed;left:0;top:0;width:1000px;height:780px;border:0;z-index:99999';
+      const loaded=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
+      frame.srcdoc='<!doctype html><html><body style="margin:0"><div class="toolbar"><button data-tool="select">Select</button><button data-tool="move">Move</button></div><canvas id="viewport" width="806" height="606" style="display:block;width:806px;height:606px"></canvas><ul id="tree"></ul><div id="inspector"></div><div id="palette"></div><div id="tool-status"></div><div id="help"></div><div id="asset-list"></div></body></html>';
+      document.body.append(frame);await loaded;const doc=frame.contentDocument,state=createEditorState(),view={x:0,y:0,zoom:1,pitch},errors=[];
+      state.root.id='reparent-root';state.setEditorSettings({snapEnabled:false,nodeSnapThreshold:0});
+      const body=state.addNode('rect',{x:120,y:100}),target=state.addNode('rect',{x:cycle?280:400,y:cycle?200:300},cycle?body:state.root);
+      body.id='reparent-body';target.id='reparent-target';body.transform.position.y=-0;body.transform.rotation.y=.2;body.transform.scale.y=-0;
+      target.transform.position.y=37;target.transform.rotation.y=.4;target.transform.scale={x:-2,y:1,z:2};
+      state.selectNode(body);const api=createEditorUI(doc,state,{view,error:message=>errors.push(message)});doc.querySelector('[data-tool=move]').click();
+      const before=stringifyProjectData(serializeScene(state.root)),copy=deserializeScene(JSON.parse(before),name=>new Node(name));
+      const probe=createEditorState();Object.assign(probe.root,copy);const cbody=copy.children[0],ctarget=cycle?cbody.children[0]:copy.children[1];probe.selectNode(cbody);
+      const admission=probe.reparentSelection(cbody,ctarget),expected=stringifyProjectData(serializeScene(probe.root));
+      const base=composeWorldTransform([1,0,0,1,0,0],state.root.transform),bw=composeWorldTransform(base,body.transform),tw=composeWorldTransform(cycle?bw:base,target.transform);
+      const b=projectWorldTransform(bw,pitch),t=projectWorldTransform(tw,pitch),outer=frame.getBoundingClientRect(),box=doc.querySelector('#viewport').getBoundingClientRect();
+      const events=[];doc.addEventListener('pointerup',e=>events.push({x:e.clientX,y:e.clientY,alt:e.altKey}),true);
+      globalThis.nativeReparent={state,api,errors,before,expected,admission,events,stringifyProjectData,serializeScene};
+      await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
+      return {start:{x:outer.left+box.left+b[4],y:outer.top+box.top+b[5]},end:{x:outer.left+box.left+t[4],y:outer.top+box.top+t[5]},admission};
+    }.toString()+')('+pitch+','+cycle+')');
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',...prepared.start,modifiers:1});
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mousePressed',...prepared.start,button:'left',buttons:1,modifiers:1,clickCount:1});
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',...prepared.end,button:'left',buttons:1,modifiers:1});
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mouseReleased',...prepared.end,button:'left',buttons:0,modifiers:1,clickCount:1});
+    const result=await session.browser.evaluate('(()=>{const f=nativeReparent;return {before:f.before,expected:f.expected,actual:f.stringifyProjectData(f.serializeScene(f.state.root)),errors:f.errors,events:f.events};})()');
+    assert.equal(result.events.length,1);assert.equal(result.events[0].alt,true);
+    assert.equal(prepared.admission.changed,!cycle);assert.equal(result.actual,result.expected);
+    if(cycle){assert.equal(result.actual,result.before);assert.deepEqual(result.errors,[prepared.admission.reason]);}
+    else {assert.notEqual(result.actual,result.before);assert.deepEqual(result.errors,[]);}
+  });
+});
