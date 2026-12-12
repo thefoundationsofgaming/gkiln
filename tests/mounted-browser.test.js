@@ -470,3 +470,68 @@ test('Chromium mounted mixed-parent native '+JSON.stringify({tool,pitch,collapse
   });
 });
 
+/** Stepped file and link runtime parity retains real platform entry and shared passes. */
+for(const door of ['file','raw','gzip']) test('Chromium signed tilted player executes 120 fixed steps through '+door,{timeout:120000},async()=>{
+  await withBrowser(async session=>{
+    const fixture=await session.browser.evaluate('(async()=>{const door='+JSON.stringify(door)+';'+String.raw`
+      const {createEditorState}=await import('/editor/js/editor-state.js');
+      const {exportFile,validateProject}=await import('/editor/js/project.js');
+      const {stringifyProjectData}=await import('/src/project-json.js');
+      const {packProject}=await import('/editor/js/sharing.js');
+      const state=createEditorState();state.root.id='player-native-root';
+      const parent=state.addNode('rect',{x:100,y:100}),body=state.addNode('rect',{x:20,y:30},parent);
+      parent.id='player-parent';body.id='player-body';parent.transform.rotation.y=.4;parent.transform.scale.x=-2;
+      parent.transform.position.y=17;body.transform.position={x:-0,y:-0,z:-0};body.transform.scale.y=-0;
+      state.attachBehavior(body,{kind:'physics',groundAxis:'y',groundHeight:-0});
+      state.attachBehavior(body,{kind:'drift',vx:7,vy:3,vz:-11});
+      state.addRule(body,{id:'player-state',when:{kind:'worldStart'},then:{kind:'setZPosition',axis:'y',value:-0}});
+      state.setCameraConfig({enabled:true,pitch:door==='raw'?-.6:.4,offsetY:-0,offsetZ:-0});
+      const text=exportFile('Tilted signed player',state.root),expected=stringifyProjectData(validateProject(JSON.parse(text)));
+      return {text,expected,hash:await packProject(text,{Compression:door==='gzip'?CompressionStream:null})};
+    })()`);
+    // Hold only the platform frame queue so admission/start is observed at step 0.
+    // The production loop, renderer, input and shared step modules are unchanged.
+    await session.browser.send('Page.addScriptToEvaluateOnNewDocument',{source:'globalThis.acceptanceFrames=[];requestAnimationFrame=callback=>acceptanceFrames.push(callback);cancelAnimationFrame=()=>{};'});
+    await session.browser.open(session.origin+'/player/'+(door==='file'?'':'#'+fixture.hash),'globalThis.gkilnPlayer');
+    if(door==='file')await session.browser.evaluate('(()=>{const transfer=new DataTransfer();transfer.items.add(new File(['+JSON.stringify(fixture.text)+'],"native.gkiln",{type:"application/json"}));const input=document.querySelector("#game-file");input.files=transfer.files;input.dispatchEvent(new Event("change",{bubbles:true}));})()');
+    assert.equal(await session.browser.evaluate('(async()=>{for(let i=0;i<300;i++){if(gkilnPlayer.inspect().name)return true;await new Promise(r=>setTimeout(r,20));}return document.querySelector("#status").textContent;})()'),true);
+    const snapshot=String.raw`(async()=>{const {stringifyProjectData}=await import('/src/project-json.js');return stringifyProjectData(gkilnPlayer.inspect().project);})()`;
+    assert.equal(await session.browser.evaluate(snapshot),fixture.expected);
+    assert.equal(await session.browser.evaluate('gkilnPlayer.inspect().playing'),false);
+    const start=await session.browser.evaluate('(()=>{const r=document.querySelector("#start").getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()');
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mousePressed',...start,button:'left',buttons:1,clickCount:1});
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mouseReleased',...start,button:'left',buttons:0,clickCount:1});
+    assert.equal(await session.browser.evaluate('(async()=>{for(let i=0;i<300;i++){if(gkilnPlayer.inspect().playing)return true;await new Promise(r=>setTimeout(r,20));}return document.querySelector("#status").textContent;})()'),true);
+    assert.equal(await session.browser.evaluate('gkilnPlayer.inspect().steps'),0);
+    assert.equal(await session.browser.evaluate(snapshot),fixture.expected);
+
+    const stepped=await session.browser.evaluate('('+async function(text){
+      const {deserializeScene,serializeScene}=await import('/editor/js/project.js');
+      const {Node}=await import('/src/node.js');
+      const {stepPlay}=await import('/src/play-step.js');
+      const {createKeyState}=await import('/src/key-state.js');
+      const {stringifyProjectData}=await import('/src/project-json.js');
+      const project=JSON.parse(text),reference=deserializeScene(project,name=>new Node(name));
+      let keys=createKeyState();const actual=[],expected=[],steps=[];
+      for(let frame=0;frame<=120;frame++){
+        const callbacks=acceptanceFrames.splice(0);
+        if(callbacks.length!==1)throw new Error('Expected one actual player loop callback, got '+callbacks.length);
+        callbacks[0](frame*1000/60);
+        keys=stepPlay(reference,frame?1/60:0,{first:frame===0,keys,schedule:()=>{},camera:()=>{}});
+        const state=gkilnPlayer.inspect();steps.push(state.steps);
+        actual.push(stringifyProjectData(state.project));
+        expected.push(stringifyProjectData(serializeScene(reference,project.name)));
+      }
+      return {actual,expected,steps};
+    }.toString()+')('+JSON.stringify(fixture.text)+')');
+    assert.deepEqual(stepped.actual,stepped.expected);
+    assert.deepEqual(stepped.steps,Array.from({length:121},(_,i)=>i+1),'Initialization plus 120 genuine fixed updates');
+    assert.notEqual(stepped.actual[120],stepped.actual[0]);
+    await session.browser.evaluate('document.querySelector("#return-start").click()');
+    assert.equal(await session.browser.evaluate('gkilnPlayer.inspect().playing'),false);
+    assert.equal(await session.browser.evaluate(snapshot),fixture.expected);
+    // A new invalid import must retire, not retain, the formerly valid game.
+    await session.browser.evaluate('(()=>{const transfer=new DataTransfer();transfer.items.add(new File(["{}"],"bad.gkiln"));const input=document.querySelector("#game-file");input.files=transfer.files;input.dispatchEvent(new Event("change",{bubbles:true}));})()');
+    assert.equal(await session.browser.evaluate('(async()=>{for(let i=0;i<300;i++){if(gkilnPlayer.inspect().project===null&&document.querySelector("#start").disabled)return true;await new Promise(r=>setTimeout(r,20));}return false;})()'),true);
+  });
+});
