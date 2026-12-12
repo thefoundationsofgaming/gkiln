@@ -103,12 +103,22 @@ function workspaceChanged() {
 /** Restore through the same codec used by the portable project file. */
 function restore(direction) {
   if (preview || gesture) return;
-  const snapshot = history[direction]();
-  if (snapshot === null) return;
-  const project = JSON.parse(snapshot);
-  projectName = project.name;
-  baseline = snapshot;
-  mount(deserializeScene(project, makeNode));
+  let restored;
+  try {
+    restored = history[direction](snapshot => {
+      // The portable codec detaches the entire native graph, including dormant
+      // definitions. Never consume an undo edge or change the title on failure.
+      const project = validateProject(JSON.parse(snapshot));
+      return {snapshot,project,world:deserializeScene(project,makeNode)};
+    });
+  } catch (error) {
+    report('Could not restore this edit: ' + error.message);
+    return;
+  }
+  if (restored === null) return;
+  projectName = restored.project.name;
+  baseline = restored.snapshot;
+  mount(restored.world);
   syncHistory();
   autosave();
 }
