@@ -869,58 +869,58 @@ test('mounted one-way body and per-part checkboxes equal code API including fals
 import { DROP_THROUGH_FRAMES, readOneWayPass, resetOverlaps } from '../src/systems/collision.js';
 import { dropThroughOneWay, copyMoveAction, readQueueState, cancelQueuedByLabel } from '../src/systems/movement.js';
 function dropScene() {
-  const a=fallingBox(0,-2,0,0),p=oneWayFloor(),floor=box(0,20,30,2),w=world(a,p,floor);
+  const a=fallingBox(0,-2,0,0),p=oneWayFloor(),floor=canonicalBox(0,20,30,2),w=world(a,p,floor);
   a.id='actor';p.id='platform';floor.id='floor';a.name='Actor';a.tags=['players'];
   return {a,p,floor,w};
 }
 const dropRule = (then={kind:'dropThroughOneWay'}) => ({id:'drop',
   when:{kind:'key',code:'ArrowDown',label:'ArrowDown',mode:'tapped'},then});
 function tapDrop(w,first=false) { runRules(w,[],first,{held:new Set(),taps:['ArrowDown']}); }
-const glideAction = (extra={}) => ({kind:'moveBy',dx:0,dy:0,seconds:1,easing:'linear',...extra});
+const glideAction = (extra={}) => ({kind:'moveBy',dx:0,dz:0,seconds:1,easing:'linear',...extra});
 
 test('drop key from rest falls through one-way and lands on solid below',()=>{
-  const {a,w}=dropScene();a.rules=[dropRule()];setGravity(w,{x:0,y:60});
-  step(w,1/60);near(a.transform.position.y,-2);tapDrop(w,true);
+  const {a,w}=dropScene();a.rules=[dropRule()];setGravity(w,{x:0,y:0,z:-60});
+  step(w,1/60);near((-a.transform.position.z),-2);tapDrop(w,true);
   assert.equal(readOneWayPass(a),DROP_THROUGH_FRAMES);
-  let below=false;for(let i=0;i<180;i++){step(w,1/60);below ||= a.transform.position.y>2;}
-  assert.ok(below);near(a.transform.position.y,18);near(a.behaviors.drift.vy,0);
+  let below=false;for(let i=0;i<180;i++){step(w,1/60);below ||= (-a.transform.position.z)>2;}
+  assert.ok(below);near((-a.transform.position.z),18);near((-a.behaviors.drift.vz),0);
   assert.equal(readOneWayPass(a),0);
 });
 test('drop has no one-way correction bounce friction or velocity mutation',()=>{
   const {a,w}=dropScene();a.behaviors.physics.bounce=1;a.behaviors.physics.friction=1;
-  a.behaviors.drift.vx=3;a.behaviors.drift.vy=4;
+  a.behaviors.drift.vx=3;a.behaviors.drift.vz=-(4);
   assert.equal(dropThroughOneWay(w,a.id),true);step(w,0.5);
-  near(a.transform.position.x,1.5);near(a.transform.position.y,0);
-  near(a.behaviors.drift.vx,3);near(a.behaviors.drift.vy,4);
+  near(a.transform.position.x,1.5);near((-a.transform.position.z),0);
+  near(a.behaviors.drift.vx,3);near((-a.behaviors.drift.vz),4);
 });
 test('drop remains active when ordinary solid floor arrests travel mid-overlap',()=>{
-  const {a,floor,w}=dropScene();floor.transform.position.y=1;
-  dropThroughOneWay(w,a.id);a.behaviors.drift.vy=10;step(w,0.1);
-  near(a.transform.position.y,-1);near(a.behaviors.drift.vy,0);
+  const {a,floor,w}=dropScene();floor.transform.position.z=-(1);
+  dropThroughOneWay(w,a.id);a.behaviors.drift.vz=-(10);step(w,0.1);
+  near((-a.transform.position.z),-1);near((-a.behaviors.drift.vz),0);
   assert.equal(readOneWayPass(a),29);
 });
 test('drop solid sibling and side wall retain first-impact authority',()=>{
   const {a,p,w}=dropScene();setCollisionParts(p,[part(0,0,20,2),{...part(0,5,20,2),oneWay:false}]);
-  p.collisionParts[0].oneWay=true;dropThroughOneWay(w,a.id);a.behaviors.drift.vy=100;
-  step(w,0.1);near(a.transform.position.y,3);near(a.behaviors.drift.vy,0);
-  const wall=box(4,3,2,100);w.addChild(wall);a.behaviors.drift.vx=100;
+  p.collisionParts[0].oneWay=true;dropThroughOneWay(w,a.id);a.behaviors.drift.vz=-(100);
+  step(w,0.1);near((-a.transform.position.z),3);near((-a.behaviors.drift.vz),0);
+  const wall=canonicalBox(4,3,2,100);w.addChild(wall);a.behaviors.drift.vx=100;
   step(w,0.1);near(a.transform.position.x,2);near(a.behaviors.drift.vx,0);
 });
 test('drop clears fully then rises through and lands on the same platform',()=>{
-  const {a,w}=dropScene();dropThroughOneWay(w,a.id);a.behaviors.drift.vy=6;
-  step(w,1);near(a.transform.position.y,4);assert.equal(readOneWayPass(a),0);
-  a.behaviors.drift.vy=-10;step(w,1);near(a.transform.position.y,-6);
-  a.behaviors.drift.vy=10;step(w,1);near(a.transform.position.y,-2);near(a.behaviors.drift.vy,0);
+  const {a,w}=dropScene();dropThroughOneWay(w,a.id);a.behaviors.drift.vz=-(6);
+  step(w,1);near((-a.transform.position.z),4);assert.equal(readOneWayPass(a),0);
+  a.behaviors.drift.vz=-(-10);step(w,1);near((-a.transform.position.z),-6);
+  a.behaviors.drift.vz=-(10);step(w,1);near((-a.transform.position.z),-2);near((-a.behaviors.drift.vz),0);
 });
 test('drop expires after thirty overlapping passes and top supports again',()=>{
   const {a,w}=dropScene();dropThroughOneWay(w,a.id);
   for(let i=1;i<=DROP_THROUGH_FRAMES;i++){step(w,1/60);assert.equal(readOneWayPass(a),DROP_THROUGH_FRAMES-i);}
-  a.behaviors.drift.vy=10;step(w,0.1);near(a.transform.position.y,-2);near(a.behaviors.drift.vy,0);
+  a.behaviors.drift.vz=-(10);step(w,0.1);near((-a.transform.position.z),-2);near((-a.behaviors.drift.vz),0);
 });
 test('drop timeout below the supporting plane does not invent penetration recovery',()=>{
-  const {a,w}=dropScene();a.transform.position.y=0;dropThroughOneWay(w,a.id);
+  const {a,w}=dropScene();a.transform.position.z=-(0);dropThroughOneWay(w,a.id);
   for(let i=0;i<30;i++)step(w,0.01);assert.equal(readOneWayPass(a),0);
-  a.behaviors.drift.vy=1;step(w,1);near(a.transform.position.y,1);near(a.behaviors.drift.vy,1);
+  a.behaviors.drift.vz=-(1);step(w,1);near((-a.transform.position.z),1);near((-a.behaviors.drift.vz),1);
 });
 test('drop refresh replaces countdown without stacking',()=>{
   const {a,w}=dropScene();dropThroughOneWay(w,a.id);
@@ -931,15 +931,15 @@ test('drop refresh replaces countdown without stacking',()=>{
 });
 test('drop waits until clear of every admitted one-way part',()=>{
   const {a,p,w}=dropScene();setCollisionParts(p,[{...part(0,0,20,2),oneWay:true},{...part(0,3,20,2),oneWay:true}]);
-  dropThroughOneWay(w,a.id);a.behaviors.drift.vy=4;step(w,1);
-  near(a.transform.position.y,2);assert.equal(readOneWayPass(a),29);
+  dropThroughOneWay(w,a.id);a.behaviors.drift.vz=-(4);step(w,1);
+  near((-a.transform.position.z),2);assert.equal(readOneWayPass(a),29);
   step(w,1);assert.equal(readOneWayPass(a),0);
 });
 test('drop sensors still fire collision edges during realized passage',()=>{
-  const {a,w}=dropScene(),sensor=box(0,1,20,1);sensorBody(solid(sensor));w.addChild(sensor);
+  const {a,w}=dropScene(),sensor=canonicalBox(0,1,20,1);sensorBody(solid(sensor));w.addChild(sensor);
   createVariable(w,'hits',0);sensor.rules=[collideRule('sense','collidesWith',{filter:'name',name:'Actor'})];
-  dropThroughOneWay(w,a.id);a.behaviors.drift.vy=10;collisionStep(w,0.5,true);
-  near(a.transform.position.y,3);near(a.behaviors.drift.vy,10);near(getVariable(w,'hits'),1);
+  dropThroughOneWay(w,a.id);a.behaviors.drift.vz=-(10);collisionStep(w,0.5,true);
+  near((-a.transform.position.z),3);near((-a.behaviors.drift.vz),10);near(getVariable(w,'hits'),1);
 });
 test('drop filtered one-way pairs remain invisible and do not hold clearance',()=>{
   const {a,p,w}=dropScene();addCollisionLayer(w,'Ghost');
@@ -1005,9 +1005,9 @@ test('drop action validates malformed targets queue metadata and preset roundtri
   assert.equal(readOneWayPass(copy.children[0]),30);
 });
 test('drop deterministic replay including countdown and collision edges',()=>{
-  const replay=()=>{const {a,w}=dropScene();a.rules=[dropRule()];setGravity(w,{x:0,y:60});
+  const replay=()=>{const {a,w}=dropScene();a.rules=[dropRule()];setGravity(w,{x:0,y:0,z:-60});
     const trace=[];for(let i=0;i<180;i++){if(i===1||i===8)tapDrop(w,i===1);
-      const pairs=step(w,1/60);trace.push([a.transform.position.y,a.behaviors.drift.vy,readOneWayPass(a),pairs.collisionEdges.begins.length]);}return trace;};
+      const pairs=step(w,1/60);trace.push([(-a.transform.position.z),(-a.behaviors.drift.vz),readOneWayPass(a),pairs.collisionEdges.begins.length]);}return trace;};
   assert.deepEqual(replay(),replay());
 });
 test('mounted drop picker key targets and queue checkbox equal code API',()=>{
