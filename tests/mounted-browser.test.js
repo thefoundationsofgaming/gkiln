@@ -535,3 +535,47 @@ for(const door of ['file','raw','gzip']) test('Chromium signed tilted player exe
     assert.equal(await session.browser.evaluate('(async()=>{for(let i=0;i<300;i++){if(gkilnPlayer.inspect().project===null&&document.querySelector("#start").disabled)return true;await new Promise(r=>setTimeout(r,20));}return false;})()'),true);
   });
 });
+
+/** Native palette drag and keyboard creation use projected root inversion.
+ * A collapsed root is an honest refusal, never a guessed local coordinate.
+ */
+for(const door of ['drag','keyboard']) for(const pitch of [0,.4,-.6]) for(const collapsed of [false,true])
+test('Chromium native palette '+JSON.stringify({door,pitch,collapsed}),{timeout:120000},async()=>{
+  await withBrowser(async session=>{
+    const prepared=await session.browser.evaluate('('+async function(pitch,collapsed){
+      const {createEditorState}=await import('/editor/js/editor-state.js');
+      const {createEditorUI}=await import('/editor/js/editor-ui.js');
+      const {serializeScene}=await import('/editor/js/project.js');
+      const {stringifyProjectData}=await import('/src/project-json.js');
+      const {composeWorldTransform,projectWorldTransform}=await import('/src/transform.js');
+      const {parentDelta,screenToWorld}=await import('/editor/js/workspace-tools.js');
+      const frame=document.createElement('iframe');frame.style.cssText='position:fixed;left:0;top:0;width:1000px;height:780px;border:0;z-index:99999';
+      const loaded=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
+      frame.srcdoc='<!doctype html><html><body style="margin:0"><div class="toolbar"><button data-tool="select">Select</button><button data-tool="move">Move</button></div><canvas id="viewport" width="806" height="606" style="display:block;width:806px;height:606px"></canvas><ul id="tree"></ul><div id="inspector"></div><div id="palette"><button data-shape="rect">Rectangle</button></div><div id="tool-status"></div><div id="help"></div><div id="asset-list"></div></body></html>';
+      document.body.append(frame);await loaded;const doc=frame.contentDocument;
+      const state=createEditorState(),view={x:17,y:-13,zoom:1.25,pitch};state.root.id='creation-root';state.setEditorSettings({snapEnabled:false,nodeSnapThreshold:0});
+      state.root.transform.position={x:23,y:19,z:-31};state.root.transform.rotation.y=.3;state.root.transform.scale={x:collapsed?0:-2,y:1,z:.5};
+      const api=createEditorUI(doc,state,{view}),before=stringifyProjectData(serializeScene(state.root));
+      const events=[];for(const type of ['pointerdown','pointerup','click'])doc.addEventListener(type,event=>{const box=doc.querySelector('#viewport').getBoundingClientRect();events.push({type,detail:event.detail,target:event.target.dataset?.shape??event.target.id,x:(event.clientX-box.left)*806/box.width,y:(event.clientY-box.top)*606/box.height});},true);
+      const expected=point=>{const p=screenToWorld(view,point),world=composeWorldTransform([1,0,0,1,0,0],state.root.transform),[a,b,c,d,e,f]=projectWorldTransform(world,pitch),local=parentDelta({a,b,c,d},p.x-e,p.y-f);return local?{x:local.x,y:0,z:-local.y}:null;};
+      globalThis.nativeCreation={state,api,events,before,expected,serializeScene,stringifyProjectData,frame};
+      await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
+      const outer=frame.getBoundingClientRect(),button=doc.querySelector('[data-shape=rect]').getBoundingClientRect(),box=doc.querySelector('#viewport').getBoundingClientRect();
+      return {button:{x:outer.left+button.left+button.width/2,y:outer.top+button.top+button.height/2},drop:{x:outer.left+box.left+423,y:outer.top+box.top+323}};
+    }.toString()+')('+pitch+','+collapsed+')');
+    if(door==='keyboard'){
+      await session.browser.evaluate("nativeCreation.frame.contentDocument.querySelector('[data-shape=rect]').focus()");
+      await session.browser.send('Input.dispatchKeyEvent',{type:'keyDown',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+      await session.browser.send('Input.dispatchKeyEvent',{type:'keyUp',key:'Enter',code:'Enter',windowsVirtualKeyCode:13});
+    }else{
+      await session.browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',...prepared.button});
+      await session.browser.send('Input.dispatchMouseEvent',{type:'mousePressed',...prepared.button,button:'left',buttons:1,clickCount:1});
+      await session.browser.send('Input.dispatchMouseEvent',{type:'mouseMoved',...prepared.drop,button:'left',buttons:1});
+      await session.browser.send('Input.dispatchMouseEvent',{type:'mouseReleased',...prepared.drop,button:'left',buttons:0,clickCount:1});
+    }
+    const result=await session.browser.evaluate('('+function(door){const f=nativeCreation,up=f.events.find(e=>e.type==='pointerup'),click=f.events.find(e=>e.type==='click');const point=door==='keyboard'?{x:403,y:303}:up;return {count:f.state.root.children.length,position:f.state.root.children[0]?.transform.position??null,expected:f.expected(point),before:f.before,after:f.stringifyProjectData(f.serializeScene(f.state.root)),activated:door==='keyboard'?click?.detail===0:!!up,events:f.events};}.toString()+')('+JSON.stringify(door)+')');
+    assert.equal(result.activated,true,JSON.stringify(result.events));
+    assert.equal(result.count,collapsed?0:1);assert.deepEqual(result.position,result.expected);
+    if(collapsed)assert.equal(result.after,result.before);
+  });
+});
