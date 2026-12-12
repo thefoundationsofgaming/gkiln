@@ -321,3 +321,68 @@ for(const door of ['file','raw','gzip']) test('Chromium signed tilted player adm
     assert.equal(await session.browser.evaluate('(async()=>{for(let i=0;i<300;i++){if(gkilnPlayer.inspect().project===null&&document.querySelector("#start").disabled)return true;await new Promise(r=>setTimeout(r,20));}return false;})()'),true);
   });
 });
+
+/** Real popup receiveWorld execution uses its own unmodified module graph.
+ * Hold only the platform scheduler after ready, then drive genuine loop frames.
+ * Every captured graph must equal shared-step parity, not merely admission.
+ */
+for (const pitch of [0,.4,-.6]) test('detached structured clone executes 120 exact tilted steps at '+pitch,{timeout:120000},async()=>{
+  await withBrowser(async session=>{
+    const result=await session.browser.evaluate('('+async function(pitch){
+      const {createEditorState}=await import('/editor/js/editor-state.js');
+      const {serializeScene,deserializeScene}=await import('/editor/js/project.js');
+      const {Node}=await import('/src/node.js');
+      const {stringifyProjectData}=await import('/src/project-json.js');
+      const {stepPlay}=await import('/src/play-step.js');
+      const {createKeyState}=await import('/src/key-state.js');
+      const state=createEditorState();state.root.id='detached-root';
+      const parent=state.addNode('rect',{x:100,y:100}),body=state.addNode('rect',{x:20,y:30},parent);
+      parent.id='detached-parent';body.id='detached-body';
+      parent.transform.position.y=17;parent.transform.rotation.y=.4;parent.transform.scale.x=-2;
+      body.transform.position={x:-0,y:-0,z:-0};
+      state.attachBehavior(body,{kind:'drift',vx:7,vy:3,vz:-11});
+      state.setCameraConfig({enabled:true,pitch,offsetY:-0,offsetZ:-0});
+      const project=serializeScene(state.root,'Detached execution'),authored=stringifyProjectData(project);
+      const reference=deserializeScene(project,name=>new Node(name));let keys=createKeyState();
+      let popup;
+      const ready=new Promise(resolve=>{function receive(event){if(event.source===popup&&event.origin===location.origin&&event.data?.type==='gkiln-play-ready'){removeEventListener('message',receive);resolve();}}addEventListener('message',receive);});
+      popup=window.open('/editor/play.html','detached-acceptance');
+      if(!popup)throw new Error('Actual detached popup did not open');
+      try{
+        await ready;
+        await popup.eval('('+async function(){
+          const {Node}=await import('/src/node.js?b=2026-12-07');
+          const original=Node.prototype.addChild,request=requestAnimationFrame,cancel=cancelAnimationFrame;
+          let world=null,serial=0;const queue=new Map();
+          Node.prototype.addChild=function(child){const result=original.call(this,child);if(this.id==='detached-root')world=this;return result;};
+          globalThis.requestAnimationFrame=callback=>{const id=++serial;queue.set(id,callback);return id;};
+          globalThis.cancelAnimationFrame=id=>queue.delete(id);
+          globalThis.detachedProbe={get world(){return world;},frame(now){const batch=[...queue.values()];queue.clear();for(const callback of batch)callback(now);},restore(){Node.prototype.addChild=original;globalThis.requestAnimationFrame=request;globalThis.cancelAnimationFrame=cancel;}};
+        }.toString()+')()');
+        popup.postMessage({type:'gkiln-play-world',project},location.origin);
+        for(let i=0;i<300&&!popup.detachedProbe.world;i++)await new Promise(r=>setTimeout(r,10));
+        if(!popup.detachedProbe.world)throw new Error(popup.document.querySelector('#status').textContent);
+        const snapshot=root=>stringifyProjectData(serializeScene(root,'Detached execution'));
+        const admitted=snapshot(popup.detachedProbe.world)===authored;
+        const trace=[],expected=[];
+        for(let frame=0;frame<=120;frame++){
+          popup.detachedProbe.frame(frame*1000/60);
+          keys=stepPlay(reference,frame?1/60:0,{first:frame===0,keys,schedule:()=>{},camera:()=>{}});
+          trace.push(snapshot(popup.detachedProbe.world));expected.push(snapshot(reference));
+        }
+        const pause=[...popup.document.querySelectorAll('button')].find(button=>button.textContent==='Pause');
+        pause.click();const beforePause=snapshot(popup.detachedProbe.world);popup.detachedProbe.frame(5000);
+        const paused=snapshot(popup.detachedProbe.world)===beforePause&&popup.gkilnChoreography.inspect().paused;
+        pause.click();popup.detachedProbe.frame(6000);
+        const rebased=snapshot(popup.detachedProbe.world)===beforePause;
+        popup.document.querySelector('#stop').click();popup.detachedProbe.frame(7000);
+        return {admitted,trace,expected,paused,rebased,stopped:snapshot(popup.detachedProbe.world)===beforePause&&popup.document.querySelector('#stop').disabled,detached:stringifyProjectData(project)===authored};
+      }finally{popup.detachedProbe?.restore();popup.close();}
+    }.toString()+')('+pitch+')');
+    assert.equal(result.admitted,true,'Structured clone retains exact signed graph');
+    assert.equal(result.trace.length,121);assert.deepEqual(result.trace,result.expected);
+    assert.notEqual(result.trace[120],result.trace[0],'The actual runtime advanced, not only its gate');
+    assert.equal(result.paused,true);assert.equal(result.rebased,true);assert.equal(result.stopped,true);
+    assert.equal(result.detached,true,'The opener authored graph remains untouched');
+  });
+});
