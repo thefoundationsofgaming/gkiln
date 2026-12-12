@@ -1353,7 +1353,7 @@ export function createEditorUI(doc, state, assetHooks = {}) {
 
     /** Render leaf action fields once for both legacy actions and ordered sequences. */
     function actionEditor(panel, rule, current, edit) {
-      select(panel, 'Then', actions, rule.then.kind, kind => edit({ then: kind==='copyZStateToVariable'?{kind,nodeId:node.id,field:'z',variable:definitions.find(v=>(v.type??'number')==='number')?.name??'missing'}: ['setZPosition','setZVelocity','setGroundHeight'].includes(kind)?{kind,value:0}:kind==='copyTouchToVariables'?{kind,space:'world',xVariable:definitions.filter(v=>(v.type??'number')==='number')[0]?.name??'touchX',yVariable:definitions.filter(v=>(v.type??'number')==='number')[1]?.name??'touchY'}:kind==='copyPositionToVariables'?{kind,nodeId:node.id,xVariable:definitions.filter(v=>(v.type??'number')==='number')[0]?.name??'savedX',yVariable:definitions.filter(v=>(v.type??'number')==='number')[1]?.name??'savedY'}: SAVE_ACTIONS.includes(kind) ? copySaveAction({kind,slot:'main'}) : TEXT_ACTIONS.includes(kind) ? copyTextAction({kind,id:state.root.ui?.[0]?.id ?? node.id,layer:state.root.ui?.length?'ui':'world',value:'',color:'#ffffff'}) : kind === 'cameraFollow' ? copyCameraAction({kind,nodeId:node.id})
+      select(panel, 'Then', actions, rule.then.kind, kind => edit({ then: kind==='copyZStateToVariable'?{kind,nodeId:node.id,field:'z',variable:definitions.find(v=>(v.type??'number')==='number')?.name??'missing'}: ['setZPosition','setZVelocity','setGroundHeight'].includes(kind)?{kind,value:0}:kind==='copyTouchToVariables'?{kind,space:'world',xVariable:definitions.filter(v=>(v.type??'number')==='number')[0]?.name??'touchX',zVariable:definitions.filter(v=>(v.type??'number')==='number')[1]?.name??'touchZ'}:kind==='copyPositionToVariables'?{kind,nodeId:node.id,xVariable:definitions.filter(v=>(v.type??'number')==='number')[0]?.name??'savedX',zVariable:definitions.filter(v=>(v.type??'number')==='number')[1]?.name??'savedZ'}: SAVE_ACTIONS.includes(kind) ? copySaveAction({kind,slot:'main'}) : TEXT_ACTIONS.includes(kind) ? copyTextAction({kind,id:state.root.ui?.[0]?.id ?? node.id,layer:state.root.ui?.length?'ui':'world',value:'',color:'#ffffff'}) : kind === 'cameraFollow' ? copyCameraAction({kind,nodeId:node.id})
         : CAMERA_ACTIONS.includes(kind) ? copyCameraAction({kind})
         : kind === 'spawn' ? api.makeSpawnAction(node)
         : kind === 'setServoSpeed' ? setServoSpeedAction(120)
@@ -1387,10 +1387,23 @@ export function createEditorUI(doc, state, assetHooks = {}) {
       if (rule.then.kind==='copyTouchToVariables') {
         const numbers=definitions.filter(v=>(v.type??'number')==='number').map(v=>[v.name,v.name]);
         const change=patch=>edit({then:{...current().then,...patch}});
-        select(panel,'Touch coordinate space',[['world','World units'],['screen','Canvas pixels']],rule.then.space,space=>change({space}));
-        select(panel,'Touch X destination',numbers,rule.then.xVariable,xVariable=>change({xVariable}));
-        select(panel,'Touch Y destination',numbers,rule.then.yVariable,yVariable=>change({yVariable}));
-        const note=doc.createElement('p');note.textContent='Copies the most recent touch. No tap gesture is synthesized. Missing world coordinates consume the event.';panel.append(note);
+        select(panel,'Touch coordinate space',[['world','World units'],['screen','Canvas pixels']],rule.then.space,space=>{
+          const then={...current().then,space};
+          if(space==='screen' && then.zVariable!==undefined) {
+            if(then.yVariable===undefined) then.yVariable=then.zVariable;
+            delete then.zVariable;
+          }
+          edit({then});
+        });
+        for(const axis of rule.then.space==='world'?['x','y','z']:['x','y']) {
+          const key=axis+'Variable';
+          select(panel,'Touch '+axis.toUpperCase()+' destination',[['','Leave unchanged'],...numbers],rule.then[key]??'',value=>{
+            const then={...current().then};
+            if(value) then[key]=value;else delete then[key];
+            edit({then});
+          });
+        }
+        const note=doc.createElement('p');note.textContent='Copies the most recent touch. World XYZ uses the Y=0 reference plane. Screen pixels have only X and Y. At least one distinct destination is required. Missing world coordinates consume the event.';panel.append(note);
       }
       if (Z_ACTIONS.includes(rule.then.kind)) {
         const change=patch=>{try{return edit({then:copyZAction({...current().then,...patch})});}catch{return false;}};
@@ -1409,14 +1422,15 @@ export function createEditorUI(doc, state, assetHooks = {}) {
         const numbers=definitions.filter(v=>(v.type??'number')==='number').map(v=>[v.name,v.name]);
         const change=patch=>edit({then:{...current().then,...patch}});
         select(panel,'Position source node',api.listNodes().map(({node})=>[node.id,node.name]),rule.then.nodeId,nodeId=>change({nodeId}));
-        select(panel,'X destination variable',numbers,rule.then.xVariable,xVariable=>change({xVariable}));
-        select(panel,'Y destination variable',numbers,rule.then.yVariable,yVariable=>change({yVariable}));
-        // Native height is independent of depth and can be left unwritten.
-        select(panel,'Z destination variable',[['','Leave unchanged'],...numbers],rule.then.zVariable??'',zVariable=>{
-          const then={...current().then};
-          if(zVariable) then.zVariable=zVariable; else delete then.zVariable;
-          edit({then});
-        });
+        // Optional axes remain absent in authored data. All selected writes are atomic.
+        for(const axis of ['x','y','z']) {
+          const key=axis+'Variable';
+          select(panel,axis.toUpperCase()+' destination variable',[['','Leave unchanged'],...numbers],rule.then[key]??'',value=>{
+            const then={...current().then};
+            if(value) then[key]=value;else delete then[key];
+            edit({then});
+          });
+        }
       }
       if (SAVE_ACTIONS.includes(rule.then.kind)) {
         // Resolve only at firing time; authoring retains the source variable name.
