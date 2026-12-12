@@ -943,8 +943,8 @@ export function createEditorUI(doc, state, assetHooks = {}) {
     } else {
       const { rotation, scale } = node.transform;
       field('Rotation (deg)', 'number', rotation.y * 180 / Math.PI, value => state.rotateNode(node, value));
-      field('Scale X', 'number', scale.x, value => state.scaleNode(node, value, scale.y));
-      field('Scale Z', 'number', scale.y, value => state.scaleNode(node, scale.x, value));
+      field('Scale X', 'number', scale.x, value => state.scaleNode(node, value, scale.z));
+      field('Scale Z', 'number', scale.z, value => state.scaleNode(node, scale.x, value));
 
       for (const [key, label] of [['w', 'Width'], ['h', 'Height'], ['r', 'Radius'], ['color', 'Color']]) {
         if (node.shape && Object.hasOwn(node.shape, key)) field(label, key === 'color' ? 'color' : 'number', node.shape[key],
