@@ -277,7 +277,8 @@ export function createEditorUI(doc, state, assetHooks = {}) {
   function entries() {
     function local(parent, node) {
       const { position, rotation, scale } = node.transform;
-      return parent.translate(position.x, position.y).rotate(rotation.y * 180 / Math.PI).scale(scale.x, scale.z);
+      // Picking is a projected consumer; native Y remains independent depth.
+      return parent.translate(position.x, -position.z).rotate(rotation.y * 180 / Math.PI).scale(scale.x, scale.z);
     }
     const matrices = new Map([[state.root, local(new DOMMatrix(), state.root)]]);
     const rows = state.listNodes().map(row => {
