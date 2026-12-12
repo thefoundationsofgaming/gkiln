@@ -6,7 +6,18 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { integrateZUpVelocity } from '../src/systems/movement.js';
-import { composeZUpWorldTransform, composeWorldTransform, worldTransformAffine } from '../src/transform.js';
+import { composeZUpWorldTransform, worldTransformAffine } from '../src/transform.js';
+
+/** Frozen pre-run composition. Never delegate oracle arithmetic to production. */
+function frozenCompose(p,t) {
+  const [a,b,c,d,x,y]=p, u=Math.cos(t.rotation.z),v=Math.sin(t.rotation.z);
+  const m=[(a*u+c*v)*t.scale.x,(b*u+d*v)*t.scale.x,
+    (c*u-a*v)*t.scale.y,(d*u-b*v)*t.scale.y,
+    a*t.position.x+c*t.position.y+x,b*t.position.x+d*t.position.y+y];
+  m.z=(p.z ?? 0)+(p.scaleZ ?? 1)*t.position.z;
+  m.scaleZ=(p.scaleZ ?? 1)*t.scale.z;
+  return m;
+}
 
 const frozen = readFileSync(new URL('./z-core-baseline.test.js', import.meta.url), 'utf8');
 const project = JSON.parse(frozen.match(/const goldenProject = ([\s\S]*?);\n/)[1]);
@@ -48,11 +59,11 @@ test('canonical local integration composes through the same nested affine geomet
       const dt = frame === 0 ? 0 : 1/60;
       p = oldStep(p,drift,dt);
       q = integrateZUpVelocity(q,velocity(drift),dt);
-      const oldWorld = composeWorldTransform(oldParent,{...local,position:p});
+      const oldWorld = frozenCompose(oldParent,{...local,position:p});
       const canonicalWorld = composeZUpWorldTransform(canonicalParent,{...transform(local),position:q});
       assert.deepEqual(canonicalWorld,worldTransformAffine(oldWorld));
     }
-    oldParent = composeWorldTransform(oldParent,{...local,position:p});
+    oldParent = frozenCompose(oldParent,{...local,position:p});
     canonicalParent = composeZUpWorldTransform(canonicalParent,{...transform(local),position:q});
   }
 });
@@ -80,7 +91,7 @@ function arc(parent) {
     assert.deepEqual(canonical,basis(old));
     const local = {position:old,rotation:{z:0.2},scale:{x:1.5,y:-0.75,z:2}};
     const actual = composeZUpWorldTransform(worldTransformAffine(parent),{...transform(local),position:canonical});
-    assert.deepEqual(actual,worldTransformAffine(composeWorldTransform(parent,local)));
+    assert.deepEqual(actual,worldTransformAffine(frozenCompose(parent,local)));
     rows.push({...canonical});
   }
   return rows;
@@ -89,7 +100,7 @@ function arc(parent) {
 test('canonical nonzero-Z arcs repeat all 240 steps with parent and nested reflection', () => {
   let parent = [1,0,0,1,0,0];
   for (const angle of [0,0.7,-0.4]) {
-    parent = composeWorldTransform(parent,{position:{x:12,y:-8,z:4},
+    parent = frozenCompose(parent,{position:{x:12,y:-8,z:4},
       rotation:{z:angle},scale:{x:-1.2,y:0.8,z:2}});
     const first = arc(parent);
     assert.deepEqual(first,arc(parent));
