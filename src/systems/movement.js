@@ -291,6 +291,40 @@ function resolveGround(node, parent, before) {
 }
 
 /**
+ * Apply the shared velocity action used by rules and direct code.
+ * Optional Z is authored only when supplied. Stop and reverse retain absence.
+ * Validation precedes every write so invalid impulses cannot partly apply.
+ * @param {object} node Live recipient. @param {object} action Push, stop or reverse.
+ * @returns {boolean} Whether the action was accepted.
+ */
+export function applyVelocityAction(node, action) {
+  if (!node?.transform || !['push','stop','reverse'].includes(action?.kind)) return false;
+  if (action.kind === 'push' && (![action.vx,action.vy].every(Number.isFinite)
+      || (action.vz !== undefined && !Number.isFinite(action.vz)))) return false;
+  wakeBody(node,'velocity action');
+  const movers = Object.values(node.behaviors ?? {}).filter(b => b.kind === 'drift' || b.kind === 'bounce');
+  if (action.kind === 'push') {
+    node.behaviors ??= {};
+    const first = movers[0] ?? (node.behaviors.drift = {kind:'drift',vx:0,vy:0});
+    first.vx += action.vx; first.vy += action.vy;
+    if (action.vz !== undefined) first.vz = (first.vz ?? 0)+action.vz;
+  } else {
+    if (action.kind === 'stop') cancelMove(node);
+    for (const mover of movers) {
+      if (action.kind === 'stop') {
+        mover.vx = mover.vy = 0;
+        if (mover.vz !== undefined) mover.vz = 0;
+      } else {
+        mover.vx = -mover.vx; mover.vy = -mover.vy;
+        if (mover.vz !== undefined) mover.vz = -mover.vz;
+      }
+    }
+  }
+  groundContacts.delete(node);
+  return true;
+}
+
+/**
  * Movement is the first entry in the frame's printed order: movement, collision, rules, render.
  * Each system gets a separate pass over the ordered scene tree and does one job.
  * This pass reads attached behavior data and updates preview transforms only.
