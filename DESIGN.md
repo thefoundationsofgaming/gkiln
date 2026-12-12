@@ -3345,3 +3345,131 @@ recipe. The standing workspace was not opened or changed. No new storage backup,
 instrumentation, live migrated trace, jump, landing, restore, reload equality or
 restart hash verification is claimed. Canvas appearance was not verified and no
 physical phone or gamepad was exercised. No shell or local Node was used.
+
+
+## 2026-12-11: Twelfth-run isolated canonical production cutover, not merged
+
+Owner precedence ruling: keep main and Pages green. Ordered one-file source
+commits now live on z-core-cutover. Do not merge this branch until the complete
+single-contract runtime, codec migration, adapted acceptance harness and golden
+traces are green together. A red working branch is not a released engine.
+The production flip and schema change are one coherent release, not independent
+live deployments. No legacy runtime flag or engine compatibility branch is allowed.
+
+### Durable branch checkpoints
+
+1. aa00ec3f25dcc965e6e6260439cfd4c7498673ee, src/transform.js:
+   production composeWorldTransform delegates directly to the canonical door.
+   The previous position/rotation/scale map is removed from that production path.
+2. bbc7f2a22d9758b0b72c2db1a67cca81f4b71ffd, movement.js:
+   servo target and velocity reads use canonical XZ; independent Y is retained.
+3. cbcedd483838ddd36f52680b8556fb36401774c7, movement.js:
+   gravity passes canonical XYZ directly through the parent inverse and writes
+   canonical velocity components, without old-chart input/output maps.
+4. f48bcbc1568246538816c2436147985621ab0f8d, movement.js:
+   pursuit, wander, pulse, viewport bounce, glide records and code helpers use
+   canonical axes. Spin reads rotation Y. Floor samples the canonical affine Z
+   row, corrects through the plane inverse and retains tangential velocity.
+   Servo admission now retains XYZ. Downstream mass-center spin is still open.
+5. 1a633aa859709852a85f2179b34669e751edb134, ci.yml:
+   enable the same complete npm test suite on the isolated branch, not only main.
+6. 84a146d3dbd6cffc6243720ef7eb5455864433f9, z-core-cutover.test.js:
+   ten production-path contracts for canonical transform admission/roundtrip,
+   typed servo coordinates, steering, gravity, glides, pursuit/wander and floors.
+7. 4b14f922c32c3ed96ba8a713a4b39507cfca04da, servo-actions.js:
+   complete finite XYZ target copying and include Z in retarget comparisons.
+
+Every listed file received exact full-editor readback before commit and exact
+complete immutable-content readback afterward. No existing test was edited,
+removed, skipped or disabled. No shell, local Node or alternate runner was used.
+No dependency, genre knowledge, schema flag or runtime compatibility path was added.
+
+### Measured acceptance, not a green cutover
+
+Actions run 48924552941 at 4b14f922c32c3ed96ba8a713a4b39507cfca04da failed:
+2483 tests, 1875 pass, 608 fail, 0 cancelled, 0 skipped, 0 todo.
+All ten newly added cutover contracts visibly passed in that same raw job log.
+Run: https://github.com/thefoundationsofgaming/gkiln/actions/runs/48924552941
+Job: https://github.com/thefoundationsofgaming/gkiln/actions/runs/48924552941/job/150471721852
+These narrow passing contracts do not establish frozen-force preservation,
+whole-record admission, editor parity or migrated-world bit identity. The old
+suite is still enabled and exposes the unconverted consumers and assumptions.
+Main remains 1fae8a6270eb61aef9c0caa482466457e603a7ea. Its existing Tests
+48922993179 and Pages 48922992168 were rechecked successful during this run.
+Those successful main runs are not successful branch acceptance.
+
+### Precise remaining admission and runtime boundaries
+
+The production flip is committed on the branch, but Leg 1 whole typed admission
+is incomplete. Transform composition begins at transform.js line 109; its direct
+canonical implementation begins at line 213. movement.js copyPositionServo is
+at line 94, steering at 123, gravity at 201, floor at 286, behavior pass at 454,
+action-axis admission at 497 and startMove at 587 at the source checkpoint above.
+Source edits for Legs 2 through 4 are not full end-to-end acceptance.
+
+mass-properties.js still writes rotation.z and position.y in
+rotateAboutMassCenter. movement.js now reads rotation.y for spin at line 414,
+so this downstream mismatch must be repaired before claiming native spin.
+z-up-authored.js still calls runtime copiers that have changed on the branch.
+Old-schema validation must be separated at the codec migration boundary;
+old servo targets and old move/glide fields must not be rejected by canonical
+runtime admission or admitted by a hidden compatibility branch.
+
+The frozen oracle in z-conjugated-transform.test.js is unchanged, including its
+fixture records and arithmetic. The owner ruled that canonical production
+assertions must use the same fixtures expressed canonically, while the old-chart
+record and exact old XY expectation must be asserted at schema 17 acceptance.
+That re-homing and the complete old-door equivalence contracts are NOT completed.
+The seven frozen force contracts and standing golden fixtures are also unchanged.
+No passing whole-suite or zero-pitch migrated trace is claimed.
+
+### Per-surface inventory after branch checkpoints
+
+- Transform production selection: canonical on branch only; whole typed admission
+  for physics, gravity, animation keys, recursive actions/variables, tile grids,
+  joints, servos and COM remains incomplete.
+- Movement servo targets and gravity: canonical source checkpoints; frozen
+  acceptance and visual/code authoring parity remain open.
+- Pursuit, wander, Bounce walls, pulse and glides: canonical movement reads/writes
+  committed; downstream actions, authoring and migrated trace acceptance open.
+- Spin and floor: canonical movement-side reads/correction committed; mass-center
+  rotation, all parent configurations and inherited floor acceptance remain open.
+- Collision and one-way geometry: open, retaining existing planar body support.
+- Joints and axes: endpoints, limits, motors and velocity conversion open.
+- Authored servos and COM/torque: XYZ servo action admission committed; mass-center
+  geometry, inertia, torque and editor admission remain open.
+- Sleep and islands: migrated-state golden acceptance open.
+- Animation and tweens: vertical channels and canonical admission open.
+- Tile rendering, picking and collision: coherent canonical admission open.
+- General rendering and picking: transform door flipped on branch; all consumers
+  and interaction parity remain open.
+- Camera world surfaces: follow, offsets, bounds, shake and pitch open.
+- Touch and position bridges: world-coordinate admission open.
+- Editor drag, snap, reparent, painting and asset placement: conversion open.
+- Nested rules, spawn and presets: typed recursive admission open.
+- Typed position variables: open; arbitrary scalar/name guessing is forbidden.
+- Persistence, history, saves and links: migration and golden acceptance open.
+
+No whole positional surface is closed or waived as positionless by this entry.
+Screen projection, screen pixels and asset-local raster pixels remain distinct.
+The inventory inherits prior audits; it is not a new full source audit.
+
+### Closed merge and migration gate
+
+project.js is unchanged: publishes 17 at line 97, rejects unsupported data near
+145-146 and normalizes to 17 near 299/301. No automatic conversion, schema 18
+acceptance, new-project ground or migration golden traces are wired. Main and
+live Pages have not received any branch source. No PR or merge was submitted.
+Migrated projects must receive no new floor. Only new projects receive ordinary
+removable Z=0 ground with authored color. Existing planar body-on-body vertical
+support survives; only a new volumetric stacking solver is excluded.
+
+Both supplied reports were read. The third-run page-realm mounted capture recipe
+was retained, not re-derived. The standing workspace was not opened or modified.
+No storage backup, instrumentation, migrated live trace, key jump, landing proof,
+restoration, reload/restart equality or fresh fingerprint is claimed. Canvas
+appearance was not verified. No physical phone or gamepad was exercised.
+
+The run has durable implementation checkpoints, not a coherent release. The
+remaining conversion is incomplete; no authentication, source-access or commit
+permission blocker was observed. Continue on this branch and keep main green.
