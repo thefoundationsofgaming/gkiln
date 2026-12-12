@@ -4,7 +4,7 @@
  * until that boundary, so a short begin/end pair is not lost between steps.
  * Runtime state lives outside project data and never survives Stop.
  */
-import { composeWorldTransform, projectWorldTransform, inverseProjectedPoint } from './transform.js';
+import { composeWorldTransform, projectWorldTransform, inverseProjectedPoint, unprojectWorldPoint } from './transform.js';
 import { textPickBounds } from './text-ui.js';
 import { runtimeCameraView } from './play-camera.js';
 import { validVariableName, variableType, setVariable } from './variables.js';
@@ -33,11 +33,20 @@ export function copyInputTrigger(when) {
   return {kind,button:when.button};
 }
 
-/** Same explicit two-variable copy pattern as node position, with no new types. */
+/** Native world XYZ or screen XY destinations are optional independent channels.
+ * At least one distinct numeric destination is required; absent axes stay absent.
+ */
 export function copyTouchAction(action) {
-  if (action?.kind!=='copyTouchToVariables' || !['screen','world'].includes(action.space)
-      || !validVariableName(action.xVariable) || !validVariableName(action.yVariable) || action.xVariable===action.yVariable) throw new TypeError('Choose a space and two distinct numeric variables.');
-  return {kind:action.kind,space:action.space,xVariable:action.xVariable,yVariable:action.yVariable};
+  if (action?.kind!=='copyTouchToVariables' || !['screen','world'].includes(action.space)) throw new TypeError('Choose a touch space.');
+  const out={kind:action.kind,space:action.space},names=[];
+  for(const axis of ['x','y','z']) {
+    const key=axis+'Variable',name=action[key];
+    if(name===undefined) continue;
+    if((axis==='z' && action.space==='screen') || !validVariableName(name) || names.includes(name)) throw new TypeError('Choose distinct numeric touch destinations.');
+    names.push(name);out[key]=name;
+  }
+  if(!names.length) throw new TypeError('Choose at least one touch destination.');
+  return out;
 }
 
 /** Start a disposable input session. Browser access is injected for CI. */
@@ -47,11 +56,25 @@ export function startInput(root,{getGamepads=()=>globalThis.navigator?.getGamepa
   return ()=>{if(sessions.get(root)===session)sessions.delete(root);};
 }
 
-/** Invert the rendered active camera. A collapsed or nonfinite view has no world point. */
-export function touchWorldPosition(root,screen,width,height,view=runtimeCameraView(root,width,height)) {
-  if (!view || ![view.zoom,view.x,view.y,screen.x,screen.y].every(Number.isFinite) || Math.abs(view.zoom)<1e-12) return null;
+/** Remove only the viewport transform. Picking consumes this projected point. */
+function touchViewPosition(screen,view) {
+  const pitch=view?.pitch ?? 0;
+  if (!view || ![view.zoom,view.x,view.y,screen?.x,screen?.y,pitch].every(Number.isFinite)
+      || view.zoom===0 || Math.abs(pitch)>=Math.PI/2) return null;
   const x=(screen.x-view.x)/view.zoom,y=(screen.y-view.y)/view.zoom;
   return [x,y].every(Number.isFinite)?{x,y}:null;
+}
+
+/** Invert the active camera onto an explicit native world Y reference plane.
+ * A touch ray does not claim the unknown depth of the node it intersects.
+ * @param {object} root Scene. @param {object} screen Canvas pixel point.
+ * @param {number} width Canvas width. @param {number} height Canvas height.
+ * @param {object} view Active viewport. @param {number} depth Native Y plane.
+ * @returns {object|null} Native XYZ, or no representable point.
+ */
+export function touchWorldPosition(root,screen,width,height,view=runtimeCameraView(root,width,height),depth=0) {
+  const point=touchViewPosition(screen,view);
+  return point ? unprojectWorldPoint(point,view.pitch ?? 0,depth) : null;
 }
 
 /** Full ancestor matrices match rendering, including shear and mirrored scale.
@@ -87,8 +110,10 @@ export function queueTouch(root,type,pointerId,screen,width=960,height=600,view)
   if(!['begin','move','end','cancel'].includes(type) || ![screen?.x,screen?.y].every(Number.isFinite))return false;
   const old=s.pointers.get(pointerId);
   if(type==='begin' ? !!old : !old)return false;
-  const world=touchWorldPosition(root,screen,width,height,view);
-  const event={type:type==='cancel'?'end':type,pointerId,screen:{...screen},world,targets:type==='begin'?hitTouchNodes(root,world,{textBounds:s.textBounds,zoom:(view??runtimeCameraView(root,width,height)).zoom,pitch:(view??runtimeCameraView(root,width,height)).pitch??0}):old.targets.slice(),cancelled:type==='cancel'};
+  const activeView=view??runtimeCameraView(root,width,height);
+  const world=touchWorldPosition(root,screen,width,height,activeView);
+  const projected=touchViewPosition(screen,activeView);
+  const event={type:type==='cancel'?'end':type,pointerId,screen:{...screen},world,targets:type==='begin'?hitTouchNodes(root,projected,{textBounds:s.textBounds,zoom:activeView.zoom,pitch:activeView.pitch??0}):old.targets.slice(),cancelled:type==='cancel'};
   if(type==='end' || type==='cancel')s.pointers.delete(pointerId);else s.pointers.set(pointerId,event);
   s.pending.push(event);return true;
 }
@@ -130,10 +155,17 @@ export function inputTriggerEvents(root,when) {
 /** Atomic copy of the most recent sampled touch, not a per-rule hidden cursor.
  * Missing world data or incompatible destinations spend the triggering event.
  */
-export function copyTouchToVariables(root,space,xVariable,yVariable) {
+export function copyTouchToVariables(root,space,xVariable,yVariable,zVariable) {
   const s=sessions.get(root),point=s?.recent?.[space];
-  if(!['screen','world'].includes(space) || !point || ![point.x,point.y].every(Number.isFinite) || xVariable===yVariable || variableType(root,xVariable)!=='number' || variableType(root,yVariable)!=='number')return false;
-  setVariable(root,xVariable,point.x);setVariable(root,yVariable,point.y);return true;
+  if(!['screen','world'].includes(space) || !point)return false;
+  const channels=[['x',xVariable],['y',yVariable],['z',zVariable]].filter(([,name])=>name!==undefined);
+  const names=channels.map(([,name])=>name);
+  // Validate the entire write set before the first mutation. A bad later axis
+  // must not leave an earlier variable changed or fabricate a screen Z value.
+  if(!channels.length || new Set(names).size!==names.length || channels.some(([axis,name])=>
+    (axis==='z' && space==='screen') || !Number.isFinite(point[axis]) || variableType(root,name)!=='number'))return false;
+  for(const [axis,name] of channels)setVariable(root,name,point[axis]);
+  return true;
 }
 
 /** Pointer Events are the single play-surface door. Chrome stays untouched.
