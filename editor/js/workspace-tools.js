@@ -127,7 +127,7 @@ export function transformGroup(state, poses, pivot, { dx = 0, dy = 0, angle = 0,
     const v = parent.b * Math.cos(rotation) + parent.d * Math.sin(rotation);
     const axis = parentDelta(parent, c * u - s * v, s * u + c * v);
     state.rotateNode(node, (angle ? Math.atan2(axis.y, axis.x) : rotation) * 180 / Math.PI, rotationGesture);
-    state.scaleNode(node, scale.x * factor, scale.y * factor);
+    state.scaleNode(node, scale.x * factor, scale.z * factor);
   }
 }
 
