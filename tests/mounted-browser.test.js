@@ -2561,7 +2561,7 @@ test('Chromium whole mount concurrent UI ownership retirement '+JSON.stringify({
     const tick=()=>session.browser.evaluate('ownerNative.tick()');
     await deliver('touchStart',points);
     await session.browser.evaluate('ownerNative.api.removeUI(ownerNative.root,"upper");ownerNative.api.putUI(ownerNative.root,ownerNative.upper)');
-    await deliver('touchEnd',[points[1]]);assert.equal(await tick(),'');
+    await deliver('touchEnd',[points[0]]);assert.equal(await tick(),'');
     await deliver('touchEnd',[]);assert.equal(await tick(),'L','Replacing upper must not retire the other button');
     const next=points.map((p,i)=>({...p,id:43+i}));await deliver('touchStart',next);
     await session.browser.evaluate('ownerNative.api.showUI(ownerNative.root,"upper",false);ownerNative.api.showUI(ownerNative.root,"upper",true)');
@@ -2627,7 +2627,7 @@ test('Chromium native detached concurrent UI owner retirement '+JSON.stringify({
       const tick=()=>read('ownerNative.tick()');
       await touch('touchStart',points);
       await read('ownerNative.api.removeUI(ownerNative.root,"upper");ownerNative.api.putUI(ownerNative.root,ownerNative.upper)');
-      await touch('touchEnd',[points[1]]);assert.equal(await tick(),'');
+      await touch('touchEnd',[points[0]]);assert.equal(await tick(),'');
       await touch('touchEnd',[]);assert.equal(await tick(),'L');
       await touch('touchStart',points.map((p,i)=>({...p,id:63+i})));
       await read('ownerNative.api.showUI(ownerNative.root,"upper",false);ownerNative.api.showUI(ownerNative.root,"upper",true)');
