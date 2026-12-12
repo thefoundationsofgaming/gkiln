@@ -2018,3 +2018,69 @@ deployment or live migration proof exists in this leg. The third-run page-realm
 recipe remains retained for the eventual deployed proof. With main as the
 deployment route, that proof waits for the separately approved merge. Main is
 untouched; green branch CI is not merge authorization.
+
+
+## December 12, 2026: run twenty-seven bounded integration inventory
+
+This leg repairs two real authoring source gaps: the actual workspace now reads
+the current authored camera pitch, and grouped samples preflight live parent
+planes before writing any selected root. Frozen poses cannot authorize a stale
+inverse after another authoring door changes an ancestor. The preflight checks
+finite parent entries and representable inverse basis vectors. No tolerance,
+zero normalization, schema dispatch or alternate engine path is introduced.
+
+Forty-five appended mounted acceptance cases extend, but do not certify, the
+whole remaining inventory. The final full-suite outcome and immutable commit
+order are recorded in the build PDF, not predicted by this entry. All original
+mounted test bytes remain an exact prefix; no standing assertion is weakened.
+
+1. Tiles: three actual main-workspace cases at pitches 0, 0.4 and -0.6 repeat
+   rectangle/erase ownership through layer reorder, column resize, layer removal
+   and row resize. Each stroke and metadata change has a distinct exact complete-
+   graph Undo/Redo edge; an actual browser-process restart retains the graph and
+   current pitch. The owning layer never becomes the next metadata target.
+2. Detached input: six added cases deliver native contacts to the actual popup
+   Chromium target, enter real fullscreen, release one paused pointer with layout
+   retained/lost, Resume, Stop and replace the page realm before fresh input.
+   receiveWorld is deliberately one-shot. Posting a second world into a retired
+   module realm is not replacement; the fixture now reloads and rearms the real
+   page. Exact authored graphs and listener-owned styles remain the boundary.
+3. Overlapping input: six added real-canvas adapter cases combine two native
+   contacts, overlapping screen UI buttons and underlying world hits. A paused
+   release retires its own identity at its last admitted sample; a fresh release
+   clicks only the topmost UI button once. Adapter replacement cannot inherit
+   held contacts or UI starts. These are actual DOM adapters, not a claim that
+   every whole-editor/player UI overlap sequence is certified.
+4. Camera: three actual main-editor and three standalone file/raw/gzip cases
+   combine late target destruction during follow, user zoom through the real
+   wheel adapter, later authored camera actions, seeded shake and resize. Each
+   compares 121 exact complete graph/session/view states with an independent
+   graph using production passes. Main Pause/Stop/history and player Return and
+   invalid-import retirement remain active. These are not migration goldens.
+5. Group transforms: 24 native Rotate/Scale cases mutate a valid nested parent
+   after pointerdown to positive zero, negative zero, subnormal or composed
+   overflow planes at three pitches. All authored scalars stay finite. Atomic
+   refusal retains the exact externally edited graph and independent signed
+   support data; capture loss retires the gesture. The shared UI guard also
+   protects Move, but this new transition matrix does not certify Move or every
+   changing-valid-parent composition.
+
+Remaining boundaries keep the inventory short of a coherent production cutover:
+detached camera late-removal/zoom/resize traces and mixed cross-mount history;
+richer UI visibility/removal/capture ownership combinations across whole runtime
+mounts; further changing-valid-parent and mixed inherited overflow transitions.
+Native Chromium delivery is not physical-phone or hardware fullscreen evidence.
+A bounded passing matrix never silently promotes these whole surfaces to done.
+
+Production editor/js/project.js remains unchanged: publication 17 at line 98,
+unsupported-schema rejection at 153 and normalization at 306/308 remain closed.
+The coordinated schema-less candidates stay unwired. No automatic historical
+chain migration, authored vertical remap, new-project ground or before/after
+migration golden lands here. Existing projects never receive migration-authored
+ground or floor. New projects alone need removable authored-color Z=0 ground.
+Existing planar support carries through; no volumetric stacking solver is added.
+
+The inspected workflow directory still contains only test-only ci.yml. No branch
+migration deployment or live proof is attempted. The supplied third-run page-
+realm recipe remains the eventual deployed proof path. With main as deployment
+route, live proof waits for the separately approved merge. Main is untouched.
