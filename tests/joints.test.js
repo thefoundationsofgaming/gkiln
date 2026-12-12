@@ -17,7 +17,7 @@ import { createEditorState } from '../editor/js/editor-state.js';
 const near=(a,b,e=1e-5)=>assert.ok(Math.abs(a-b)<=e,a+' != '+b);
 function body(id,x=0,y=0,mass=1) {
   const n=new Node(id);n.id=id;n.shape={kind:'circle',r:1,color:'#ffffff'};
-  Object.assign(n.transform.position,{x,y:0,z:-y});
+  Object.assign(n.transform.position,{x,y:0,z:y===0?0:-y});
   if(mass!==null)n.behaviors={physics:copyBehavior({kind:'physics',mass})};
   return n;
 }
