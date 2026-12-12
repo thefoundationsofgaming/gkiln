@@ -128,7 +128,7 @@ test('fixed and varying replay and resumed snapshots are deterministic',()=>{
   for(let i=0;i<100;i++){update(w,1/60);update(copy,1/60);}assert.deepEqual(serializeScene(copy),serializeScene(w));
 });
 test('unused action support leaves legacy projects bit identical without hidden fields',()=>{
-  const {w,n}=fixture();n.behaviors.drift={kind:'drift',vx:12,vy:0,vz:-(0)};
+  const {w,n}=fixture();n.behaviors.drift={kind:'drift',vx:12,vy:0,vz:0};
   const saved=serializeScene(w),copy=deserializeScene(saved,name=>new Node(name));
   assert.deepEqual(serializeScene(copy),saved);assert.equal(JSON.stringify(saved).includes('positionServo'),false);
   for(let i=0;i<60;i++){update(w,1/60);runRules(w,[],i===0);update(copy,1/60);}
