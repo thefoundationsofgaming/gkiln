@@ -65,14 +65,14 @@ test('real loop pauses mid-catch-up and resumes using play seconds only', () => 
   const loop = createLoop({ requestFrame(fn) { tick = fn; }, cancelFrame() {},
     update: dt => renderer.updatePlay(root, dt), draw: () => renderer.drawPlay(root) });
   loop.start(); tick(0); tick(500);
-  near(view().x, 480 - 100 * (1 - Math.exp(-0.25)));
+  near(view().x, 480 - (480 + (100 - 480) * (1 - Math.exp(-0.25))));
   const held = { ...view() };
   loop.pause(); tick(5000); tick(10000);
   assert.deepEqual(view(), held);
   loop.resume(); tick(12000);
   assert.deepEqual(view(), held);
   tick(12500);
-  near(view().x, 480 - 100 * (1 - Math.exp(-0.5)));
+  near(view().x, 480 - (480 + (100 - 480) * (1 - Math.exp(-0.5))));
   loop.stop();
 });
 
