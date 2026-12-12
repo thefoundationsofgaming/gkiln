@@ -3798,3 +3798,79 @@ test('Chromium mounted magnetic threshold modifier release '+JSON.stringify({thr
 
 
 
+
+/** Whole runtime replacement retires native contacts before a fresh Play world.
+ * Removing, hiding or losing capture cannot resurrect a press after replacement.
+ */
+for(const mount of ['editor','player'])for(const pitch of [0,.4,-.6])
+test('Chromium whole runtime held UI replacement '+JSON.stringify({mount,pitch}),{timeout:120000},async()=>{
+  await withBrowser(async session=>{
+    const fixture=await session.browser.evaluate('('+async function(pitch){
+      const {createEditorState}=await import('/editor/js/editor-state.js');
+      const {saveWorkspace,serializeScene,exportFile}=await import('/editor/js/project.js');
+      const {stringifyProjectData}=await import('/src/project-json.js');
+      const s=createEditorState();s.root.id='whole-ui-root';const n=s.addNode('rect');n.id='whole-ui-body';n.transform.position={x:80,y:-0,z:-80};
+      s.setCameraConfig({enabled:true,pitch,offsetY:-0,offsetZ:-0});s.createVariable('clicks','','string');
+      for(const [id,value] of [['lower','L'],['upper','U']]){
+        s.putUI({kind:'button',id,offset:{x:id==='lower'?160:60,y:60},size:{w:40,h:40},template:id});
+        if(!s.addRule(n,{id:'click-'+id,when:{kind:'uiClick',id},then:{kind:'appendVariable',variable:'clicks',value}}))throw new Error('UI rule fixture was not admitted');
+      }
+      saveWorkspace('Whole UI',s.root);
+      return {text:exportFile('Whole UI',s.root),authored:stringifyProjectData(serializeScene(s.root,'Whole UI'))};
+    }.toString()+')('+pitch+')');
+    await session.browser.send('Page.addScriptToEvaluateOnNewDocument',{source:'globalThis.acceptanceFrames=[];const platformFrame=requestAnimationFrame.bind(window);requestAnimationFrame=callback=>callback.name==="frame"?acceptanceFrames.push(callback):platformFrame(callback);cancelAnimationFrame=()=>{};'});
+    await session.browser.open(session.origin+'/'+(mount==='editor'?'editor/':'player/'),mount==='editor'?'globalThis.gkilnCreation':'globalThis.gkilnPlayer');
+    if(mount==='player')await session.browser.evaluate('('+async function(text){
+      const transfer=new DataTransfer();transfer.items.add(new File([text],'ui.gkiln'));const field=document.querySelector('#game-file');field.files=transfer.files;field.dispatchEvent(new Event('change',{bubbles:true}));
+      for(let i=0;i<300&&!gkilnPlayer.inspect().name;i++)await new Promise(r=>setTimeout(r,20));
+    }.toString()+')('+JSON.stringify(fixture.text)+')');
+    await session.browser.evaluate('(async()=>{const {Node}=await import("/src/node.js");globalThis.uiAdd=Node.prototype.addChild;Node.prototype.addChild=function(child){const result=uiAdd.call(this,child);if(this.id==="whole-ui-root")globalThis.wholeUIRoot=this;return result;};})()');
+    const history=mount==='editor'?await session.browser.evaluate('gkilnCreation.inspect().workspace'):null;
+    const start=mount==='editor'?'#play-toggle':'#start',stop=mount==='editor'?'#play-toggle':'#return-start';
+    const activate=async()=>{
+      const point=await session.browser.evaluate('(()=>{const r=document.querySelector('+JSON.stringify(start)+').getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()');
+      await session.browser.send('Input.dispatchMouseEvent',{type:'mousePressed',...point,button:'left',buttons:1,clickCount:1});
+      await session.browser.send('Input.dispatchMouseEvent',{type:'mouseReleased',...point,button:'left',buttons:0,clickCount:1});
+    };await activate();
+    await session.browser.evaluate('new Promise(resolve=>setTimeout(resolve,100))');
+    assert.equal(await session.browser.evaluate('(async()=>{for(let i=0;i<300;i++){if('+(mount==='editor'?'gkilnRest':'gkilnPlayer')+'.inspect().playing)return true;await new Promise(r=>setTimeout(r,20));}return false;})()'),true);
+
+    await session.browser.evaluate('(async()=>{const {Node}=await import("/src/node.js");Node.prototype.addChild=uiAdd;const api=await import("/src/text-ui.js"),{getVariable}=await import("/src/variables.js");let clock=0;const root=wholeUIRoot,canvas=document.querySelector("#viewport"),presses=[];canvas.addEventListener("pointerdown",e=>presses.push({id:e.pointerId,x:e.clientX}));globalThis.ownerNative={root,api,canvas,presses,upper:{...root.ui.find(e=>e.id==="upper")},tick(){const q=acceptanceFrames.splice(0);if(q.length!==1)throw new Error("Concurrent UI frame owner "+q.length);q[0](clock++*1000/60);return getVariable(ownerNative.root,"clicks");}};ownerNative.tick();})()');
+    await session.browser.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:3});
+    const locations=await session.browser.evaluate('(()=>{const c=ownerNative.canvas,r=c.getBoundingClientRect();return [80,180].map(x=>({x:r.left+x*r.width/c.width,y:r.top+80*r.height/c.height}));})()');
+    const points=locations.map((p,i)=>({...p,id:41+i}));
+    const deliver=(type,touchPoints)=>session.browser.send('Input.dispatchTouchEvent',{type,touchPoints});
+    const tick=()=>session.browser.evaluate('ownerNative.tick()');
+    await deliver('touchStart',points);
+    await session.browser.evaluate('ownerNative.api.removeUI(ownerNative.root,"upper");ownerNative.api.putUI(ownerNative.root,ownerNative.upper)');
+    await deliver('touchEnd',[points[0]]);assert.equal(await tick(),'');
+    await deliver('touchEnd',[]);assert.equal(await tick(),'L','Replacing upper must not retire the other button');
+    const next=points.map((p,i)=>({...p,id:43+i}));await deliver('touchStart',next);
+    await session.browser.evaluate('ownerNative.api.showUI(ownerNative.root,"upper",false);ownerNative.api.showUI(ownerNative.root,"upper",true)');
+    await deliver('touchEnd',[]);assert.equal(await tick(),'LL','Showing an old ID never revives its hidden press');
+    await deliver('touchStart',points.map((p,i)=>({...p,id:45+i})));
+    await session.browser.evaluate('(()=>{const f=ownerNative,id=f.presses.at(-2).id;f.canvas.dispatchEvent(new PointerEvent("lostpointercapture",{pointerId:id}));})()');
+    await deliver('touchEnd',[]);assert.equal(await tick(),'LLL','Capture cancellation is pointer-local');
+    await deliver('touchStart',[{...locations[0],id:47}]);await deliver('touchEnd',[]);assert.equal(await tick(),'LLLU');
+    await deliver('touchStart',points.map((p,i)=>({...p,id:48+i})));
+    await session.browser.evaluate('document.querySelector('+JSON.stringify(stop)+').click()');
+    await session.browser.evaluate('(async()=>{const {Node}=await import("/src/node.js");Node.prototype.addChild=function(child){const result=uiAdd.call(this,child);if(this.id==="whole-ui-root")globalThis.wholeUIRoot=this;return result;};ownerNative.retired=ownerNative.root;})()');
+    await session.browser.evaluate('document.querySelector('+JSON.stringify(start)+').click()');
+    assert.equal(await session.browser.evaluate('(async()=>{for(let i=0;i<300;i++){if('+(mount==='editor'?'gkilnRest':'gkilnPlayer')+'.inspect().playing)return true;await new Promise(r=>setTimeout(r,20));}return false;})()'),true);
+    await session.browser.evaluate('(async()=>{const {Node}=await import("/src/node.js");Node.prototype.addChild=uiAdd;ownerNative.root=wholeUIRoot;})()');
+    assert.equal(await session.browser.evaluate('ownerNative.root!==ownerNative.retired'),true,'Replacement Play owns a fresh graph');
+    assert.equal(await tick(),'');
+    await deliver('touchEnd',[]);assert.equal(await tick(),'','Old held releases cannot activate the replacement world');
+    assert.equal(await session.browser.evaluate('(async()=>{const {getVariable}=await import("/src/variables.js");return getVariable(ownerNative.retired,"clicks");})()'),'LLLU','Retired root stays immutable');
+    await deliver('touchStart',points.map((p,i)=>({...p,id:60+i})));
+    await deliver('touchEnd',[{...points[1],id:61}]);assert.equal(await tick(),'U');
+    await deliver('touchEnd',[]);assert.equal(await tick(),'UL');
+    await session.browser.evaluate('document.querySelector('+JSON.stringify(stop)+').click()');
+    if(mount==='editor'){
+      assert.equal(await session.browser.evaluate(capture),fixture.authored);
+      assert.deepEqual(await session.browser.evaluate('gkilnCreation.inspect().workspace'),history);
+    }else assert.equal(await session.browser.evaluate('(async()=>{const {stringifyProjectData}=await import("/src/project-json.js");return stringifyProjectData(gkilnPlayer.inspect().project);})()'),fixture.authored);
+  });
+});
+
+
