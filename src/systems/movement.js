@@ -140,17 +140,19 @@ function steerPosition(node,parent,dt) {
   // the same full affine path used by COM. Identity makes parentless local world.
   // Resolve every pass; never cache a moving mark or change legacy arithmetic.
   const target = servo.targetSpace === 'local'
-    ? {x:a*servo.target.x+c*servo.target.y+px,y:b*servo.target.x+d*servo.target.y+py}
+    ? {x:a*servo.target.x-c*servo.target.z+px,z:-(b*servo.target.x-d*servo.target.z+py)}
     : servo.target;
   // Only enabled COM opts into new arithmetic. Keep legacy and COM-off exact.
   // Compose through every ancestor, just as the mass pivot used by spin does.
   const aim = servo.targetAnchor === 'com' && usesMassCenter(node)
     ? angularPivot(node,composeWorldTransform(parent,node.transform)) : null;
-  const dx = target.x-(aim ? aim[0] : a*p.x+c*p.y+px);
-  const dy = target.y-(aim ? aim[1] : b*p.x+d*p.y+py);
+  const dx = target.x-(aim ? aim[0] : a*p.x-c*p.z+px);
+  const dy = -target.z-(aim ? aim[1] : b*p.x-d*p.z+py);
   const distance = Math.hypot(dx,dy), kick = servo.strength*dt;
-  const drift = node.behaviors.drift ?? {kind:'drift',vx:0,vy:0};
-  const vx = a*drift.vx+c*drift.vy, vy = b*drift.vx+d*drift.vy;
+  const drift = node.behaviors.drift ?? {kind:'drift',vx:0,vy:0,vz:0};
+  // Work in the projected X/-Z plane to retain the braking arithmetic order.
+  // Canonical Y is independent depth and is not steered by this planar servo.
+  const vx = a*drift.vx-c*(drift.vz ?? 0), vy = b*drift.vx-d*(drift.vz ?? 0);
   // Solve u*dt + u*u/(2*strength) <= distance. The rational form avoids
   // cancellation near the mark, and remains safe when the next dt shrinks.
   const energy = 2*servo.strength*distance;
@@ -163,8 +165,8 @@ function steerPosition(node,parent,dt) {
   const x = vx+(tx-vx)*fraction, y = vy+(ty-vy)*fraction;
   // Both servo and gravity invert the canonical parent, not a second geometry.
   const local = solveZUpVector(affine,{x,y:0,z:-y}).plane;
-  const lx = local.x, ly = -local.z;
-  if ([lx,ly].every(Number.isFinite)) node.behaviors.drift = {...drift,vx:lx,vy:ly};
+  const lx = local.x, lz = local.z;
+  if ([lx,lz].every(Number.isFinite)) node.behaviors.drift = {...drift,vx:lx,vz:lz};
 }
 
 /**
