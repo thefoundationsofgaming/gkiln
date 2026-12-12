@@ -111,12 +111,12 @@ test('circle boundary hit testing in composed world space',()=>{
   assert.ok(hitTouchNodes(f.root,{x:120,y:80}).includes('actor'));assert.ok(!hitTouchNodes(f.root,{x:121,y:80}).includes('actor'));
 });
 test('moved zoomed active camera maps screen pixels into world coordinates',()=>{
-  const f=fixture(),c=runtimeCamera(f.root);c.enabled=true;c.position={x:200,y:100};c.zoom=2;
+  const f=fixture(),c=runtimeCamera(f.root);c.enabled=true;c.position={x:200,y:0,z:-100};c.zoom=2;
   const point=touchWorldPosition(f.root,{x:480,y:300},960,600);assert.deepEqual(point,{x:200,y:100});
   queueTouch(f.root,'begin',1,{x:500,y:320});sampleInput(f.root);assert.deepEqual(readInput(f.root).recent.world,{x:210,y:110});
 });
 for(const space of ['world','screen'])test('touch '+space+' variables use most recent touch through action and code',()=>{
-  const f=fixture(),c=runtimeCamera(f.root);c.enabled=true;c.position={x:200,y:100};c.zoom=2;
+  const f=fixture(),c=runtimeCamera(f.root);c.enabled=true;c.position={x:200,y:0,z:-100};c.zoom=2;
   rule(f,{kind:'touchBegin',target:'screen'},{kind:'copyTouchToVariables',space,xVariable:'x',yVariable:'y'});
   queueTouch(f.root,'begin',1,{x:480,y:300});queueTouch(f.root,'begin',2,{x:500,y:320});tick(f);
   const expected=space==='world'?[210,110]:[500,320];assert.deepEqual([getVariable(f.root,'x'),getVariable(f.root,'y')],expected);
