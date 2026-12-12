@@ -1,3 +1,5 @@
+import { stringifyProjectData } from '../src/project-json.js';
+import { createBrushSession, publishDrawing } from '../src/drawing.js';
 /** Verify that a painted PNG enters the same project and render pipeline as an import. */
 import test from 'node:test';
 import { drawingGeometry, drawingHistory, commitPainterShape, openPainterDraft, savePainterDraft } from '../editor/js/editor-ui.js';
@@ -396,3 +398,21 @@ for(const history of [null,{},Array(11).fill({name:'Old',dataURL:png}),[{name:'B
     const root=make('World');importAsset(root,'Image',png);const project=serializeScene(root);project.assets[0].versions=history;
     assert.throws(()=>validateProject(project));
   });
+
+test('signed retained pixels survive drafts undo publish catalog and project persistence',()=>{
+ const stroke={tool:'Line',color:'#123456',width:1,points:[{x:-0,y:-0},{x:3,y:4}]};
+ const drawing={width:8,height:8,layers:[{name:'Ink',visible:true,strokes:[stroke]}]};
+ const session=createBrushSession(drawing);assert.deepEqual(session.drawing,drawing);
+ const added={...stroke,points:[{x:2,y:-0}]};session.stroke(added);const after=session.drawing;
+ assert.equal(session.undo(),true);assert.deepEqual(session.drawing,drawing);assert.equal(session.redo(),true);assert.deepEqual(session.end(),after);
+ const root=make('World'),asset=importAsset(root,'Ink',png);
+ const detached=replaceDrawing(root,asset.id,drawing,png);assert.deepEqual(detached.drawing,drawing);assert.deepEqual(listAssets(root)[0].drawing,drawing);
+ const canvas={toDataURL:()=>png};publishDrawing(root.assets[0],after,canvas);
+ assert.deepEqual(listAssets(root)[0].drawing,after);assert.deepEqual(listAssetVersions(root,asset.id).at(-1).drawing,drawing);
+ let raw;const storage={setItem:(_,text)=>{raw=text;},getItem:()=>raw};saveWorkspace('Signed ink',root,storage);
+ const saved=serializeScene(root,'Signed ink');
+ for(const project of [loadWorkspace(storage),JSON.parse(exportFile('Signed ink',root))])assert.deepEqual(project,saved);
+ const history=createHistory(),before=stringifyProjectData(saved);root.assets[0].drawing.layers[0].strokes[0].points[0].x=0;
+ const next=stringifyProjectData(serializeScene(root,'Signed ink'));history.record(before,next);
+ assert.equal(history.undo(),before);assert.equal(history.redo(),next);assert.notEqual(before,next);
+});
