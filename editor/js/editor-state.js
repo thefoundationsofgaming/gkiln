@@ -299,7 +299,7 @@ export function createEditorState() {
     readInspectorProperty(ids, key) {
       const values = inspectorTargets(ids).map(node => inspectorProperty(node, key));
       const supported = values.length > 0 && values.every(value => value !== undefined);
-      const mixed = supported && values.some(value => value !== values[0]);
+      const mixed = supported && values.some(value => !Object.is(value, values[0]));
       return { supported, mixed, value: supported && !mixed ? values[0] : undefined };
     },
     /**
@@ -319,9 +319,9 @@ export function createEditorState() {
         // Inspect the stored angle to avoid a false history step from degree rounding.
         if (key === 'rotation') {
           const radians = value * (Math.PI / 180);
-          if (node.transform.rotation.y === radians) continue;
+          if (Object.is(node.transform.rotation.y, radians)) continue;
           node.transform.rotation.y = radians;
-        } else if (inspectorProperty(node, key) === value) continue;
+        } else if (Object.is(inspectorProperty(node, key), value)) continue;
         else if (key === 'scaleX' || key === 'scaleY') node.transform.scale[key === 'scaleX' ? 'x' : 'z'] = value;
         else node.shape[key] = value;
         changed = true;
