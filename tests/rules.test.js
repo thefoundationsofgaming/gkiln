@@ -158,11 +158,11 @@ test('spawn: detached template creates a moving, rendered and collidable play no
 test('spawn: default touch cooldown uses simulation time and touched position', () => {
   const { world, a, b } = scene();
   b.transform.position.x = 4;
-  a.rules = [touch(b.id, spawnAction(snapshotNode(b), { x: 3, y: -2 }))];
+  a.rules = [touch(b.id, spawnAction(snapshotNode(b), { x: 3, z: 2 }))];
   const pairs = [[a, b]];
   runRules(world, pairs, true);
   assert.equal(world.children[2].transform.position.x, 7);
-  assert.equal(world.children[2].transform.position.y, -2);
+  assert.equal(-world.children[2].transform.position.z, -2);
   runRules(world, pairs, false, undefined, 0.499);
   assert.equal(world.children.length, 3);
   runRules(world, pairs, false, undefined, 0.001);
@@ -369,6 +369,9 @@ function parentScene() {
   state.setEditorSettings({ nodeSnapThreshold: 0 });
   const owner = state.addNode('rect', { x: 40, y: 50 });
   const parent = state.addNode('rect', { x: 100, y: 80 });
+  // Editor click coordinates are not native runtime fixture admission.
+  Object.assign(owner.transform.position,{x:40,y:0,z:-50});
+  Object.assign(parent.transform.position,{x:100,y:0,z:-80});
   owner.id = 'owner'; parent.id = 'parent';
   state.renameNode(owner, 'Creator'); state.renameNode(parent, 'Carrier');
   const source = new Node('Copy');
@@ -395,12 +398,12 @@ for (const event of ['worldStart', 'touch', 'key', 'every', 'after']) {
   test('spawn parent omitted preserves root landing for ' + event, () => {
     const f = parentScene();
     f.world.transform.position.x = 11;
-    f.owner.transform.rotation.z = 0.7;
+    f.owner.transform.rotation.y = 0.7;
     f.owner.transform.scale.x = 2;
     const when = event === 'touch' ? { kind: event, target: f.parent.id }
       : event === 'key' ? { kind: event, code: 'KeyS', label: 's', mode: 'tapped' }
       : ['every', 'after'].includes(event) ? { kind: event, seconds: 1 } : { kind: event };
-    const then = spawnAction(f.template, { x: 3, y: -2 });
+    const then = spawnAction(f.template, { x: 3, z: 2 });
     assert.ok(!Object.hasOwn(then, 'parent'));
     f.owner.rules = [{ id: 'birth', when, then }];
     runRules(f.world, [[f.owner, f.parent]], true, { held: new Set(), taps: ['KeyS'] }, 1);
@@ -408,25 +411,25 @@ for (const event of ['worldStart', 'touch', 'key', 'every', 'after']) {
     assert.equal(f.world.children.length, 3);
     assert.equal(born.name, 'Copy');
     assert.equal(born.transform.position.x, (event === 'touch' ? 100 : 40) + 3);
-    assert.equal(born.transform.position.y, (event === 'touch' ? 80 : 50) - 2);
+    assert.equal(-born.transform.position.z, (event === 'touch' ? 80 : 50) - 2);
   });
 }
 
 test('spawn parent name lands at world offset then follows movement rotation and scale', () => {
   const f = parentScene();
-  f.world.transform.position.x = 13; f.world.transform.rotation.z = 0.2;
-  f.parent.transform.rotation.z = Math.PI / 2;
-  Object.assign(f.parent.transform.scale, { x: 2, y: 3 });
-  armParent(f, { parent: parentName, x: 7, y: -4 });
+  f.world.transform.position.x = 13; f.world.transform.rotation.y = 0.2;
+  f.parent.transform.rotation.y = Math.PI / 2;
+  Object.assign(f.parent.transform.scale, { x: 2, y: 1, z: 3 });
+  armParent(f, { parent: parentName, x: 7, z: 4 });
   const origin = parentMatrix(f.world, f.owner);
   runRules(f.world, [], true);
   const born = f.parent.children[0];
   let matrix = parentMatrix(f.world, born);
   near(matrix[4], origin[4] + 7); near(matrix[5], origin[5] - 4);
   const local = structuredClone(born.transform);
-  f.parent.behaviors = { drift: { kind: 'drift', vx: 12, vy: 6 } };
+  f.parent.behaviors = { drift: { kind: 'drift', vx: 12, vy: 0, vz: -6 } };
   move(f.world, 0.5);
-  f.parent.transform.rotation.z += 0.4; f.parent.transform.scale.x = 4;
+  f.parent.transform.rotation.y += 0.4; f.parent.transform.scale.x = 4;
   runRules(f.world, [], false);
   matrix = parentMatrix(f.world, born);
   const expected = composeWorldTransform(parentMatrix(f.world, f.parent), local);
@@ -436,8 +439,8 @@ test('spawn parent name lands at world offset then follows movement rotation and
 });
 
 test('spawn parent rotation composes the full copied child basis', () => {
-  const f = parentScene(); f.template.rotation = { x: 0, y: 0, z: 0.3 };
-  f.parent.transform.rotation.z = 0.6;
+  const f = parentScene(); f.template.rotation = { x: 0, y: 0.3, z: 0 };
+  f.parent.transform.rotation.y = 0.6;
   armParent(f, { parent: parentName }); runRules(f.world, [], true);
   const matrix = parentMatrix(f.world, f.parent.children[0]);
   near(matrix[0], Math.cos(0.9)); near(matrix[1], Math.sin(0.9));
@@ -559,8 +562,8 @@ test('spawn parent deterministic replay preserves IDs transforms and tree order'
 });
 
 test('spawn parent touch landing remains anchored on the touched node', () => {
-  const f = parentScene(); f.parent.transform.rotation.z = 0.7;
-  f.owner.rules = [{ id: 'birth', ...touch('parent', spawnAction(f.template, { parent: parentName, x: 4, y: 5 })) }];
+  const f = parentScene(); f.parent.transform.rotation.y = 0.7;
+  f.owner.rules = [{ id: 'birth', ...touch('parent', spawnAction(f.template, { parent: parentName, x: 4, z: -5 })) }];
   runRules(f.world, [[f.owner, f.parent]], true);
   const matrix = parentMatrix(f.world, f.parent.children[0]);
   near(matrix[4], 104); near(matrix[5], 85);
@@ -569,7 +572,7 @@ test('spawn parent touch landing remains anchored on the touched node', () => {
 test('spawn parent selector is detached and later same-pass rules see earlier transforms', () => {
   const f = parentScene(); const parent = { ...parentName };
   const then = spawnAction(f.template, { parent }); parent.value = 'Missing';
-  f.owner.rules = [{ id: 'move', ...start({ kind: 'moveBy', dx: 20, dy: 0, seconds: 0, easing: 'linear', target: parentName }) },
+  f.owner.rules = [{ id: 'move', ...start({ kind: 'moveBy', dx: 20, dz: 0, seconds: 0, easing: 'linear', target: parentName }) },
     { id: 'birth', ...start(then) }];
   runRules(f.world, [], true);
   near(parentMatrix(f.world, f.parent.children[0])[4], 40);
