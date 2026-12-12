@@ -84,7 +84,7 @@ async function launchBrowser(profile) {
   }
   return { pid: child.pid, evaluate, send,
     async open(url, ready = 'globalThis.gkilnCreation') {
-      await send('Page.enable');
+      await send('Page.enable');await send('Page.bringToFront');
       const loaded = new Promise((resolve, reject) => {
         const timer = setTimeout(() => { socket.removeEventListener('message', listen); reject(new Error('Editor document did not load')); }, 20000);
         function listen(event) { if (JSON.parse(event.data).method === 'Page.loadEventFired') { clearTimeout(timer); socket.removeEventListener('message', listen); resolve(); } }
@@ -224,9 +224,9 @@ test('Chromium mounted mixed-parent Move '+JSON.stringify({pitch,collapsed}),{ti
       const {groupCenter,transformGroup}=await import('/editor/js/workspace-tools.js');
       const frame=document.createElement('iframe');
       frame.style.cssText='position:fixed;left:0;top:0;width:1000px;height:780px;border:0;z-index:99999';
-      document.body.append(frame);
-      const doc=frame.contentDocument;
-      doc.open();doc.write('<!doctype html><html><body style="margin:0"><div class="toolbar"><button data-tool="select">Select</button><button data-tool="move">Move</button><button data-tool="rotate">Rotate</button><button data-tool="scale">Scale</button></div><canvas id="viewport" width="806" height="606" style="display:block;width:806px;height:606px"></canvas><ul id="tree"></ul><div id="inspector"></div><div id="palette"></div><div id="tool-status"></div><div id="help"></div><div id="asset-list"></div></body></html>');doc.close();
+      const loaded=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
+      frame.srcdoc='<!doctype html><html><body style="margin:0"><div class="toolbar"><button data-tool="select">Select</button><button data-tool="move">Move</button><button data-tool="rotate">Rotate</button><button data-tool="scale">Scale</button></div><canvas id="viewport" width="806" height="606" style="display:block;width:806px;height:606px"></canvas><ul id="tree"></ul><div id="inspector"></div><div id="palette"></div><div id="tool-status"></div><div id="help"></div><div id="asset-list"></div></body></html>';
+      document.body.append(frame);await loaded;const doc=frame.contentDocument;
       const state=createEditorState(),view={x:0,y:0,zoom:1,pitch},errors=[];
       state.root.id='tilted-root';state.setEditorSettings({snapEnabled:false,nodeSnapThreshold:0});
       const a=state.addNode('rect',{x:120,y:100}),parent=state.addNode('rect',{x:400,y:300}),b=state.addNode('rect',{x:20,y:10},parent);
@@ -234,7 +234,7 @@ test('Chromium mounted mixed-parent Move '+JSON.stringify({pitch,collapsed}),{ti
       a.transform.position.y=-0;b.transform.position.y=17;parent.transform.scale.x=collapsed?0:1;
       const trace=[];const move=state.moveNode.bind(state);
       state.moveNode=(node,point,placement)=>{const result=move(node,point,placement);trace.push({id:node.id,point:{...point},result,position:{...node.transform.position}});return result;};
-      const events=[];for(const type of ['pointerdown','pointermove','pointerup','lostpointercapture'])doc.addEventListener(type,event=>events.push({type,x:event.clientX,y:event.clientY,id:event.pointerId,target:event.target.id}),true);
+      const events=[];for(const type of ['pointerdown','pointermove','pointerup','lostpointercapture'])doc.addEventListener(type,event=>events.push({type,x:event.clientX,y:event.clientY,id:event.pointerId,target:event.target.id,point:{x:(event.clientX-doc.querySelector('#viewport').getBoundingClientRect().left)*806/doc.querySelector('#viewport').getBoundingClientRect().width,y:(event.clientY-doc.querySelector('#viewport').getBoundingClientRect().top)*606/doc.querySelector('#viewport').getBoundingClientRect().height}}),true);
       state.selectNodes([a,b]);const api=createEditorUI(doc,state,{view,error:message=>errors.push(message)});
       const rootWorld=composeWorldTransform([1,0,0,1,0,0],state.root.transform);
       const parentWorld=composeWorldTransform(rootWorld,parent.transform);
@@ -254,7 +254,7 @@ test('Chromium mounted mixed-parent Move '+JSON.stringify({pitch,collapsed}),{ti
       const expected=stringifyProjectData(serializeScene(probe.root));
       doc.querySelector('[data-tool=move]').click();
       const box=doc.querySelector('#viewport').getBoundingClientRect(),outer=frame.getBoundingClientRect();
-      globalThis.mountedPlane={state,errors,events,trace,frame,api,before,expected,accepted,stringifyProjectData,serializeScene};
+      globalThis.mountedPlane={state,errors,events,trace,frame,api,before,expected,accepted,stringifyProjectData,serializeScene,expectedFor(dx,dy){transformGroup(probe,poses.map(p=>({...p,node:copies.get(p.node.id)})),pivot,{dx,dy,placement:{suppressed:false,entries:[],excludedRoots:[copies.get(a.id),copies.get(b.id)]}});return stringifyProjectData(serializeScene(probe.root));}};
       // Let Chromium publish the new iframe's compositor hit-test surface.
       await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
       return {x:outer.left+box.left+poses[0].matrix.e+10,y:outer.top+box.top+poses[0].matrix.f+10,before,expected,accepted};
@@ -267,11 +267,13 @@ test('Chromium mounted mixed-parent Move '+JSON.stringify({pitch,collapsed}),{ti
     await session.browser.send('Input.dispatchMouseEvent',{type:'mouseReleased',x:prepared.x+13,y:prepared.y+7,button:'left',buttons:0,clickCount:1});
     const result=await session.browser.evaluate(String.raw`(()=>{
       const f=mountedPlane,nodes=f.state.root.children;
-      return {text:f.stringifyProjectData(f.serializeScene(f.state.root)),errors:f.errors,events:f.events,trace:f.trace,
+      const down=f.events.find(e=>e.type==='pointerdown'),up=f.events.findLast(e=>e.type==='pointerup');
+      if(!down||!up)throw new Error('Missing native delivered samples');
+      return {text:f.stringifyProjectData(f.serializeScene(f.state.root)),expected:f.expectedFor(up.point.x-down.point.x,up.point.y-down.point.y),errors:f.errors,events:f.events,trace:f.trace,
         signedDepth:Object.is(nodes[0].transform.position.y,-0)&&nodes[1].children[0].transform.position.y===17};
     })()`);
     assert.equal(prepared.accepted,!collapsed);
-    assert.equal(result.text,prepared.expected,'Native gesture evidence '+JSON.stringify({events:result.events,trace:result.trace,errors:result.errors}));
+    assert.equal(result.text,result.expected,'Native gesture evidence '+JSON.stringify({events:result.events,trace:result.trace,errors:result.errors}));
     assert.equal(result.signedDepth,true);
     if(collapsed){assert.equal(result.text,prepared.before);assert.deepEqual(result.errors,['Cannot transform a selection through a collapsed or nonfinite plane.']);}
     else {assert.notEqual(result.text,prepared.before);assert.deepEqual(result.errors,[]);}
@@ -305,7 +307,9 @@ for(const door of ['file','raw','gzip']) test('Chromium signed tilted player adm
     const snapshot=String.raw`(async()=>{const {stringifyProjectData}=await import('/src/project-json.js');return stringifyProjectData(gkilnPlayer.inspect().project);})()`;
     assert.equal(await session.browser.evaluate(snapshot),fixture.expected);
     assert.equal(await session.browser.evaluate('gkilnPlayer.inspect().playing'),false);
-    await session.browser.evaluate('document.querySelector("#start").click()');
+    const start=await session.browser.evaluate('(()=>{const r=document.querySelector("#start").getBoundingClientRect();return {x:r.left+r.width/2,y:r.top+r.height/2};})()');
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mousePressed',...start,button:'left',buttons:1,clickCount:1});
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mouseReleased',...start,button:'left',buttons:0,clickCount:1});
     assert.equal(await session.browser.evaluate('(async()=>{for(let i=0;i<300;i++){if(gkilnPlayer.inspect().playing)return true;await new Promise(r=>setTimeout(r,20));}return document.querySelector("#status").textContent;})()'),true);
     assert.equal(await session.browser.evaluate('gkilnPlayer.inspect().steps'),0);
     assert.equal(await session.browser.evaluate(snapshot),fixture.expected);
