@@ -2470,3 +2470,25 @@ Inventory and release gates above remain closed. Further threshold/modifier
 transitions and mixed reparent, tile, catalog, preset and edit histories still
 need coherent mounted acceptance. Production migration, new-project ground,
 migration goldens and branch live proof are not delivered by this continuation.
+
+
+### Run thirty-two continuation: detached documents admit one world
+
+The corrected full checkpoint has 3,181 tests, 3,178 pass and three failures,
+with zero cancelled, skipped or todo. Only the three new detached replacement
+cases fail, at their fresh-graph assertion. The editor/player replacement cases
+and all mixed recursive-birth histories pass at that checkpoint.
+
+The detached fixture had assumed that a second world message after Stop would
+replace a world in the same document. Actual editor/play.html deliberately
+removes receiveWorld after one snapshot and instructs the editor to open a new
+preview after Stop. That one-admission contract is retained. Only the new fixture
+now navigates the popup to a fresh document, waits for its real ready message and
+uses the existing admission path. The native contact sequence crosses that actual
+document boundary. Fresh graph identity, absence of phantom clicks, new contact
+activation and exact retained retired-graph assertions remain. No same-document
+second-message replacement is claimed or added to production.
+
+This is a correction to the new acceptance itinerary, not a runtime repair or
+relaxed assertion. Closing results remain in the build report. All earlier
+inventory, migration, new-ground, deployment and separate merge gates remain.
