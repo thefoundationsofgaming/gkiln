@@ -231,7 +231,10 @@ async function surfaceCase(surface,fixture){
     const first=await run();await session.restart();const second=await run();
     assert.equal(first,second,'Fresh Chromium process retains every observation byte');
     assert.deepEqual(JSON.parse(first),JSON.parse(second),'Every numeric leaf retains zero signs');
-    for(let offset=0;offset<first.length;offset+=6000)console.log('SURFACE_CAPTURE '+surface+' '+offset+' '+JSON.stringify(first.slice(offset,offset+6000)));
+    const expected=await readFile(new URL('./position-canonical-'+surface+'.json',import.meta.url),'utf8');
+    assert.equal(first+'\n',expected,'Every envelope and runtime byte matches the measured golden');
+    assert.deepEqual(JSON.parse(first),JSON.parse(expected),'Every measured numeric leaf retains signed zero');
+    console.log('SURFACE_MAP_MATCH '+surface+' '+expected.length+' bytes; production migration is not established');
   });
 }
 
