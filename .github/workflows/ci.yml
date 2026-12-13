@@ -20,4 +20,4 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '24.x'
-      - run: node --test tests/cancellation-order.test.js tests/magnetic-target-ties.test.js tests/position-before-traces.test.js
+      - run: node --test tests/cancellation-order.test.js tests/magnetic-target-ties.test.js tests/position-before-traces.test.js tests/position-canonical-map.test.js
