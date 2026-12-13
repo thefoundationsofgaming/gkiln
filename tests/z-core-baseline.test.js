@@ -13,7 +13,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { Node } from '../src/node.js';
-import { toZUpTransform, toZUpBehavior } from '../src/z-up-authored.js';
 import { deserializeScene, serializeScene, exportFile } from '../editor/js/project.js';
 import { createKeyState } from '../src/key-state.js';
 import { stepPlay } from '../src/play-step.js';
@@ -430,15 +429,7 @@ const make = name => new Node(name);
  */
 function trace(project) {
   const world = deserializeScene(project, make);
-  // The codec still owns old-chart data until migration is accepted. Admit only
-  // this disposable runtime side once; frozen bytes and oracle samples stay old.
-  function admit(node) {
-    Object.assign(node.transform, toZUpTransform(node.transform));
-    node.behaviors = Object.fromEntries(Object.entries(node.behaviors ?? {})
-      .map(([key, value]) => [key, toZUpBehavior(value)]));
-    node.children.forEach(admit);
-  }
-  admit(world);
+  // Public admission already selected and transported the authored chart once.
   let keys = createKeyState();
   const frames = [];
   for (let frame = 0; frame <= 120; frame++) {
@@ -454,7 +445,22 @@ function trace(project) {
 }
 // Compare the current envelope without rewriting frozen fixture bytes or traces.
 // Native camera channel defaults are neutral data, not a schema migration.
-const currentEnvelope = project => ({...project,camera:{...project.camera,smoothingZ:0,offsetZ:0,pitch:0}});
+/** Independently state the frozen fixture's basis, without using transport code.
+ * @param {object} node Frozen authored node. @returns {object} Canonical oracle.
+ */
+function canonicalFixtureNode(node) {
+  const vector = value => ({x:value.x,y:value.z,z:-value.y});
+  return {...node,position:vector(node.position),rotation:vector(node.rotation),
+    scale:{x:node.scale.x,y:node.scale.z,z:node.scale.y},
+    behaviors:node.behaviors.map(behavior=>behavior.kind==='drift'
+      ? {kind:'drift',vx:behavior.vx,vy:behavior.vz??0,vz:-behavior.vy} : {...behavior}),
+    children:node.children.map(canonicalFixtureNode)};
+}
+/** The frozen old bytes stay old. Only their explicit expected chart changes. */
+const currentEnvelope = project => ({...project,schemaVersion:18,
+  world:canonicalFixtureNode(project.world),camera:{...project.camera,
+    smoothingY:project.camera.smoothingZ??0,smoothingZ:project.camera.smoothingY,
+    offsetY:project.camera.offsetZ??0,offsetZ:-project.camera.offsetY,pitch:0}});
 const selected = frames => frames.filter(row => [0,1,30,60,90,120].includes(row.frame));
 
 test('Z migration baseline preserves exact standing workspace bytes', () => {
@@ -496,7 +502,6 @@ test('Z migration baseline packed player data preserves the same runtime trace',
     assert.deepEqual(project,currentEnvelope(goldenProject));
     assert.deepEqual(trace(project),trace(goldenProject));
   }
-  // The player must fail closed until a later change deliberately ships the
-  // complete new codec and runtime together. This is not new-schema support.
-  assert.throws(() => readSharedProject(JSON.stringify({...goldenProject,schemaVersion:18})));
+  // Unknown schema rejection remains strict after canonical support shipped.
+  assert.throws(() => readSharedProject(JSON.stringify({...goldenProject,schemaVersion:19})));
 });
