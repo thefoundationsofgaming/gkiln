@@ -2690,3 +2690,38 @@ the assumption that DevTools acknowledgement implies callback delivery. It waits
 for the event, never for an expected position or guide. No tolerance or signed
 zero normalization is introduced. Closing CI and actual diagnostic observations
 remain in the build report; none of these edits asserts a repaired native flake.
+
+
+### December 12, 2026: run thirty-four native evidence and remaining gate
+
+The instrumented cancellation symptom reproduced in checkpoint 1559 and again
+in the rapid native job at checkpoint 1567. The latter records cancellation
+acknowledgement, a sample with two contacts, unbind completion, then trusted
+callbacks for native pointer owners 2 and 3. The forced callback-entry probe
+reads those real reducer owner keys and retained target/screen data; resuming
+retires both correctly. This captured failure is explained by sampling and
+teardown before delivery, not a demonstrated production retirement gap. Earlier
+uninstrumented red runs are retained and are not retroactively assigned a cause.
+
+The twenty-four standing tripwires now observe both trusted native cancellation
+callbacks before sampling and unbinding. Their repetitions and original reducer,
+end-event, retained-target, workspace and Stop assertions are unchanged. The
+eight passive diagnostic cases use the same event-completion boundary. No retry,
+expected-state polling, tolerance or production repair is introduced. CI keeps
+the full test job and adds a separate rapid native-diagnostics job in ci.yml;
+neither job deploys a branch. Closing immutable results are in the build report.
+
+All twelve horizontal target and anchor ownership cases pass in the rapid 1567
+job. A native trace exposed lostpointercapture before the first Move in the new
+fixture; its held-button DevTools protocol is corrected. An instrumentation-only
+quoting syntax error was also repaired. These are new tooling repairs, not
+changes to the frozen oracle or engine semantics. Exact tie geometry, delivery
+and modifier assertions remain.
+
+This is not a complete acceptance inventory for automatic migration. In
+particular horizontal ownership does not certify simultaneous equal-distance
+vertical target/anchor ownership through pitched pointer quantization. The full
+position-touching frozen before/after trace inventory and zero-pitch schema 17
+migration golden are not delivered by this leg. The production codec remains
+untouched and the migration gate stays closed. No existing project gains ground,
+no new-project ground is added, and no deployed live proof or merge is claimed.
