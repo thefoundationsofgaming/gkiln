@@ -503,6 +503,9 @@ test('Chromium measures recursive birth and unused preset persistence',{timeout:
     const run=()=>session.browser.evaluate('('+capture.toString()+')()');
     const first=await run(),second=await run();
     assert.equal(first,second,'Repeated recursive persistence measurement retains every byte');
-    console.log('POSITION_RECURSIVE_PERSISTENCE '+first);
+    const expected=await readFile(new URL('./position-recursive-persistence-before.json',import.meta.url),'utf8');
+    assert.equal(first+'\n',expected,'Every recursive persistence byte matches the measured fixture');
+    assert.deepEqual(JSON.parse(first),JSON.parse(expected),'Every numeric leaf retains signed zero');
+    console.log('POSITION_RECURSIVE_PERSISTENCE_MATCH '+expected.length);
   });
 });
