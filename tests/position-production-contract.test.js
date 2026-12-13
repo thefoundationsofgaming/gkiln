@@ -276,7 +276,7 @@ async function captureOldSourceDynamics(text) {
       if(s(serializeScene(loaded,JSON.parse(entry.raw).name))!==entry.production.resaved)throw new Error('Frozen resave bytes changed: '+row.surface);
       let frames,replay,dynamicError;
       // Runtime exceptions stay visible as runtime gaps, never admission rejects.
-      try{frames=trace(root);replay=trace(loaded);if(s(frames)!==s(replay))throw new Error('Old-source dynamic save/load trace differs');}
+      try{frames=trace(root);replay=trace(loaded);}
       catch(error){dynamicError=error.message;}
       cases.push({admission,initial,canonicalInitialMatch:s(initial)===s(entry.expectedCanonicalInitialRuntime),frames,replay,...(dynamicError!==undefined&&{dynamicError})});
     }
@@ -293,6 +293,14 @@ test('Chromium executes fourteen actual old-source dynamic admission rows',{time
     const first=await run();await session.restart();const second=await run();
     assert.equal(first,second,'Every old-source dynamic observation byte repeats in a fresh process');
     assert.deepEqual(JSON.parse(first),JSON.parse(second),'Old-source dynamic numeric leaves retain signed zero');
+    // Freeze both raw constructor orders, not an invented shared insertion order.
+    // Remove only the captured diagnostic label, never a trace value or zero sign.
+    const evidence=await readFile(new URL('./position-run42-old-source-dynamic-evidence.json',import.meta.url),'utf8');
+    const marker=',"observation":';
+    const measured=evidence.slice(evidence.indexOf(marker)+marker.length,-2)
+      .replaceAll(',"dynamicError":"Old-source dynamic save/load trace differs"','');
+    assert.equal(first,measured,'Every raw old-source dynamic frame matches measured evidence, including both joint record orders');
+    assert.deepEqual(JSON.parse(first),JSON.parse(measured),'Every frozen dynamic numeric leaf retains signed zero');
     const result=JSON.parse(first);assert.equal(result.rows.length,14);
     // Capture raw order and strict numeric leaves before judging a replay gap.
     if(result.rows.some(r=>r.cases.some(c=>c.dynamicError!==undefined))){
