@@ -4057,12 +4057,15 @@ test('Chromium native detached held UI replacement '+JSON.stringify({pitch}),{ti
       const expected=await session.browser.evaluate('(async()=>{const {Node}=await import("/src/node.js"),{deserializeScene,serializeScene}=await import("/editor/js/project.js"),{setVariable}=await import("/src/variables.js"),{stringifyProjectData}=await import("/src/project-json.js");const root=deserializeScene(nativePopupProject,name=>new Node(name));setVariable(root,"clicks","LLLU");return stringifyProjectData(serializeScene(root,"Native popup"));})()');
       assert.equal(graph,expected,'Native UI changes only the admitted variable in the complete graph');
       await touch('touchStart',points.map((p,i)=>({...p,id:70+i})));
-      await read('ownerNative.retired=ownerNative.root;document.querySelector("#stop").click()');
-      await session.browser.evaluate('nativePopup.postMessage({type:"gkiln-play-world",project:nativePopupProject},location.origin)');
-      assert.equal(await read('(async()=>{for(let i=0;i<300;i++){if(nativeEvidence.world&&nativeEvidence.world!==ownerNative.retired&&!document.querySelector("#viewport").hidden)return true;await new Promise(r=>setTimeout(r,10));}return false;})()'),true,'Replacement receiveWorld owns a fresh graph');
-      await read('ownerNative.root=nativeEvidence.world');assert.equal(await tick(),'');
+      await session.browser.evaluate('globalThis.nativeRetired=nativePopup.ownerNative.root');
+      await read('document.querySelector("#stop").click()');
+      // Detached documents deliberately admit one snapshot. A new preview navigates.
+      await session.browser.evaluate('(async()=>{const p=nativePopup;const ready=new Promise(resolve=>{function receive(event){if(event.source===p&&event.origin===location.origin&&event.data?.type==="gkiln-play-ready"){removeEventListener("message",receive);resolve();}}addEventListener("message",receive);});p.location.reload();await Promise.race([ready,new Promise((_,reject)=>setTimeout(()=>reject(new Error("Replacement popup ready timeout")),10000))]);await armNativePopup();})()');
+      await read('(async()=>{const api=await import("/src/text-ui.js"),{getVariable}=await import("/src/variables.js");const canvas=document.querySelector("#viewport"),root=nativeEvidence.world,presses=[];canvas.addEventListener("pointerdown",e=>presses.push(e.pointerId));let clock=0;globalThis.ownerNative={api,root,canvas,presses,upper:{...root.ui.find(e=>e.id==="upper")},tick(){nativeEvidence.frame(clock++*1000/60);return getVariable(ownerNative.root,"clicks");}};ownerNative.tick();})()');
+      assert.equal(await read('nativeEvidence.world!==opener.nativeRetired'),true,'Replacement document owns a fresh graph');
+      assert.equal(await tick(),'');
       await touch('touchEnd',[]);assert.equal(await tick(),'','Retired contacts cannot click the replacement world');
-      assert.equal(await read('(async()=>{const {serializeScene}=await import("/editor/js/project.js"),{stringifyProjectData}=await import("/src/project-json.js");return stringifyProjectData(serializeScene(ownerNative.retired,"Native popup"));})()'),graph,'Retired complete graph remains exact');
+      assert.equal(await session.browser.evaluate('(async()=>{const {serializeScene}=await import("/editor/js/project.js"),{stringifyProjectData}=await import("/src/project-json.js");return stringifyProjectData(serializeScene(nativeRetired,"Native popup"));})()'),graph,'Retired complete graph remains exact');
       const fresh=points.map((p,i)=>({...p,id:80+i}));await touch('touchStart',fresh);
       // DevTools names the ended upper contact explicitly.
       await touch('touchEnd',[fresh[0]]);assert.equal(await tick(),'U');
