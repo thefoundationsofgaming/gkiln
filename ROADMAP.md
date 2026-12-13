@@ -3142,3 +3142,33 @@ Closing CI counts, shutdown and cancellation observations belong to the report.
 
 
 
+
+## December 13, 2026: run forty-five production door checkpoint
+
+Shipped the coordinated public validation/save/load boundary, an immutable
+native primitive table and shared player/preview admission. Supported authored
+charts transport once and canonical saves publish 18 without double transport.
+Old move, recursive dx/dy, conditioned-position and vertical-slider cases now
+admit through the actual door. New public checks retain signed zero, optional
+absence, source immutability and exact save/resave bytes.
+
+Production proof in Actions 49159082125 job 151223445647 covers twenty-six
+sources in fourteen admission groups, 338 fixed samples per pass, fresh-process
+repetition, 76 independent movement/birth frames and ten force/servo steps.
+Actual mounted editor startup now matches canonical expectations while preserving
+raw stored input and adding no floor. Admission closure is not whole-runtime
+closure: every row's remaining dynamic scope stays explicit in the inventory.
+
+Next gate: adapt historical chart-bound harness assumptions with frozen before
+evidence intact, prove edited placement/hierarchy, camera, paint/support, native
+picking/draw order, complete joints/recipes, executed schedules and universal
+zero-pitch before-trace identity. Branch acceptance is not green at this
+checkpoint. Do not infer full migration from selected self-replay or goldens.
+Only after the coherent fourteen-group runtime and production replay gate is
+met may automatic storage migration and removable new-only ground be wired.
+Migrated projects never receive a floor. Main merge remains a separate explicit
+owner decision. No deployment exists, and no live proof is attempted. Original
+assertions, deadlines, passive cancellation diagnostics and all twenty-four
+tripwires remain enabled. Final CI counts and ghost observations belong to the
+build report.
+
