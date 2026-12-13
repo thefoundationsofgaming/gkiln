@@ -140,18 +140,17 @@ async function captureForces(input) {
   const {Node}=await import('/src/node.js');
   const {serializeScene,deserializeScene}=await import('/editor/js/project.js');
   const {stringifyProjectData:s}=await import('/src/project-json.js');
-  const {toZUpTransform,toZUpBehavior,toZUpGravity}=await import('/src/z-up-authored.js');
   const {update}=await import('/src/systems/movement.js');
   const make=name=>{const n=new Node(name);n.id=name;return n;};
   const pose=n=>({name:n.name,position:{...n.transform.position},rotation:{...n.transform.rotation},scale:{...n.transform.scale}});
-  function admit(n){Object.assign(n.transform,toZUpTransform(n.transform));n.behaviors=Object.fromEntries(Object.entries(n.behaviors??{}).map(([k,v])=>[k,toZUpBehavior(v)]));n.children.forEach(admit);}
   function frames(root){const actor=root.children[0],result=[];for(const dt of [0,1/60,1/30,.25,.5]){update(root,dt);result.push({dt,pose:pose(actor),behaviors:structuredClone(actor.behaviors)});}return result;}
   const cases=[];
   for(const entry of input.forceServo){
     const old=deserializeScene(entry.raw,make),oldSaved=s(serializeScene(old,'force servo before'));
     const oldLoaded=deserializeScene(oldSaved,make),oldResaved=s(serializeScene(oldLoaded,'force servo before'));
     const oldRuntime=frames(oldLoaded);
-    const canonical=deserializeScene(entry.raw,make);admit(canonical);canonical.gravity=toZUpGravity(canonical.gravity);
+    // Public admission owns the one transport, including gravity and servo targets.
+    const canonical=deserializeScene(entry.raw,make);
     const saved=s(serializeScene(canonical,'force servo before')),loaded=deserializeScene(saved,make),resaved=s(serializeScene(loaded,'force servo before'));
     const before=frames(canonical),runtime=frames(loaded);
     if(oldSaved!==oldResaved||saved!==resaved||s(before)!==s(runtime))throw new Error('Force persistence changed bytes');
