@@ -5122,3 +5122,46 @@ standing workspace and passive native-delivery synchronization remain unchanged.
 Only test-only CI coverage expands. Main and daily-report/ stay untouched.
 There is no branch deployment proof; live proof waits for the separately
 approved merge after the single coherent acceptance contract is actually green.
+
+## December 13, 2026: run forty exact persistence controls and an unopened migration gate
+
+This leg ships measured chart-labeled placement/snapping, force/gravity/servo,
+animation/variable and movement/birth maps. Together the four new frozen maps
+contain 185232 UTF-8 bytes including final line feeds. They retain complete old
+and native canonical persistence envelopes, strict numeric structure and both
+zero signs. The authored animation/read and move/spawn requests now persist as
+actual rules on independently old-validator-admitted derivatives. Native saved
+graphs reload through the real editor decoder before frame execution. Movement
+uses four genuine Chromium processes to retain literal process-owned queue and
+birth identities. No fixture arithmetic, raw standing workspace or oracle changes.
+
+The fourteen-row production admission diagnostic calls actual deserializeScene,
+not a test-only production shim. Its original frozen map records 24 initial
+case observations: 21 admissions, zero canonical initial-pose matches and three
+explicit rejections. An added observation folds in the new persisted authored
+graphs while retaining the original assertion. These are initial-door diagnostics,
+not a coherent whole-inventory dynamic runtime acceptance contract. Eight groups
+have native persistence controls, six still lack a new map, and zero of fourteen
+production migration rows close. The inventory lists each remaining boundary.
+
+A native run recorded four failures before repair: three existing cases failed
+before DevTools became available, and a new force-probe argument re-encoding lost
+fourteen negative-zero expected leaves. Instrumentation was retained first. The
+force probe now passes exact fixture text; CI serializes test files without
+changing existing tests, deadlines, instrumentation or repetitions. Successful
+native repeats do not erase that failure or close delivery synchronization.
+
+The startup wall still has old {x:200,y:200,z:0}, not canonical
+{x:200,y:0,z:-200}. Normalization at project.js 306/308 retains old coordinates;
+decode directly copies transforms at 321 with no authored basis transport. Old
+recursive preset rejection remains at 281, old move grammar at 268/285, and old
+vertical slider axes fail the native XZ magnitude gate in src/joints.js 113-117.
+No production fix is claimed or shipped. The production codec remains 26079
+characters, blob 0637c1908156dd804fc3d2643aa18028870b2c60.
+
+The migration gate stays closed. Whole-inventory dynamic acceptance and zero-Z
+bit identity are unproven. No automatic migration, default ground or floor is
+authored. Existing projects receive no floor. No engine compatibility branch,
+legacy runtime flag, dependency or volumetric stacking solver is added. Existing
+planar collider support remains untouched. The workflow is test-only; live proof
+waits for the separately approved merge. Main and daily-report/ are untouched.
