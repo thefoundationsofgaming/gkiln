@@ -163,9 +163,10 @@ async function captureForces(input) {
 
 /** Keep original fixture bytes intact and measure in independent processes. */
 test('Chromium measures force servo persistence charts without migration',{timeout:120000},async()=>{
-  const input=JSON.parse(await readFile(new URL('./position-systems-before.json',import.meta.url),'utf8'));
+  // Transport exact fixture text, not JSON re-encoding that erases negative zero.
+  const input=await readFile(new URL('./position-systems-before.json',import.meta.url),'utf8');
   await withBrowser(async session=>{
-    const run=()=>session.browser.evaluate('('+captureForces.toString()+')('+JSON.stringify(input)+')');
+    const run=()=>session.browser.evaluate('('+captureForces.toString()+')(JSON.parse('+JSON.stringify(input)+'))');
     const first=await run();await session.restart();const second=await run();
     assert.equal(first,second,'Fresh process retains every force observation byte');
     assert.deepEqual(JSON.parse(first),JSON.parse(second),'Strict force structure retains signed zero');
