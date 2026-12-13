@@ -313,7 +313,10 @@ test('Chromium measures mutated nested before traces',{timeout:120000},async()=>
     const run=()=>session.browser.evaluate('('+capture.toString()+')('+JSON.stringify(original)+')');
     const first=await run(),second=await run();
     assert.equal(first,second,'Nested native capture must be byte deterministic');
-    console.log('POSITION_NESTED_CAPTURE '+first);
+    const expected=await readFile(new URL('./position-nested-before.json',import.meta.url),'utf8');
+    assert.equal(first+'\n',expected,'Every measured nested trace byte is frozen');
+    assert.deepEqual(JSON.parse(first),JSON.parse(expected),'Nested numeric structure retains every zero sign');
+    console.log('POSITION_NESTED_MATCH '+first.length+' characters; three mutated hierarchy frames');
   });
 });
 
