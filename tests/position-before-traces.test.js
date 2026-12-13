@@ -277,3 +277,42 @@ test('Chromium keeps chart labeled persistence envelopes lossless',{timeout:1200
     console.log('POSITION_PERSISTENCE_MATCH '+first.length+' characters; raw authored and admitted runtime charts remain distinct');
   });
 });
+
+/**
+ * Measure a disposable three-level authored hierarchy in native Chromium.
+ * Raw authored requests and envelopes are retained beside canonical observations.
+ * This explicit basis capture is evidence, not production migration admission.
+ */
+test('Chromium measures mutated nested before traces',{timeout:120000},async()=>{
+  const frozen=await readFile(new URL('./z-core-baseline.test.js',import.meta.url),'utf8');
+  const original=JSON.parse(frozen.match(/const original = (".*");/)[1]);
+  await withBrowser(async session=>{
+    const capture=async function(original){
+      const {Node}=await import('/src/node.js');
+      const {serializeScene,deserializeScene}=await import('/editor/js/project.js');
+      const {stringifyProjectData}=await import('/src/project-json.js');
+      const {toZUpTransform,toZUpBehavior}=await import('/src/z-up-authored.js');
+      const {composeWorldTransform,worldTransformAffine,projectWorldTransform}=await import('/src/transform.js');
+      const pose=n=>({name:n.name,position:{...n.transform.position},rotation:{...n.transform.rotation},scale:{...n.transform.scale}});
+      const old=deserializeScene(original,name=>new Node(name)),[wall,slider,corner]=old.children;
+      old.children=[wall];wall.addChild(slider);slider.addChild(corner);
+      const result={sourceChart:'authored-XY-old-depth',runtimeChart:'canonical-XZ-negative-Y-depth',admission:'explicit-disposable-basis-not-production-migration',frames:[]};
+      const requests=[{x:-0,y:0,angle:0,sx:1,sy:1},{x:17,y:-23,angle:.37,sx:-1.5,sy:.75},{x:-11,y:29,angle:-.6,sx:.5,sy:2}];
+      for(const request of requests){
+        Object.assign(slider.transform.position,{x:request.x,y:request.y,z:-0});
+        slider.transform.rotation.z=request.angle;slider.transform.scale.x=request.sx;slider.transform.scale.y=request.sy;
+        const raw=stringifyProjectData(serializeScene(old,'nested before'));
+        const runtime=deserializeScene(raw,name=>new Node(name));
+        function admit(n){Object.assign(n.transform,toZUpTransform(n.transform));n.behaviors=Object.fromEntries(Object.entries(n.behaviors??{}).map(([k,v])=>[k,toZUpBehavior(v)]));n.children.forEach(admit);}
+        admit(runtime);const nodes=[];
+        function visit(n,parent=[1,0,0,1,0,0]){const matrix=composeWorldTransform(parent,n.transform);nodes.push({pose:pose(n),affine:[...worldTransformAffine(matrix)],views:[0,.4,-.6].map(pitch=>({pitch,matrix:projectWorldTransform(matrix,pitch)}))});n.children.forEach(c=>visit(c,matrix));}
+        visit(runtime);result.frames.push({request,raw,nodes});
+      }
+      return stringifyProjectData(result);
+    };
+    const run=()=>session.browser.evaluate('('+capture.toString()+')('+JSON.stringify(original)+')');
+    const first=await run(),second=await run();
+    assert.equal(first,second,'Nested native capture must be byte deterministic');
+    console.log('POSITION_NESTED_CAPTURE '+first);
+  });
+});
