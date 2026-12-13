@@ -5415,3 +5415,30 @@ no branch live proof is attempted. Passive cancellation diagnostics, all twenty-
 four tripwires and magnetic shutdown telemetry retain their original assertions
 and deadlines. A green observation does not establish either ghost's cause.
 
+
+### December 13, 2026: run forty-six acceptance chart repair, partial
+
+The production contract is unchanged in this leg. Public authored admission owns
+the single XY/depth transport, canonical publication owns schema 18, and a native
+save must not be relabeled as old authored input. Tests now distinguish these
+three facts instead of assuming the public door still returns the old chart.
+Literal pose, velocity, camera-channel and signed-zero assertions replace only
+those obsolete assumptions. Frozen old validators remain independent references.
+
+Four historical captures have paired new witnesses, not overwritten originals.
+Lossless reporter observations prove their only changes are 26 schema tokens.
+Every other raw byte, property order, numeric leaf and optional absence is exact.
+position-run46-schema-only-audit.test.js hashes both sides and rejects any other
+byte change. All 77 incoming suite failures and 27 repeated native failures are
+frozen in position-run46-incoming-*.json. No unresolved numeric difference is
+classified as harness weather. Full per-case disposition belongs to the run46
+triage account and the closing report, not an inferred green claim here.
+
+The standing baseline no longer explicitly rotates a world after public
+admission already rotated it. Its authored bytes and frame goldens are unchanged.
+Raw paired observations and a lossless reporter add evidence only, not scheduling
+repairs. No original test or deadline is removed, skipped or relaxed.
+
+Whole-runtime closure is still not established. Migration, automatic storage
+rewrite and default new-project ground remain gated. Existing projects receive
+no floor. Main, daily-report/, frozen authored sources and engine code are untouched.
