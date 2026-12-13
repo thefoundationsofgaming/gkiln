@@ -796,13 +796,21 @@ test('Chromium executes native recursive positional births',{timeout:120000},asy
     assert.deepEqual(observed.project.world,authored.world,'Actual editor startup retains every native recursive transform and action');
     assert.deepEqual(observed.project.sequencePresets,authored.sequencePresets,'Actual editor startup retains unused native birth catalogs');
     assert.equal(observed.stored,native.raw,'Mere startup retains raw source bytes');
-    const preview=await session.browser.evaluate('(async()=>{document.querySelector("#play-toggle").click();for(let i=0;i<240;i++){await new Promise(requestAnimationFrame);const s=gkilnRest.inspect(),leaf=s.nodes.find(n=>n.name==="Leaf");if(leaf&&leaf.position.x>5&&leaf.position.z< -2){document.querySelector("#play-pause").click();return {playing:s.playing,names:s.nodes.map(n=>n.name),moved:true};}}throw new Error("Mounted recursive Play did not produce a moving Leaf");})()');
+    // Play unlocks audio on a real browser gesture. DOM click alone does not
+    // supply transient activation and can leave the first frame waiting.
+    const point=await session.browser.evaluate('(()=>{const r=document.querySelector("#play-toggle").getBoundingClientRect();return {x:r.x+r.width/2,y:r.y+r.height/2};})()');
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mousePressed',button:'left',clickCount:1,...point});
+    await session.browser.send('Input.dispatchMouseEvent',{type:'mouseReleased',button:'left',clickCount:1,...point});
+    const preview=await session.browser.evaluate('(async()=>{for(let i=0;i<240;i++){await new Promise(requestAnimationFrame);const s=gkilnRest.inspect(),leaf=s.nodes.find(n=>n.name==="Leaf");if(leaf&&leaf.position.x>5&&leaf.position.z< -2){document.querySelector("#play-pause").click();return {playing:s.playing,names:s.nodes.map(n=>n.name),moved:true};}}throw new Error("Mounted recursive Play did not produce a moving Leaf: "+JSON.stringify({rest:gkilnRest.inspect(),status:document.querySelector("#project-status")?.textContent}));})()');
     assert.equal(preview.playing,true,'Actual Play owns a disposable scene');
     assert.deepEqual(preview.names,['Native recursive world','Birth','Leaf']);
     assert.equal(preview.moved,true);
     const unchanged=await session.browser.evaluate('(async()=>{document.querySelector("#play-toggle").click();const {stringifyProjectData}=await import("/src/project-json.js");return stringifyProjectData(gkilnCreation.inspect().project.world);})()');
     assert.deepEqual(JSON.parse(unchanged),authored.world,'Stopping mounted recursive Play preserves the authored graph');
     console.log('POSITION_NATIVE_RECURSIVE_MOUNTED '+JSON.stringify({nativeStartupMatch:true,recursiveBirthExecuted:true,authoredUnchanged:true,oldProjectMigration:false}));
-    console.log('POSITION_NATIVE_RECURSIVE_CAPTURE '+first);
+    const expected=await readFile(new URL('./position-native-recursive-before.json',import.meta.url),'utf8');
+    assert.equal(first+'\n',expected,'Every native recursive persistence and runtime byte matches its measured golden');
+    assert.deepEqual(JSON.parse(first),JSON.parse(expected),'Every native recursive golden number retains its zero sign');
+    console.log('POSITION_NATIVE_RECURSIVE_MATCH '+expected.length);
   });
 });
