@@ -179,7 +179,9 @@ test('Chromium measures persisted movement birth graph and literal queue identit
     await session.restart();const repeat=await run(false);await session.restart();const repeatedReload=await run(true);
     assert.equal(first,repeat,'Independent original trajectory is byte-exact');
     assert.equal(first,repeatedReload,'Independent reloaded trajectory is byte-exact');
-    console.log('MOVEMENT_MEASURE_SHA256 '+createHash('sha256').update(first+'\n').digest('hex'));
-    for(let offset=0;offset<first.length;offset+=4000)console.log('MOVEMENT_MEASURE '+offset+' '+first.slice(offset,offset+4000));
+    const expected=await readFile(new URL('./position-canonical-movement.json',import.meta.url),'utf8');
+    assert.equal(first+'\n',expected,'Every authored birth envelope and literal queue frame byte matches the golden');
+    assert.deepEqual(JSON.parse(first),JSON.parse(expected),'Every movement and birth zero sign is retained');
+    console.log('MOVEMENT_MAP_MATCH '+expected.length+' bytes; production migration remains open');
   });
 });
