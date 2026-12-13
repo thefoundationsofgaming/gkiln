@@ -2617,3 +2617,7 @@ remain intact. The 117 new cases pass at the full green checkpoints, but cannot
 certify these remaining boundaries. Production migration, migration goldens,
 new-project ground, live proof and merge remain closed. Final documentation-head
 CI and the retained red evidence are reported together in the build report.
+
+## Daily reports: 2026-12-12
+
+Added daily-report/ for simple-terms project status reports, written only when the owner asks. Each day's file is named report-<date>.md, with <date> in YYYY-MM-DD form, one file per date and no version numbers anywhere. Reports explain what the project currently is and has and its current features for a non-coder, with no jargon, no test counts as the main story, and no em dashes or en dashes. The folder starts with README.md only; no dated report was created today.
