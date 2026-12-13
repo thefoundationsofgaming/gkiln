@@ -2,7 +2,7 @@
 
 December 13, 2026. Branch z-core-cutover. Partial, not green.
 
-56 incoming full-suite test repairs committed: 54 verified in targeted CI and two solver outer-witness repairs awaiting CI at this checkpoint. Zero proven production regressions fixed; 21 incoming cases remain OPEN and unclassified. Repeated native diagnostic cases are not additional unique full-suite failures: four verified repairs, two pending repairs, 21 open. This is not completed per-case adjudication. No open numeric change is declared harmless.
+56 incoming full-suite cases repaired as broken test assumptions, verified in targeted CI. Zero proven production regressions fixed; 21 incoming cases remain OPEN and unclassified. Repeated native diagnostic cases are not additional unique full-suite failures: six repaired, 21 open. This is not completed per-case adjudication. No open numeric change is declared harmless.
 
 Targeted source: https://github.com/thefoundationsofgaming/gkiln/actions/runs/49167522157/job/151250411430
 
@@ -276,17 +276,17 @@ Evidence: Raw before and current failure preserved in position-run46-incoming an
 
 test at tests/position-force-map.test.js:165:1
 
-Verdict: repaired-broken-assumption, verification pending. The historical test manually rotated after public admission and expected old/public runtime mismatch. Public admission now transports once. Remove second test rotation, retain original raw source and both old outer observations, and use a new canonical outer witness. Every independent canonical before/runtime frame remains exact, including signed zeros and order. A new hash audit and explicit public-runtime equality guard strengthen the unchanged fresh-process checks. CI verification pending at this ledger checkpoint.
+Verdict: repaired-broken-assumption. The historical test manually rotated after public admission and expected old/public runtime mismatch. Public admission now transports once. Remove second test rotation, retain original raw source and both old outer observations, and use a new canonical outer witness. Every independent canonical before/runtime frame remains exact, including signed zeros and order. A new hash audit and explicit public-runtime equality guard strengthen the unchanged fresh-process checks. Verified by targeted CI run49169820917, job151257770912:1448 tests,1427 pass,21 fail,0 cancelled/skipped.
 
-Evidence: Original raw source and canonical arithmetic unchanged in run49167522157; full raw old/new outer records preserved in position-run46-unresolved-02.json. New witnesses position-run46-forces-canonical.json and position-run46-joints-canonical.json, exact hash/frame audit position-run46-solver-capture-audit.test.js. Final branch CI must confirm.
+Evidence: Original raw source and canonical arithmetic unchanged in run49167522157; full raw old/new outer records preserved in position-run46-unresolved-02.json. New witnesses position-run46-forces-canonical.json and position-run46-joints-canonical.json, exact hash/frame audit position-run46-solver-capture-audit.test.js. Targeted CI confirms both solver cases and both new hash/frame audits pass. Final full-suite CI remains required.
 
 ## Case 35: Chromium measures joint contact persistence charts without migration
 
 test at tests/position-joint-map.test.js:165:1
 
-Verdict: repaired-broken-assumption, verification pending. The historical test manually rotated after public admission and expected old/public runtime mismatch. Public admission now transports once. Remove second test rotation, retain original raw source and old outer observation, and use a new canonical outer witness. Every independent canonical contact/solver before/runtime frame remains exact, including signed zeros and order. A new hash audit and explicit public-runtime equality guard strengthen unchanged fresh-process checks. CI verification pending at this ledger checkpoint.
+Verdict: repaired-broken-assumption. The historical test manually rotated after public admission and expected old/public runtime mismatch. Public admission now transports once. Remove second test rotation, retain original raw source and old outer observation, and use a new canonical outer witness. Every independent canonical contact/solver before/runtime frame remains exact, including signed zeros and order. A new hash audit and explicit public-runtime equality guard strengthen unchanged fresh-process checks. Verified by targeted CI run49169820917, job151257770912:1448 tests,1427 pass,21 fail,0 cancelled/skipped.
 
-Evidence: Original raw source and canonical arithmetic unchanged in run49167522157; full raw old/new outer records preserved in position-run46-unresolved-02.json. New witnesses position-run46-forces-canonical.json and position-run46-joints-canonical.json, exact hash/frame audit position-run46-solver-capture-audit.test.js. Final branch CI must confirm.
+Evidence: Original raw source and canonical arithmetic unchanged in run49167522157; full raw old/new outer records preserved in position-run46-unresolved-02.json. New witnesses position-run46-forces-canonical.json and position-run46-joints-canonical.json, exact hash/frame audit position-run46-solver-capture-audit.test.js. Targeted CI confirms both solver cases and both new hash/frame audits pass. Final full-suite CI remains required.
 
 ## Case 36: Chromium measures persisted movement birth graph and literal queue identities
 
@@ -628,7 +628,7 @@ Evidence: Paired observations, unchanged exact assertions and acceptance-triage 
 
 ### Native 1
 
-tests/position-joint-map.test.js:165:1; full-suite case 35. Verdict: repaired-broken-assumption, verification pending. The historical test manually rotated after public admission and expected old/public runtime mismatch. Public admission now transports once. Remove second test rotation, retain original raw source and old outer observation, and use a new canonical outer witness. Every independent canonical contact/solver before/runtime frame remains exact, including signed zeros and order. A new hash audit and explicit public-runtime equality guard strengthen unchanged fresh-process checks. CI verification pending at this ledger checkpoint.
+tests/position-joint-map.test.js:165:1; full-suite case 35. Verdict: repaired-broken-assumption. The historical test manually rotated after public admission and expected old/public runtime mismatch. Public admission now transports once. Remove second test rotation, retain original raw source and old outer observation, and use a new canonical outer witness. Every independent canonical contact/solver before/runtime frame remains exact, including signed zeros and order. A new hash audit and explicit public-runtime equality guard strengthen unchanged fresh-process checks. Verified by targeted CI run49169820917, job151257770912:1448 tests,1427 pass,21 fail,0 cancelled/skipped.
 
 ### Native 2
 
@@ -716,7 +716,7 @@ tests/position-canonical-map.test.js:256:1; full-suite case 33. Verdict: OPEN, n
 
 ### Native 23
 
-tests/position-force-map.test.js:165:1; full-suite case 34. Verdict: repaired-broken-assumption, verification pending. The historical test manually rotated after public admission and expected old/public runtime mismatch. Public admission now transports once. Remove second test rotation, retain original raw source and both old outer observations, and use a new canonical outer witness. Every independent canonical before/runtime frame remains exact, including signed zeros and order. A new hash audit and explicit public-runtime equality guard strengthen the unchanged fresh-process checks. CI verification pending at this ledger checkpoint.
+tests/position-force-map.test.js:165:1; full-suite case 34. Verdict: repaired-broken-assumption. The historical test manually rotated after public admission and expected old/public runtime mismatch. Public admission now transports once. Remove second test rotation, retain original raw source and both old outer observations, and use a new canonical outer witness. Every independent canonical before/runtime frame remains exact, including signed zeros and order. A new hash audit and explicit public-runtime equality guard strengthen the unchanged fresh-process checks. Verified by targeted CI run49169820917, job151257770912:1448 tests,1427 pass,21 fail,0 cancelled/skipped.
 
 ### Native 24
 
@@ -739,3 +739,8 @@ tests/position-production-contract.test.js:289:1; full-suite case 44. Verdict: O
 Zero whole-runtime rows closed. Suite cleanliness prerequisite not met, so all fourteen dynamic scopes remain open at their existing exact ledger locations. Migration and new-project ground remain gated. No codec, engine, storage rewrite or floor authored. Only ci.yml exists in workflows; no branch deployment proof or live proof. Main and daily-report are outside this run.
 
 Passive watch at run49166212092: three unchanged paused-touch runs18/18 each; paired persistence19/19; magnetic36/36, exit0 with no signal, cleanup or deadline event. Original deadlines and all24 tripwires unchanged. Neither intermittent cause proven.
+
+
+## Verified solver checkpoint
+
+December 13, 2026, 5:08 PM America/New_York. Targeted source https://github.com/thefoundationsofgaming/gkiln/actions/runs/49169820917/job/151257770912 reports 1448 tests,1427 pass,21 fail,0 cancelled/skipped. Both public solver capture cases and both new hash/frame audits pass. This verifies56 incoming repairs, not whole-suite green. The21 remaining historical cases are unclassified.
