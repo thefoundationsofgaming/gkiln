@@ -177,3 +177,6 @@ test('Chromium maps old hinge door and active angular native controls',{timeout:
 
 /** Conditioned old XY commands retain their honest production rejection. */
 test('Chromium maps conditioned variable rejection and native schedule',{timeout:120000},async()=>measureDoors('variables','variable-scheduling','./position-native-variables-before.json',['variable-conditioned-position']));
+
+/** Dormant catalogs and recursive births are independent acceptance boundaries. */
+test('Chromium maps recursive preset rejection and native birth controls',{timeout:120000},async()=>measureDoors('recursive','recursive-presets','./position-native-recursive-before.json',[]));
