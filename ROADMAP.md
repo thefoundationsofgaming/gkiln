@@ -3193,3 +3193,8 @@ force/animation/movement/contact/recipe/angular trajectories, recursive inventor
 actual scheduling and mounted wall-clock before traces. Only after the suite and
 all those contracts are coherent may automatic migration and new-project-only
 removable authored ground be considered. No main merge is authorized by this leg.
+
+
+## December 13, 2026: Run forty-six solver capture checkpoint
+
+Force/servo and joint/contact public-door captures no longer perform a second basis transport in the test. The original raw sources, original outer fixtures and independent canonical before/runtime frames remain unchanged. Both old and new full outer observations are preserved; new hash and frame audits require exact signed zeros and insertion order. New outer witnesses reflect canonical publication and public/native runtime equality, not an automatic stored-project migration. Final CI remains required. No whole-runtime row is promoted, and the migration and new-project ground gate remains closed.
