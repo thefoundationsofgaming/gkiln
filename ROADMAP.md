@@ -3079,3 +3079,34 @@ at mounted-browser.test.js 991. No input timing repair, wait, deadline change,
 removed assertion or disabled test is introduced. Only test CI is present; no
 branch deployment or live proof is claimed. Main and daily-report/ stay outside
 this run.
+
+
+### December 13, 2026: run forty-three safe contract checkpoint
+
+Shipped: an eighteen-check audit over all fourteen frozen authored source
+groups, twenty-six observations, recursive captured births, source immutability,
+unknown-schema rejection and the standing workspace hash. CI runs the audit
+before the unchanged passive native diagnostics. Full immutable readback is
+required after each commit. No original test is removed, disabled or relaxed.
+
+The measured native nested control already publishes schema 17, just as its
+old source does. Reapplying old transport to its canonical Wall moves
+{x:200,y:0,z:-200} to {x:200,y:-200,z:-0}. This witnesses the repeated-transport
+hazard of an admission-only patch with the existing serializer. It does not
+establish a complete dynamic contract or make migration safe.
+
+Next production knot: prove a coordinated chart-labeled persistence boundary
+against frozen before-traces and canonical controls without double transport,
+then replace the actual admission pose-copy and old grammar stops. Include the
+vertical slider axis before native joint validation, recursive dx/dy presets,
+conditioned reads, authored animation and owner-local births. Retain exact
+zero-Z identity and both zero signs. Adapt historical observation harnesses
+without rewriting their frozen evidence into successful acceptance fixtures.
+
+No production row closes at this checkpoint. Camera, editing, native picking
+and draw order, tile/support equivalence and mounted wall-clock execution stay
+separate from fixed Play samples. Migration, schema publication, new-project
+ground and live proof remain gated. Existing projects receive no floor. Main
+is not merged, daily-report/ is untouched, and only test CI is present. The
+paused cancellation failure at mounted-browser.test.js 991 remains unexplained
+regardless of clean repeats. Closing counts and exact SHAs are in the report.
