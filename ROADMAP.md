@@ -2765,3 +2765,13 @@ dependency or new volumetric stacking solver is added. Existing planar support
 is untouched. ci.yml remains test-only, now also running frozen trace replay in
 its native-diagnostics job. No branch deployment is established; live proof
 waits for the separately approved merge. Main and daily-report/ are untouched.
+
+
+### December 12, 2026: run thirty-five workflow numbering correction
+
+The preceding entry uses two incorrect workflow sequence numbers. The four
+new unit-zoom release expectations failed in run 1578, not 1577. Exact frozen
+fixture replay passed in run 1577, not 1576. The repaired focused job in run
+1580 passes all 46 tests with zero failures, including the literal raw release
+checks, final grid-rounded placement and exact frozen trace replay. The final
+full-suite result is recorded separately in the build report.
