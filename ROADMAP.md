@@ -2621,3 +2621,49 @@ CI and the retained red evidence are reported together in the build report.
 ## Daily reports: 2026-12-12
 
 Added daily-report/ for simple-terms project status reports, written only when the owner asks. Each day's file is named report-<date>.md, with <date> in YYYY-MM-DD form, one file per date and no version numbers anywhere. Reports explain what the project currently is and has and its current features for a non-coder, with no jargon, no test counts as the main story, and no em dashes or en dashes. The folder starts with README.md only; no dated report was created today.
+
+
+### December 12, 2026: run thirty-four native ordering and magnetic ownership
+
+The cancellation investigation now has an isolated native diagnostic surface in
+`tests/cancellation-order.test.js`. Eight cases preserve the standing cancellation
+assertions while passive capture and bubble listeners record trusted callback
+lifetimes beside DevTools send and acknowledgement order. The observer generation
+labels are not production ownership tokens. Callback observers never sample,
+prevent, capture or retire input. Exact localStorage bytes are logged before any
+fixture authoring and restored afterward in each isolated browser profile.
+
+Four deliberately early samples observe two held contacts before cancellation is
+sent. These are artificial timing controls, not reproductions of the intermittent
+post-cancellation failure. A passing timing control cannot establish the cause of
+the retained run thirty-one and run thirty-three red evidence. Private reducer
+Map state is not exposed by the sampled read API. The precise failing ownership
+and retirement path remains an open gate until a failing native lifecycle trace
+establishes it. All twenty-four original tripwires and their assertions remain
+unchanged. Production input has not been repaired on speculation.
+
+The magnetic ownership inventory gains two separately committed mounted surfaces
+in `tests/magnetic-target-ties.test.js`, six cases each across pitches zero, 0.4
+and -0.6 and release-to-attract or release-to-suppress. Native gestures combine
+Control suppression, Shift, target-order reversal and live target geometry.
+Target ties use explicit opposite four-unit corrections and code-unit identity.
+Anchor ties use explicit five-unit corrections to distinguish target-anchor then
+moving-anchor order. Release uses a new pointer position. Literal expected X
+positions do not call the resolver as their oracle. Independent signed-zero
+depth is checked with Object.is, without normalization or tolerance. These are
+new acceptance cases, not edits to the frozen oracle or existing tests. Their
+full-suite CI results and immutable commit identities belong to the build report;
+committing cases alone is not a passing or full-inventory certification.
+
+The migration gate remains closed because the native cancellation cause and
+failing lifecycle are not established. Production project.js remains 26,079
+characters, publishes schema 17 at line 98 and rejects unsupported schemas at
+line 153. No automatic migration, migration goldens or new-project ground is
+shipped by this checkpoint. Existing projects gain no floor. No compatibility
+engine branch, dependencies, stacking solver or production snap change is added.
+
+The workflow inventory still contains only test-only ci.yml. No branch deployment
+is established and no deployed live proof is attempted. Mounted CI uses isolated
+loopback documents and DOM/instrumentation, not screenshot or canvas-pixel proof.
+Live proof waits for the separately approved merge. Main and daily-report/ are
+not edited by this run.
