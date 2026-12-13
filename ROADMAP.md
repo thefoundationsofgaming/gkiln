@@ -2869,3 +2869,33 @@ Only test-only ci.yml was present in the inspected workflow directory. No branch
 deployment proof or live test is claimed. Main and daily-report/ are untouched.
 The working branch continues to mature. Merge remains a separate owner decision
 after the coherent runtime, migration and adapted acceptance contract are green.
+
+## December 13, 2026: run thirty-eight recursive proof and closed gate
+
+The per-surface source audit now separates old authored input, old persistence,
+prepared canonical payload and actually admitted runtime. The whole-inventory
+canonical save/reload map is not complete; the table names remaining work.
+
+A new native recursive positional-birth golden records thirteen exact shared
+Play frames and separate identical raw/save/resave strings. Fresh Chromium
+process capture is required. The appended test checks frozen old leaf rejection,
+lossless axis transport, dormant preset zero signs, actual native editor startup
+and real mounted recursive Play/Stop. Trusted browser input supplies the Play
+activation; the initial DOM click probe stalled at the audio-gated start.
+Native diagnostics pass 57 of 57 in run 49080541668, including the retained
+24 cancellation tripwires. Final branch full-suite results are in the report.
+
+Two mistakes in the new test were corrected without weakening any existing
+test: worldStart is not a per-birth hook, and DOM click is not native activation.
+Ordinary after triggers run born descendant actions. The frozen old graph
+remains valid old data but its dx/dy leaf is not native dx/dz. This is not
+permission to bypass the missing whole-project migration boundary.
+
+Next: finish every chart-labeled canonical persistence row, prove coherent
+old-source editor replay including the standing startup diagnostic, and only
+then judge automatic migration. The old standing diagnostic remains false.
+No schema publication, production codec, new-project ground, migrated floor,
+compatibility engine path, dependency or new stacking solver ships here.
+Only test-only ci.yml was found, so no branch live proof is attempted. Main,
+daily-report/ and the immutable standing workspace remain untouched. Merge
+requires the separate owner decision after the entire contract is green.
