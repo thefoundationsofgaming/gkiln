@@ -169,6 +169,9 @@ test('Chromium measures joint contact persistence charts without migration',{tim
     const first=await run();await session.restart();const second=await run();
     assert.equal(first,second,'Fresh process retains every joint observation byte');
     assert.deepEqual(JSON.parse(first),JSON.parse(second),'Strict joint structure retains signed zero');
-    console.log('JOINT_MAP_CAPTURE '+first);
+    const expected=await readFile(new URL('./position-canonical-joints.json',import.meta.url),'utf8');
+    assert.equal(first+'\n',expected,'Every joint envelope and frame byte matches the observed golden');
+    assert.deepEqual(JSON.parse(first),JSON.parse(expected),'Every joint numeric leaf retains both zero signs');
+    console.log('JOINT_MAP_MATCH '+expected.length+' bytes; production migration remains open');
   });
 });
