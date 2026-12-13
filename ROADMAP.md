@@ -3028,3 +3028,54 @@ position-run41-paused-delivery-observation.json. A passing repeat does not expla
 the failed delivery or close passive synchronization. No cancellation fix is
 claimed. All standing tripwires remain enabled. Closing branch counts belong to
 the build report; production transport and migration remain gated.
+
+
+### December 13, 2026: actual old-door dynamic diagnostic, not migration readiness
+
+Run forty-two adds a mounted Chromium diagnostic to
+`tests/position-production-contract.test.js`. It sends the exact frozen old
+source strings through the real `deserializeScene` door, not through a prepared
+native envelope. All fourteen groups are enumerated. Of 26 observations, 22
+admit and execute thirteen fixed Play samples each, with independent resave
+replay; four reject at the unchanged production gates. This is 286 samples per
+pass, not 26 distinct projects or fourteen closed runtime contracts.
+
+The exact capture and strict difference report are retained in
+`tests/position-run42-old-source-dynamic-evidence.json`, from Actions
+[49131205810](https://github.com/thefoundationsofgaming/gkiln/actions/runs/49131205810),
+native job 151134492843. The new test initially confused cross-constructor
+property insertion order with value divergence. Before repair, full traces
+showed zero strict value differences; Motors/recipes case zero and Active hinge
+case zero each had thirteen joint referenceAngle key-order differences. The
+repair changes only that new assumption: both raw trace orders are frozen
+byte-for-byte, and strict save/load numeric structure, signed zeros, fresh
+Chromium process replay and all original assertions remain mandatory. No frozen
+before fixture or arithmetic is edited. Closing CI counts belong to the build
+report, not this pre-close evidence checkpoint.
+
+The diagnostic is not mounted wall-clock execution, camera adapter execution,
+picking or draw-order certification, edited placement/paint replay, or canonical
+old-source dynamic equivalence. Its scheduler adapter counts requests only.
+The old recursive dormant catalog also has absent optional transforms in the
+planned snapshot versus runtime defaults; that shape mismatch alone proves no
+numeric transport defect. The executable recursive preset still rejects.
+
+Production remains unchanged: project.js 312/313 validates before admission,
+321 directly copies poses, 268 gates old move grammar, 281 rejects presets and
+285 rejects invalid worlds. src/joints.js 113-117 rejects the old vertical slider
+because its native XZ axis magnitude is zero. Unknown schemas 0, 18 and 99 still
+reject. Zero of fourteen whole-runtime old-source rows close. The full-inventory
+canonical trace contract and zero-Z bit identity are not proven, so the first
+production basis candidate, candidate codecs, automatic migration and new-only
+ground default remain gated. Existing projects receive no floor; planar support
+is unchanged. No legacy runtime flag, compatibility branch or genre knowledge
+is added.
+
+The unchanged passive eighteen-case touch diagnostic now repeats three times
+per native CI job, stopping on the first failure with full event-entry logs.
+Actions 49131205810 passes all three repetitions, 54/54, without a new failing
+observation. This does not explain or close the preserved cancellation failure
+at mounted-browser.test.js 991. No input timing repair, wait, deadline change,
+removed assertion or disabled test is introduced. Only test CI is present; no
+branch deployment or live proof is claimed. Main and daily-report/ stay outside
+this run.
