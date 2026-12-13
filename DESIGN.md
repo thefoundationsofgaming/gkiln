@@ -5165,3 +5165,41 @@ authored. Existing projects receive no floor. No engine compatibility branch,
 legacy runtime flag, dependency or volumetric stacking solver is added. Existing
 planar collider support remains untouched. The workflow is test-only; live proof
 waits for the separately approved merge. Main and daily-report/ are untouched.
+
+## December 13, 2026: run forty-one measured persistence boundaries
+
+Run forty-one adds chart-labeled joint/contact and mounted workspace maps, plus
+old-door observations paired with independent native motor/recipe, active hinge,
+variable scheduling and recursive preset controls. Complete envelope strings and
+strict numeric structures are frozen. Both zero signs remain data. Fresh Chromium
+processes recapture literal observations; ordinary JSON argument transport is not
+used for expected fixture data. No standing workspace or frozen oracle is edited.
+
+The joint map retains existing rigid endpoint and planar circle-contact traces.
+The motor/recipe controls separately retain compound parts and recipe births;
+these narrow observations are not a new volumetric stacking solver. The mounted
+native workspace matches the detached admitted poses and adds no floor. Actual
+old-source startup still reports canonicalRuntimeMatch false: Wall remains
+{x:200,y:200,z:0}, not {x:200,y:0,z:-200}. An independently authored native control
+is never promoted to old-source migration equivalence.
+
+The production contract is not coherent across the whole inventory. All fourteen
+old-source dynamic production acceptance rows remain open. The direct transform
+copy at editor/js/project.js 321 still has no authored basis transport after
+validation at 313. Old recursive preset and conditioned command grammar gates
+remain at 268, 281 and 285; the old vertical slider reaches the native XZ-axis
+rejection at src/joints.js 113-117. Shipping an unconditional old-chart transport
+without proving native save/load and every affected surface would be dishonest.
+The production codec, candidate codecs, schema publication and defaults remain
+untouched. Schema rejection, canonical-door assertions and frozen arithmetic are
+not weakened. No legacy flag, compatibility branch, genre logic or dependency is
+introduced. Existing planar support remains intact and migrated projects receive
+no floor. Automatic migration and live proof remain gated; only test CI exists.
+Main and daily-report/ are untouched. No pre-run test is removed or disabled.
+
+The stronger same-source prepared-envelope experiment is separately instrumented.
+Actions 49097759430 native job 151028588859 records two dynamic replay failures
+in the motor/recipe and hinge checks, while variable and recursive preparations
+pass. This is a stop, not permission to revise frozen arithmetic. Complete
+before/save-load traces are captured before any semantic repair. Independent
+native controls remain separate from this stronger experiment.
