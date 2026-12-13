@@ -1,0 +1,153 @@
+{
+  "provenance": {
+    "source": "position-before-trace.json",
+    "capture": "49065894554",
+    "contract": "Chart labels separate raw authored envelopes from explicitly admitted runtime observations."
+  },
+  "source": {
+    "chart": "authored-XY-old-depth",
+    "raw": "{\"kind\":\"gkiln-project\",\"schemaVersion\":12,\"variables\":[],\"editorSettings\":{\"snapEnabled\":true,\"gridSize\":10,\"rotationStep\":15,\"gridType\":\"square\",\"nodeSnapThreshold\":6},\"playSettings\":{\"cameraSmoothing\":0,\"defaultPlayZoom\":1},\"sounds\":[],\"assets\":[],\"name\":\"Oriented collision proof\",\"world\":{\"name\":\"Scene\",\"tags\":[],\"position\":{\"x\":0,\"y\":0,\"z\":0},\"rotation\":{\"x\":0,\"y\":0,\"z\":0},\"scale\":{\"x\":1,\"y\":1,\"z\":1},\"behaviors\":[],\"rules\":[],\"children\":[{\"name\":\"Wall\",\"tags\":[],\"position\":{\"x\":200,\"y\":200,\"z\":0},\"rotation\":{\"x\":0,\"y\":0,\"z\":0.7853981633974483},\"scale\":{\"x\":1,\"y\":1,\"z\":1},\"shape\":{\"kind\":\"rect\",\"w\":100,\"h\":10,\"color\":\"#ca8766\"},\"behaviors\":[],\"id\":\"e7f2f149-bf5e-4184-8228-d0a121309a8e\",\"rules\":[{\"id\":\"da05ed7e-5787-4ad5-86bc-3e2424fce36c\",\"when\":{\"kind\":\"overlapBegins\",\"name\":\"\"},\"then\":{\"kind\":\"changeColor\",\"color\":\"#00ff00\"}}],\"children\":[]},{\"name\":\"Slider\",\"tags\":[],\"position\":{\"x\":150.50252531694167,\"y\":164.64466094067262,\"z\":0},\"rotation\":{\"x\":0,\"y\":0,\"z\":0},\"scale\":{\"x\":1,\"y\":1,\"z\":1},\"shape\":{\"kind\":\"circle\",\"r\":5,\"color\":\"#7fae9b\"},\"behaviors\":[{\"kind\":\"drift\",\"vx\":7.0710678118654755,\"vy\":7.0710678118654755}],\"id\":\"74bf8875-371e-415c-9a25-701716bedabf\",\"rules\":[],\"children\":[]},{\"name\":\"Corner pass\",\"tags\":[],\"position\":{\"x\":245,\"y\":205,\"z\":0},\"rotation\":{\"x\":0,\"y\":0,\"z\":0},\"scale\":{\"x\":1,\"y\":1,\"z\":1},\"shape\":{\"kind\":\"circle\",\"r\":5,\"color\":\"#7fae9b\"},\"behaviors\":[],\"id\":\"bb4fb065-d849-4b3e-aa31-7e12cdf9c94d\",\"rules\":[],\"children\":[]}]}}"
+  },
+  "save": {
+    "chart": "authored-XY-old-depth",
+    "raw": "{\"kind\":\"gkiln-project\",\"schemaVersion\":17,\"clips\":[],\"ui\":[],\"variables\":[],\"editorSettings\":{\"snapEnabled\":true,\"gridSize\":10,\"rotationStep\":15,\"gridType\":\"square\",\"nodeSnapThreshold\":6},\"playSettings\":{\"cameraSmoothing\":0,\"defaultPlayZoom\":1},\"camera\":{\"enabled\":false,\"followTarget\":null,\"smoothingX\":0,\"smoothingY\":0,\"smoothingZ\":0,\"offsetX\":0,\"offsetY\":0,\"offsetZ\":0,\"pitch\":0,\"zoom\":1,\"bounds\":null,\"shake\":{\"strength\":8,\"duration\":0.3,\"seed\":1}},\"sounds\":[],\"assets\":[],\"name\":\"Oriented collision proof\",\"world\":{\"name\":\"Scene\",\"tags\":[],\"position\":{\"x\":0,\"y\":0,\"z\":0},\"rotation\":{\"x\":0,\"y\":0,\"z\":0},\"scale\":{\"x\":1,\"y\":1,\"z\":1},\"behaviors\":[],\"rules\":[],\"children\":[{\"name\":\"Wall\",\"tags\":[],\"position\":{\"x\":200,\"y\":200,\"z\":0},\"rotation\":{\"x\":0,\"y\":0,\"z\":0.7853981633974483},\"scale\":{\"x\":1,\"y\":1,\"z\":1},\"shape\":{\"kind\":\"rect\",\"w\":100,\"h\":10,\"color\":\"#ca8766\"},\"behaviors\":[],\"id\":\"e7f2f149-bf5e-4184-8228-d0a121309a8e\",\"rules\":[{\"id\":\"da05ed7e-5787-4ad5-86bc-3e2424fce36c\",\"when\":{\"kind\":\"overlapBegins\",\"name\":\"\"},\"then\":{\"kind\":\"changeColor\",\"color\":\"#00ff00\"}}],\"children\":[]},{\"name\":\"Slider\",\"tags\":[],\"position\":{\"x\":150.50252531694167,\"y\":164.64466094067262,\"z\":0},\"rotation\":{\"x\":0,\"y\":0,\"z\":0},\"scale\":{\"x\":1,\"y\":1,\"z\":1},\"shape\":{\"kind\":\"circle\",\"r\":5,\"color\":\"#7fae9b\"},\"behaviors\":[{\"kind\":\"drift\",\"vx\":7.0710678118654755,\"vy\":7.0710678118654755}],\"id\":\"74bf8875-371e-415c-9a25-701716bedabf\",\"rules\":[],\"children\":[]},{\"name\":\"Corner pass\",\"tags\":[],\"position\":{\"x\":245,\"y\":205,\"z\":0},\"rotation\":{\"x\":0,\"y\":0,\"z\":0},\"scale\":{\"x\":1,\"y\":1,\"z\":1},\"shape\":{\"kind\":\"circle\",\"r\":5,\"color\":\"#7fae9b\"},\"behaviors\":[],\"id\":\"bb4fb065-d849-4b3e-aa31-7e12cdf9c94d\",\"rules\":[],\"children\":[]}]}}"
+  },
+  "load": {
+    "chart": "authored-XY-old-depth",
+    "nodes": [
+      {
+        "name": "Wall",
+        "position": {
+          "x": 200,
+          "y": 200,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0.7853981633974483
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      {
+        "name": "Slider",
+        "position": {
+          "x": 150.50252531694167,
+          "y": 164.64466094067262,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      {
+        "name": "Corner pass",
+        "position": {
+          "x": 245,
+          "y": 205,
+          "z": 0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": 0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      }
+    ],
+    "raw": "{\"kind\":\"gkiln-project\",\"schemaVersion\":17,\"clips\":[],\"ui\":[],\"variables\":[],\"editorSettings\":{\"snapEnabled\":true,\"gridSize\":10,\"rotationStep\":15,\"gridType\":\"square\",\"nodeSnapThreshold\":6},\"playSettings\":{\"cameraSmoothing\":0,\"defaultPlayZoom\":1},\"camera\":{\"enabled\":false,\"followTarget\":null,\"smoothingX\":0,\"smoothingY\":0,\"smoothingZ\":0,\"offsetX\":0,\"offsetY\":0,\"offsetZ\":0,\"pitch\":0,\"zoom\":1,\"bounds\":null,\"shake\":{\"strength\":8,\"duration\":0.3,\"seed\":1}},\"sounds\":[],\"assets\":[],\"name\":\"Oriented collision proof\",\"world\":{\"name\":\"Scene\",\"tags\":[],\"position\":{\"x\":0,\"y\":0,\"z\":0},\"rotation\":{\"x\":0,\"y\":0,\"z\":0},\"scale\":{\"x\":1,\"y\":1,\"z\":1},\"behaviors\":[],\"rules\":[],\"children\":[{\"name\":\"Wall\",\"tags\":[],\"position\":{\"x\":200,\"y\":200,\"z\":0},\"rotation\":{\"x\":0,\"y\":0,\"z\":0.7853981633974483},\"scale\":{\"x\":1,\"y\":1,\"z\":1},\"shape\":{\"kind\":\"rect\",\"w\":100,\"h\":10,\"color\":\"#ca8766\"},\"behaviors\":[],\"id\":\"e7f2f149-bf5e-4184-8228-d0a121309a8e\",\"rules\":[{\"id\":\"da05ed7e-5787-4ad5-86bc-3e2424fce36c\",\"when\":{\"kind\":\"overlapBegins\",\"name\":\"\"},\"then\":{\"kind\":\"changeColor\",\"color\":\"#00ff00\"}}],\"children\":[]},{\"name\":\"Slider\",\"tags\":[],\"position\":{\"x\":150.50252531694167,\"y\":164.64466094067262,\"z\":0},\"rotation\":{\"x\":0,\"y\":0,\"z\":0},\"scale\":{\"x\":1,\"y\":1,\"z\":1},\"shape\":{\"kind\":\"circle\",\"r\":5,\"color\":\"#7fae9b\"},\"behaviors\":[{\"kind\":\"drift\",\"vx\":7.0710678118654755,\"vy\":7.0710678118654755}],\"id\":\"74bf8875-371e-415c-9a25-701716bedabf\",\"rules\":[],\"children\":[]},{\"name\":\"Corner pass\",\"tags\":[],\"position\":{\"x\":245,\"y\":205,\"z\":0},\"rotation\":{\"x\":0,\"y\":0,\"z\":0},\"scale\":{\"x\":1,\"y\":1,\"z\":1},\"shape\":{\"kind\":\"circle\",\"r\":5,\"color\":\"#7fae9b\"},\"behaviors\":[],\"id\":\"bb4fb065-d849-4b3e-aa31-7e12cdf9c94d\",\"rules\":[],\"children\":[]}]}}"
+  },
+  "runtime": {
+    "chart": "canonical-XZ-negative-Y-depth",
+    "admission": "explicit-disposable-basis-not-production-migration",
+    "nodes": [
+      {
+        "name": "Scene",
+        "position": {
+          "x": 0,
+          "y": 0,
+          "z": -0
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": -0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      {
+        "name": "Wall",
+        "position": {
+          "x": 200,
+          "y": 0,
+          "z": -200
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0.7853981633974483,
+          "z": -0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      {
+        "name": "Slider",
+        "position": {
+          "x": 150.50252531694167,
+          "y": 0,
+          "z": -164.64466094067262
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": -0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      },
+      {
+        "name": "Corner pass",
+        "position": {
+          "x": 245,
+          "y": 0,
+          "z": -205
+        },
+        "rotation": {
+          "x": 0,
+          "y": 0,
+          "z": -0
+        },
+        "scale": {
+          "x": 1,
+          "y": 1,
+          "z": 1
+        }
+      }
+    ]
+  }
+}
