@@ -174,3 +174,6 @@ test('Chromium maps old motor recipe doors and native runtime controls',{timeout
 
 /** Active angular response stays separate from passive hinge observations. */
 test('Chromium maps old hinge door and active angular native controls',{timeout:120000},async()=>measureDoors('mechanisms','active-hinge','./position-active-hinge-before.json',['hinge-motor']));
+
+/** Conditioned old XY commands retain their honest production rejection. */
+test('Chromium maps conditioned variable rejection and native schedule',{timeout:120000},async()=>measureDoors('variables','variable-scheduling','./position-native-variables-before.json',['variable-conditioned-position']));
