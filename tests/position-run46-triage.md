@@ -6,7 +6,7 @@ December 13, 2026. Branch z-core-cutover. Partial, not green.
 
 Targeted source: https://github.com/thefoundationsofgaming/gkiln/actions/runs/49167522157/job/151250411430
 
-Raw old evidence: position-run46-incoming-01.json, -02.json, -03.json, -native.json. Raw unresolved actual and expected strings: position-run46-unresolved-01.json, -02.json, -03.json. Exact paired synthetic historical support observations: position-run46-paired-observations.json. Synthetic pairs prove specific transport rules, not full dynamic equivalence. The four canonical-only capture witnesses have independent hashes and exact order audits in position-run46-schema-only.test.js. Original fixtures are retained.
+Raw old evidence: position-run46-incoming-01.json, -02.json, -03.json, -native.json. Raw unresolved actual and expected strings: position-run46-unresolved-01.json, -02.json, -03.json. Exact paired synthetic historical support observations: position-run46-paired-observations.json. Synthetic pairs prove specific transport rules, not full dynamic equivalence. The four canonical-only capture witnesses have independent hashes and exact order audits in position-run46-schema-only-audit.test.js. Original fixtures are retained.
 
 ## Case 1: runtime clips do not enter authored catalog or snapshots and migration roundtrips
 
