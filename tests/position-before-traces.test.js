@@ -425,7 +425,10 @@ test('Chromium measures broader authored system before traces',{timeout:120000},
     // browser, not a module cache, before the independent literal recapture.
     await session.restart();const second=await run();
     assert.equal(first,second,'Broader fresh-process system captures must be byte deterministic');
-    console.log('POSITION_SYSTEMS_CAPTURE '+first);
+    const expected=await readFile(new URL('./position-systems-before.json',import.meta.url),'utf8');
+    assert.equal(first+'\n',expected,'Every broader measured system byte is frozen');
+    assert.deepEqual(JSON.parse(first),JSON.parse(expected),'Broader numeric structure retains every zero sign');
+    console.log('POSITION_SYSTEMS_MATCH '+first.length+' characters; animation variables movement spawn force servo joint and collider paths');
   });
 });
 
