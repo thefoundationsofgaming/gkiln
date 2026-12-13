@@ -145,6 +145,7 @@ test('Chromium passive cancellation ordering '+JSON.stringify({repetition,pitch,
     const snapshot=await session.browser.evaluate('JSON.stringify(Object.entries(localStorage).sort(([a],[b])=>a<b?-1:a>b?1:0))');
     console.log('CANCELLATION_WORKSPACE_BEFORE',snapshot);
     try {
+    await session.browser.send('Runtime.enable');
     await session.browser.send('Runtime.addBinding',{name:'cancellationTrace'});
     const prepared=await session.browser.evaluate('('+async function(pitch){
       const {createEditorState}=await import('/editor/js/editor-state.js');
@@ -172,7 +173,7 @@ test('Chromium passive cancellation ordering '+JSON.stringify({repetition,pitch,
         const listener=e=>{
           if(e.pointerType!=='touch')return;
           if(capture&&type==='pointerdown')generations.set(e.pointerId,++serial);
-          cancellationTrace(JSON.stringify({phase:capture?'capture':'bubble',type,id:e.pointerId,observedToken:generations.get(e.pointerId)??null,trusted:e.isTrusted,target:e.target===f.canvas?'canvas':e.target.nodeName,defaultPrevented:e.defaultPrevented,stamp:e.timeStamp,sampled:f.input.readInput(f.state.root)}));
+          cancellationTrace(JSON.stringify({phase:capture?'capture':'bubble',type,id:e.pointerId,observedToken:generations.get(e.pointerId)??null,trusted:e.isTrusted,target:e.target===f.canvas?'canvas':e.target.nodeName,defaultPrevented:e.defaultPrevented,stamp:e.timeStamp,delivery:performance.now(),sampled:f.input.readInput(f.state.root)}));
         };
         document.addEventListener(type,listener,{capture,passive:true});
       }
@@ -199,6 +200,13 @@ test('Chromium passive cancellation ordering '+JSON.stringify({repetition,pitch,
     console.log('CANCELLATION_END',JSON.stringify(end));
     assert.equal(end.s.activeCount,0);assert.equal(end.s.events.length,2);
     for(const event of end.s.events){const old=begin.touches.find(e=>e.pointerId===event.pointerId);assert.equal(event.type,'end');assert.equal(event.cancelled,true);assert.deepEqual(event.screen,old.screen);assert.deepEqual(event.targets,old.targets);}
+    const callbacks=session.browser.protocolTrace.filter(e=>e.kind==='callback').map(e=>e.payload);
+    for(const contact of begin.touches){
+      const life=callbacks.filter(e=>e.id===contact.pointerId);
+      assert.ok(life.some(e=>e.type==='pointerdown'&&e.phase==='capture'&&e.trusted));
+      assert.ok(life.some(e=>e.type==='pointercancel'&&e.phase==='bubble'&&e.trusted));
+      assert.equal(new Set(life.map(e=>e.observedToken)).size,1,'One observed lifetime per native pointer');
+    }
     assert.deepEqual(end.style,{touchAction:'pan-x',userSelect:'text'});assert.equal(end.after,end.before);assert.equal(end.stopped.steps,0);
     }finally{
       console.log('CANCELLATION_PROTOCOL',JSON.stringify(session.browser.protocolTrace));
