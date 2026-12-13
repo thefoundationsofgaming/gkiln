@@ -4757,3 +4757,13 @@ remain explicit boundaries. No automatic migration, new-project ground or
 release is claimed. Production codec and main remain untouched; the removable
 authored-color ground may be added only to new projects when the coordinated
 migration gate is genuinely ready. Existing projects never gain a migration floor.
+
+
+### Run thirty-three continuation: abandoned Redo is a distinct ownership edge
+
+Mixed Undo followed by preset rename now has mounted acceptance across the
+three runtime doors and browser restart. The new authoring edge must retire the
+abandoned Redo history without reviving its tile layer or inspector edit. The
+prior boundary is narrowed only for this concrete itinerary. Preset loading
+after hierarchy/tile changes and live magnetic tie ownership remain outside
+this addition. The production migration gate stays closed.
