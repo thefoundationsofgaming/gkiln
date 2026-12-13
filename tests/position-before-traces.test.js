@@ -726,3 +726,65 @@ test('Chromium maps old authored mechanism persistence and runtime gaps',{timeou
     console.log('POSITION_OLD_MECHANISM_MAP_MATCH '+expected.length);
   });
 });
+
+/**
+ * Execute a native recursive birth graph through the real production doors.
+ * The frozen old graph stays old data. No prepared payload is relabeled as a
+ * published schema, and this positive control is not old-project migration.
+ */
+test('Chromium executes native recursive positional births',{timeout:120000},async()=>{
+  const old=JSON.parse(await readFile(new URL('./position-recursive-persistence-before.json',import.meta.url),'utf8'));
+  await withBrowser(async session=>{
+    const capture=async function(oldRaw){
+      const {Node}=await import('/src/node.js');
+      const {serializeScene,deserializeScene,snapshotNode}=await import('/editor/js/project.js');
+      const {stringifyProjectData}=await import('/src/project-json.js');
+      const {copyMoveAction}=await import('/src/systems/movement.js');
+      const {toZUpMoveAction}=await import('/src/z-up-authored.js');
+      const {validateSchema17Project}=await import('/src/schema17-project-codec.js');
+      const {stepPlay}=await import('/src/play-step.js');
+      const {createKeyState}=await import('/src/key-state.js');
+      const make=name=>{const n=new Node(name);n.id=name;return n;};
+      const source=JSON.parse(oldRaw);
+      validateSchema17Project(source);
+      const oldLeaf=source.sequencePresets[0].actions[1];
+      if(copyMoveAction(oldLeaf)!==null)throw new Error('Native copier unexpectedly admitted old XY leaf');
+      const transported=toZUpMoveAction(oldLeaf);
+      if(!copyMoveAction(transported)||!Object.is(transported.dx,-0)||!Object.is(transported.dz,-0))throw new Error('Transported zero leaf lost native axes or signs');
+      let rejection;
+      try{deserializeScene(oldRaw,make);}catch(error){rejection=error.message;}
+      if(rejection!=='Invalid sequence preset action data.')throw new Error('Old production gate changed: '+rejection);
+      const authored=make('Native recursive world'),birth=make('Birth'),leaf=make('Leaf');
+      Object.assign(authored.transform.position,{x:-0,y:0,z:-0});
+      Object.assign(birth.transform.position,{x:7,y:-0,z:11});
+      Object.assign(leaf.transform.position,{x:-0,y:5,z:0});
+      const rule=then=>({id:'native-birth-rule',when:{kind:'worldStart'},then});
+      leaf.rules=[rule({kind:'moveBy',dx:6,dz:-4,seconds:1,easing:'linear'})];
+      birth.rules=[rule({kind:'spawn',template:snapshotNode(leaf),x:2,y:5,z:-6,atOwner:true,space:'world'})];
+      authored.rules=[rule({kind:'spawn',template:snapshotNode(birth),x:3,y:-0,z:4,atOwner:true,space:'world'})];
+      // A dormant catalog must survive independently of the graph that executes.
+      authored.sequencePresets=[{id:'native-unused',name:'Unused native birth',actions:[{kind:'spawn',template:snapshotNode(birth),x:-0,y:0,z:-0},{kind:'moveBy',dx:-0,dz:0,seconds:1,easing:'linear'}]}];
+      const raw=stringifyProjectData(serializeScene(authored,'native recursive proof'));
+      const root=deserializeScene(raw,make),saved=stringifyProjectData(serializeScene(root,'native recursive proof'));
+      const resaved=stringifyProjectData(serializeScene(deserializeScene(saved,make),'native recursive proof'));
+      if(raw!==saved||saved!==resaved)throw new Error('Native recursive save/resave changed bytes');
+      const dormant=JSON.parse(resaved).sequencePresets[0].actions;
+      if(!Object.is(dormant[0].x,-0)||!Object.is(dormant[0].y,0)||!Object.is(dormant[0].z,-0)||!Object.is(dormant[1].dx,-0)||!Object.is(dormant[1].dz,0))throw new Error('Dormant native zero signs changed');
+      const frames=[];let keys=createKeyState();
+      for(let frame=0;frame<=12;frame++){
+        const dt=frame===0?0:1/60;
+        keys=stepPlay(root,dt,{first:frame===0,keys,schedule:()=>{},camera:()=>{}});
+        const nodes=[];function visit(n){nodes.push({name:n.name,position:{...n.transform.position},rotation:{...n.transform.rotation},scale:{...n.transform.scale}});n.children.forEach(visit);}visit(root);
+        frames.push({frame,dt,nodes});
+      }
+      const leaves=frames.map(f=>f.nodes.find(n=>n.name==='Leaf')).filter(Boolean);
+      if(root.children.length!==2||!leaves.length||!(leaves.at(-1).position.x>leaves[0].position.x)||!(leaves.at(-1).position.z<leaves[0].position.z))throw new Error('Recursive native positional leaf did not execute');
+      return stringifyProjectData({sourceChart:'canonical-native-XZ',runtimeChart:'canonical-native-XZ',manualBasisAdmission:false,oldProjectMigration:false,oldLeaf,rejection,transported,raw,saved,resaved,frames});
+    };
+    const run=()=>session.browser.evaluate('('+capture.toString()+')('+JSON.stringify(old.cases[1].raw)+')');
+    const first=await run();await session.restart();const second=await run();
+    assert.equal(first,second,'Native recursive bytes and poses survive a genuine fresh Chromium process');
+    assert.deepEqual(JSON.parse(first),JSON.parse(second),'Every recursive numeric leaf retains signed zero');
+    console.log('POSITION_NATIVE_RECURSIVE_CAPTURE '+first);
+  });
+});
