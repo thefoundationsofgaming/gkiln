@@ -4952,3 +4952,42 @@ fixture replay passed in run 1577, not 1576. The repaired focused job in run
 1580 passes all 46 tests with zero failures, including the literal raw release
 checks, final grid-rounded placement and exact frozen trace replay. The final
 full-suite result is recorded separately in the build report.
+
+
+## December 13, 2026: run thirty-six chart-labeled before contract
+
+Run thirty-six on z-core-cutover freezes a lossless chart-labeled persistence
+wrapper and broader actual Chromium before observations. The standing raw source,
+run thirty-five golden bytes and arithmetic remain unchanged. Raw authored-XY
+save/load envelopes are separate from explicitly admitted canonical-XZ runtime
+poses; neither is relabeled as the other. Production saveWorkspace/loadWorkspace
+transport and both zero signs are observed without touching the standing storage.
+
+Committed golden additions cover three mutated nested hierarchy frames, seven
+dynamic camera frames, and sampled animation/variable, movement/spawn,
+gravity/servo and rigid-joint/planar-contact paths. The per-surface inventory in
+tests/position-before-inventory.md records exact bytes, hashes, capture runs,
+admission boundaries and unmeasured branches. Golden replay compares every byte
+and strict numeric structure, with no tolerance or sign normalization.
+
+Two new harness assumptions were corrected without changing existing tests:
+queue segment identities require independent real browser processes for literal
+recapture, and the old source omits a root identity that editor startup assigns
+per session. The startup diagnostic selects poses and exact retained raw source,
+not an invented stable root ID. No cancellation tripwire or passive native
+synchronization was changed. Final failures and passing counts belong in the
+build report, including intermediate new harness failures.
+
+Actual editor startup is now observed without manual basis admission. Its gate
+verdict is data, not a passing migration assertion. The old-chart Wall pose is
+not the canonical before pose. Broader authored branches, lossless canonical
+persistence mapping and same-contract production replay remain unfinished.
+Consequently the coherent migration gate stays closed: editor/js/project.js is
+untouched, no automatic migration or new schema is published, and no ground is
+authored. Existing projects never receive a floor. No compatibility engine path,
+legacy runtime switch, dependency or volumetric stacking solver is introduced.
+Existing planar collider support remains production-owned and measured.
+
+Only the test workflow exists. No deployed branch proof is claimed. Main and
+daily-report/ remain untouched. Any merge remains a separate owner decision after
+the coherent runtime, migration and adapted acceptance contract are green.
