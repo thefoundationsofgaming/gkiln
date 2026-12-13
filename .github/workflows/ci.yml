@@ -20,6 +20,7 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '24.x'
+      - run: node --test --test-concurrency=1 tests/paused-touch-diagnostics.test.js
       - run: node --test --test-concurrency=1 tests/position-joint-map.test.js tests/position-native-door-maps.test.js tests/position-workspace-map.test.js
       - run: node --test --test-concurrency=1 tests/position-animation-map.test.js tests/position-movement-map.test.js
       - run: node --test --test-concurrency=1 tests/cancellation-order.test.js tests/magnetic-target-ties.test.js tests/position-before-traces.test.js tests/position-canonical-map.test.js tests/position-placement-map.test.js tests/position-force-map.test.js tests/position-production-contract.test.js
