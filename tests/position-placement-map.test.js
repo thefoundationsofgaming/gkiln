@@ -177,7 +177,9 @@ test('Chromium measures placement persistence charts without migration',{timeout
     const first=await run();await session.restart();const second=await run();
     assert.equal(first,second,'Fresh process retains every placement observation byte');
     assert.deepEqual(JSON.parse(first),JSON.parse(second),'Strict numeric structure retains both zero signs');
-    console.log('PLACEMENT_MEASURE_SHA256 '+createHash('sha256').update(first+'\n').digest('hex'));
-    for(let offset=0;offset<first.length;offset+=4000)console.log('PLACEMENT_MEASURE '+offset+' '+first.slice(offset,offset+4000));
+    const expected=await readFile(new URL('./position-canonical-placement.json',import.meta.url),'utf8');
+    assert.equal(first+'\n',expected,'Every placement envelope and guide byte matches the measured golden');
+    assert.deepEqual(JSON.parse(first),JSON.parse(expected),'Every placement numeric leaf retains both zero signs');
+    console.log('PLACEMENT_MAP_MATCH '+expected.length+' bytes; production migration remains open');
   });
 });
