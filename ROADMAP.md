@@ -3172,3 +3172,24 @@ assertions, deadlines, passive cancellation diagnostics and all twenty-four
 tripwires remain enabled. Final CI counts and ghost observations belong to the
 build report.
 
+
+### December 13, 2026: run forty-six partial acceptance recovery
+
+Keep the coordinated production boundary fixed while diagnosing every incoming
+failure separately. First verified full suite improves 77 failures to 59 at
+f4dde6f1470fef770771f72f7a5c95b06fdf1395, with 3448 tests, 3389 pass, zero
+cancelled and skipped. Later targeted repairs and paired witnesses require their
+own CI evidence; do not substitute that first result for the closing count.
+
+Next knots remain the historical chart wrappers, duplicate disposable admission,
+old-vs-native source labeling, native door guards and complete real-door dynamics.
+Preserve raw old/new orders before changing any capture expectation. The four
+schema-only witnesses are accepted only because every non-schema byte matches.
+Do not generalize that result to the remaining numeric and admission differences.
+
+The fourteen-group whole-runtime ledger remains open, including edited placement,
+reparenting, camera adapters, painting, planar support, picking/draw order, full
+force/animation/movement/contact/recipe/angular trajectories, recursive inventory,
+actual scheduling and mounted wall-clock before traces. Only after the suite and
+all those contracts are coherent may automatic migration and new-project-only
+removable authored ground be considered. No main merge is authorized by this leg.
