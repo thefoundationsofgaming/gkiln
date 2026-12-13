@@ -154,10 +154,11 @@ test('Chromium target tie ownership '+JSON.stringify({pitch,releaseControl}),{ti
       // Assert the requested X too, so near-ties cannot masquerade as ties.
       const move=state.moveNode.bind(state);state.moveNode=(node,point,placement)=>{requests.push({id:node.id,x:point.x,y:point.y});return move(node,point,placement);};
       state.selectNode(moving);
+      doc.defaultView.addEventListener('error',event=>errors.push({message:event.message,stack:event.error?.stack}));
       const api=createEditorUI(doc,state,{view:{x:0,y:0,zoom:1,pitch},error:message=>errors.push(message),beginGesture:()=>begins++});
       state.setEditorSettings({snapEnabled:true,gridSize:1,gridType:'square',nodeSnapThreshold:6});
       doc.querySelector('[data-tool=move]').click();
-      for(const type of ['pointerdown','pointermove','pointerup'])doc.addEventListener(type,e=>events.push({type,trusted:e.isTrusted,id:e.pointerId,x:e.clientX,y:e.clientY,ctrl:e.ctrlKey,shift:e.shiftKey}),true);
+      for(const type of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture','gotpointercapture'])doc.addEventListener(type,e=>events.push({type,trusted:e.isTrusted,id:e.pointerId,x:e.clientX,y:e.clientY,ctrl:e.ctrlKey,shift:e.shiftKey,buttons:e.buttons,target:e.target.id}),true);
       globalThis.tieProbe={state,moving,a,b,api,errors,events,requests,begins:()=>begins};
       await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
       const box=doc.querySelector('#viewport').getBoundingClientRect(),outer=frame.getBoundingClientRect();
@@ -210,10 +211,11 @@ test('Chromium anchor tie ownership '+JSON.stringify({pitch,releaseControl}),{ti
       // Assert the requested X too, so near-ties cannot masquerade as ties.
       const move=state.moveNode.bind(state);state.moveNode=(node,point,placement)=>{requests.push({id:node.id,x:point.x,y:point.y});return move(node,point,placement);};
       state.selectNode(moving);
+      doc.defaultView.addEventListener('error',event=>errors.push({message:event.message,stack:event.error?.stack}));
       const api=createEditorUI(doc,state,{view:{x:0,y:0,zoom:1,pitch},error:message=>errors.push(message),beginGesture:()=>begins++});
       state.setEditorSettings({snapEnabled:true,gridSize:1,gridType:'square',nodeSnapThreshold:6});
       doc.querySelector('[data-tool=move]').click();
-      for(const type of ['pointerdown','pointermove','pointerup'])doc.addEventListener(type,e=>events.push({type,trusted:e.isTrusted,id:e.pointerId,x:e.clientX,y:e.clientY,ctrl:e.ctrlKey,shift:e.shiftKey}),true);
+      for(const type of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture','gotpointercapture'])doc.addEventListener(type,e=>events.push({type,trusted:e.isTrusted,id:e.pointerId,x:e.clientX,y:e.clientY,ctrl:e.ctrlKey,shift:e.shiftKey,buttons:e.buttons,target:e.target.id}),true);
       globalThis.tieProbe={state,moving,a,b,api,errors,events,requests,begins:()=>begins};
       await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
       const box=doc.querySelector('#viewport').getBoundingClientRect(),outer=frame.getBoundingClientRect();
