@@ -17,7 +17,8 @@ function node(id='old') {
 }
 /** Use only the empty real envelope; all position-bearing fixtures are old. */
 function project() {
-  return {...serializeScene(new Node('Scene'),'old'),world:node()};
+  // This fixture is authored XY, never the chart chosen by current publication.
+  return {...serializeScene(new Node('Scene'),'old'),schemaVersion:17,world:node()};
 }
 function rule(then) { return {id:'r',when:{kind:'worldStart'},then}; }
 function move() { return {kind:'moveBy',dx:-0,dy:0,seconds:0,easing:'linear'}; }
@@ -77,10 +78,17 @@ for (let schemaVersion=1;schemaVersion<=17;schemaVersion++) {
     assert.ok(Object.is(accepted.world.position.x,-0));
   });
 }
-test('frozen admission and production gate both reject unsupported schemas honestly',()=>{
-  for (const schemaVersion of [0,18,99,'17',null]) {
+test('frozen and canonical admission reject only their unsupported schemas honestly',()=>{
+  for (const schemaVersion of [0,18,19,99,'17','18',null]) {
     const p={...project(),schemaVersion};
-    assert.throws(()=>validateSchema17Project(p));assert.throws(()=>validateProject(p));
+    assert.throws(()=>validateSchema17Project(p));
+    // Canonical 18 is supported only by production and must bypass XY transport.
+    if (schemaVersion===18) {
+      const accepted=validateProject(p);
+      assert.equal(accepted.schemaVersion,18);
+      assert.deepEqual(accepted.world,p.world);
+      assert.notEqual(accepted.world,p.world);
+    } else assert.throws(()=>validateProject(p));
   }
 });
 
