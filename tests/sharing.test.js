@@ -8,8 +8,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { createEditorState } from '../editor/js/editor-state.js';
 import { Node } from '../src/node.js';
+import { stringifyProjectData as exactProjectText } from '../src/project-json.js';
 import { createVariable, getVariable } from '../src/variables.js';
-import { serializeScene, deserializeScene, exportFile } from '../editor/js/project.js';
+import { serializeScene, deserializeScene, exportFile, validateProject } from '../editor/js/project.js';
 import { createKeyState } from '../src/key-state.js';
 import { stepPlay } from '../src/play-step.js';
 import { preparePlayerData, playerSlotCount, clearPlayerData } from '../src/player-data.js';
@@ -144,12 +145,12 @@ test('UTF-8 byte boundary is not a misleading character limit', async () => {
   await assert.rejects(packProject(JSON.stringify(project)), { message: TOO_LARGE });
 });
 for (const schemaVersion of [undefined, 0, 16, 18, '17', 19, '18', null]) test('player admission honors schema ' + schemaVersion, () => {
-  const source={...fixture().project,schemaVersion},text=JSON.stringify(source);
+  const source={...fixture().project,schemaVersion},text=exactProjectText(source);
   // Supported old authored data transports once. Canonical 18 bypasses it.
   if (schemaVersion===16 || schemaVersion===18) {
     const accepted=readSharedProject(text);
     assert.equal(accepted.schemaVersion,18);assert.notEqual(accepted.world,source.world);
-    assert.equal(JSON.stringify(source),text);
+    assert.equal(exactProjectText(source),text);
     if (schemaVersion===18) assert.deepEqual(accepted,source);
     else {
       for (const [old,node] of [[source.world,accepted.world],
@@ -330,8 +331,14 @@ test('structured shared admission detaches native support graphs and rejects unk
   assert.deepEqual(copy,project);assert.notEqual(copy.world,project.world);
   copy.sequencePresets[0].actions[0].template.behaviors[0].groundHeight=99;
   assert.ok(Object.is(project.sequencePresets[0].actions[0].template.behaviors[0].groundHeight,-0));
-  // Canonical support above is exact. Relabeled native-only old graphs still reject.
-  for(const schemaVersion of [1,16,19,99,'17','18',null]) assert.throws(()=>admitSharedProject({...project,schemaVersion}),/unsupported project schema/);
+  // Supported historical schemas use the same real admission boundary, not a sharing-only guard.
+  for(const schemaVersion of [1,16]) {
+    const source={...project,schemaVersion},before=exactProjectText(source),accepted=admitSharedProject(source);
+    assert.deepEqual(accepted,validateProject(source));assert.equal(accepted.schemaVersion,18);
+    assert.deepEqual(accepted.world.children[0].position,{x:-0,y:-0,z:0});
+    assert.equal(exactProjectText(source),before);assert.notEqual(accepted.world,source.world);
+  }
+  for(const schemaVersion of [0,19,99,'17','18',null]) assert.throws(()=>admitSharedProject({...project,schemaVersion}),/unsupported project schema/);
   const bad=structuredClone(project);bad.sequencePresets[0].actions[0].template.behaviors[0].groundHeight=Infinity;
   assert.throws(()=>admitSharedProject(bad));
 });
