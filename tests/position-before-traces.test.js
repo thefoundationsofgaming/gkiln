@@ -509,3 +509,57 @@ test('Chromium measures recursive birth and unused preset persistence',{timeout:
     console.log('POSITION_RECURSIVE_PERSISTENCE_MATCH '+expected.length);
   });
 });
+
+/**
+ * Observe joint motors, captured recipes and compound shapes in Chromium.
+ * Source data is already native XZ. This proves native production doors only,
+ * never old-chart migration or zero-Z equivalence against the frozen oracle.
+ */
+test('Chromium measures native joint recipe and compound production paths',{timeout:120000},async()=>{
+  await withBrowser(async session=>{
+    const capture=async function(){
+      const {Node}=await import('/src/node.js');
+      const {createEditorState}=await import('/editor/js/editor-state.js');
+      const {serializeScene,deserializeScene}=await import('/editor/js/project.js');
+      const {stringifyProjectData}=await import('/src/project-json.js');
+      const {addJoint,jointPoints,jointAxis,hingeAngles}=await import('/src/joints.js');
+      const {copyBehavior}=await import('/src/systems/movement.js');
+      const {stepPlay}=await import('/src/play-step.js');
+      const {createKeyState}=await import('/src/key-state.js');
+      const make=name=>{const n=new Node(name);n.id=name;return n;};
+      const pose=n=>({id:n.id,name:n.name,position:{...n.transform.position},rotation:{...n.transform.rotation},scale:{...n.transform.scale},behaviors:structuredClone(n.behaviors??{})});
+      const result={sourceChart:'canonical-native-XZ',runtimeChart:'canonical-native-XZ',manualBasisAdmission:false,oldProjectMigration:false,cases:[]};
+      for(const kind of ['HINGE','SLIDER'])for(const motorEnabled of [false,true]){
+        const state=createEditorState(),authored=state.root;authored.id='World';authored.gravity={x:-0,y:0,z:-90};
+        const group=make('Group'),a=make('Anchor'),b=make('Body');authored.addChild(group);group.addChild(a);group.addChild(b);
+        Object.assign(group.transform.position,{x:7,y:-0,z:-11});
+        Object.assign(b.transform.position,{x:12,y:0,z:-8});
+        a.shape={kind:'rect',w:6,h:4,color:'#123456'};b.shape={kind:'rect',w:8,h:6,color:'#abcdef'};
+        b.collisionParts=[{x:-0,y:0,w:4,h:3,mass:1},{x:3,y:-2,w:2,h:5,mass:2,sensor:false,oneWay:true}];
+        b.behaviors={physics:copyBehavior({kind:'physics',mass:2}),drift:{kind:'drift',vx:2,vy:-0,vz:3}};
+        addJoint(authored,{name:'Measured joint',kind,a:{nodeId:a.id,x:-0,y:0,z:-0},b:{nodeId:b.id,x:-2,y:-0,z:1},motorEnabled,motorSpeed:kind==='HINGE'?30:12,motorStrength:kind==='HINGE'?120:90,...(kind==='HINGE'?{minAngle:-25,maxAngle:40}:{axis:{x:1,y:0,z:-1},minTravel:-8,maxTravel:24})});
+        const request=state.makeSpawnAction(group,{x:50,y:-0,z:-0,space:'local'});
+        if(!request?.template?.jointRecipes?.length)throw new Error('Production editor failed to capture the internal recipe');
+        authored.rules=[{id:'birth',when:{kind:'worldStart'},then:request}];
+        const raw=stringifyProjectData(serializeScene(authored,'native measured mechanisms'));
+        const root=deserializeScene(raw,make),saved=stringifyProjectData(serializeScene(root,'native measured mechanisms'));
+        const resaved=stringifyProjectData(serializeScene(deserializeScene(saved,make),'native measured mechanisms'));
+        if(raw!==saved||saved!==resaved)throw new Error('Native mechanism persistence changed bytes');
+        let keys=createKeyState();const frames=[];
+        for(let frame=0;frame<=12;frame++){
+          const dt=frame===0?0:1/60;
+          keys=stepPlay(root,dt,{first:frame===0,keys,schedule:()=>{},camera:()=>{}});
+          const nodes=[];function visit(n){nodes.push(pose(n));n.children.forEach(visit);}visit(root);
+          frames.push({frame,dt,nodes,joints:root.joints.map(j=>({record:structuredClone(j),points:jointPoints(root,j),axis:j.kind==='SLIDER'?jointAxis(root,j):null,angles:j.kind==='HINGE'?hingeAngles(root,j):null}))});
+        }
+        if(root.children.length!==2||root.joints.length!==2)throw new Error('Production recipe birth did not install both endpoints and joint');
+        result.cases.push({kind,motorEnabled,raw,saved,resaved,frames});
+      }
+      return stringifyProjectData(result);
+    };
+    const run=()=>session.browser.evaluate('('+capture.toString()+')()');
+    const first=await run(),second=await run();
+    assert.equal(first,second,'Repeated native mechanisms retain every observed byte');
+    console.log('POSITION_NATIVE_MECHANISMS '+first);
+  });
+});
