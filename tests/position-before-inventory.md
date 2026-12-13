@@ -299,3 +299,71 @@ The native positive control does not close any old-project canonical row by
 inference. Whole-inventory persistence and coherent old-source production
 replay remain open, so the migration gate remains closed at unchanged
 editor/js/project.js. No zero-Z bit-identity migration verdict is claimed.
+
+## December 13, 2026: run thirty-nine measured canonical persistence maps
+
+Four surface groups now have separate old production observations and canonical
+native persistence controls. These are NOT automatic old-project admission.
+No whole-inventory row is closed by a native control. All fourteen production
+migration acceptance rows remain open.
+
+Measurement: commit 1b0e994f79ae50415eaf52bed0bf9849459d3975, Actions run
+49087818989, native-diagnostics job 150997301669: 61 pass, zero failures.
+The first three maps were also measured in run 49087698709, job 150996921000:
+60 pass, zero failures. Their complete strings match across those runs.
+Mandatory golden replay is added separately; closing results are in the report.
+
+| Group advanced | Frozen map | UTF-8 bytes including LF | Measured boundary |
+| --- | --- | --- | --- |
+| Nested transforms | position-canonical-nested.json | 48089 | Three original mutated hierarchy envelopes, old save/resave, canonical save/resave, every local pose, affine row and three pitch projections |
+| Tile painting and colliders | position-canonical-tiles.json | 107555 | Five actual paint operations on a named disposable old-chart derivative; complete tile data, collider poses/shapes and both persistence charts |
+| Picking and depth ordering | position-canonical-picking-depth.json | 21578 | Four points and delegated native Canvas calls at pitches 0, 0.4 and -0.6, before and after canonical reload |
+| Camera | position-canonical-camera.json | 27918 | Independently old-validator-admitted camera derivative, separate canonical configuration, persisted envelopes and seven dynamic command samples after fresh decode |
+
+SHA256 in table order:
+- aadbb74d85b6abf7c270728396cc7ad4287f2d19d10cdf8f31578d82e8685195
+- b27518322fdc2e1663c64e7ca0a4ccc2f6f6472d37bcbe83f598f1350dcb7f2d
+- 7bd87135edcd03cb2fffc3de003abd0e2ffd5beda7791370e5730add45671d11
+- 1a57b5ed0d43a61fc824a16ae21b36a494cd7814c525672987aeb420fbefe765
+
+The new test file is position-canonical-map.test.js. Each map compares complete
+capture text across genuine Chromium process restarts, complete old saved and
+resaved strings, complete canonical saved and resaved strings, and strict parsed
+numeric structure. Before/reloaded canonical runtime observations match exactly.
+No tolerance, JSON re-encoding of a golden, or signed-zero normalization is used.
+The raw source, old production runtime, explicit basis admission and canonical
+native save/reload remain distinct fields. All ten measured old production
+cases record canonicalRuntimeMatch false. No prepared payload is given a schema.
+Camera commands remain explicit replay requests, not newly authored rules.
+These controls do not establish the actual old-source editor acceptance path.
+
+| Fourteen-group accounting | Production migration boundary still open |
+| --- | --- |
+| Placement and snapping | Persisted placement requests/guides and production old-source replay |
+| Nested transforms | New measured persistence control; production old-source admission and equivalent edited hierarchy replay |
+| Camera | New persisted dynamic control; authored command graph and actual old-source production replay |
+| Tiles | New painted persistence control; actual old-source production replay of tile operations and support |
+| Picking/depth | New post-reload native observations; actual old-source production acceptance at the same pitches |
+| Physics/gravity/servo | Authored force/servo inputs through canonical persistence and actual old-source runtime |
+| Animation/variables | Persist requests as authored rules and replay the canonical saved graph through the real door |
+| Movement/births | Persist move/spawn requests as authored actions and prove old-source owner-local births |
+| Joints/compound support | Canonical persistence and equivalent old-source solver/contact traces |
+| Recursive presets | Old dx/dy positional leaves and dormant catalogs through actual canonical admission |
+| Motors/recipes | Old hinge/slider/compound recipes, including rejected old vertical slider axis |
+| Active hinge | Equivalent old-source execution, not the native active-hinge control |
+| Variable scheduling | Rejected old conditioned-position source through production admission and exact schedule |
+| Workspace startup | Coherent whole-inventory map and actual startup canonicalRuntimeMatch true |
+
+Actual startup in job 150997301669 remains canonicalRuntimeMatch false, with
+Wall {x:200,y:200,z:0} versus {x:200,y:0,z:-200}. Production project.js is still
+26079 characters, blob 0637c1908156dd804fc3d2643aa18028870b2c60. Its publication,
+rejection, preset, normalization, deserializeScene and direct pose copy remain
+at lines 98, 153, 281, 306/308, 312 and 321. The whole-inventory acceptance
+contract is not coherent, and no zero-Z bit-identity migration verdict exists.
+The migration gate stays closed before any production codec edit. Existing
+projects acquire no floor. New-project ground is not introduced in this leg.
+
+The test-only native job now also runs these maps. The frozen oracle, standing
+workspace, existing tests and passive cancellation instrumentation are unchanged.
+No deployment workflow was added. Live proof waits for the separately approved
+merge; main and daily-report/ remain untouched.
