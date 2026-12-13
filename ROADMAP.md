@@ -2589,3 +2589,31 @@ commit SHAs and any red checkpoints belong in the build report. No passing claim
 is made here before CI. No production codec, runtime source or main change is
 part of these additions. The migration, new-project ground, exact migration
 goldens, live branch proof and separate merge gates remain closed.
+
+
+### December 12, 2026: run thirty-three cancellation red checkpoint
+
+The standing twenty-four-case cancellation tripwire reproduced the intermittent
+symptom in checkpoint 1545, commit 2f66c30441e6159ac815e85f586df28f81842df6.
+That full run has 3,298 tests, 3,297 pass, one fail and zero cancelled, skipped or
+todo. Repetition 20, pitch -0.6, layoutLost false, ending cancel fails at
+mounted-browser.test.js:3698 with activeCount 2 rather than 0. No new run
+thirty-three acceptance case fails in that checkpoint.
+
+The immediately surrounding full checkpoints 1544 and 1546 each pass all 3,298
+tests with no failures, cancelled, skipped or todo. Test and runtime source are
+identical across these documentation checkpoints. No workflow rerun was used to
+replace the red evidence. The earlier not-reproduced verdict no longer describes
+the complete observation history: the symptom is now reproduced, with cause
+still unproven. The failed sample has no native callback-order trace, so neither
+a delivery-before-acknowledgement assumption nor a specific runtime fault is
+established. No production source repair or test relaxation is claimed.
+
+Remaining acceptance gates now explicitly include this native cancellation
+ordering/retirement investigation and magnetic equal-distance target/anchor
+ownership during simultaneous live modifier and target changes. All twenty-four
+original repetitions, their exact assertions, frozen baselines and signed zero
+remain intact. The 117 new cases pass at the full green checkpoints, but cannot
+certify these remaining boundaries. Production migration, migration goldens,
+new-project ground, live proof and merge remain closed. Final documentation-head
+CI and the retained red evidence are reported together in the build report.
