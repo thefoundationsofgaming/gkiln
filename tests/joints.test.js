@@ -243,7 +243,7 @@ test('slider composed zero axis warns suspends and resumes after transform recov
 for(const mode of ['RIGID','SPRING'])test('slider '+mode+' codec preserves axes signed limits offsets and spring parameters',()=>{
   const w=world(body('b'));slider(w,{mode,axis:{x:2,y:0,z:-(-3)},a:{x:5,y:0,z:-(6)},b:{nodeId:'b',x:7,y:0,z:-(-8)},minTravel:-20,maxTravel:40,stiffness:18,damping:2});
   const p=serializeScene(w),c=deserializeScene(stringifyProjectData(p),n=>new Node(n));assert.deepEqual(serializeScene(c),p);assert.deepEqual(c.joints,w.joints);
-  c.joints[0].axis.x=99;assert.equal(w.joints[0].axis.x,2);assert.equal(p.schemaVersion, 17);
+  c.joints[0].axis.x=99;assert.equal(w.joints[0].axis.x,2);/* The coordinated public boundary publishes canonical 18. */ assert.equal(p.schemaVersion, 18);
   const invalid=structuredClone(p);invalid.joints[0].axis.x=null;assert.throws(()=>validateProject(invalid));
 });
 test('slider absent limits and default local X remain absent and explicit as intended',()=>{
@@ -361,7 +361,7 @@ test('hinge codec snapshots and template records roundtrip authored radians',()=
   assert.deepEqual(serializeScene(c),p);assert.deepEqual(copyJoints(c.joints),w.joints);
   assert.deepEqual(snapshotNode(c.children[0]),snapshotNode(b));
   const template=spawnAction(snapshotNode(b));assert.deepEqual(template.template,snapshotNode(b));
-  assert.equal(p.schemaVersion, 17);near(c.joints[0].maxAngle,50*Math.PI/180);
+  /* The coordinated public boundary publishes canonical 18. */ assert.equal(p.schemaVersion, 18);near(c.joints[0].maxAngle,50*Math.PI/180);
 });
 for(const extra of [{minAngle:10,maxAngle:-10},{mode:'SPRING'},{minAngle:Infinity},{maxAngle:NaN},{minAngle:'2'}])test('hinge rejects invalid authoring '+JSON.stringify(extra),()=>{
   const w=world(body('b'));assert.throws(()=>hinge(w,extra));assert.equal(w.joints,undefined);
