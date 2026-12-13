@@ -354,7 +354,10 @@ test('Chromium measures dynamic camera before traces',{timeout:120000},async()=>
     const run=()=>session.browser.evaluate('('+capture.toString()+')('+JSON.stringify(original)+')');
     const first=await run(),second=await run();
     assert.equal(first,second,'Dynamic native camera capture must be byte deterministic');
-    console.log('POSITION_CAMERA_CAPTURE '+first);
+    const expected=await readFile(new URL('./position-camera-before.json',import.meta.url),'utf8');
+    assert.equal(first+'\n',expected,'Every measured camera trace byte is frozen');
+    assert.deepEqual(JSON.parse(first),JSON.parse(expected),'Camera numeric structure retains every zero sign');
+    console.log('POSITION_CAMERA_MATCH '+first.length+' characters; seven dynamic camera frames');
   });
 });
 
