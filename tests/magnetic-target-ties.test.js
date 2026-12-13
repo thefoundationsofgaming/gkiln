@@ -247,3 +247,122 @@ test('Chromium anchor tie ownership '+JSON.stringify({pitch,releaseControl}),{ti
     const end=await observe();assert.equal(end.x,releaseControl?129:133);assert.equal(end.signed,true);assert.deepEqual(end.errors,[]);assert.equal(end.begins,1);assert.ok(end.events.every(e=>e.trusted));assert.ok(end.events.some(e=>e.type==='pointermove'&&e.shift));assert.ok(end.events.some(e=>e.type==='pointermove'&&e.ctrl));assert.equal(end.events.filter(e=>e.type==='pointerup').length,1);
   });
 });
+
+/** Native vertical target ties retain code-unit ownership through live mutations.
+ * Expected canonical height corrections are literal geometry, not the production resolver.
+ * Vertical signed zero is checked with Object.is and never normalized.
+ */
+for(const pitch of [0,.4,-.6])for(const releaseControl of [false,true])
+test('Chromium vertical target tie ownership '+JSON.stringify({pitch,releaseControl}),{timeout:120000},async()=>{
+  await withBrowser(async session=>{
+    const prepared=await session.browser.evaluate('('+async function(pitch){
+      const {createEditorState}=await import('/editor/js/editor-state.js');
+      const {createEditorUI}=await import('/editor/js/editor-ui.js');
+      const frame=document.createElement('iframe');frame.style.cssText='position:fixed;left:0;top:0;width:1000px;height:780px;border:0;z-index:99999';
+      const loaded=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
+      frame.srcdoc='<!doctype html><html><body style="margin:0"><div class="toolbar"><button data-tool="select">Select</button><button data-tool="move">Move</button><button data-tool="rotate">Rotate</button><button data-tool="scale">Scale</button></div><canvas id="viewport" width="806" height="606" style="display:block;width:806px;height:606px"></canvas><ul id="tree"></ul><div id="inspector"></div><div id="palette"></div><div id="tool-status"></div><div id="help"></div><div id="asset-list"></div></body></html>';
+      document.body.append(frame);await loaded;const doc=frame.contentDocument;
+      const state=createEditorState(),errors=[],events=[],requests=[];let begins=0;
+      state.setEditorSettings({snapEnabled:false,nodeSnapThreshold:0});
+      const moving=state.addNode('rect',{x:100,y:100}),a=state.addNode('rect',{x:250,y:152}),b=state.addNode('rect',{x:250,y:104});
+      moving.id='moving';a.id='a-target';b.id='b-target';
+      for(const node of [moving,a,b]){node.shape.w=20;node.shape.h=20;node.transform.position.y=-0;}
+      // Reciprocal camera zoom retains native integer pointer samples at each pitch.
+      // The projected parent inverse must still deliver the literal height 128.
+      // Assert the requested height too, so near-ties cannot masquerade as ties.
+      const move=state.moveNode.bind(state);state.moveNode=(node,point,placement)=>{requests.push({id:node.id,x:point.x,y:point.y});return move(node,point,placement);};
+      state.selectNode(moving);
+      doc.defaultView.addEventListener('error',event=>errors.push({message:event.message,stack:event.error?.stack}));
+      const api=createEditorUI(doc,state,{view:{x:0,y:0,zoom:1/Math.cos(pitch),pitch},error:message=>errors.push(message),beginGesture:()=>begins++});
+      state.setEditorSettings({snapEnabled:true,gridSize:1,gridType:'square',nodeSnapThreshold:6});
+      doc.querySelector('[data-tool=move]').click();
+      for(const type of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture','gotpointercapture'])doc.addEventListener(type,e=>events.push({type,trusted:e.isTrusted,id:e.pointerId,x:e.clientX,y:e.clientY,ctrl:e.ctrlKey,shift:e.shiftKey,buttons:e.buttons,target:e.target.id}),true);
+      globalThis.tieProbe={state,moving,a,b,api,errors,events,requests,begins:()=>begins};
+      await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
+      const box=doc.querySelector('#viewport').getBoundingClientRect(),outer=frame.getBoundingClientRect();
+      return {x:outer.left+box.left+100/Math.cos(pitch),y:outer.top+box.top+100};
+    }.toString()+')('+pitch+')');
+    let held=false;
+    const send=async(type,dx,dy,modifiers=0)=>{
+      const before=await session.browser.evaluate('tieProbe.events.length');
+      await session.browser.send('Input.dispatchMouseEvent',{type,x:prepared.x+dy,y:prepared.y+dx,modifiers,button:type==='mouseMoved'&&!held?'none':'left',buttons:type==='mouseReleased'?0:type==='mousePressed'||held?1:0,clickCount:type==='mouseMoved'?0:1});
+      // DevTools acknowledgement is not native callback delivery. Wait only on
+      // the trusted event, never on a desired authored result or guide.
+      if(type==='mousePressed')held=true;if(type==='mouseReleased')held=false;
+      const nativeType={mouseMoved:'pointermove',mousePressed:'pointerdown',mouseReleased:'pointerup'}[type];
+      await session.browser.evaluate('(async()=>{for(let i=0;i<300;i++){if(tieProbe.events.slice('+before+').some(e=>e.type==='+JSON.stringify(nativeType)+'))return;await new Promise(r=>setTimeout(r,20));}throw new Error("Native tie sample was not delivered");})()');
+    };
+    const observe=()=>session.browser.evaluate('(()=>{const f=tieProbe;return {x:-f.moving.transform.position.z,signed:[f.moving,f.a,f.b].every(n=>Object.is(n.transform.position.y,-0)),guides:f.state.snapGuides,errors:f.errors,begins:f.begins(),events:f.events,requests:f.requests};})()');
+    const verify=async(x,target,correction)=>{const result=await observe();console.log('VERTICAL_MAGNETIC_SAMPLE',JSON.stringify(result));assert.equal(result.requests.at(-1)?.y,128,'The requested canonical height must be an exact tie origin');assert.equal(result.x,x);assert.equal(result.signed,true);assert.deepEqual(result.errors,[]);assert.equal(result.begins,1);const guide=result.guides.find(g=>g.axis==='y');if(target){assert.equal(guide?.targetId,target);assert.equal(guide.correction,correction);}else assert.deepEqual(result.guides,[]);};
+    await send('mouseMoved',0,0);await send('mousePressed',0,0);
+    await send('mouseMoved',28,0);await verify(132,'a-target',4);
+    await session.browser.evaluate('tieProbe.state.root.children.reverse()');
+    await send('mouseMoved',28,1,2);await verify(128,null);
+    await session.browser.evaluate('tieProbe.a.transform.position.z=-154');
+    await send('mouseMoved',28,0);await verify(124,'b-target',-4);
+    await session.browser.evaluate('tieProbe.a.transform.position.z=-152;tieProbe.state.root.children.reverse()');
+    await send('mouseMoved',28,1,8);await verify(132,'a-target',4);
+    await send('mouseReleased',29,0,releaseControl?2:0);
+    const end=await observe();assert.equal(end.x,releaseControl?129:132);assert.equal(end.signed,true);assert.deepEqual(end.errors,[]);assert.equal(end.begins,1);assert.ok(end.events.every(e=>e.trusted));assert.ok(end.events.some(e=>e.type==='pointermove'&&e.shift));assert.ok(end.events.some(e=>e.type==='pointermove'&&e.ctrl));assert.equal(end.events.filter(e=>e.type==='pointerup').length,1);
+  });
+});
+
+/** Native vertical anchor ties retain target then moving anchor order through mutations.
+ * Expected canonical height corrections are literal geometry, not the production resolver.
+ * Vertical signed zero is checked with Object.is and never normalized.
+ */
+for(const pitch of [0,.4,-.6])for(const releaseControl of [false,true])
+test('Chromium vertical anchor tie ownership '+JSON.stringify({pitch,releaseControl}),{timeout:120000},async()=>{
+  await withBrowser(async session=>{
+    const prepared=await session.browser.evaluate('('+async function(pitch){
+      const {createEditorState}=await import('/editor/js/editor-state.js');
+      const {createEditorUI}=await import('/editor/js/editor-ui.js');
+      const frame=document.createElement('iframe');frame.style.cssText='position:fixed;left:0;top:0;width:1000px;height:780px;border:0;z-index:99999';
+      const loaded=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
+      frame.srcdoc='<!doctype html><html><body style="margin:0"><div class="toolbar"><button data-tool="select">Select</button><button data-tool="move">Move</button><button data-tool="rotate">Rotate</button><button data-tool="scale">Scale</button></div><canvas id="viewport" width="806" height="606" style="display:block;width:806px;height:606px"></canvas><ul id="tree"></ul><div id="inspector"></div><div id="palette"></div><div id="tool-status"></div><div id="help"></div><div id="asset-list"></div></body></html>';
+      document.body.append(frame);await loaded;const doc=frame.contentDocument;
+      const state=createEditorState(),errors=[],events=[],requests=[];let begins=0;
+      state.setEditorSettings({snapEnabled:false,nodeSnapThreshold:0});
+      const moving=state.addNode('rect',{x:100,y:100}),a=state.addNode('rect',{x:250,y:133}),b=state.addNode('rect',{x:250,y:400});
+      moving.id='moving';a.id='a-target';b.id='b-target';
+      for(const node of [moving,a,b]){node.shape.w=20;node.shape.h=20;node.transform.position.y=-0;}
+      a.shape.h=40;
+      // Reciprocal camera zoom retains native integer pointer samples at each pitch.
+      // The projected parent inverse must still deliver the literal height 128.
+      // Assert the requested height too, so near-ties cannot masquerade as ties.
+      const move=state.moveNode.bind(state);state.moveNode=(node,point,placement)=>{requests.push({id:node.id,x:point.x,y:point.y});return move(node,point,placement);};
+      state.selectNode(moving);
+      doc.defaultView.addEventListener('error',event=>errors.push({message:event.message,stack:event.error?.stack}));
+      const api=createEditorUI(doc,state,{view:{x:0,y:0,zoom:1/Math.cos(pitch),pitch},error:message=>errors.push(message),beginGesture:()=>begins++});
+      state.setEditorSettings({snapEnabled:true,gridSize:1,gridType:'square',nodeSnapThreshold:6});
+      doc.querySelector('[data-tool=move]').click();
+      for(const type of ['pointerdown','pointermove','pointerup','pointercancel','lostpointercapture','gotpointercapture'])doc.addEventListener(type,e=>events.push({type,trusted:e.isTrusted,id:e.pointerId,x:e.clientX,y:e.clientY,ctrl:e.ctrlKey,shift:e.shiftKey,buttons:e.buttons,target:e.target.id}),true);
+      globalThis.tieProbe={state,moving,a,b,api,errors,events,requests,begins:()=>begins};
+      await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
+      const box=doc.querySelector('#viewport').getBoundingClientRect(),outer=frame.getBoundingClientRect();
+      return {x:outer.left+box.left+100/Math.cos(pitch),y:outer.top+box.top+100};
+    }.toString()+')('+pitch+')');
+    let held=false;
+    const send=async(type,dx,dy,modifiers=0)=>{
+      const before=await session.browser.evaluate('tieProbe.events.length');
+      await session.browser.send('Input.dispatchMouseEvent',{type,x:prepared.x+dy,y:prepared.y+dx,modifiers,button:type==='mouseMoved'&&!held?'none':'left',buttons:type==='mouseReleased'?0:type==='mousePressed'||held?1:0,clickCount:type==='mouseMoved'?0:1});
+      // DevTools acknowledgement is not native callback delivery. Wait only on
+      // the trusted event, never on a desired authored result or guide.
+      if(type==='mousePressed')held=true;if(type==='mouseReleased')held=false;
+      const nativeType={mouseMoved:'pointermove',mousePressed:'pointerdown',mouseReleased:'pointerup'}[type];
+      await session.browser.evaluate('(async()=>{for(let i=0;i<300;i++){if(tieProbe.events.slice('+before+').some(e=>e.type==='+JSON.stringify(nativeType)+'))return;await new Promise(r=>setTimeout(r,20));}throw new Error("Native tie sample was not delivered");})()');
+    };
+    const observe=()=>session.browser.evaluate('(()=>{const f=tieProbe;return {x:-f.moving.transform.position.z,signed:[f.moving,f.a,f.b].every(n=>Object.is(n.transform.position.y,-0)),guides:f.state.snapGuides,errors:f.errors,begins:f.begins(),events:f.events,requests:f.requests};})()');
+    const verify=async(x,target,correction)=>{const result=await observe();console.log('VERTICAL_MAGNETIC_SAMPLE',JSON.stringify(result));assert.equal(result.requests.at(-1)?.y,128,'The requested canonical height must be an exact tie origin');assert.equal(result.x,x);assert.equal(result.signed,true);assert.deepEqual(result.errors,[]);assert.equal(result.begins,1);const guide=result.guides.find(g=>g.axis==='y');if(target){assert.equal(guide?.targetId,target);assert.equal(guide.correction,correction);}else assert.deepEqual(result.guides,[]);};
+    await send('mouseMoved',0,0);await send('mousePressed',0,0);
+    await send('mouseMoved',28,0);await verify(123,'a-target',-5);
+    await session.browser.evaluate('tieProbe.state.root.children.reverse()');
+    await send('mouseMoved',28,1,2);await verify(128,null);
+    await session.browser.evaluate('tieProbe.a.shape.h=20');
+    await send('mouseMoved',28,0);await verify(133,'a-target',5);
+    await session.browser.evaluate('tieProbe.a.shape.h=40;tieProbe.state.root.children.reverse()');
+    await send('mouseMoved',28,1,8);await verify(123,'a-target',-5);
+    await send('mouseReleased',29,0,releaseControl?2:0);
+    const end=await observe();assert.equal(end.x,releaseControl?129:133);assert.equal(end.signed,true);assert.deepEqual(end.errors,[]);assert.equal(end.begins,1);assert.ok(end.events.every(e=>e.trusted));assert.ok(end.events.some(e=>e.type==='pointermove'&&e.shift));assert.ok(end.events.some(e=>e.type==='pointermove'&&e.ctrl));assert.equal(end.events.filter(e=>e.type==='pointerup').length,1);
+  });
+});
