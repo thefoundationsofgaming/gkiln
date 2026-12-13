@@ -377,3 +377,11 @@ export function loadWorkspace(storage = globalThis.localStorage) {
   const raw = storage.getItem(WORKSPACE_KEY);
   return raw === null ? null : validateProject(JSON.parse(raw));
 }
+
+/** Native grammar and tree construction shared by coordinated persistence.
+ * These primitives do not choose a persisted chart or transport authored data.
+ * Keep chart admission outside them so canonical state is never rotated twice.
+ */
+export const nativeProjectCodec = Object.freeze({
+  validate:validateProject, serialize:serializeScene, deserialize:deserializeScene
+});
