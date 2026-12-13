@@ -41,8 +41,7 @@ jobs:
         with:
           node-version: '24.x'
       - name: Observe paired candidate without production wiring
-        run: node --test --test-concurrency=1 tests/position-run44-persistence-contract.test.js
+        run: node --test --test-concurrency=1 tests/position-run44-persistence-contract.test.js tests/position-run44-frozen-replay.test.js
       - name: Observe unchanged graceful shutdown tripwire
         if: always()
         run: node --test --test-concurrency=1 tests/magnetic-target-ties.test.js
-        
