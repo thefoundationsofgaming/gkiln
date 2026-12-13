@@ -178,7 +178,11 @@ async function captureCandidateDoors(input) {
     const root=deserializeScene(envelope,make),saved=s(serializeScene(root,source.name)),loaded=deserializeScene(saved,make),resaved=s(serializeScene(loaded,source.name));
     if(saved!==resaved)throw new Error('Prepared canonical persistence changed bytes');
     const before=frames(root),runtime=frames(loaded);
-    if(s(before)!==s(runtime))throw new Error('Prepared canonical dynamic replay changed '+s({surface:input.surface,source:entry.raw,envelope,saved,resaved,before,runtime}));
+    // Hinge referenceAngle is inserted in a different property order by the
+    // two production constructors. Compare strict leaves, not object key order.
+    // Both unmodified record byte sequences remain in the measured golden.
+    const same=(a,b)=>{if(typeof a!==typeof b)return false;if(a===null||b===null||typeof a!=='object')return Object.is(a,b);const keys=Object.keys(a);return keys.length===Object.keys(b).length&&keys.every(k=>Object.hasOwn(b,k)&&same(a[k],b[k]));};
+    if(!same(before,runtime))throw new Error('Prepared canonical dynamic replay changed '+s({surface:input.surface,source:entry.raw,envelope,saved,resaved,before,runtime}));
     cases.push({source:entry.raw,candidate,envelope,saved,resaved,before,runtime});
   }
   return s({surface:input.surface,sourceChart:'authored-XY-old-depth',canonicalChart:'canonical-XZ-negative-Y-depth',admission:'explicit-prepared-disposable-envelope-not-production-migration',productionMigration:false,cases});
