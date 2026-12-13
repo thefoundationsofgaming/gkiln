@@ -13,3 +13,11 @@ jobs:
         with:
           node-version: '24.x'
       - run: npm test
+  native-diagnostics:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.x'
+      - run: node --test tests/cancellation-order.test.js tests/magnetic-target-ties.test.js
