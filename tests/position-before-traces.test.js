@@ -563,3 +563,42 @@ test('Chromium measures native joint recipe and compound production paths',{time
     console.log('POSITION_NATIVE_MECHANISMS '+first);
   });
 });
+
+/**
+ * Freeze variable-conditioned position writes through native production rules.
+ * These are numeric condition gates, not unsupported variable expressions.
+ * Source and replay remain native data, with no claim of old-project migration.
+ */
+test('Chromium measures variable conditioned native position production paths',{timeout:120000},async()=>{
+  await withBrowser(async session=>{
+    const capture=async function(){
+      const {Node}=await import('/src/node.js');
+      const {serializeScene,deserializeScene}=await import('/editor/js/project.js');
+      const {stringifyProjectData}=await import('/src/project-json.js');
+      const {createVariable,getVariable}=await import('/src/variables.js');
+      const {stepPlay}=await import('/src/play-step.js');
+      const {createKeyState}=await import('/src/key-state.js');
+      const make=name=>{const n=new Node(name);n.id=name;return n;};
+      const authored=make('Variable world'),actor=make('Controlled');authored.addChild(actor);
+      Object.assign(actor.transform.position,{x:-0,y:0,z:-0});
+      createVariable(authored,'phase',0);createVariable(authored,'seenX',-0);createVariable(authored,'seenZ',0);
+      authored.rules=[{id:'phase-start',when:{kind:'worldStart'},then:{kind:'setVariable',variable:'phase',value:2}},{id:'phase-turn',when:{kind:'after',seconds:.05},then:{kind:'setVariable',variable:'phase',value:-3}}];
+      actor.rules=[{id:'move',when:{kind:'worldStart'},conditions:[{kind:'exactly',variable:'phase',value:2}],then:{kind:'moveBy',dx:12,dz:-6,seconds:.1,easing:'linear'}},{id:'position',when:{kind:'after',seconds:.05},conditions:[{kind:'exactly',variable:'phase',value:-3}],then:{kind:'setZPosition',axis:'x',value:-0}},{id:'read',when:{kind:'every',seconds:1/60},then:{kind:'copyPositionToVariables',nodeId:actor.id,xVariable:'seenX',zVariable:'seenZ'}}];
+      const raw=stringifyProjectData(serializeScene(authored,'variable position before'));
+      const root=deserializeScene(raw,make),saved=stringifyProjectData(serializeScene(root,'variable position before'));
+      const resaved=stringifyProjectData(serializeScene(deserializeScene(saved,make),'variable position before'));
+      if(raw!==saved||saved!==resaved)throw new Error('Native variable persistence changed bytes');
+      let keys=createKeyState();const frames=[];
+      for(let frame=0;frame<=12;frame++){
+        const dt=frame===0?0:1/60;keys=stepPlay(root,dt,{first:frame===0,keys,schedule:()=>{},camera:()=>{}});
+        frames.push({frame,dt,position:{...root.children[0].transform.position},variables:{phase:getVariable(root,'phase'),seenX:getVariable(root,'seenX'),seenZ:getVariable(root,'seenZ')}});
+      }
+      if(!frames.some(f=>f.variables.phase===-3)||!frames.some(f=>f.position.z<0))throw new Error('Variable schedule or gated position command did not execute');
+      return stringifyProjectData({sourceChart:'canonical-native-XZ',runtimeChart:'canonical-native-XZ',manualBasisAdmission:false,oldProjectMigration:false,raw,saved,resaved,frames});
+    };
+    const run=()=>session.browser.evaluate('('+capture.toString()+')()');
+    const first=await run(),second=await run();
+    assert.equal(first,second,'Repeated variable-conditioned position measurement retains every byte');
+    console.log('POSITION_NATIVE_VARIABLES '+first);
+  });
+});
