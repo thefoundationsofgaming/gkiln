@@ -170,9 +170,9 @@ test('Chromium target tie ownership '+JSON.stringify({pitch,releaseControl}),{ti
     await session.browser.evaluate('tieProbe.a.transform.position.x=146');
     await send('mouseMoved',20,0);await verify(116,'b-target',-4);
     await session.browser.evaluate('tieProbe.a.transform.position.x=144;tieProbe.state.root.children.reverse()');
-    await send('mouseMoved',20,1,1);await verify(124,'a-target',4);
+    await send('mouseMoved',20,1,8);await verify(124,'a-target',4);
     await send('mouseReleased',21,0,releaseControl?2:0);
-    const end=await observe();assert.equal(end.x,releaseControl?121:124);assert.equal(end.signed,true);assert.deepEqual(end.errors,[]);assert.equal(end.begins,1);assert.ok(end.events.every(e=>e.trusted));assert.equal(end.events.filter(e=>e.type==='pointerup').length,1);
+    const end=await observe();assert.equal(end.x,releaseControl?121:124);assert.equal(end.signed,true);assert.deepEqual(end.errors,[]);assert.equal(end.begins,1);assert.ok(end.events.every(e=>e.trusted));assert.ok(end.events.some(e=>e.type==='pointermove'&&e.shift));assert.ok(end.events.some(e=>e.type==='pointermove'&&e.ctrl));assert.equal(end.events.filter(e=>e.type==='pointerup').length,1);
   });
 });
 
@@ -216,8 +216,8 @@ test('Chromium anchor tie ownership '+JSON.stringify({pitch,releaseControl}),{ti
     await session.browser.evaluate('tieProbe.a.shape.w=20');
     await send('mouseMoved',20,0);await verify(125,'a-target',5);
     await session.browser.evaluate('tieProbe.a.shape.w=40;tieProbe.state.root.children.reverse()');
-    await send('mouseMoved',20,1,1);await verify(115,'a-target',-5);
+    await send('mouseMoved',20,1,8);await verify(115,'a-target',-5);
     await send('mouseReleased',21,0,releaseControl?2:0);
-    const end=await observe();assert.equal(end.x,releaseControl?121:125);assert.equal(end.signed,true);assert.deepEqual(end.errors,[]);assert.equal(end.begins,1);assert.ok(end.events.every(e=>e.trusted));assert.equal(end.events.filter(e=>e.type==='pointerup').length,1);
+    const end=await observe();assert.equal(end.x,releaseControl?121:125);assert.equal(end.signed,true);assert.deepEqual(end.errors,[]);assert.equal(end.begins,1);assert.ok(end.events.every(e=>e.trusted));assert.ok(end.events.some(e=>e.type==='pointermove'&&e.shift));assert.ok(end.events.some(e=>e.type==='pointermove'&&e.ctrl));assert.equal(end.events.filter(e=>e.type==='pointerup').length,1);
   });
 });
