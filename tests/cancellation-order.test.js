@@ -197,7 +197,7 @@ test('Chromium passive cancellation ordering '+JSON.stringify({repetition,pitch,
       console.log('CANCELLATION_FORCED_EARLY',JSON.stringify(early));assert.equal(early.activeCount,2);
     }
     await session.browser.send('Input.dispatchTouchEvent',{type:ending==='cancel'?'touchCancel':'touchEnd',touchPoints:[]});
-    const end=await session.browser.evaluate('(()=>{const f=nativeTouch;f.setActive(true);const s=f.input.sampleInput(f.state.root);f.unbind();const style={touchAction:f.canvas.style.touchAction,userSelect:f.canvas.style.userSelect};f.stop();return {s,style,before:f.before,after:f.stringifyProjectData(f.serializeScene(f.state.root)),stopped:f.input.readInput(f.state.root)};})()');
+    const end=await session.browser.evaluate('(()=>{const f=nativeTouch;f.setActive(true);const s=f.input.sampleInput(f.state.root);cancellationTrace(JSON.stringify({phase:'sample-before-unbind',activeCount:s.activeCount,events:s.events}));f.unbind();cancellationTrace(JSON.stringify({phase:'unbind-complete'}));const style={touchAction:f.canvas.style.touchAction,userSelect:f.canvas.style.userSelect};f.stop();return {s,style,before:f.before,after:f.stringifyProjectData(f.serializeScene(f.state.root)),stopped:f.input.readInput(f.state.root)};})()');
     console.log('CANCELLATION_END',JSON.stringify(end));
     assert.equal(end.s.activeCount,0);assert.equal(end.s.events.length,2);
     for(const event of end.s.events){const old=begin.touches.find(e=>e.pointerId===event.pointerId);assert.equal(event.type,'end');assert.equal(event.cancelled,true);assert.deepEqual(event.screen,old.screen);assert.deepEqual(event.targets,old.targets);}
@@ -210,6 +210,7 @@ test('Chromium passive cancellation ordering '+JSON.stringify({repetition,pitch,
     }
     assert.deepEqual(end.style,{touchAction:'pan-x',userSelect:'text'});assert.equal(end.after,end.before);assert.equal(end.stopped.steps,0);
     }finally{
+      await session.browser.evaluate('(async()=>{await new Promise(r=>setTimeout(r,100));})()');
       console.log('CANCELLATION_PROTOCOL',JSON.stringify(session.browser.protocolTrace));
       await session.browser.evaluate('localStorage.clear();for(const [key,value] of '+snapshot+')localStorage.setItem(key,value);');
       assert.equal(await session.browser.evaluate('JSON.stringify(Object.entries(localStorage).sort(([a],[b])=>a<b?-1:a>b?1:0))'),snapshot,'Restore exact pretest storage bytes');
@@ -296,7 +297,7 @@ test('Chromium forced callback-entry cancellation ownership',{timeout:120000},as
     // that the intermittent standing failure has reproduced or been repaired.
     for(let i=0;i<1000&&session.browser.protocolTrace.filter(e=>e.payload?.type==='pointercancel'&&e.payload.phase==='bubble').length<2;i++)await new Promise(r=>setTimeout(r,10));
 
-    const end=await session.browser.evaluate('(()=>{const f=nativeTouch;f.setActive(true);const s=f.input.sampleInput(f.state.root);f.unbind();const style={touchAction:f.canvas.style.touchAction,userSelect:f.canvas.style.userSelect};f.stop();return {s,style,before:f.before,after:f.stringifyProjectData(f.serializeScene(f.state.root)),stopped:f.input.readInput(f.state.root)};})()');
+    const end=await session.browser.evaluate('(()=>{const f=nativeTouch;f.setActive(true);const s=f.input.sampleInput(f.state.root);cancellationTrace(JSON.stringify({phase:'sample-before-unbind',activeCount:s.activeCount,events:s.events}));f.unbind();cancellationTrace(JSON.stringify({phase:'unbind-complete'}));const style={touchAction:f.canvas.style.touchAction,userSelect:f.canvas.style.userSelect};f.stop();return {s,style,before:f.before,after:f.stringifyProjectData(f.serializeScene(f.state.root)),stopped:f.input.readInput(f.state.root)};})()');
     console.log('CANCELLATION_END',JSON.stringify(end));
     assert.equal(end.s.activeCount,0);assert.equal(end.s.events.length,2);
     for(const event of end.s.events){const old=begin.touches.find(e=>e.pointerId===event.pointerId);assert.equal(event.type,'end');assert.equal(event.cancelled,true);assert.deepEqual(event.screen,old.screen);assert.deepEqual(event.targets,old.targets);}
@@ -310,6 +311,7 @@ test('Chromium forced callback-entry cancellation ownership',{timeout:120000},as
     assert.deepEqual(end.style,{touchAction:'pan-x',userSelect:'text'});assert.equal(end.after,end.before);assert.equal(end.stopped.steps,0);
     }finally{
       await session.browser.send('Debugger.disable');
+      await session.browser.evaluate('(async()=>{await new Promise(r=>setTimeout(r,100));})()');
       console.log('CANCELLATION_PROTOCOL',JSON.stringify(session.browser.protocolTrace));
       await session.browser.evaluate('localStorage.clear();for(const [key,value] of '+snapshot+')localStorage.setItem(key,value);');
       assert.equal(await session.browser.evaluate('JSON.stringify(Object.entries(localStorage).sort(([a],[b])=>a<b?-1:a>b?1:0))'),snapshot,'Restore exact pretest storage bytes');
