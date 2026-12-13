@@ -178,7 +178,7 @@ async function captureCandidateDoors(input) {
     const root=deserializeScene(envelope,make),saved=s(serializeScene(root,source.name)),loaded=deserializeScene(saved,make),resaved=s(serializeScene(loaded,source.name));
     if(saved!==resaved)throw new Error('Prepared canonical persistence changed bytes');
     const before=frames(root),runtime=frames(loaded);
-    if(s(before)!==s(runtime))throw new Error('Prepared canonical dynamic replay changed');
+    if(s(before)!==s(runtime))throw new Error('Prepared canonical dynamic replay changed '+s({surface:input.surface,source:entry.raw,envelope,saved,resaved,before,runtime}));
     cases.push({source:entry.raw,candidate,envelope,saved,resaved,before,runtime});
   }
   return s({surface:input.surface,sourceChart:'authored-XY-old-depth',canonicalChart:'canonical-XZ-negative-Y-depth',admission:'explicit-prepared-disposable-envelope-not-production-migration',productionMigration:false,cases});
