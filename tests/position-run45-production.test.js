@@ -48,7 +48,7 @@ for(const row of frozen.rows)test('run45 paired production '+row.surface,()=>{
 
 test('run45 canonical witness saves at eighteen and reloads without rotation',async()=>{
   const map=JSON.parse(await readFile(new URL('./position-canonical-nested.json',import.meta.url),'utf8'));
-  const entry=map.cases[0],native=deserializeScene({...entry.canonical.saved,schemaVersion:18},make);
+  const entry=map.cases[0],native=deserializeScene({...JSON.parse(entry.canonical.saved),schemaVersion:18},make);
   assert.deepEqual(poses(native).find(n=>n.name==='Wall').position,{x:200,y:0,z:-200});
   const saved=publish(native,'witness'),loaded=decode(saved,make);
   assert.equal(saved.schemaVersion,18);
