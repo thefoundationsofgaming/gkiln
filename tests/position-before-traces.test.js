@@ -7,6 +7,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { spawn } from 'node:child_process';
 import { once } from 'node:events';
+import { createHash } from 'node:crypto';
 import { createServer } from 'node:http';
 import { mkdtemp, readFile, rm, access } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -140,6 +141,9 @@ async function withBrowser(run) {
 test('Chromium captures deterministic position before traces',{timeout:120000},async()=>{
   const frozen=await readFile(new URL('./z-core-baseline.test.js',import.meta.url),'utf8');
   const original=JSON.parse(frozen.match(/const original = (".*");/)[1]);
+  assert.equal(original.length,1473);
+  assert.equal(createHash('sha256').update(original).digest('hex'),'beb34c1f05b5af45f188eb3a44acf340c0ca6a27bdfc817e284765f090838f8c');
+  const expected=await readFile(new URL('./position-before-trace.json',import.meta.url),'utf8');
   await withBrowser(async session=>{
     const capture=async function(original){
       const {Node}=await import('/src/node.js');
@@ -214,6 +218,8 @@ test('Chromium captures deterministic position before traces',{timeout:120000},a
     };
     const run=()=>session.browser.evaluate('('+capture.toString()+')('+JSON.stringify(original)+')');
     const first=await run(),second=await run();assert.equal(first,second,'Capture must be deterministic, including every signed zero');
-    console.log('POSITION_BEFORE_TRACE '+first);
+    assert.equal(first+'\n',expected,'Every captured byte, including signed zero, must match the frozen before fixture');
+    assert.deepEqual(JSON.parse(first),JSON.parse(expected),'Numeric bit identity includes Object.is negative zero semantics');
+    console.log('POSITION_BEFORE_MATCH '+first.length+' characters; all ten position surfaces');
   });
 });
