@@ -60,3 +60,6 @@ jobs:
       - name: Compare independent production trajectories
         if: always()
         run: node --test --test-concurrency=1 tests/position-run45-frozen-replay.test.js
+      - name: Observe mounted production startup
+        if: always()
+        run: node --test --test-concurrency=1 tests/position-run45-startup.test.js
