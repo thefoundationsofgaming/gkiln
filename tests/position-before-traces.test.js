@@ -357,3 +357,68 @@ test('Chromium measures dynamic camera before traces',{timeout:120000},async()=>
     console.log('POSITION_CAMERA_CAPTURE '+first);
   });
 });
+
+/**
+ * Observe authored animation, variable bridges, moves, births and planar physics.
+ * Every rig is disposable; raw authored envelopes precede explicit admission.
+ * Production modules own all updates, contacts and sampled numeric state.
+ */
+test('Chromium measures broader authored system before traces',{timeout:120000},async()=>{
+  await withBrowser(async session=>{
+    const capture=async function(){
+      const {Node}=await import('/src/node.js');
+      const {serializeScene,deserializeScene,snapshotNode}=await import('/editor/js/project.js');
+      const {stringifyProjectData}=await import('/src/project-json.js');
+      const {toZUpTransform,toZUpBehavior,toZUpGravity,toZUpJoints,toZUpClips,toZUpAuthoredAction,toZUpMoveAction,toZUpPositionReadAction}=await import('/src/z-up-authored.js');
+      const {setClips,playAnimation,updateAnimations,animationState}=await import('/src/animation.js');
+      const {createVariable,getVariable,copyPositionToVariables}=await import('/src/variables.js');
+      const {update,startMove,copyBehavior,readQueueState}=await import('/src/systems/movement.js');
+      const {runRules}=await import('/src/systems/rules.js');
+      const {addJoint,jointPoints}=await import('/src/joints.js');
+      const {collectTouches}=await import('/src/systems/collision.js');
+      const pose=n=>({name:n.name,position:{...n.transform.position},rotation:{...n.transform.rotation},scale:{...n.transform.scale}});
+      const make=name=>{const n=new Node(name);n.id=name;return n;};
+      function rig(){const root=make('World'),actor=make('Actor');Object.assign(actor.transform.position,{x:7,y:-11,z:-0});root.addChild(actor);return {root,actor};}
+      function admit(raw){const root=deserializeScene(raw,make);function visit(n){Object.assign(n.transform,toZUpTransform(n.transform));n.behaviors=Object.fromEntries(Object.entries(n.behaviors??{}).map(([k,v])=>[k,toZUpBehavior(v)]));n.children.forEach(visit);}visit(root);if(root.gravity!==undefined)root.gravity=toZUpGravity(root.gravity);if(root.joints!==undefined)root.joints=toZUpJoints(root.joints);if(root.clips!==undefined)root.clips=toZUpClips(root.clips);return root;}
+      const result={sourceChart:'authored-XY-old-depth',runtimeChart:'canonical-XZ-negative-Y-depth',admission:'explicit-disposable-basis-not-production-migration',animationVariables:null,movementSpawn:null,forceServo:[],jointCollider:null};
+      {
+        const f=rig();createVariable(f.root,'observedX',-0);createVariable(f.root,'observedY',0);
+        setClips(f.root,[{name:'Measured',loop:false,tracks:[{property:'x',keys:[{time:0,value:7,easing:'linear'},{time:1,value:31,easing:'linear'}]},{property:'y',keys:[{time:0,value:-11,easing:'linear'},{time:1,value:13,easing:'linear'}]}]}]);
+        const raw=stringifyProjectData(serializeScene(f.root,'animation before')),root=admit(raw),actor=root.children[0];
+        const request={kind:'copyPositionToVariables',nodeId:actor.id,xVariable:'observedX',yVariable:'observedY'},leaf=toZUpPositionReadAction(request);
+        const accepted=playAnimation(root,actor,'Measured'),frames=[];
+        for(const dt of [0,.25,.25,.5,.25]){updateAnimations(root,dt);const copied=copyPositionToVariables(root,leaf.nodeId,leaf.xVariable,leaf.yVariable,leaf.zVariable,leaf.multipliers);frames.push({dt,copied,pose:pose(actor),state:structuredClone(animationState(actor)),variables:{x:getVariable(root,'observedX'),y:getVariable(root,'observedY')}});}
+        result.animationVariables={raw,request,accepted,frames};
+      }
+      {
+        const f=rig(),birth=make('Birth');birth.shape={kind:'circle',r:2,color:'#123456'};
+        const raw=stringifyProjectData(serializeScene(f.root,'movement birth before')),root=admit(raw),actor=root.children[0];
+        const spawn={kind:'spawn',template:snapshotNode(birth),atOwner:true,space:'local',x:3,y:-4,initialVelocity:{x:2,y:3,z:-0}};
+        actor.rules=[{id:'measured-birth',when:{kind:'worldStart'},then:toZUpAuthoredAction(spawn)}];runRules(root,[],true);
+        const move={kind:'moveBy',dx:12,dy:-6,seconds:1,easing:'linear'},accepted=startMove(actor,toZUpMoveAction(move)),frames=[];
+        for(const dt of [0,.25,.25,.5,.25]){update(root,dt);frames.push({dt,nodes:root.children.map(n=>({pose:pose(n),behaviors:structuredClone(n.behaviors??{})})),queue:readQueueState(actor)});}
+        result.movementSpawn={raw,spawn,move,accepted,frames};
+      }
+      for(const servo of [false,true]){
+        const f=rig();f.root.gravity={x:2,y:9,z:0};f.root.transform.rotation.z=.2;f.actor.shape={kind:'circle',r:2,color:'#ffffff'};
+        f.actor.behaviors={drift:{kind:'drift',vx:2,vy:-3,vz:-0},physics:copyBehavior({kind:'physics',mass:2,gravityScale:.75,...(servo?{positionServo:{enabled:true,target:{x:30,y:40,z:0},speed:120,strength:360}}:{})})};
+        const raw=stringifyProjectData(serializeScene(f.root,'force servo before')),root=admit(raw),actor=root.children[0],frames=[];
+        for(const dt of [0,1/60,1/30,.25,.5]){update(root,dt);frames.push({dt,pose:pose(actor),behaviors:structuredClone(actor.behaviors)});}
+        result.forceServo.push({servo,raw,frames});
+      }
+      {
+        const f=rig(),other=make('Other');Object.assign(f.actor.transform.position,{x:0,y:0,z:0});Object.assign(other.transform.position,{x:8,y:0,z:0});f.root.addChild(other);
+        for(const [n,mass] of [[f.actor,1],[other,3]]){n.shape={kind:'circle',r:5,color:'#ffffff'};n.behaviors={physics:copyBehavior({kind:'physics',mass,gravityScale:0})};}
+        addJoint(f.root,{name:'Measured link',kind:'RIGID',a:{nodeId:'Actor',x:0,y:0,z:0},b:{nodeId:'Other',x:0,y:0,z:0},distance:8});
+        const raw=stringifyProjectData(serializeScene(f.root,'joint collider before')),root=admit(raw),frames=[];
+        for(const dt of [0,1/60,1/60,1/30,.25]){update(root,dt);const touches=collectTouches(root,dt);frames.push({dt,nodes:root.children.map(n=>({pose:pose(n),behaviors:structuredClone(n.behaviors??{})})),points:jointPoints(root,root.joints[0]),contacts:touches.map(pair=>pair.map(n=>n.name))});}
+        result.jointCollider={raw,frames};
+      }
+      return stringifyProjectData(result);
+    };
+    const run=()=>session.browser.evaluate('('+capture.toString()+')()');
+    const first=await run(),second=await run();
+    assert.equal(first,second,'Broader native system captures must be byte deterministic');
+    console.log('POSITION_SYSTEMS_CAPTURE '+first);
+  });
+});
