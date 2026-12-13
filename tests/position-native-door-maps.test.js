@@ -171,3 +171,6 @@ async function measureDoors(kind,surface,nativeFile,oldSurfaces) {
 
 /** Motors and captured compound recipes retain all four frozen native runs. */
 test('Chromium maps old motor recipe doors and native runtime controls',{timeout:120000},async()=>measureDoors('mechanisms','motors-recipes','./position-native-mechanisms-before.json',['hinge-motor','vertical-slider-motor','compound-recipe-birth']));
+
+/** Active angular response stays separate from passive hinge observations. */
+test('Chromium maps old hinge door and active angular native controls',{timeout:120000},async()=>measureDoors('mechanisms','active-hinge','./position-active-hinge-before.json',['hinge-motor']));
