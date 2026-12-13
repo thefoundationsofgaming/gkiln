@@ -582,3 +582,65 @@ position-run41-paused-delivery-observation.json. A passing repeat does not expla
 the failed delivery or close passive synchronization. No cancellation fix is
 claimed. All standing tripwires remain enabled. Closing branch counts belong to
 the build report; production transport and migration remain gated.
+
+
+### December 13, 2026: run forty-two actual old-source dynamic checkpoint
+
+The mounted editor imports the actual production project module and feeds all
+26 frozen source observations through deserializeScene without preparation.
+Twenty-two admit; each executes thirteen fixed Play samples before and after
+save/load, for 286 samples per pass. Four reject at the actual old-source door.
+The raw traces and strict difference evidence are in
+[position-run42-old-source-dynamic-evidence.json](position-run42-old-source-dynamic-evidence.json).
+The diagnostic's scope is fixed Play passes, not mounted wall-clock delivery,
+editing operations, camera adapter execution, native picking or draw order.
+Schedule callbacks are counted rather than externally executed.
+
+| Surface | Admitted / rejected observations | Fixed samples per pass | Actual door divergence and remaining proof |
+| --- | --- | --- | --- |
+| Nested transforms | 3 / 0 | 39 | First Wall Y remains 200 instead of canonical 0 at project.js 321; hierarchy edit equivalence unproven |
+| Tiles | 5 / 0 | 65 | Same old Wall pose copy at 321; paint operations and planar support equivalence unproven |
+| Picking/depth | 1 / 0 | 13 | Same old Wall pose copy at 321; identical-pitch picking and draw order unproven |
+| Camera | 1 / 0 | 13 | Same old Wall pose copy at 321; authored camera graph and adapter replay unproven |
+| Placement/snapping | 1 / 0 | 13 | Same old Wall pose copy at 321; edited placement runtime unproven |
+| Physics/gravity/servo | 2 / 0 | 26 | First root rotation.y stays 0 instead of canonical 0.2 at 321; equivalent canonical force/servo traces unproven |
+| Animation/variables | 2 / 0 | 26 | First actor Y stays -11 instead of canonical -0 at 321; authored canonical animation/read equivalence unproven |
+| Movement/births | 1 / 1 | 13 | Base actor Y stays -11 instead of -0 at 321; authored move graph rejects through 268/285; owner-local canonical births unproven |
+| Joints/compound support | 1 / 0 | 13 | Initial control includes +0 versus canonical -0 at root position.z, 321; no nonzero initial pose difference established by that control; support/contact equivalence unproven |
+| Recursive presets | 1 / 1 | 13 | Dormant catalog has planned absent transforms versus runtime defaults, not a proven numeric pose defect; executable old dx/dy preset rejects through 268/281; recursive canonical execution unproven |
+| Motors/recipes | 2 / 1 | 26 | First root Y stays 7 instead of -0 at 321; old vertical slider rejects at src/joints.js 113-117; motor/compound recipe equivalence unproven |
+| Active hinge | 1 / 0 | 13 | First root Y stays 7 instead of -0 at 321; equivalent old-source angular runtime unproven |
+| Variable scheduling | 0 / 1 | 0 | Conditioned-position source rejects through 268/285; canonical schedule unproven |
+| Workspace startup | 1 / 0 | 13 | Wall Y stays 200 instead of 0 at 321; original mounted startup remains separate from these fixed samples and does not become canonical |
+
+All fourteen whole-runtime old-source production acceptance rows remain open.
+False initial snapshot-match flags do not by themselves distinguish absent
+optional fields, signed-zero differences and nonzero pose differences; the table
+does. No candidate payload is substituted for actual old-source admission.
+Unknown schemas 0, 18 and 99 still reject, with assertions unchanged.
+
+The new test initially assumed raw joint record key insertion order survived a
+constructor/resave boundary. Actions 49131205810 native job 151134492843 captures
+full evidence before repair: Motors/recipes case zero and Active hinge case zero
+each have thirteen referenceAngle insertion-order differences and zero strict
+value differences. Commit 205ef8c retains both orders. The test-only repair in
+7590f9b freezes every measured raw frame byte independently and strictly compares
+all replay values including both zero signs. No original assertion, test,
+fixture data or arithmetic is removed, disabled or relaxed. Closing CI counts
+are in the build report.
+
+Production project.js remains 26079 characters, blob
+0637c1908156dd804fc3d2643aa18028870b2c60. The real door still normalizes at
+306/308, validates at 312/313 and directly copies at 321. src/joints.js and both
+candidate codecs are untouched. The complete canonical old-source dynamic
+contract and zero-Z bit identity are not proven; production transport,
+automatic migration and new-only removable ground remain gated. Existing
+projects receive no floor. No legacy flag, compatibility branch, genre logic
+or new volumetric stacking solver is added; planar support is unchanged.
+
+Passive touch diagnostics repeat three complete eighteen-case executions per
+native job without changed deadlines or waits. The instrumented evidence run
+passes 54/54 and captures no new failing cancellation observation. The preserved
+mounted-browser.test.js 991 failure remains unresolved, cause unknown. The
+24 standing tripwires remain enabled. Only test CI exists; live proof waits
+for separately approved deployment/merge. Main and daily-report/ are untouched.
