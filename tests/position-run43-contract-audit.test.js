@@ -99,3 +99,23 @@ test('run43 original workspace source remains the immutable schema twelve text',
   assert.equal(createHash('sha256').update(raw).digest('hex'),
     'beb34c1f05b5af45f188eb3a44acf340c0ca6a27bdfc817e284765f090838f8c');
 });
+
+/**
+ * Existing disposable native controls already save schema seventeen. This is a
+ * measured publication collision, not permission to relabel another candidate.
+ * A seam-only unconditional transport cannot be applied to both stored charts.
+ */
+test('run43 committed native control witnesses the repeated transport hazard',async()=>{
+  const map=JSON.parse(await readFile(new URL('./position-canonical-nested.json',import.meta.url),'utf8'));
+  const entry=map.cases[0],old=JSON.parse(entry.old.raw),native=freeze(JSON.parse(entry.canonical.saved));
+  assert.equal(old.schemaVersion,17);assert.equal(native.schemaVersion,17);
+  const before=exact(native),wall=native.world.children.find(node=>node.name==='Wall');
+  assert.deepEqual(wall.position,{x:200,y:0,z:-200});
+  const rotated=prepareZUpAuthoredProject(native).payload.world.children.find(node=>node.name==='Wall');
+  assert.deepEqual(rotated.position,{x:200,y:-200,z:-0});
+  assert.notDeepEqual(rotated.position,wall.position,'A canonical save must not be transported twice');
+  assert.equal(exact(native),before);
+  console.log('RUN43_PUBLICATION_WITNESS '+exact({schemaVersion:native.schemaVersion,
+    canonical:wall.position,transportedAgain:rotated.position,
+    productionFix:false,migrationGateOpen:false}));
+});
