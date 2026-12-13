@@ -4991,3 +4991,58 @@ Existing planar collider support remains production-owned and measured.
 Only the test workflow exists. No deployed branch proof is claimed. Main and
 daily-report/ remain untouched. Any merge remains a separate owner decision after
 the coherent runtime, migration and adapted acceptance contract are green.
+
+## December 13, 2026: run thirty-seven measured branches and closed migration gate
+
+Five additional lossless actual-Chromium fixtures now live in tests/. Their
+per-surface scope, chart labels, bytes, hashes and capture runs are recorded in
+position-before-inventory.md. None replace the earlier before traces.
+
+The recursive persistence fixture separates valid frozen old source, prepared
+canonical candidate data and actual production persistence doors. Birth-only
+recursive templates and unused presets save/resave; the old positional-leaf
+variant is rejected at the existing production preset gate. Both zero signs
+remain explicit in fixture text and the zero-path ledgers.
+
+Native mechanism fixtures exercise hinge and slider records, motor off/on,
+compound parts, editor-captured internal joint recipes, recipe births and shared
+stepPlay passes. A separate angularResponse-enabled hinge fixture proves an
+actual angular difference without rewriting the earlier non-angular observation.
+The variable fixture measures authored numeric condition gates driving position,
+including the observed resumption of a timed glide after an instantaneous write.
+These sources are already native XZ. They are not migrated old projects and do
+not establish zero-Z equivalence against the old oracle.
+
+The old authored mechanism map measures the unresolved production boundary:
+old hinge and compound recipe inputs load but do not match prepared canonical
+poses; the pure old vertical slider axis is rejected by native XZ axis validation;
+the old variable-conditioned position action is rejected as invalid world data.
+Actual editor startup still reports canonicalRuntimeMatch false. Wall remains
+{x:200,y:200,z:0}, not frozen canonical {x:200,y:0,z:-200}.
+
+All five new tests use the same mounted Chromium harness as the standing and
+broader captures. Exact string replay and strict numeric structure pass all 56
+focused tests in Actions run 49076575611, zero failures and zero skipped tests.
+That shared file is not yet the coherent whole-inventory migrated acceptance
+contract. Complete chart-labeled canonical save/reload and real-editor old-source
+runtime replay remain open, including recursive birth execution. No zero-Z
+bit-identity verdict is claimed. Final full-suite counts are in the build report.
+
+The migration gate stays closed. editor/js/project.js is untouched at 26079
+characters: schema publication 98, rejection 153, normalization 306/308,
+deserializeScene 312 and direct pose copy 321. No automatic migration or new
+schema is published. No ground is authored for new projects in this leg, and
+existing projects receive no floor. No legacy runtime flag, compatibility engine
+branch, dependency or volumetric stacking solver is introduced. Existing planar
+support, frozen arithmetic, standing workspace bytes, all existing tests and the
+24 passive-synchronized cancellation tripwires remain unchanged.
+
+A new harness assumption and a retained partial editor replacement were repaired
+without removing or weakening old tests. Failed intermediate commits remain
+visible history. Canonical-door and frozen schema acceptance tests still belong
+to the ordinary full suite; green diagnostics alone cannot replace them.
+
+Only test-only ci.yml was present in the inspected workflow directory. No branch
+deployment proof or live test is claimed. Main and daily-report/ are untouched.
+The working branch continues to mature. Merge remains a separate owner decision
+after the coherent runtime, migration and adapted acceptance contract are green.
