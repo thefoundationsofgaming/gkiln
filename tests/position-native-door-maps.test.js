@@ -198,6 +198,8 @@ async function measureDoors(kind,surface,nativeFile,oldSurfaces) {
     assert.deepEqual(JSON.parse(first),JSON.parse(expected),'Every control map numeric leaf retains both zero signs');
     console.log('DOOR_MAP_MATCH '+surface+' '+expected.length+' bytes; dynamic old-source equivalence remains open');
     const candidateExpression=expression.replace('('+captureDoors.toString()+')','('+captureCandidateDoors.toString()+')');
+    // Both captures start before any process-owned queue has been allocated.
+    await session.restart();
     const admitted=await session.browser.evaluate(candidateExpression);await session.restart();
     const repeated=await session.browser.evaluate(candidateExpression);
     assert.equal(admitted,repeated,'Fresh process retains every prepared canonical observation byte');
