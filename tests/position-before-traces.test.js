@@ -428,3 +428,29 @@ test('Chromium measures broader authored system before traces',{timeout:120000},
     console.log('POSITION_SYSTEMS_CAPTURE '+first);
   });
 });
+
+/**
+ * Report actual editor startup without a test-only basis admission shim.
+ * A green diagnostic is not migration acceptance: the emitted verdict is data.
+ * This isolated profile never touches the standing workspace or its backups.
+ */
+test('Chromium reports production startup replay chart without admission',{timeout:120000},async()=>{
+  const frozen=await readFile(new URL('./z-core-baseline.test.js',import.meta.url),'utf8');
+  const original=JSON.parse(frozen.match(/const original = (".*");/)[1]);
+  const expected=JSON.parse(await readFile(new URL('./position-persistence-before.json',import.meta.url),'utf8'));
+  await withBrowser(async session=>{
+    await session.browser.evaluate('localStorage.setItem("gkiln.workspace",'+JSON.stringify(original)+')');
+    await session.restart();
+    const read=()=>session.browser.evaluate('(async()=>{const {stringifyProjectData}=await import("/src/project-json.js");return stringifyProjectData({project:gkilnCreation.inspect().project,stored:localStorage.getItem("gkiln.workspace")});})()');
+    const first=await read();await session.restart();const second=await read();
+    assert.equal(first,second,'Production startup replay must survive a real process restart');
+    const observed=JSON.parse(first),nodes=[];
+    function visit(n){nodes.push({name:n.name,position:n.position,rotation:n.rotation,scale:n.scale});n.children.forEach(visit);}
+    visit(observed.project.world);
+    // Exact leaf comparisons report the gate honestly. They do not repair zeros
+    // or make the old production chart pretend to be an admitted runtime chart.
+    const same=(a,b)=>{if(typeof a!==typeof b)return false;if(a===null||typeof a!=='object')return Object.is(a,b);const keys=Object.keys(a);return keys.length===Object.keys(b).length&&keys.every(k=>Object.hasOwn(b,k)&&same(a[k],b[k]));};
+    console.log('POSITION_PRODUCTION_REPLAY '+JSON.stringify({manualAdmission:false,publishedSchema:observed.project.schemaVersion,canonicalRuntimeMatch:same(nodes,expected.runtime.nodes),wall:nodes.find(n=>n.name==='Wall'),expectedCanonicalWall:expected.runtime.nodes.find(n=>n.name==='Wall')}));
+    assert.equal(observed.project.world.children.length,3,'Production replay must not inject an existing-project floor');
+  });
+});
