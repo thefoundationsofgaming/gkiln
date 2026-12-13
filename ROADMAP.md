@@ -2936,3 +2936,43 @@ identity, before changing the production codec. Automatic migration, new-project
 ground and deployment are not shipped by this leg. Existing projects receive no
 floor. Main, daily-report/, standing workspace, frozen oracle and existing tests
 stay unchanged. Merge and live proof remain separately approved future work.
+
+## December 13, 2026: run forty partial persistence and admission checkpoint
+
+Shipped four further chart-labeled frozen controls: placement/snapping,
+physics/gravity/servo, authored animation/variable rules and authored move/birth
+rules. Their exact goldens total 185232 UTF-8 bytes including final line feeds.
+Every envelope and runtime leaf is compared without tolerance or signed-zero
+normalization. The move/birth map retains literal process-owned queue identities
+across four genuine fresh Chromium processes. Existing frozen data and arithmetic
+remain intact. The inventory records byte counts, hashes and measurement jobs.
+
+Eight of fourteen groups now have measured native persistence controls. The six
+still lacking new capture maps are joints/compound support, recursive presets,
+motors/recipes, active hinge, variable scheduling and workspace startup. The next
+capture leg must build those maps, not infer them from native positive controls.
+
+A frozen fourteen-row diagnostic now exercises actual old-source production
+admission without a shim. The initial observation records 24 cases, 21 accepted,
+zero canonical initial-pose matches and three explicit rejections. A further
+observation adds the persisted authored animation and move/spawn graphs while
+retaining the original test. This is initial-door evidence, not whole-inventory
+dynamic runtime acceptance. All fourteen production migration rows remain open.
+
+The actual mounted startup still reports the old Wall position, not its canonical
+XZ position. project.js 306/308 normalizes without basis transport and 321 copies
+old transforms directly. Old recursive presets reject at 281; old move data meets
+the native grammar at 268/285; vertical old sliders fail src/joints.js 113-117.
+No production semantic is changed here. Before editing the production codec,
+finish the whole-inventory authored/runtime contract and prove zero-Z bit identity.
+Only then may the existing migration gate be reconsidered. No existing project
+may receive a floor. New-project ground remains unimplemented in this leg.
+
+Native failure evidence remains part of the result: a run had 59/63 pass, three
+pre-DevTools launch failures and one new force-harness signed-zero transport
+failure. Exact text transport and serial CI execution yield successful native
+repeats without weakening existing assertions or deadlines. Neither a repeat nor
+this checkpoint establishes that native delivery synchronization can never fail.
+No pre-run test is removed, disabled or edited. The workflow remains test-only,
+main and daily-report/ stay untouched, and live proof waits for the separate
+merge decision after coherent runtime, migration and adapted acceptance are green.
