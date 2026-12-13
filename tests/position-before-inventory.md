@@ -367,3 +367,109 @@ The test-only native job now also runs these maps. The frozen oracle, standing
 workspace, existing tests and passive cancellation instrumentation are unchanged.
 No deployment workflow was added. Live proof waits for the separately approved
 merge; main and daily-report/ remain untouched.
+
+## December 13, 2026: run forty persisted authored graphs and real admission rows
+
+This leg adds four measured native persistence controls. Explicit detached basis
+admission stays distinct from actual old-source production admission. None of
+fourteen whole-runtime migration acceptance rows closes.
+
+| Group advanced | Frozen fixture | UTF-8 bytes including LF | SHA256 |
+| --- | --- | --- | --- |
+| Placement/snapping | position-canonical-placement.json | 33701 | 8eb17878d76627e6e39b9c0d120b58cfc8b4e9e0ac3c9a0b7f26943b8323a00b |
+| Physics/gravity/servo | position-canonical-forces.json | 24610 | fbb6ea61752ca1bf435767e221d14a17fef28c51952bf2d3a67cb08ef2e78aa5 |
+| Animation/variables | position-canonical-animation.json | 51157 | b3bb770a56a651cdb76ba160010a1a69cd969c8042afcb9c187dd99e5817d5b3 |
+| Movement/births | position-canonical-movement.json | 75764 | 14b1fe5684e65832f287e26a3729163d6b714df29f5ceb1b09db1d33bd95c447 |
+
+Placement records three actual moveNode requests, suppression, transient guides,
+old/canonical save-resave envelopes and runtime poses. Requests and guides remain
+evidence, not authored project rules. Force records both frozen sources, five
+dynamic samples and exact equality with the existing frozen canonical arithmetic.
+Animation now persists playAnimation and position-to-variable requests as an
+independently old-validator-admitted rule graph. Its saved canonical graph runs
+through the real production decoder and frame passes for 76 samples. The old
+production graph is accepted but its dynamic runtime does not match canonical.
+Movement likewise persists move/spawn requests as rules, with 76 frame samples,
+owner-local births and complete literal queue identities. Its old graph is
+rejected as invalid world data; the canonical native saved graph executes.
+
+Every new golden compares complete fixture text and strict numeric structure,
+without tolerance or zero normalization. Placement, force and animation use two
+genuine Chromium processes. Movement uses four: independent original and reload
+trajectories, repeated independently. Queue identities are process-owned, never
+renumbered. The 1473-character standing schema 12 source remains byte-exact at
+beb34c1f05b5af45f188eb3a44acf340c0ca6a27bdfc817e284765f090838f8c.
+
+Measurement evidence: Actions 49091848842 native job 151009925075, 63 pass,
+zero fail; Actions 49092768421 native job 151012823436, animation 1 pass plus
+standing/native 64 pass, zero fail; Actions 49092984695 native job 151013492994,
+animation/movement 2 pass plus standing/native 64 pass, zero fail. Closing
+mandatory-golden CI is separate from these measurement jobs.
+
+### Fourteen real initial admission rows, not a whole-runtime acceptance contract
+
+position-production-contract.test.js calls the actual editor deserializeScene
+without a production admission shim. Expected canonical initial poses come from
+independently validated old inputs and an unversioned candidate payload. No
+candidate is relabeled with a published schema. Missing dynamics and narrower
+source derivatives remain explicit. The original initial-admission fixture,
+position-production-admission.json, is 158532 bytes including LF, SHA256
+a8e10e2aa4b2e675999cab43e4a71ad87818cbe7bf93ea2844c95be7c13d7a9b.
+Actions 49092241352 native job 151011159027 passes 64 of 64: fourteen rows,
+24 case observations, 21 accepted, zero canonical initial-pose matches and three
+rejection observations. Unknown schemas 0, 18 and 99 reject. This initial map is
+historical evidence; the additional expanded observation folds in the newly
+persisted animation and movement graphs without removing the original assertion.
+Neither initial map is whole-inventory dynamic runtime acceptance.
+
+| Group | Capture control at this checkpoint | Remaining production acceptance |
+| --- | --- | --- |
+| Placement/snapping | New three-request frozen map | Canonical old-source admission and edited placement runtime |
+| Nested transforms | Prior frozen map retained | Canonical admission and equivalent edited hierarchy execution |
+| Camera | Prior frozen map retained | Authored command graph and equivalent dynamic replay |
+| Tiles | Prior frozen map retained | Old-source paint operations and existing planar support |
+| Picking/depth | Prior frozen map retained | Old-source native picking and draw order at identical pitches |
+| Physics/gravity/servo | New two-source frozen map | Canonical old-source admission and dynamic equivalence |
+| Animation/variables | New persisted authored rule graph and 76 frames | Old-source canonical admission and equivalent dynamic trace |
+| Movement/births | New persisted graph, births and literal queues | Rejected old move graph and canonical owner-local equivalence |
+| Joints/compound support | No new capture map | Canonical persistence and equivalent solver/contact traces |
+| Recursive presets | No new capture map | Old dx/dy leaves, dormant catalogs and recursive execution |
+| Motors/recipes | No new capture map | Old hinge/slider/compound recipe runtime |
+| Active hinge | No new capture map | Equivalent old-source active angular execution |
+| Variable scheduling | No new capture map | Rejected conditioned source and exact schedule |
+| Workspace startup | No new capture map | Mounted canonical match and coherent whole-inventory replay |
+
+### Failure evidence, exact source diagnosis and closed migration gate
+
+Actions 49091427678 native job 151008610699 has 63 tests, 59 pass and four
+failures. Cancellation repetition 0, the first target-tie case and the initial
+standing trace fail before Chrome exposes DevTools at their existing 20-second
+startup deadline. Full logs were captured before changes. These launch failures
+do not establish a cancellation-semantic regression. The fourth failure is a
+new force-harness defect: JSON re-encoding erased fourteen negative-zero expected
+leaves. Exact fixture-text transport fixes that assumption; no frozen data or
+arithmetic changed. CI now serializes test files. All existing assertions,
+timeouts, delivery instrumentation, eight passive cancellation repetitions,
+forced callback-entry ownership and 24 target/anchor tie cases remain enabled.
+A passing repeat does not erase the failure or prove delivery can never fail.
+
+Actual mounted startup in job 151008610699 still emits canonicalRuntimeMatch
+false: Wall {x:200,y:200,z:0}, expected {x:200,y:0,z:-200}. The inspected real door
+normalizes to schema 17 at project.js 306/308, then directly copies transforms
+at 321 after deserializeScene 312/313, without authored basis transport. The
+publication remains at 98, unknown-schema rejection at 153, preset rejection at
+281 and generic invalid-world rejection at 285. Old move grammar meets the
+native copyMoveAction gate at 268. The old vertical slider axis has no native
+XZ magnitude at src/joints.js 113-117 and is rejected at 117. No production fix
+is made. project.js remains 26079 characters and blob
+0637c1908156dd804fc3d2643aa18028870b2c60.
+
+Eight groups now have measured native persistence controls; six still lack a
+new capture map. Zero of fourteen whole-runtime production rows close. No
+coherent whole-inventory runtime or zero-Z bit-identity verdict exists, so the
+migration gate stays closed before any production codec edit. The candidate
+codecs, new-project defaults and floor policy remain unchanged. No existing
+project acquires a floor. No legacy runtime flag, engine compatibility branch,
+dependency or new stacking solver is introduced. The workflow remains test-only;
+live proof waits for a separately approved merge. Main and daily-report/ remain
+untouched. No pre-run test is edited, removed or disabled.
