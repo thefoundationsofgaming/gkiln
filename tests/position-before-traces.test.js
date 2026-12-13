@@ -664,3 +664,59 @@ test('Chromium measures active angular hinge motor production paths',{timeout:12
     console.log('POSITION_ACTIVE_HINGE '+first);
   });
 });
+
+/**
+ * Observe frozen old mechanism envelopes at each real production codec door.
+ * Candidate data and actual startup poses are never silently interchanged.
+ * Rejections are measured gaps, not successful canonical runtime admission.
+ */
+test('Chromium maps old authored mechanism persistence and runtime gaps',{timeout:120000},async()=>{
+  await withBrowser(async session=>{
+    const capture=async function(){
+      const {Node}=await import('/src/node.js');
+      const {serializeScene,deserializeScene}=await import('/editor/js/project.js');
+      const {validateSchema17Project}=await import('/src/schema17-project-codec.js');
+      const {prepareZUpAuthoredProject}=await import('/src/z-up-authored.js');
+      const {stringifyProjectData}=await import('/src/project-json.js');
+      const make=name=>{const n=new Node(name);n.id=name;return n;};
+      const data=(id,x,y)=>({id,name:id,tags:[],position:{x,y,z:-0},rotation:{x:0,y:-0,z:.2},scale:{x:1,y:1,z:1},behaviors:[],rules:[],children:[]});
+      const rule=then=>({id:'authored',when:{kind:'worldStart'},then});
+      const result={sourceChart:'authored-XY-old-depth',saveChart:'authored-XY-old-depth',candidateChart:'canonical-XZ-negative-Y-depth',runtimeChart:'actual-production-uncutover',manualBasisAdmission:false,cases:[]};
+      for(const surface of ['hinge-motor','vertical-slider-motor','compound-recipe-birth','variable-conditioned-position']){
+        const source=serializeScene(make('World'),'old mechanism map'),a=data('Anchor',-0,0),b=data('Body',12,-8);
+        source.world=data('World',-0,7);source.world.children=[a,b];
+        b.shape={kind:'rect',w:8,h:6,color:'#abcdef'};
+        b.behaviors=[{kind:'physics',mass:2,angularResponse:true}];
+        b.collisionParts=[{x:-0,y:0,w:4,h:3,mass:1},{x:3,y:-2,w:2,h:5,mass:2,oneWay:true}];
+        const joint={name:'Old joint',kind:surface==='vertical-slider-motor'?'SLIDER':'HINGE',a:{nodeId:'Anchor',x:-0,y:0},b:{nodeId:'Body',x:-2,y:1},motorEnabled:true,motorSpeed:.5,motorStrength:2,...(surface==='vertical-slider-motor'?{axis:{x:0,y:1},minTravel:-8,maxTravel:24}:{minAngle:-.5,maxAngle:.75})};
+        if(surface==='compound-recipe-birth'){
+          const group=data('Captured group',3,-4);group.children=[a,b];group.jointRecipes=[joint];source.world.children=[];
+          source.world.rules=[rule({kind:'spawn',template:group,x:-0,y:0,initialVelocity:{x:2,y:-3,z:-0}})];
+          source.sequencePresets=[{id:'unused',name:'Unused compound recipe',actions:[{kind:'spawn',template:group,x:-0,y:0}]}];
+        }else if(surface==='variable-conditioned-position'){
+          source.variables=[{name:'phase',start:2,type:'number'}];
+          b.rules=[{...rule({kind:'moveTo',x:-0,y:0,seconds:.25,easing:'linear'}),conditions:[{kind:'exactly',variable:'phase',value:2}]}];
+        }else{
+          source.joints=[joint];b.rules=[rule({kind:'setJointMotorSpeed',jointKind:joint.kind,jointName:joint.name,speed:-.25,on:true})];
+        }
+        validateSchema17Project(source);
+        const raw=stringifyProjectData(source),candidate=prepareZUpAuthoredProject(source);
+        if(stringifyProjectData(source)!==raw)throw new Error('Old source bytes mutated');
+        let production;
+        try{
+          const root=deserializeScene(raw,make),runtime=[];function visit(n){runtime.push({id:n.id,position:{...n.transform.position},rotation:{...n.transform.rotation},scale:{...n.transform.scale}});n.children.forEach(visit);}visit(root);
+          const saved=stringifyProjectData(serializeScene(root,source.name)),resaved=stringifyProjectData(serializeScene(deserializeScene(saved,make),source.name));
+          if(saved!==resaved)throw new Error('Old mechanism resave changed bytes');
+          const expected=[];function planned(n){expected.push({id:n.id,position:n.position,rotation:n.rotation,scale:n.scale});n.children.forEach(planned);}planned(candidate.payload.world);
+          production={accepted:true,saved,resaved,runtime,expectedCanonicalRuntime:expected,canonicalRuntimeMatch:stringifyProjectData(runtime)===stringifyProjectData(expected)};
+        }catch(error){production={accepted:false,error:error.message};}
+        result.cases.push({surface,raw,candidate,production});
+      }
+      return stringifyProjectData(result);
+    };
+    const run=()=>session.browser.evaluate('('+capture.toString()+')()');
+    const first=await run(),second=await run();
+    assert.equal(first,second,'Repeated old mechanism persistence observations retain every byte');
+    console.log('POSITION_OLD_MECHANISM_MAP '+first);
+  });
+});
