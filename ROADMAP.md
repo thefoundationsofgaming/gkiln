@@ -2492,3 +2492,58 @@ second-message replacement is claimed or added to production.
 This is a correction to the new acceptance itinerary, not a runtime repair or
 relaxed assertion. Closing results remain in the build report. All earlier
 inventory, migration, new-ground, deployment and separate merge gates remain.
+
+
+## December 12, 2026: run thirty-three live modifiers and mixed histories
+
+The mounted inventory advances through the real editor sources, not a new
+placement implementation. editor-ui.js samples Control in moveSample and again
+on pointerup, while Alt reparent admission is frozen at pointerdown. No source
+repair is justified by passing cases alone. Closing CI belongs in the build report.
+
+1. Seventy-two native Move cases use masks [0,2,0], [2,0,2], [0,1,8,4,0]
+   and [2,15,2,0,2]. Each intermediate native sample compares the complete graph
+   against the frozen-pose code path through the live parent inverse. Control
+   suppresses attraction; releasing it restores nonempty guides. Alt admitted
+   after pointerdown, Shift and Meta must not turn Move into reparenting. Square
+   and isometric grid 7.5, threshold 1000, pitches 0, 0.4 and -0.6, and changing
+   translation, rotation and scale retain signed depth and moving-root exclusion.
+2. Thirty-six more native cases flip Control only on release, at a point distinct
+   from the last move. Both release-to-attract and release-to-suppress compare
+   exact complete graphs. This converts that previously unproved event boundary,
+   not every magnetic threshold tie or simultaneous settings/target mutation.
+3. Three mixed authoring cases combine image rename, preset rename, recursive
+   asset removal, native Alt reparent, tile column resize, layer reorder and
+   inspector Scale Z in one history. Eight exact authored edges receive fifteen
+   Undo/Redo visits. Every visit executes recursive births and compares 121 full
+   states in real editor and detached runtimes. All eight edges also cross raw
+   or gzip standalone admission after actual process restart. The authored
+   catalog/tile/inspector expectations are independent data edits, while the
+   reparent expectation uses the public code-parity operation on a separate graph.
+
+All pre-run test bytes and canon prefixes remain exact. No existing assertion,
+fixture, frozen arithmetic or negative zero is changed, removed or disabled.
+No production codec, runtime source, dependency or engine compatibility branch
+is added by this bounded mounted leg. Native means Chromium delivery, not a
+physical-device or pixel proof. The cancellation repetitions remain unchanged.
+
+The migration gate remains closed pending coherent acceptance of the remaining
+inventory. In particular this leg does not cover a mixed Undo followed by a new
+edit that truncates Redo, or preset loading after hierarchy/tile changes followed
+by recursive catalog retirement. Magnetic threshold tie ownership during live
+modifier/target changes also remains outside this bounded addition. Passing the
+new cases cannot certify those distinct paths. Any demonstrated source gap must
+be repaired before a later gate judgment.
+
+editor/js/project.js remains at schema 17, including its existing older-schema
+chain and honest unknown-schema rejection. The candidate codecs remain unwired.
+Schema 18 whole-inventory conversion, exact migration before/after goldens and
+new-project-only removable authored-color Z=0 ground do not land. Existing
+projects receive no migration-authored floor. Signed zero and zero-Z identity,
+existing planar support and full code parity remain binding. Main is untouched.
+
+The inspected workflow inventory contains only test-only ci.yml. No branch
+deployment or live proof is attempted. The supplied third-run page-realm recipe
+is retained without rederivation. Live proof waits for the separately approved
+merge while main remains the deployment route. Green branch CI is not merge
+authorization.
