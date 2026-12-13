@@ -223,3 +223,57 @@ test('Chromium captures deterministic position before traces',{timeout:120000},a
     console.log('POSITION_BEFORE_MATCH '+first.length+' characters; all ten position surfaces');
   });
 });
+
+/**
+ * Observe persistence in its authored chart without disguising basis admission.
+ * The raw source string is immutable evidence, not a normalized save candidate.
+ * The chart wrapper inherits measured standing values, never computed poses.
+ */
+test('Chromium keeps chart labeled persistence envelopes lossless',{timeout:120000},async()=>{
+  const frozen=await readFile(new URL('./z-core-baseline.test.js',import.meta.url),'utf8');
+  const original=JSON.parse(frozen.match(/const original = (".*");/)[1]);
+  const expected=await readFile(new URL('./position-persistence-before.json',import.meta.url),'utf8');
+  const contract=JSON.parse(expected);
+  assert.equal(contract.source.raw,original,'Raw old authored envelope is byte exact');
+  assert.equal(createHash('sha256').update(original).digest('hex'),'beb34c1f05b5af45f188eb3a44acf340c0ca6a27bdfc817e284765f090838f8c');
+  await withBrowser(async session=>{
+    const capture=async function(original,provenance){
+      const {Node}=await import('/src/node.js');
+      const {deserializeScene,serializeScene,saveWorkspace,loadWorkspace}=await import('/editor/js/project.js');
+      const {stringifyProjectData}=await import('/src/project-json.js');
+      const {toZUpTransform,toZUpBehavior}=await import('/src/z-up-authored.js');
+      const make=name=>new Node(name),pose=n=>({name:n.name,position:{...n.transform.position},rotation:{...n.transform.rotation},scale:{...n.transform.scale}});
+      // An injected storage transport observes production persistence without
+      // writing the standing workspace or the editor's own browser storage.
+      let raw=original;
+      const storage={getItem:()=>raw,setItem:(_key,value)=>{raw=value;}};
+      const accepted=loadWorkspace(storage);
+      if(raw!==original)throw new Error('Loading rewrote the raw source');
+      const root=deserializeScene(accepted,make),saved=serializeScene(root,'Oriented collision proof');
+      saveWorkspace('Oriented collision proof',root,storage);
+      if(raw!==stringifyProjectData(saved,2)+'\n')throw new Error('Workspace transport changed export bytes');
+      const loaded=deserializeScene(loadWorkspace(storage),make);
+      const result={provenance,source:{chart:'authored-XY-old-depth',raw:original},
+        save:{chart:'authored-XY-old-depth',raw:stringifyProjectData(saved)},
+        load:{chart:'authored-XY-old-depth',nodes:loaded.children.map(pose),raw:stringifyProjectData(serializeScene(loaded,'Oriented collision proof'))},
+        runtime:{chart:'canonical-XZ-negative-Y-depth',admission:'explicit-disposable-basis-not-production-migration',nodes:[]}};
+      // Deliberately labeled: this is not production migration replay proof.
+      function admit(n){Object.assign(n.transform,toZUpTransform(n.transform));n.behaviors=Object.fromEntries(Object.entries(n.behaviors??{}).map(([k,v])=>[k,toZUpBehavior(v)]));result.runtime.nodes.push(pose(n));n.children.forEach(admit);}
+      admit(deserializeScene(original,make));
+      // Probe both zero signs on a disposable authored envelope. No fixture or
+      // standing source is changed to manufacture the expected result.
+      const probe=structuredClone(saved);probe.world.position.x=-0;probe.world.position.y=0;
+      const probeRoot=deserializeScene(stringifyProjectData(probe),make);
+      saveWorkspace('zero probe',probeRoot,storage);
+      const round=loadWorkspace(storage);
+      if(!Object.is(round.world.position.x,-0)||!Object.is(round.world.position.y,0))throw new Error('Persistence lost a zero sign');
+      return stringifyProjectData(result,2)+'\n';
+    };
+    const run=()=>session.browser.evaluate('('+capture.toString()+')('+JSON.stringify(original)+','+JSON.stringify(contract.provenance)+')');
+    const first=await run(),second=await run();
+    assert.equal(first,second,'Repeated production persistence observations retain every byte');
+    assert.equal(first,expected,'Chart labeled observations match the committed lossless wrapper');
+    assert.deepEqual(JSON.parse(first),contract,'Every numeric leaf retains Object.is zero semantics');
+    console.log('POSITION_PERSISTENCE_MATCH '+first.length+' characters; raw authored and admitted runtime charts remain distinct');
+  });
+});
