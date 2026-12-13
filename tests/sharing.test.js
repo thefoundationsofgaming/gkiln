@@ -143,8 +143,23 @@ test('UTF-8 byte boundary is not a misleading character limit', async () => {
   const project = fixture().project; project.name = '🌋'.repeat(5000);
   await assert.rejects(packProject(JSON.stringify(project)), { message: TOO_LARGE });
 });
-for (const schemaVersion of [undefined, 0, 16, 18, '17']) test('player rejects unknown schema ' + schemaVersion, () => {
-  assert.throws(() => readSharedProject(JSON.stringify({ ...fixture().project, schemaVersion })), /unsupported project schema/);
+for (const schemaVersion of [undefined, 0, 16, 18, '17', 19, '18', null]) test('player admission honors schema ' + schemaVersion, () => {
+  const source={...fixture().project,schemaVersion},text=JSON.stringify(source);
+  // Supported old authored data transports once. Canonical 18 bypasses it.
+  if (schemaVersion===16 || schemaVersion===18) {
+    const accepted=readSharedProject(text);
+    assert.equal(accepted.schemaVersion,18);assert.notEqual(accepted.world,source.world);
+    assert.equal(JSON.stringify(source),text);
+    if (schemaVersion===18) assert.deepEqual(accepted,source);
+    else {
+      for (const [old,node] of [[source.world,accepted.world],
+        [source.world.children[0],accepted.world.children[0]]]) {
+        assert.deepEqual(node.position,{x:old.position.x,y:old.position.z,z:-old.position.y});
+        assert.deepEqual(node.rotation,{x:old.rotation.x,y:old.rotation.z,z:-old.rotation.y});
+        assert.deepEqual(node.rules,old.rules);
+      }
+    }
+  } else assert.throws(() => readSharedProject(text), /unsupported project schema/);
 });
 test('invalid project structure fails before a runtime can mount', () => {
   assert.throws(() => readSharedProject(JSON.stringify({ schemaVersion: 17, name: 'bad', world: {} })));
@@ -315,7 +330,8 @@ test('structured shared admission detaches native support graphs and rejects unk
   assert.deepEqual(copy,project);assert.notEqual(copy.world,project.world);
   copy.sequencePresets[0].actions[0].template.behaviors[0].groundHeight=99;
   assert.ok(Object.is(project.sequencePresets[0].actions[0].template.behaviors[0].groundHeight,-0));
-  for(const schemaVersion of [1,16,18,99,'17',null]) assert.throws(()=>admitSharedProject({...project,schemaVersion}),/unsupported project schema/);
+  // Canonical support above is exact. Relabeled native-only old graphs still reject.
+  for(const schemaVersion of [1,16,19,99,'17','18',null]) assert.throws(()=>admitSharedProject({...project,schemaVersion}),/unsupported project schema/);
   const bad=structuredClone(project);bad.sequencePresets[0].actions[0].template.behaviors[0].groundHeight=Infinity;
   assert.throws(()=>admitSharedProject(bad));
 });
