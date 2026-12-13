@@ -146,6 +146,9 @@ async function captureSurface(original, surface, nested) {
   const {tilemapColliders}=await import('/src/tilemap.js');
   const {hitTouchNodes}=await import('/src/input.js');
   const {createRenderer2D}=await import('/src/renderer2d.js');
+  const {toZUpCameraConfig,toZUpCameraAction}=await import('/src/z-up-authored.js');
+  const {toZUpVector}=await import('/src/z-up-basis.js');
+  const {setCameraConfig,updateCamera,runtimeCameraView,runtimeCamera,executeCameraAction}=await import('/src/play-camera.js');
   const make=name=>new Node(name), name='canonical surface map';
   function observe(root){
     const nodes=[];
@@ -155,6 +158,18 @@ async function captureSurface(original, surface, nested) {
       n.children.forEach(c=>visit(c,m));
     }
     visit(root);
+    if(surface==='camera'){
+      // Dynamic sampling owns a fresh decoded graph, never the persistence root.
+      const probe=deserializeScene(s(serializeScene(root,name)),make),target=probe.children[1],frames=[];
+      for(const {request} of nested.frames){
+        Object.assign(target.transform.position,toZUpVector({x:request.x,y:request.y,z:-0}));
+        setCameraConfig(probe,{pitch:request.pitch});runtimeCamera(probe).pitch=request.pitch;
+        const accepted=request.action?executeCameraAction(probe,toZUpCameraAction(request.action)):null;
+        const state=updateCamera(probe,request.dt,806,606);
+        frames.push({request,accepted,state:structuredClone(state),view:runtimeCameraView(probe,806,606)});
+      }
+      return {nodes,frames};
+    }
     if(surface!=='picking-depth')return nodes;
     const picking=[{x:200,y:200},{x:150.50252531694167,y:164.64466094067262},{x:245,y:205},{x:0,y:0}].map(point=>({point,hits:hitTouchNodes(root,point,{pitch:0})}));
     const canvas=document.createElement('canvas');canvas.width=806;canvas.height=606;document.body.append(canvas);
@@ -182,6 +197,12 @@ async function captureSurface(original, surface, nested) {
       const result=paintTiles(tile,'trace',...request);inputs.push({request:{args:request,result},raw:s(serializeScene(old,name))});
     }
   }
+  if(surface==='camera'){
+    const {validateSchema17Project}=await import('/src/schema17-project-codec.js');
+    const old=JSON.parse(original);old.schemaVersion=17;old.camera=structuredClone(nested.authored);
+    // This is still old-chart data, independently checked by its frozen door.
+    validateSchema17Project(old);inputs=[{request:{authored:nested.authored,commands:nested.frames.map(f=>f.request)},raw:s(old)}];
+  }
   if(surface==='picking-depth')inputs=[{request:{pitches:[0,.4,-.6]},raw:original}];
   const result={surface,sourceChart:'authored-XY-old-depth',canonicalChart:'canonical-XZ-negative-Y-depth',admission:'explicit-disposable-basis-not-production-migration',productionMigration:false,cases:[]};
   for(const input of inputs){
@@ -189,6 +210,7 @@ async function captureSurface(original, surface, nested) {
     const oldLoaded=deserializeScene(oldSaved,make),oldResaved=s(serializeScene(oldLoaded,name));
     const productionRuntime=observe(oldLoaded);
     const canonical=deserializeScene(input.raw,make);admit(canonical);
+    if(surface==='camera')setCameraConfig(canonical,toZUpCameraConfig({camera:nested.authored}));
     const before=observe(canonical),saved=s(serializeScene(canonical,name));
     const loaded=deserializeScene(saved,make),resaved=s(serializeScene(loaded,name)),runtime=observe(loaded);
     if(oldSaved!==oldResaved)throw new Error('Old persistence bytes changed');
@@ -225,4 +247,9 @@ test('Chromium maps tile canonical persistence without migration',{timeout:12000
 /** Preserve post-reload picking and delegated native draw order at three pitches. */
 test('Chromium maps picking and depth persistence without migration',{timeout:120000},async()=>{
   await surfaceCase('picking-depth','./position-nested-before.json');
+});
+
+/** Persist old and explicitly admitted camera inputs before dynamic replay. */
+test('Chromium maps dynamic camera canonical persistence without migration',{timeout:120000},async()=>{
+  await surfaceCase('camera','./position-camera-before.json');
 });
