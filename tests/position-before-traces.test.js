@@ -420,8 +420,11 @@ test('Chromium measures broader authored system before traces',{timeout:120000},
       return stringifyProjectData(result);
     };
     const run=()=>session.browser.evaluate('('+capture.toString()+')()');
-    const first=await run(),second=await run();
-    assert.equal(first,second,'Broader native system captures must be byte deterministic');
+    const first=await run();
+    // Queue segment identities belong to an actual process session. Restart the
+    // browser, not a module cache, before the independent literal recapture.
+    await session.restart();const second=await run();
+    assert.equal(first,second,'Broader fresh-process system captures must be byte deterministic');
     console.log('POSITION_SYSTEMS_CAPTURE '+first);
   });
 });
