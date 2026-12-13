@@ -473,3 +473,19 @@ project acquires a floor. No legacy runtime flag, engine compatibility branch,
 dependency or new stacking solver is introduced. The workflow remains test-only;
 live proof waits for a separately approved merge. Main and daily-report/ remain
 untouched. No pre-run test is edited, removed or disabled.
+
+### Run forty expanded authored initial-admission measurement
+
+Actions 49093430397 native job 151014890558 passes the animation/movement step
+2 of 2 and the standing/admission step 65 of 65, zero failures. The expanded
+fourteen-row initial map adds the actual persisted authored animation/read and
+move/spawn graphs while retaining the original frozen assertion. It records
+26 case observations: 22 accepted with zero canonical initial-pose matches and
+four rejection observations. These include the newly persisted old move graph,
+which is rejected as invalid world data. They are not 26 unique projects and
+are not whole-runtime migration acceptance. The expanded frozen fixture is
+position-production-expanded.json, 166609 UTF-8 bytes including LF, SHA256
+010cc5e5c2ab9c6c80edfacedddd76b8db82dbdf5e047c60d4f12d6b5cd0632e.
+Mandatory replay compares complete bytes and strict numeric structure after a
+genuine Chromium restart. Six missing capture maps and all fourteen dynamic
+production migration gates remain open. The production codec remains unchanged.
