@@ -5046,3 +5046,44 @@ Only test-only ci.yml was present in the inspected workflow directory. No branch
 deployment proof or live test is claimed. Main and daily-report/ are untouched.
 The working branch continues to mature. Merge remains a separate owner decision
 after the coherent runtime, migration and adapted acceptance contract are green.
+
+## December 13, 2026: run thirty-eight recursive acceptance boundary
+
+The source audit now names the missing canonical persistence or production
+replay observation for each standing, broader and recursive fixture surface in
+tests/position-before-inventory.md. This is not whole-inventory completion.
+Old authored envelopes, old save/resave strings, prepared payloads and admitted
+canonical runtime remain distinct. An already-native control cannot stand in
+for a migrated old project. The candidate payload has no published schema and
+must not be mislabeled as an old loadable project to manufacture acceptance.
+
+A new appended Chromium test measures a native recursive birth graph through
+production serializeScene, deserializeScene and stepPlay. The retained golden
+is position-native-recursive-before.json, 14006 bytes including final LF. It
+contains the separate 2375-character raw/save/resave strings and thirteen
+shared-clock frames. Both zero signs survive dormant catalog round trips.
+Repeated capture uses a genuine fresh Chromium process. The first capture
+passed all 57 native diagnostics in Actions run 49080190851. The appended
+contract also checks actual editor startup, unused presets, mounted Play and
+Stop without exposing mutable runtime objects. Final CI results belong in the
+build report, not an inferred promise here.
+
+The old recursive rejection is precise: frozen old moveBy has dx/dy; native
+copyMoveAction requires dx/dz. The old validator still admits its own graph.
+Transport maps the zero-valued old leaf to native dx/dz without normalizing
+either sign. Separately, worldStart is the global first Play edge, not a
+per-birth callback. The new executable descendant graph uses ordinary after
+triggers. The initial new test assumed otherwise and failed; only that new
+test was corrected, with its movement assertion retained. No existing test
+was removed, disabled or weakened, and no engine semantic was changed.
+
+The actual standing old-source editor startup remains a separate gate. No
+claim is made that its canonicalRuntimeMatch became true. Whole-inventory
+canonical save/reload mapping and coherent old-source production replay are
+still incomplete. Therefore editor/js/project.js stays unchanged. No automatic
+migration, new-project ground, migrated floor, legacy runtime flag, engine
+compatibility branch, dependency or volumetric stacking solver is introduced.
+The existing planar support, frozen oracle, standing source and passive native
+cancellation synchronization remain untouched. No branch deployment is proved;
+test-only ci.yml is not deployment. Main and daily-report/ stay untouched and
+merge remains a separate owner decision.
