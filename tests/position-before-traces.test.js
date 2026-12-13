@@ -758,9 +758,11 @@ test('Chromium executes native recursive positional births',{timeout:120000},asy
       Object.assign(authored.transform.position,{x:-0,y:0,z:-0});
       Object.assign(birth.transform.position,{x:7,y:-0,z:11});
       Object.assign(leaf.transform.position,{x:-0,y:5,z:0});
-      const rule=then=>({id:'native-birth-rule',when:{kind:'worldStart'},then});
-      leaf.rules=[rule({kind:'moveBy',dx:6,dz:-4,seconds:1,easing:'linear'})];
-      birth.rules=[rule({kind:'spawn',template:snapshotNode(leaf),x:2,y:5,z:-6,atOwner:true,space:'world'})];
+      const rule=(then,when={kind:'worldStart'})=>({id:'native-birth-rule',when,then});
+      // worldStart is a world edge, not a birth callback. Newly discovered
+      // nodes use their ordinary timer edge to execute recursive birth data.
+      leaf.rules=[rule({kind:'moveBy',dx:6,dz:-4,seconds:1,easing:'linear'},{kind:'after',seconds:1/120})];
+      birth.rules=[rule({kind:'spawn',template:snapshotNode(leaf),x:2,y:5,z:-6,atOwner:true,space:'world'},{kind:'after',seconds:1/120})];
       authored.rules=[rule({kind:'spawn',template:snapshotNode(birth),x:3,y:-0,z:4,atOwner:true,space:'world'})];
       // A dormant catalog must survive independently of the graph that executes.
       authored.sequencePresets=[{id:'native-unused',name:'Unused native birth',actions:[{kind:'spawn',template:snapshotNode(birth),x:-0,y:0,z:-0},{kind:'moveBy',dx:-0,dz:0,seconds:1,easing:'linear'}]}];
