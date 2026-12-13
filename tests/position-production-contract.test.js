@@ -228,7 +228,9 @@ test('Chromium extends fourteen real admission rows with authored animation and 
     const first=await run();await session.restart();const second=await run();
     assert.equal(first,second,'Expanded fresh-process production observations retain every byte');
     assert.deepEqual(JSON.parse(first),JSON.parse(second),'Expanded authored graph observations retain zero signs');
-    console.log('EXPANDED_MEASURE_SHA256 '+createHash('sha256').update(first+'\n').digest('hex'));
-    for(let offset=0;offset<first.length;offset+=4000)console.log('EXPANDED_MEASURE '+offset+' '+first.slice(offset,offset+4000));
+    const expected=await readFile(new URL('./position-production-expanded.json',import.meta.url),'utf8');
+    assert.equal(first+'\n',expected,'Every expanded authored initial-admission byte matches its measured golden');
+    assert.deepEqual(JSON.parse(first),JSON.parse(expected),'Expanded numeric structure preserves every signed zero');
+    console.log('EXPANDED_ADMISSION_MATCH '+expected.length+' bytes; whole-runtime acceptance remains open');
   });
 });
