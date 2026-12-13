@@ -182,11 +182,11 @@ test('Chromium captures deterministic position before traces',{timeout:120000},a
       for(const dt of [0,1/60,0.5]){const s=updateCamera(cameraRoot,dt,806,606);inventory.camera.push({dt,position:{...s.position},view:runtimeCameraView(cameraRoot,806,606)});}
       // The standing scene contains no tilemap. Exercise a named disposable
       // derivative at Slider's exact pose, not a claim that tiles were authored.
-      const tileRoot=scene(),tile=createTilemap('trace-only tile derivative',{columns:2,rows:2});tile.id='trace-only-tile';
+      const tileRoot=scene(),tile=createTilemap('trace-only tile derivative',{columns:2,rows:2,layers:[{name:'trace',solid:true,solidTiles:[0],cells:[-1,-1,-1,-1]}]});tile.id='trace-only-tile';
       Object.assign(tile.transform,structuredClone(tileRoot.children[1].transform));tileRoot.addChild(tile);
       const tileMatrix=projectWorldTransform(composeWorldTransform(composeWorldTransform([1,0,0,1,0,0],tileRoot.transform),tile.transform),0);
       for(const [tool,x,y,index,x2,y2] of [['brush',0,0,0,0,0],['rectangle',0,0,0,1,1],['erase',1,0,0,1,0],['flood',0,1,0,0,1],['eyedropper',1,0,0,1,0]]){
-        const result=paintTiles(tile,'Layer 1',tool,x,y,index,x2,y2);
+        const result=paintTiles(tile,'trace',tool,x,y,index,x2,y2);
         inventory.tilePainting.push({tool,result,map:structuredClone(tile.tilemap),cell:tileCellAt(tile,tileMatrix,tileMatrix[4]+16,tileMatrix[5]+16),colliders:tilemapColliders(tile).map(pose)});
       }
       const pickRoot=scene();
