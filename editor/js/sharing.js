@@ -28,7 +28,9 @@ function checksum(bytes) {
  * @returns {object} Detached, validated graph with exact coordinate signs.
  */
 export function admitSharedProject(project) {
-  if (project?.schemaVersion !== 17) throw new Error('This game uses an unsupported project schema. Ask the creator to export it from the current editor.');
+  // The project boundary alone owns authored transport. Sharing only rejects
+  // unknown schema tags, then preserves the canonical result for later Start.
+  if (!Number.isInteger(project?.schemaVersion) || project.schemaVersion < 1 || project.schemaVersion > 18) throw new Error('This game uses an unsupported project schema. Ask the creator to export it from the current editor.');
   return validateProject(project);
 }
 
