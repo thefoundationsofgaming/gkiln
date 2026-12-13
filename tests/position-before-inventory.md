@@ -833,3 +833,45 @@ Branch acceptance is not green at this checkpoint; exact closing counts belong
 to the report. DESIGN/ROADMAP are append-only. Main and daily-report/ are
 untouched. Only test CI exists, so branch live proof is not attempted.
 
+
+### December 13, 2026: run forty-six acceptance triage, no dynamic promotion
+
+Incoming full-suite evidence is frozen case by case in position-run46-incoming-01,
+02 and 03.json; the 27 repeated native cases are in position-run46-incoming-native.json.
+The reporter preserves complete actual/expected text and zero signs without
+changing assertions, timeouts, process ownership or scheduling. Four capture
+witnesses differ only in 26 schema tokens; both original raw orders and new raw
+orders remain hashed. They are not evidence for other dynamic rows.
+
+The original standing source and golden frame constants remain exact. Removing
+the baseline test's second basis transport restores its selected independent
+Wall/Slider/Corner samples. This does not prove arbitrary mounted wall-clock
+behavior. Force/joint test adapters likewise must not rotate already admitted
+state again; their frozen arithmetic assertions remain mandatory.
+
+All fourteen admission subcontracts above retain their previous scope. ZERO
+whole-runtime rows close in this leg. The precise remaining sites remain:
+
+| Group | Dynamic verdict and remaining site |
+| --- | --- |
+| Placement/snapping | OPEN: edited placement and guides, editor/js/editor-state.js:569 |
+| Nested transforms | OPEN: edited hierarchy and reparenting, editor/js/editor-state.js:507 |
+| Camera | OPEN: actual commands and adapters, src/play-camera.js:242/276 |
+| Tiles | OPEN: paint operations at editor/js/editor-state.js:105 and planar support |
+| Picking/depth | OPEN: identical-pitch picking and draw order, src/renderer2d.js:89/117 |
+| Physics/gravity/servo | OPEN: complete independent trajectories, not selected steps alone |
+| Animation/variables | OPEN: complete authored animation and scalar-read trajectories |
+| Movement/births | OPEN: complete inventory and owner-local birth replay, src/systems/rules.js:254 |
+| Joints/compound support | OPEN: complete contact/support and solver replay, src/joints.js:389/424 |
+| Recursive presets | OPEN: recursive/default execution inventory, src/systems/rules.js:254 |
+| Motors/recipes | OPEN: full recipe/motor replay, src/joints.js:195/389/424 |
+| Active hinge | OPEN: independent old-source angular trajectory, src/joints.js:389/424 |
+| Variable scheduling | OPEN: actual executed scheduling, src/systems/rules.js:346/368 |
+| Workspace startup | OPEN whole-group: complete mounted wall-clock and before-trace equivalence |
+
+Migration gate stays CLOSED. Stop before codec migration wiring, automatic
+rewrite and default new-project ground. Supported in-memory admission is not
+that later gate. No branch live proof is attempted: .github/workflows still
+contains only test-only ci.yml. Main and daily-report/ remain untouched.
+Three unchanged passive observations remain enabled, as do all 24 tripwires
+and the magnetic shutdown deadline. Passing watches do not prove either cause.
