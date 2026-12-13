@@ -63,3 +63,6 @@ jobs:
       - name: Observe mounted production startup
         if: always()
         run: node --test --test-concurrency=1 tests/position-run45-startup.test.js
+      - name: Measure all real production admission rows
+        if: always()
+        run: node --test --test-concurrency=1 tests/position-run45-real-door.test.js
