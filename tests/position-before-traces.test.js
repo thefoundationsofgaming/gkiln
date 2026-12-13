@@ -331,7 +331,7 @@ test('Chromium measures dynamic camera before traces',{timeout:120000},async()=>
       const {stringifyProjectData}=await import('/src/project-json.js');
       const {toZUpTransform,toZUpBehavior,toZUpCameraConfig,toZUpCameraAction}=await import('/src/z-up-authored.js');
       const {toZUpVector}=await import('/src/z-up-basis.js');
-      const {setCameraConfig,updateCamera,runtimeCameraView,executeCameraAction}=await import('/src/play-camera.js');
+      const {setCameraConfig,updateCamera,runtimeCameraView,runtimeCamera,executeCameraAction}=await import('/src/play-camera.js');
       const root=deserializeScene(original,name=>new Node(name));
       function admit(n){Object.assign(n.transform,toZUpTransform(n.transform));n.behaviors=Object.fromEntries(Object.entries(n.behaviors??{}).map(([k,v])=>[k,toZUpBehavior(v)]));n.children.forEach(admit);}
       admit(root);const target=root.children[1];
@@ -342,6 +342,9 @@ test('Chromium measures dynamic camera before traces',{timeout:120000},async()=>
       for(const request of requests){
         Object.assign(target.transform.position,toZUpVector({x:request.x,y:request.y,z:-0}));
         setCameraConfig(root,{pitch:request.pitch});
+        // Authored pitch initializes a play session. This capture also uses the
+        // public mutable runtime camera for an explicit in-session pitch edit.
+        runtimeCamera(root).pitch=request.pitch;
         const accepted=request.action?executeCameraAction(root,toZUpCameraAction(request.action)):null;
         const state=updateCamera(root,request.dt,806,606);
         result.frames.push({request,accepted,state:structuredClone(state),view:runtimeCameraView(root,806,606)});
