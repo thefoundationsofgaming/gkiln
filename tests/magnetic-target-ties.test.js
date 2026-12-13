@@ -164,11 +164,13 @@ test('Chromium target tie ownership '+JSON.stringify({pitch,releaseControl}),{ti
       const box=doc.querySelector('#viewport').getBoundingClientRect(),outer=frame.getBoundingClientRect();
       return {x:outer.left+box.left+100,y:outer.top+box.top+Math.cos(pitch)*100};
     }.toString()+')('+pitch+')');
+    let held=false;
     const send=async(type,dx,dy,modifiers=0)=>{
       const before=await session.browser.evaluate('tieProbe.events.length');
-      await session.browser.send('Input.dispatchMouseEvent',{type,x:prepared.x+dx,y:prepared.y+dy,modifiers,button:type==='mouseMoved'?'none':'left',buttons:type==='mouseReleased'?0:1,clickCount:type==='mouseMoved'?0:1});
+      await session.browser.send('Input.dispatchMouseEvent',{type,x:prepared.x+dx,y:prepared.y+dy,modifiers,button:type==='mouseMoved'&&!held?'none':'left',buttons:type==='mouseReleased'?0:type==='mousePressed'||held?1:0,clickCount:type==='mouseMoved'?0:1});
       // DevTools acknowledgement is not native callback delivery. Wait only on
       // the trusted event, never on a desired authored result or guide.
+      if(type==='mousePressed')held=true;if(type==='mouseReleased')held=false;
       const nativeType={mouseMoved:'pointermove',mousePressed:'pointerdown',mouseReleased:'pointerup'}[type];
       await session.browser.evaluate('(async()=>{for(let i=0;i<300;i++){if(tieProbe.events.slice('+before+').some(e=>e.type==='+JSON.stringify(nativeType)+'))return;await new Promise(r=>setTimeout(r,20));}throw new Error("Native tie sample was not delivered");})()');
     };
@@ -221,11 +223,13 @@ test('Chromium anchor tie ownership '+JSON.stringify({pitch,releaseControl}),{ti
       const box=doc.querySelector('#viewport').getBoundingClientRect(),outer=frame.getBoundingClientRect();
       return {x:outer.left+box.left+100,y:outer.top+box.top+Math.cos(pitch)*100};
     }.toString()+')('+pitch+')');
+    let held=false;
     const send=async(type,dx,dy,modifiers=0)=>{
       const before=await session.browser.evaluate('tieProbe.events.length');
-      await session.browser.send('Input.dispatchMouseEvent',{type,x:prepared.x+dx,y:prepared.y+dy,modifiers,button:type==='mouseMoved'?'none':'left',buttons:type==='mouseReleased'?0:1,clickCount:type==='mouseMoved'?0:1});
+      await session.browser.send('Input.dispatchMouseEvent',{type,x:prepared.x+dx,y:prepared.y+dy,modifiers,button:type==='mouseMoved'&&!held?'none':'left',buttons:type==='mouseReleased'?0:type==='mousePressed'||held?1:0,clickCount:type==='mouseMoved'?0:1});
       // DevTools acknowledgement is not native callback delivery. Wait only on
       // the trusted event, never on a desired authored result or guide.
+      if(type==='mousePressed')held=true;if(type==='mouseReleased')held=false;
       const nativeType={mouseMoved:'pointermove',mousePressed:'pointerdown',mouseReleased:'pointerup'}[type];
       await session.browser.evaluate('(async()=>{for(let i=0;i<300;i++){if(tieProbe.events.slice('+before+').some(e=>e.type==='+JSON.stringify(nativeType)+'))return;await new Promise(r=>setTimeout(r,20));}throw new Error("Native tie sample was not delivered");})()');
     };
