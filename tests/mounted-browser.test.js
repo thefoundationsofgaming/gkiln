@@ -3818,7 +3818,7 @@ test('Chromium whole runtime held UI replacement '+JSON.stringify({mount,pitch})
       saveWorkspace('Whole UI',s.root);
       return {text:exportFile('Whole UI',s.root),authored:stringifyProjectData(serializeScene(s.root,'Whole UI'))};
     }.toString()+')('+pitch+')');
-    await session.browser.send('Page.addScriptToEvaluateOnNewDocument',{source:'globalThis.acceptanceFrames=[];const platformFrame=requestAnimationFrame.bind(window);requestAnimationFrame=callback=>callback.name==="frame"?acceptanceFrames.push(callback):platformFrame(callback);cancelAnimationFrame=()=>{};'});
+    await session.browser.send('Page.addScriptToEvaluateOnNewDocument',{source:'globalThis.acceptanceFrames=new Map();let acceptanceSerial=0;const platformFrame=requestAnimationFrame.bind(window),platformCancel=cancelAnimationFrame.bind(window);requestAnimationFrame=callback=>{if(callback.name!=="frame")return platformFrame(callback);const id=--acceptanceSerial;acceptanceFrames.set(id,callback);return id;};cancelAnimationFrame=id=>id<0?acceptanceFrames.delete(id):platformCancel(id);'});
     await session.browser.open(session.origin+'/'+(mount==='editor'?'editor/':'player/'),mount==='editor'?'globalThis.gkilnCreation':'globalThis.gkilnPlayer');
     if(mount==='player')await session.browser.evaluate('('+async function(text){
       const transfer=new DataTransfer();transfer.items.add(new File([text],'ui.gkiln'));const field=document.querySelector('#game-file');field.files=transfer.files;field.dispatchEvent(new Event('change',{bubbles:true}));
@@ -3835,7 +3835,7 @@ test('Chromium whole runtime held UI replacement '+JSON.stringify({mount,pitch})
     await session.browser.evaluate('new Promise(resolve=>setTimeout(resolve,100))');
     assert.equal(await session.browser.evaluate('(async()=>{for(let i=0;i<300;i++){if('+(mount==='editor'?'gkilnRest':'gkilnPlayer')+'.inspect().playing)return true;await new Promise(r=>setTimeout(r,20));}return false;})()'),true);
 
-    await session.browser.evaluate('(async()=>{const {Node}=await import("/src/node.js");Node.prototype.addChild=uiAdd;const api=await import("/src/text-ui.js"),{getVariable}=await import("/src/variables.js");let clock=0;const root=wholeUIRoot,canvas=document.querySelector("#viewport"),presses=[];canvas.addEventListener("pointerdown",e=>presses.push({id:e.pointerId,x:e.clientX}));globalThis.ownerNative={root,api,canvas,presses,upper:{...root.ui.find(e=>e.id==="upper")},tick(){const q=acceptanceFrames.splice(0);if(q.length!==1)throw new Error("Concurrent UI frame owner "+q.length);q[0](clock++*1000/60);return getVariable(ownerNative.root,"clicks");}};ownerNative.tick();})()');
+    await session.browser.evaluate('(async()=>{const {Node}=await import("/src/node.js");Node.prototype.addChild=uiAdd;const api=await import("/src/text-ui.js"),{getVariable}=await import("/src/variables.js");let clock=0;const root=wholeUIRoot,canvas=document.querySelector("#viewport"),presses=[];canvas.addEventListener("pointerdown",e=>presses.push({id:e.pointerId,x:e.clientX}));globalThis.ownerNative={root,api,canvas,presses,upper:{...root.ui.find(e=>e.id==="upper")},tick(){const q=[...acceptanceFrames.values()];acceptanceFrames.clear();if(q.length!==1)throw new Error("Concurrent UI frame owner "+q.length);q[0](clock++*1000/60);return getVariable(ownerNative.root,"clicks");}};ownerNative.tick();})()');
     await session.browser.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:3});
     const locations=await session.browser.evaluate('(()=>{const c=ownerNative.canvas,r=c.getBoundingClientRect();return [80,180].map(x=>({x:r.left+x*r.width/c.width,y:r.top+80*r.height/c.height}));})()');
     const points=locations.map((p,i)=>({...p,id:41+i}));
@@ -3863,7 +3863,8 @@ test('Chromium whole runtime held UI replacement '+JSON.stringify({mount,pitch})
     await deliver('touchEnd',[]);assert.equal(await tick(),'','Old held releases cannot activate the replacement world');
     assert.equal(await session.browser.evaluate('(async()=>{const {getVariable}=await import("/src/variables.js");return getVariable(ownerNative.retired,"clicks");})()'),'LLLU','Retired root stays immutable');
     await deliver('touchStart',points.map((p,i)=>({...p,id:60+i})));
-    await deliver('touchEnd',[{...points[1],id:61}]);assert.equal(await tick(),'U');
+    // DevTools touchEnd names the released contact, not the survivor.
+    await deliver('touchEnd',[{...points[0],id:60}]);assert.equal(await tick(),'U');
     await deliver('touchEnd',[]);assert.equal(await tick(),'UL');
     await session.browser.evaluate('document.querySelector('+JSON.stringify(stop)+').click()');
     if(mount==='editor'){
@@ -4063,7 +4064,8 @@ test('Chromium native detached held UI replacement '+JSON.stringify({pitch}),{ti
       await touch('touchEnd',[]);assert.equal(await tick(),'','Retired contacts cannot click the replacement world');
       assert.equal(await read('(async()=>{const {serializeScene}=await import("/editor/js/project.js"),{stringifyProjectData}=await import("/src/project-json.js");return stringifyProjectData(serializeScene(ownerNative.retired,"Native popup"));})()'),graph,'Retired complete graph remains exact');
       const fresh=points.map((p,i)=>({...p,id:80+i}));await touch('touchStart',fresh);
-      await touch('touchEnd',[fresh[1]]);assert.equal(await tick(),'U');
+      // DevTools names the ended upper contact explicitly.
+      await touch('touchEnd',[fresh[0]]);assert.equal(await tick(),'U');
       await touch('touchEnd',[]);assert.equal(await tick(),'UL');
       await read('document.querySelector("#stop").click()');
       assert.equal(await session.browser.evaluate('(async()=>{const {stringifyProjectData}=await import("/src/project-json.js");return stringifyProjectData(nativePopupProject);})()'),fixture);
