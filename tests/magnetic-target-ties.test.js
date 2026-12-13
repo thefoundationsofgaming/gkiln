@@ -145,34 +145,44 @@ test('Chromium target tie ownership '+JSON.stringify({pitch,releaseControl}),{ti
       const loaded=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
       frame.srcdoc='<!doctype html><html><body style="margin:0"><div class="toolbar"><button data-tool="select">Select</button><button data-tool="move">Move</button><button data-tool="rotate">Rotate</button><button data-tool="scale">Scale</button></div><canvas id="viewport" width="806" height="606" style="display:block;width:806px;height:606px"></canvas><ul id="tree"></ul><div id="inspector"></div><div id="palette"></div><div id="tool-status"></div><div id="help"></div><div id="asset-list"></div></body></html>';
       document.body.append(frame);await loaded;const doc=frame.contentDocument;
-      const state=createEditorState(),errors=[],events=[];let begins=0;
+      const state=createEditorState(),errors=[],events=[],requests=[];let begins=0;
       state.setEditorSettings({snapEnabled:false,nodeSnapThreshold:0});
-      const moving=state.addNode('rect',{x:100,y:100}),a=state.addNode('rect',{x:144,y:250}),b=state.addNode('rect',{x:96,y:250});
+      const moving=state.addNode('rect',{x:100,y:100}),a=state.addNode('rect',{x:152,y:250}),b=state.addNode('rect',{x:104,y:250});
       moving.id='moving';a.id='a-target';b.id='b-target';
       for(const node of [moving,a,b]){node.shape.w=20;node.shape.h=20;node.transform.position.y=-0;}
+      // A binary power origin survives the projected parent inverse exactly.
+      // Assert the requested X too, so near-ties cannot masquerade as ties.
+      const move=state.moveNode.bind(state);state.moveNode=(node,point,placement)=>{requests.push({id:node.id,x:point.x,y:point.y});return move(node,point,placement);};
       state.selectNode(moving);
       const api=createEditorUI(doc,state,{view:{x:0,y:0,zoom:1,pitch},error:message=>errors.push(message),beginGesture:()=>begins++});
       state.setEditorSettings({snapEnabled:true,gridSize:1,gridType:'square',nodeSnapThreshold:6});
       doc.querySelector('[data-tool=move]').click();
-      for(const type of ['pointerdown','pointermove','pointerup'])doc.addEventListener(type,e=>events.push({type,trusted:e.isTrusted,id:e.pointerId,ctrl:e.ctrlKey,shift:e.shiftKey}),true);
-      globalThis.tieProbe={state,moving,a,b,api,errors,events,begins:()=>begins};
+      for(const type of ['pointerdown','pointermove','pointerup'])doc.addEventListener(type,e=>events.push({type,trusted:e.isTrusted,id:e.pointerId,x:e.clientX,y:e.clientY,ctrl:e.ctrlKey,shift:e.shiftKey}),true);
+      globalThis.tieProbe={state,moving,a,b,api,errors,events,requests,begins:()=>begins};
       await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
       const box=doc.querySelector('#viewport').getBoundingClientRect(),outer=frame.getBoundingClientRect();
       return {x:outer.left+box.left+100,y:outer.top+box.top+Math.cos(pitch)*100};
     }.toString()+')('+pitch+')');
-    const send=(type,dx,dy,modifiers=0)=>session.browser.send('Input.dispatchMouseEvent',{type,x:prepared.x+dx,y:prepared.y+dy,modifiers,button:type==='mouseMoved'?'none':'left',buttons:type==='mouseReleased'?0:1,clickCount:type==='mouseMoved'?0:1});
-    const observe=()=>session.browser.evaluate('(()=>{const f=tieProbe;return {x:f.moving.transform.position.x,signed:[f.moving,f.a,f.b].every(n=>Object.is(n.transform.position.y,-0)),guides:f.state.snapGuides,errors:f.errors,begins:f.begins(),events:f.events};})()');
-    const verify=async(x,target,correction)=>{const result=await observe();assert.equal(result.x,x);assert.equal(result.signed,true);assert.deepEqual(result.errors,[]);assert.equal(result.begins,1);const guide=result.guides.find(g=>g.axis==='x');if(target){assert.equal(guide?.targetId,target);assert.equal(guide.correction,correction);}else assert.deepEqual(result.guides,[]);};
+    const send=async(type,dx,dy,modifiers=0)=>{
+      const before=await session.browser.evaluate('tieProbe.events.length');
+      await session.browser.send('Input.dispatchMouseEvent',{type,x:prepared.x+dx,y:prepared.y+dy,modifiers,button:type==='mouseMoved'?'none':'left',buttons:type==='mouseReleased'?0:1,clickCount:type==='mouseMoved'?0:1});
+      // DevTools acknowledgement is not native callback delivery. Wait only on
+      // the trusted event, never on a desired authored result or guide.
+      const nativeType={mouseMoved:'pointermove',mousePressed:'pointerdown',mouseReleased:'pointerup'}[type];
+      await session.browser.evaluate('(async()=>{for(let i=0;i<300;i++){if(tieProbe.events.slice('+before+').some(e=>e.type==='+JSON.stringify(nativeType)+'))return;await new Promise(r=>setTimeout(r,20));}throw new Error("Native tie sample was not delivered");})()');
+    };
+    const observe=()=>session.browser.evaluate('(()=>{const f=tieProbe;return {x:f.moving.transform.position.x,signed:[f.moving,f.a,f.b].every(n=>Object.is(n.transform.position.y,-0)),guides:f.state.snapGuides,errors:f.errors,begins:f.begins(),events:f.events,requests:f.requests};})()');
+    const verify=async(x,target,correction)=>{const result=await observe();console.log('MAGNETIC_SAMPLE',JSON.stringify(result));assert.equal(result.requests.at(-1)?.x,128,'The requested canonical X must be an exact tie origin');assert.equal(result.x,x);assert.equal(result.signed,true);assert.deepEqual(result.errors,[]);assert.equal(result.begins,1);const guide=result.guides.find(g=>g.axis==='x');if(target){assert.equal(guide?.targetId,target);assert.equal(guide.correction,correction);}else assert.deepEqual(result.guides,[]);};
     await send('mouseMoved',0,0);await send('mousePressed',0,0);
-    await send('mouseMoved',20,0);await verify(124,'a-target',4);
+    await send('mouseMoved',28,0);await verify(132,'a-target',4);
     await session.browser.evaluate('tieProbe.state.root.children.reverse()');
-    await send('mouseMoved',20,1,2);await verify(120,null);
-    await session.browser.evaluate('tieProbe.a.transform.position.x=146');
-    await send('mouseMoved',20,0);await verify(116,'b-target',-4);
-    await session.browser.evaluate('tieProbe.a.transform.position.x=144;tieProbe.state.root.children.reverse()');
-    await send('mouseMoved',20,1,8);await verify(124,'a-target',4);
-    await send('mouseReleased',21,0,releaseControl?2:0);
-    const end=await observe();assert.equal(end.x,releaseControl?121:124);assert.equal(end.signed,true);assert.deepEqual(end.errors,[]);assert.equal(end.begins,1);assert.ok(end.events.every(e=>e.trusted));assert.ok(end.events.some(e=>e.type==='pointermove'&&e.shift));assert.ok(end.events.some(e=>e.type==='pointermove'&&e.ctrl));assert.equal(end.events.filter(e=>e.type==='pointerup').length,1);
+    await send('mouseMoved',28,1,2);await verify(128,null);
+    await session.browser.evaluate('tieProbe.a.transform.position.x=154');
+    await send('mouseMoved',28,0);await verify(124,'b-target',-4);
+    await session.browser.evaluate('tieProbe.a.transform.position.x=152;tieProbe.state.root.children.reverse()');
+    await send('mouseMoved',28,1,8);await verify(132,'a-target',4);
+    await send('mouseReleased',29,0,releaseControl?2:0);
+    const end=await observe();assert.equal(end.x,releaseControl?129:132);assert.equal(end.signed,true);assert.deepEqual(end.errors,[]);assert.equal(end.begins,1);assert.ok(end.events.every(e=>e.trusted));assert.ok(end.events.some(e=>e.type==='pointermove'&&e.shift));assert.ok(end.events.some(e=>e.type==='pointermove'&&e.ctrl));assert.equal(end.events.filter(e=>e.type==='pointerup').length,1);
   });
 });
 
@@ -190,34 +200,44 @@ test('Chromium anchor tie ownership '+JSON.stringify({pitch,releaseControl}),{ti
       const loaded=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
       frame.srcdoc='<!doctype html><html><body style="margin:0"><div class="toolbar"><button data-tool="select">Select</button><button data-tool="move">Move</button><button data-tool="rotate">Rotate</button><button data-tool="scale">Scale</button></div><canvas id="viewport" width="806" height="606" style="display:block;width:806px;height:606px"></canvas><ul id="tree"></ul><div id="inspector"></div><div id="palette"></div><div id="tool-status"></div><div id="help"></div><div id="asset-list"></div></body></html>';
       document.body.append(frame);await loaded;const doc=frame.contentDocument;
-      const state=createEditorState(),errors=[],events=[];let begins=0;
+      const state=createEditorState(),errors=[],events=[],requests=[];let begins=0;
       state.setEditorSettings({snapEnabled:false,nodeSnapThreshold:0});
-      const moving=state.addNode('rect',{x:100,y:100}),a=state.addNode('rect',{x:125,y:250}),b=state.addNode('rect',{x:400,y:250});
+      const moving=state.addNode('rect',{x:100,y:100}),a=state.addNode('rect',{x:133,y:250}),b=state.addNode('rect',{x:400,y:250});
       moving.id='moving';a.id='a-target';b.id='b-target';
       for(const node of [moving,a,b]){node.shape.w=20;node.shape.h=20;node.transform.position.y=-0;}
       a.shape.w=40;
+      // A binary power origin survives the projected parent inverse exactly.
+      // Assert the requested X too, so near-ties cannot masquerade as ties.
+      const move=state.moveNode.bind(state);state.moveNode=(node,point,placement)=>{requests.push({id:node.id,x:point.x,y:point.y});return move(node,point,placement);};
       state.selectNode(moving);
       const api=createEditorUI(doc,state,{view:{x:0,y:0,zoom:1,pitch},error:message=>errors.push(message),beginGesture:()=>begins++});
       state.setEditorSettings({snapEnabled:true,gridSize:1,gridType:'square',nodeSnapThreshold:6});
       doc.querySelector('[data-tool=move]').click();
-      for(const type of ['pointerdown','pointermove','pointerup'])doc.addEventListener(type,e=>events.push({type,trusted:e.isTrusted,id:e.pointerId,ctrl:e.ctrlKey,shift:e.shiftKey}),true);
-      globalThis.tieProbe={state,moving,a,b,api,errors,events,begins:()=>begins};
+      for(const type of ['pointerdown','pointermove','pointerup'])doc.addEventListener(type,e=>events.push({type,trusted:e.isTrusted,id:e.pointerId,x:e.clientX,y:e.clientY,ctrl:e.ctrlKey,shift:e.shiftKey}),true);
+      globalThis.tieProbe={state,moving,a,b,api,errors,events,requests,begins:()=>begins};
       await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
       const box=doc.querySelector('#viewport').getBoundingClientRect(),outer=frame.getBoundingClientRect();
       return {x:outer.left+box.left+100,y:outer.top+box.top+Math.cos(pitch)*100};
     }.toString()+')('+pitch+')');
-    const send=(type,dx,dy,modifiers=0)=>session.browser.send('Input.dispatchMouseEvent',{type,x:prepared.x+dx,y:prepared.y+dy,modifiers,button:type==='mouseMoved'?'none':'left',buttons:type==='mouseReleased'?0:1,clickCount:type==='mouseMoved'?0:1});
-    const observe=()=>session.browser.evaluate('(()=>{const f=tieProbe;return {x:f.moving.transform.position.x,signed:[f.moving,f.a,f.b].every(n=>Object.is(n.transform.position.y,-0)),guides:f.state.snapGuides,errors:f.errors,begins:f.begins(),events:f.events};})()');
-    const verify=async(x,target,correction)=>{const result=await observe();assert.equal(result.x,x);assert.equal(result.signed,true);assert.deepEqual(result.errors,[]);assert.equal(result.begins,1);const guide=result.guides.find(g=>g.axis==='x');if(target){assert.equal(guide?.targetId,target);assert.equal(guide.correction,correction);}else assert.deepEqual(result.guides,[]);};
+    const send=async(type,dx,dy,modifiers=0)=>{
+      const before=await session.browser.evaluate('tieProbe.events.length');
+      await session.browser.send('Input.dispatchMouseEvent',{type,x:prepared.x+dx,y:prepared.y+dy,modifiers,button:type==='mouseMoved'?'none':'left',buttons:type==='mouseReleased'?0:1,clickCount:type==='mouseMoved'?0:1});
+      // DevTools acknowledgement is not native callback delivery. Wait only on
+      // the trusted event, never on a desired authored result or guide.
+      const nativeType={mouseMoved:'pointermove',mousePressed:'pointerdown',mouseReleased:'pointerup'}[type];
+      await session.browser.evaluate('(async()=>{for(let i=0;i<300;i++){if(tieProbe.events.slice('+before+').some(e=>e.type==='+JSON.stringify(nativeType)+'))return;await new Promise(r=>setTimeout(r,20));}throw new Error("Native tie sample was not delivered");})()');
+    };
+    const observe=()=>session.browser.evaluate('(()=>{const f=tieProbe;return {x:f.moving.transform.position.x,signed:[f.moving,f.a,f.b].every(n=>Object.is(n.transform.position.y,-0)),guides:f.state.snapGuides,errors:f.errors,begins:f.begins(),events:f.events,requests:f.requests};})()');
+    const verify=async(x,target,correction)=>{const result=await observe();console.log('MAGNETIC_SAMPLE',JSON.stringify(result));assert.equal(result.requests.at(-1)?.x,128,'The requested canonical X must be an exact tie origin');assert.equal(result.x,x);assert.equal(result.signed,true);assert.deepEqual(result.errors,[]);assert.equal(result.begins,1);const guide=result.guides.find(g=>g.axis==='x');if(target){assert.equal(guide?.targetId,target);assert.equal(guide.correction,correction);}else assert.deepEqual(result.guides,[]);};
     await send('mouseMoved',0,0);await send('mousePressed',0,0);
-    await send('mouseMoved',20,0);await verify(115,'a-target',-5);
+    await send('mouseMoved',28,0);await verify(123,'a-target',-5);
     await session.browser.evaluate('tieProbe.state.root.children.reverse()');
-    await send('mouseMoved',20,1,2);await verify(120,null);
+    await send('mouseMoved',28,1,2);await verify(128,null);
     await session.browser.evaluate('tieProbe.a.shape.w=20');
-    await send('mouseMoved',20,0);await verify(125,'a-target',5);
+    await send('mouseMoved',28,0);await verify(133,'a-target',5);
     await session.browser.evaluate('tieProbe.a.shape.w=40;tieProbe.state.root.children.reverse()');
-    await send('mouseMoved',20,1,8);await verify(115,'a-target',-5);
-    await send('mouseReleased',21,0,releaseControl?2:0);
-    const end=await observe();assert.equal(end.x,releaseControl?121:125);assert.equal(end.signed,true);assert.deepEqual(end.errors,[]);assert.equal(end.begins,1);assert.ok(end.events.every(e=>e.trusted));assert.ok(end.events.some(e=>e.type==='pointermove'&&e.shift));assert.ok(end.events.some(e=>e.type==='pointermove'&&e.ctrl));assert.equal(end.events.filter(e=>e.type==='pointerup').length,1);
+    await send('mouseMoved',28,1,8);await verify(123,'a-target',-5);
+    await send('mouseReleased',29,0,releaseControl?2:0);
+    const end=await observe();assert.equal(end.x,releaseControl?129:133);assert.equal(end.signed,true);assert.deepEqual(end.errors,[]);assert.equal(end.begins,1);assert.ok(end.events.every(e=>e.trusted));assert.ok(end.events.some(e=>e.type==='pointermove'&&e.shift));assert.ok(end.events.some(e=>e.type==='pointermove'&&e.ctrl));assert.equal(end.events.filter(e=>e.type==='pointerup').length,1);
   });
 });
