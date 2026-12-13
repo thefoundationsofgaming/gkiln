@@ -2725,3 +2725,43 @@ position-touching frozen before/after trace inventory and zero-pitch schema 17
 migration golden are not delivered by this leg. The production codec remains
 untouched and the migration gate stays closed. No existing project gains ground,
 no new-project ground is added, and no deployed live proof or merge is claimed.
+
+
+### December 12, 2026: run thirty-five measured vertical and position baseline
+
+The working branch adds native vertical target and anchor tie ownership cases
+through geometry and order changes, modifier transitions and release Control at
+pitches 0, 0.4 and -0.6. Reciprocal-zoom displaced cases retain literal tie origin
+128. Complementary ordinary-zoom cases hold quantized pointer height fixed at
+the exact tie, then release one screen pixel away. All earlier horizontal cases
+and twenty-four cancellation tripwires remain unchanged. A new-test expectation
+incorrectly treated Control as disabling the independent unit grid; its four
+failures are retained in run 1577. The repaired tests separately assert literal
+raw release height and grid-rounded placement. No production snap repair or
+universal cancellation-flake verdict is claimed. Closing CI is in the report.
+
+A native capture now freezes actual observations for placement, transforms,
+camera, tile painting, picking, depth ordering, magnetism, all 121 standing
+fixed steps, save and load. The fixture is 88,566 bytes including final LF, with
+378 negative-zero literals, committed without reserialization. Exact text and
+strict numeric replay passed in focused run 1576. A tilemap absent from the
+standing scene is exercised only as an explicitly disposable derivative at
+Slider pose. Canvas recording calls the real methods and makes no pixel claim.
+The source workspace hash, oracle fixture and oracle arithmetic stay immutable.
+
+The full per-surface scope, provenance and remaining paths are recorded in
+[tests/position-before-inventory.md](tests/position-before-inventory.md). The
+complete migration gate remains closed: runtime capture uses explicit disposable
+basis admission, while persistence records the real old authored chart. A
+chart-labeled state contract and migrated production replay, plus the uncaptured
+authored action, dynamic camera, nested-transform, animation, variable, joint,
+servo, force and collider paths listed there, are not yet coherent goldens.
+This measured standing baseline must not be promoted to complete acceptance.
+
+Production project.js remains unchanged at 26,079 characters with blob
+0637c1908156dd804fc3d2643aa18028870b2c60. No automatic migration, new-project
+ground or existing-project ground is authored. No compatibility runtime branch,
+dependency or new volumetric stacking solver is added. Existing planar support
+is untouched. ci.yml remains test-only, now also running frozen trace replay in
+its native-diagnostics job. No branch deployment is established; live proof
+waits for the separately approved merge. Main and daily-report/ are untouched.
