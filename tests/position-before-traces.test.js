@@ -602,6 +602,9 @@ test('Chromium measures variable conditioned native position production paths',{
     const run=()=>session.browser.evaluate('('+capture.toString()+')()');
     const first=await run(),second=await run();
     assert.equal(first,second,'Repeated variable-conditioned position measurement retains every byte');
-    console.log('POSITION_NATIVE_VARIABLES '+first);
+    const expected=await readFile(new URL('./position-native-variables-before.json',import.meta.url),'utf8');
+    assert.equal(first+'\n',expected,'Every native variable position byte matches the measured fixture');
+    assert.deepEqual(JSON.parse(first),JSON.parse(expected),'Every numeric variable position leaf retains signed zero');
+    console.log('POSITION_NATIVE_VARIABLES_MATCH '+expected.length);
   });
 });
