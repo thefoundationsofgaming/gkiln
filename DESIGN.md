@@ -5442,3 +5442,8 @@ repairs. No original test or deadline is removed, skipped or relaxed.
 Whole-runtime closure is still not established. Migration, automatic storage
 rewrite and default new-project ground remain gated. Existing projects receive
 no floor. Main, daily-report/, frozen authored sources and engine code are untouched.
+
+
+## December 13, 2026: Run forty-six solver capture checkpoint
+
+Force/servo and joint/contact public-door captures no longer perform a second basis transport in the test. The original raw sources, original outer fixtures and independent canonical before/runtime frames remain unchanged. Both old and new full outer observations are preserved; new hash and frame audits require exact signed zeros and insertion order. New outer witnesses reflect canonical publication and public/native runtime equality, not an automatic stored-project migration. Final CI remains required. No whole-runtime row is promoted, and the migration and new-project ground gate remains closed.
