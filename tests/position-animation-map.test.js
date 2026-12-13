@@ -180,7 +180,9 @@ test('Chromium measures persisted authored animation and variable graph',{timeou
     const first=await run();await session.restart();const second=await run();
     assert.equal(first,second,'Fresh processes retain all authored animation graph bytes');
     assert.deepEqual(JSON.parse(first),JSON.parse(second),'Animation and variable numeric leaves retain signed zero');
-    console.log('ANIMATION_MEASURE_SHA256 '+createHash('sha256').update(first+'\n').digest('hex'));
-    for(let offset=0;offset<first.length;offset+=4000)console.log('ANIMATION_MEASURE '+offset+' '+first.slice(offset,offset+4000));
+    const expected=await readFile(new URL('./position-canonical-animation.json',import.meta.url),'utf8');
+    assert.equal(first+'\n',expected,'Every authored animation envelope and frame byte matches the golden');
+    assert.deepEqual(JSON.parse(first),JSON.parse(expected),'Every authored variable and animation zero sign is retained');
+    console.log('ANIMATION_MAP_MATCH '+expected.length+' bytes; production migration remains open');
   });
 });
