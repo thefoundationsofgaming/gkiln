@@ -5087,3 +5087,38 @@ The existing planar support, frozen oracle, standing source and passive native
 cancellation synchronization remain untouched. No branch deployment is proved;
 test-only ci.yml is not deployment. Main and daily-report/ stay untouched and
 merge remains a separate owner decision.
+
+## December 13, 2026: run thirty-nine persistence observations, gate closed
+
+Four measured surface maps now separate old authored input, real old production
+save/resave/runtime, explicit disposable canonical admission and native canonical
+save/resave/runtime. The maps cover three mutated nested hierarchies, five tile
+paint boundaries with existing planar colliders, four picking points with native
+Canvas depth calls at three pitches, and seven dynamic camera command samples
+from persisted camera data. The camera old-chart derivative is independently
+admitted by the frozen old validator. It is not an automatically migrated project.
+
+The four immutable Chromium goldens total 205140 UTF-8 bytes including final
+line feeds. Complete strings and strict numeric structures are checked, with no
+signed-zero normalization or tolerance. Captures repeat in genuinely fresh
+Chromium processes. The first complete measurement passed 61 native diagnostics
+in Actions run 49087818989, job 150997301669. Mandatory frozen golden replay is
+now required. Closing full-suite results belong in the build report.
+
+All ten old production comparisons are canonicalRuntimeMatch false. Actual
+mounted old-source startup also remains false: Wall is {x:200,y:200,z:0}, not
+{x:200,y:0,z:-200}. Native controls do not close old-source rows. All fourteen
+whole-inventory production acceptance rows remain open, with four now carrying
+additional persistence controls. Camera commands still need an authored graph;
+placement, force/servo, animation/variables, movement/births, joints/support,
+recursive catalogs, motors/recipes, active hinge, variable scheduling and actual
+workspace migration replay remain required as itemized in the test inventory.
+
+The production codec stays unchanged. No automatic migration or new-project
+ground ships here, and no existing project receives a floor. There is no zero-Z
+bit-identity migration verdict, legacy runtime flag, engine compatibility branch,
+dependency or new volumetric stacking solver. Existing tests, frozen arithmetic,
+standing workspace and passive native-delivery synchronization remain unchanged.
+Only test-only CI coverage expands. Main and daily-report/ stay untouched.
+There is no branch deployment proof; live proof waits for the separately
+approved merge after the single coherent acceptance contract is actually green.
