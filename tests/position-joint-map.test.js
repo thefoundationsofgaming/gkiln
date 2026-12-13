@@ -140,20 +140,17 @@ async function captureJoint(input) {
   const {Node}=await import('/src/node.js');
   const {serializeScene,deserializeScene}=await import('/editor/js/project.js');
   const {stringifyProjectData:s}=await import('/src/project-json.js');
-  const {toZUpTransform,toZUpBehavior,toZUpGravity,toZUpJoints}=await import('/src/z-up-authored.js');
   const {update}=await import('/src/systems/movement.js');
   const {jointPoints}=await import('/src/joints.js');
   const {collectTouches}=await import('/src/systems/collision.js');
   const make=name=>{const n=new Node(name);n.id=name;return n;};
   const pose=n=>({name:n.name,position:{...n.transform.position},rotation:{...n.transform.rotation},scale:{...n.transform.scale}});
-  function admit(n){Object.assign(n.transform,toZUpTransform(n.transform));n.behaviors=Object.fromEntries(Object.entries(n.behaviors??{}).map(([k,v])=>[k,toZUpBehavior(v)]));n.children.forEach(admit);}
   function frames(root){const result=[];for(const dt of [0,1/60,1/60,1/30,.25]){update(root,dt);const touches=collectTouches(root,dt);result.push({dt,nodes:root.children.map(n=>({pose:pose(n),behaviors:structuredClone(n.behaviors??{})})),points:jointPoints(root,root.joints[0]),contacts:touches.map(pair=>pair.map(n=>n.name))});}return result;}
   const entry=input.jointCollider,name='joint collider before';
   const old=deserializeScene(entry.raw,make),oldSaved=s(serializeScene(old,name));
   const oldLoaded=deserializeScene(oldSaved,make),oldResaved=s(serializeScene(oldLoaded,name)),oldRuntime=frames(oldLoaded);
-  const canonical=deserializeScene(entry.raw,make);admit(canonical);
-  if(canonical.gravity!==undefined)canonical.gravity=toZUpGravity(canonical.gravity);
-  if(canonical.joints!==undefined)canonical.joints=toZUpJoints(canonical.joints);
+  // Public admission already transported poses, forces and local joint data.
+  const canonical=deserializeScene(entry.raw,make);
   const saved=s(serializeScene(canonical,name)),loaded=deserializeScene(saved,make),resaved=s(serializeScene(loaded,name));
   const before=frames(canonical),runtime=frames(loaded);
   if(oldSaved!==oldResaved||saved!==resaved||s(before)!==s(runtime))throw new Error('Joint persistence changed bytes');
