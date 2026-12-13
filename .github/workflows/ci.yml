@@ -20,6 +20,8 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '24.x'
+      - name: Audit frozen authored contracts
+        run: node --test --test-concurrency=1 tests/position-run43-contract-audit.test.js
       - name: Repeat passive paused touch diagnostics
         run: |
           # Observe native delivery without changing tests, deadlines or timing.
