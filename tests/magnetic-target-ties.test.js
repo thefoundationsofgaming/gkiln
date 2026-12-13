@@ -388,7 +388,8 @@ test('Chromium unit-zoom vertical target tie ownership '+JSON.stringify({pitch,r
       for(const node of [moving,a,b]){node.shape.w=20;node.shape.h=20;node.transform.position.y=-0;}
       // Native pitched pointer coordinates are quantized at ordinary unit zoom.
       // Keep their delivered height fixed while changing tie ownership.
-      // A one-pixel release then tests the literal inverse-pitch displacement.
+      // A one-pixel release tests literal inverse-pitch input before grid rounding.
+      // Control suppresses magnets, not the independent one-unit grid.
       // Assert the requested height too, so near-ties cannot masquerade as ties.
       const move=state.moveNode.bind(state);state.moveNode=(node,point,placement)=>{requests.push({id:node.id,x:point.x,y:point.y});return move(node,point,placement);};
       state.selectNode(moving);
@@ -423,7 +424,7 @@ test('Chromium unit-zoom vertical target tie ownership '+JSON.stringify({pitch,r
     await session.browser.evaluate('tieProbe.a.transform.position.z=-152;tieProbe.state.root.children.reverse()');
     await send('mouseMoved',0,2,8);await verify(132,'a-target',4);
     await send('mouseReleased',1,0,releaseControl?2:0);
-    const end=await observe();assert.equal(end.x,releaseControl?({0:129,0.4:129.08570442838325,[-0.6]:129.21162831451232}[pitch]):132);assert.equal(end.signed,true);assert.deepEqual(end.errors,[]);assert.equal(end.begins,1);assert.ok(end.events.every(e=>e.trusted));assert.ok(end.events.some(e=>e.type==='pointermove'&&e.shift));assert.ok(end.events.some(e=>e.type==='pointermove'&&e.ctrl));assert.equal(end.events.filter(e=>e.type==='pointerup').length,1);
+    const end=await observe();console.log("UNIT_ZOOM_VERTICAL_RELEASE",JSON.stringify(end));assert.equal(end.requests.at(-1)?.y,({0:129,0.4:129.08570442838325,[-0.6]:129.21162831451232}[pitch]),"Native release inverse is literal before the independent unit grid");assert.equal(end.x,releaseControl?129:132);assert.equal(end.signed,true);assert.deepEqual(end.errors,[]);assert.equal(end.begins,1);assert.ok(end.events.every(e=>e.trusted));assert.ok(end.events.some(e=>e.type==='pointermove'&&e.shift));assert.ok(end.events.some(e=>e.type==='pointermove'&&e.ctrl));assert.equal(end.events.filter(e=>e.type==='pointerup').length,1);
   });
 });
 
@@ -449,7 +450,8 @@ test('Chromium unit-zoom vertical anchor tie ownership '+JSON.stringify({pitch,r
       a.shape.h=40;
       // Native pitched pointer coordinates are quantized at ordinary unit zoom.
       // Keep their delivered height fixed while changing tie ownership.
-      // A one-pixel release then tests the literal inverse-pitch displacement.
+      // A one-pixel release tests literal inverse-pitch input before grid rounding.
+      // Control suppresses magnets, not the independent one-unit grid.
       // Assert the requested height too, so near-ties cannot masquerade as ties.
       const move=state.moveNode.bind(state);state.moveNode=(node,point,placement)=>{requests.push({id:node.id,x:point.x,y:point.y});return move(node,point,placement);};
       state.selectNode(moving);
@@ -484,6 +486,6 @@ test('Chromium unit-zoom vertical anchor tie ownership '+JSON.stringify({pitch,r
     await session.browser.evaluate('tieProbe.a.shape.h=40;tieProbe.state.root.children.reverse()');
     await send('mouseMoved',0,2,8);await verify(123,'a-target',-5);
     await send('mouseReleased',1,0,releaseControl?2:0);
-    const end=await observe();assert.equal(end.x,releaseControl?({0:129,0.4:129.08570442838325,[-0.6]:129.21162831451232}[pitch]):133);assert.equal(end.signed,true);assert.deepEqual(end.errors,[]);assert.equal(end.begins,1);assert.ok(end.events.every(e=>e.trusted));assert.ok(end.events.some(e=>e.type==='pointermove'&&e.shift));assert.ok(end.events.some(e=>e.type==='pointermove'&&e.ctrl));assert.equal(end.events.filter(e=>e.type==='pointerup').length,1);
+    const end=await observe();console.log("UNIT_ZOOM_VERTICAL_RELEASE",JSON.stringify(end));assert.equal(end.requests.at(-1)?.y,({0:129,0.4:129.08570442838325,[-0.6]:129.21162831451232}[pitch]),"Native release inverse is literal before the independent unit grid");assert.equal(end.x,releaseControl?129:133);assert.equal(end.signed,true);assert.deepEqual(end.errors,[]);assert.equal(end.begins,1);assert.ok(end.events.every(e=>e.trusted));assert.ok(end.events.some(e=>e.type==='pointermove'&&e.shift));assert.ok(end.events.some(e=>e.type==='pointermove'&&e.ctrl));assert.equal(end.events.filter(e=>e.type==='pointerup').length,1);
   });
 });
