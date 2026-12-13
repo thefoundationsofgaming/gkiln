@@ -489,3 +489,73 @@ position-production-expanded.json, 166609 UTF-8 bytes including LF, SHA256
 Mandatory replay compares complete bytes and strict numeric structure after a
 genuine Chromium restart. Six missing capture maps and all fourteen dynamic
 production migration gates remain open. The production codec remains unchanged.
+
+## December 13, 2026: run forty-one capture controls, not production migration
+
+The six formerly missing map paths now have measured, committed envelope/runtime
+controls. This is not a claim that fourteen whole-runtime migration rows close.
+The first eight groups retain their earlier frozen controls without fixture edits.
+Old authored input, actual old production admission, independent native controls
+and same-source prepared disposable admission are distinct charts and verdicts.
+
+| Group | Frozen capture evidence at this checkpoint | Remaining old-source production acceptance |
+| --- | --- | --- |
+| Nested transforms | Existing position-canonical-nested.json unchanged | Canonical admission and edited hierarchy execution |
+| Tiles | Existing position-canonical-tiles.json unchanged | Old-source paint operations and planar support equivalence |
+| Picking/depth | Existing position-canonical-picking-depth.json unchanged | Old-source native picking and identical-pitch draw order |
+| Camera | Existing position-canonical-camera.json unchanged | Authored graph and equivalent dynamic replay |
+| Placement/snapping | Existing position-canonical-placement.json unchanged | Canonical admission and edited placement runtime |
+| Physics/gravity/servo | Existing position-canonical-forces.json unchanged | Canonical old-source admission and dynamic equivalence |
+| Animation/variables | Existing position-canonical-animation.json unchanged | Old-source canonical admission and equivalent dynamic trace |
+| Movement/births | Existing position-canonical-movement.json unchanged | Rejected old move grammar and owner-local equivalence |
+| Joints/compound support | New position-canonical-joints.json; shared compound-parts and recipe observations in position-canonical-motors-recipes.json and position-admitted-motors-recipes.json | Rigid circle-contact control and compound birth observations do not prove all support traces through the old production door |
+| Recursive presets | New position-canonical-recursive-presets.json and position-admitted-recursive-presets.json | Actual old dx/dy preset rejection remains; prepared payload is not automatic admission |
+| Motors/recipes | New position-canonical-motors-recipes.json and position-admitted-motors-recipes.json | Actual old vertical slider rejection and equivalent whole-runtime old-source replay |
+| Active hinge | New position-canonical-active-hinge.json and position-admitted-active-hinge.json | Actual old-source basis admission and frozen-before dynamic equivalence |
+| Variable scheduling | New position-canonical-variable-scheduling.json and position-admitted-variable-scheduling.json | Actual conditioned old command rejection and whole schedule equivalence |
+| Workspace startup | New position-canonical-workspace.json | Actual old mounted startup remains canonicalRuntimeMatch false; dynamic wall-clock replay is separate |
+
+New canonical control file lengths including LF, in joint, motor, hinge, variable,
+recursive and workspace order: 18274, 286893, 151818, 11630, 27925 and 18154 bytes.
+New same-source prepared file lengths in motor, hinge, variable and recursive
+order: 128177, 37029, 25561 and 45027 bytes. All are ASCII fixture text. Expected
+frames cross DevTools as exact fixture text, never ordinary JSON re-encoding.
+Tests compare entire golden bytes plus strict numeric structure with both zero
+signs. Genuine Chromium process recapture is mandatory for literal comparisons.
+
+Measurement Actions 49097232736 native job 151026933183 passes the original
+standing/admission step 65 of 65, zero failures, cancelled or skipped. Its startup
+probe retains the raw 1473-character schema 12 source and three children. Old Wall
+remains {x:200,y:200,z:0}; the explicitly admitted native startup matches
+{x:200,y:0,z:-200}. Neither source acquires a floor. The original workspace hash
+beb34c1f05b5af45f188eb3a44acf340c0ca6a27bdfc817e284765f090838f8c is unchanged.
+
+The stronger prepared-envelope check initially fails two new tests in Actions
+49097759430. Before semantic changes, Actions 49098066651 captures full traces.
+Committed position-prepared-replay-order-evidence.json retains the exact first
+failure. Both failures have zero strict numeric differences and thirteen hinge
+record property-order differences. referenceAngle is inserted after motor fields
+by one constructor, before them by another. Only the new test's broken key-order
+assumption is corrected. Both raw record orders remain in the new goldens;
+strict Object.is numeric comparisons and byte-exact golden replay are mandatory.
+No pre-run test, fixture, oracle arithmetic or deadline is changed or disabled.
+Actions 49098512822 native job 151031021107 then passes all six early map tests.
+Same-source prepared maps retain three motor/slider/recipe sources, one active
+hinge source, one variable source and two recursive sources, each with thirteen
+frames. They use the committed preparation kernel and an explicitly disposable
+schema 17 native-door envelope. This is not a production migration or a claim
+that those frames match every frozen pre-cutover execution trace.
+
+All fourteen old-source dynamic production acceptance rows remain open. The
+production fix is not shipped: editor/js/project.js remains 26079 characters,
+blob 0637c1908156dd804fc3d2643aa18028870b2c60. Validation at 313 and direct pose
+copy at 321 still lack authored basis transport after normalization at 306/308.
+Old move/preset/world gates remain at 268, 281 and 285. src/joints.js 113-117
+still rejects an old vertical slider with zero native XZ magnitude. Unknown
+schemas 0, 18 and 99 remain rejection cases. No whole-inventory dynamic old-door
+or zero-Z bit-identity proof exists. Therefore automatic migration, schema and
+default changes remain gated. Existing projects receive no floor. No legacy flag,
+compatibility branch, genre logic, dependency or volumetric stacking solver is
+added; existing planar support is untouched. Only test CI exists, so no live
+proof is attempted and main is not merged. Main and daily-report/ are unchanged.
+Closing full-suite and repeat counts are recorded in the build report.
