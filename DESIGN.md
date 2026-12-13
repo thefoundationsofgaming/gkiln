@@ -5366,4 +5366,7 @@ before-trace equivalence. No one-time automatic migration, production schema
 change or new-project ground default is wired. Existing projects receive no
 floor. The standing schema-twelve workspace remains immutable. Main and
 daily-report/ are untouched. The original paused cancellation red remains
-unexplained; the unchanged passive three-observation workflow stays enable
+unexplained; the unchanged passive three-observation workflow stays enabled.
+
+
+
