@@ -4767,3 +4767,13 @@ abandoned Redo history without reviving its tile layer or inspector edit. The
 prior boundary is narrowed only for this concrete itinerary. Preset loading
 after hierarchy/tile changes and live magnetic tie ownership remain outside
 this addition. The production migration gate stays closed.
+
+
+### Run thirty-three continuation: loading does not escape recursive retirement
+
+The appended mounted matrix loads a preset after hierarchy, tile and inspector
+edits, then removes its image from catalogs, live nodes and captured templates.
+All authored edges remain complete data through Undo/Redo, runtime admission and
+process restart. This is bounded acceptance, not permission to infer untested
+magnetic tie ownership under simultaneous modifier and target changes. That
+remaining native boundary keeps the production migration gate closed.
