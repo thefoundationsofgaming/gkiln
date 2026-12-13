@@ -703,3 +703,64 @@ CI exists, so no live proof is attempted. Main and daily-report/ are untouched.
 The passive diagnostic is repeated without added waits or changed deadlines.
 The original cancellation failure remains preserved and unexplained; final
 repeat and full-suite counts belong to the build report.
+
+### December 13, 2026: run forty-four prospective paired persistence
+
+The isolated candidate in src/z-up-persistence-contract.js pairs schema 18
+canonical publication with old authored admission. It is not imported by the
+editor or player. The schema 17 native-validator envelope adapter is explicit
+proof scaffolding, not a production transport flag or compatibility engine.
+Actions 49149235878 candidate step passes 19/19: seventeen contract checks cover
+all fourteen groups and twenty-six frozen sources, plus independent Chromium
+movement/birth and force/servo replay. All twenty-six candidate sources admit,
+retain their exact authored canonical initial poses, and resave identically.
+Each executes thirteen fixed Play samples before and after reload. This is
+self-replay scope, not the complete before-trace or mounted-runtime contract.
+The Wall witness saves as canonical 18 and reloads {x:200,y:0,z:-200}; both zero
+signs and zero-depth canonical save identity remain exact. Raw paired dynamic
+observations are printed before strict comparisons, and goldens stay unchanged.
+
+| Group | Candidate evidence | Production whole-runtime verdict and remaining proof |
+| --- | --- | --- |
+| Placement/snapping | One source, exact initial pose and fixed Play resave | OPEN: project.js 321 still copies old chart; edited placement and snap guides unproven |
+| Nested transforms | Three sources, exact initial poses and fixed Play resave | OPEN: project.js 321; equivalent edited hierarchy execution unproven |
+| Camera | One source, exact initial pose and fixed Play resave | OPEN: project.js 321; authored camera graph and actual adapter replay unproven |
+| Tiles | Five sources, exact initial poses and fixed Play resave | OPEN: project.js 321; paint operations and planar support equivalence unproven |
+| Picking/depth | One source, exact initial pose and fixed Play resave | OPEN: project.js 321; identical-pitch picking and draw order unproven |
+| Physics/gravity/servo | Two sources, fixed Play resave plus ten independent golden force/servo steps | OPEN: project.js 321; candidate golden replay is not production old-source admission |
+| Animation/variables | Two sources, exact initial poses and fixed Play resave | OPEN: project.js 321; independent authored animation and scalar-read equivalence unproven |
+| Movement/births | Two sources admit; 76 independent golden movement/birth frames retain literal queue identities in fresh Chromium processes | OPEN: production move grammar still rejects through 268/285; complete production owner-local births unproven |
+| Joints/compound support | One source, exact initial pose and fixed Play resave | OPEN: project.js 321; complete contact/support and signed-zero runtime equivalence unproven |
+| Recursive presets | Two sources admit with fixed Play resave | OPEN: old dx/dy still rejects through 268/281; recursive production execution and absent-transform defaults unproven |
+| Motors/recipes | Three sources admit with fixed Play resave, including old vertical slider | OPEN: joints.js 113-117 still validates old axis before transport; complete motor/recipe frames unproven |
+| Active hinge | One source, exact initial pose and fixed Play resave | OPEN: project.js 321; independent old-source angular runtime equivalence unproven |
+| Variable scheduling | One source admits with fixed Play resave | OPEN: production conditioned-position grammar still rejects through 268/285; callbacks are counted, not executed |
+| Workspace startup | One immutable old source, exact authored pose and fixed Play resave | OPEN: project.js 321; actual mounted canonical startup and wall-clock scope unproven |
+
+Zero whole-runtime production rows close. The candidate demonstrates that the
+schema-discriminated paired boundary can avoid repeated transport, not that
+production cutover is complete. project.js 98, 268/281/285, 312/313 and 321,
+joints.js 113-117, both old candidate codecs, frozen source bytes and arithmetic
+are unchanged. No grammar-only or slider-only relaxation is shipped: admission
+must transport before native validation as one coordinated production change.
+The full fourteen-row contract and adapted production replay remain the gate.
+Automatic migration and new-only removable ground are not wired; existing
+projects receive no floor. Planar collider support is untouched. No legacy
+runtime flag, genre knowledge, dependency or volumetric stacking solver is added.
+
+Passive Chromium exit instrumentation retains the original magnetic assertion
+and 5000ms deadline. Actions 49148708102 dedicated magnetic suite passes 36/36:
+36 code-zero exits, no signals, forced cleanup or deadline events. Durations
+from shutdown request to exit range 64.396 to 96.522ms. The prior intermittent
+red remains unexplained, neither a proven harness race nor a proven product
+fault. No broken-assumption test repair is justified. The older paused cancel
+failure remains open; three unchanged passive observations remain in CI. All
+24 standing tripwires remain enabled. Final full-suite, real-door and watch
+counts are reported in the build report, not inferred from candidate passes.
+The standing workspace remains schema 12, 1473 characters, SHA256
+beb34c1f05b5af45f188eb3a44acf340c0ca6a27bdfc817e284765f090838f8c.
+Only ci.yml is present in this branch's workflow directory, so no branch live
+proof is attempted. Main and daily-report/ are untouched.
+
+
+
