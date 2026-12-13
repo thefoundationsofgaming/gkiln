@@ -36,6 +36,12 @@ for(const row of frozen.rows)test('run45 paired production '+row.surface,()=>{
     assert.equal(exact(source),before,'Source fixture remains unchanged');
     assert.equal(exact(admit(accepted)),exact(accepted),'Canonical admission never transports twice');
     const root=decode(source,make),saved=publish(root,source.name),loaded=decode(saved,make);
+    // Frozen authored expectations gain only the constructor's documented defaults.
+    // No transport, tolerance or zero normalization enters the expected runtime.
+    const expectedRuntime=entry.expectedCanonicalInitialRuntime.map(n=>({name:n.name,
+      position:{x:0,y:0,z:0,...n.position},rotation:{x:0,y:0,z:0,...n.rotation},
+      scale:{x:1,y:1,z:1,...n.scale}}));
+    assert.equal(exact(poses(root)),exact(expectedRuntime),'Actual production initial runtime');
     assert.equal(saved.schemaVersion,18);
     assert.equal(exact(publish(loaded,source.name)),exact(saved),'Canonical resave bytes');
     const frames=trace(root),replay=trace(loaded);
