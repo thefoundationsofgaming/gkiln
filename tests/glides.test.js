@@ -439,14 +439,18 @@ for (const kind of ['moveBy', 'moveTo']) test('queued ' + kind + ' code API equa
   assert.deepEqual(pos(a.node), [80, 40]);
 });
 
-test('legacy migration changes only the envelope and preserves absent queue flags', () => {
+test('legacy admission transports the authored chart and preserves absent queue flags', () => {
   const { world, node } = queueScene();
   node.rules = [{ id: 'old', when: { kind: 'worldStart' }, then: { kind: 'moveBy', dx: 80, dz: 0, seconds: 1, easing: 'linear' } }];
   const old = serializeScene(world); old.schemaVersion = 11;
+  // Historical queue leaves author dy, never the native dz channel.
+  old.world.children[1].rules[0].then={kind:'moveBy',dx:80,dy:0,seconds:1,easing:'linear'};
   const bytes = JSON.stringify(old), migrated = validateProject(old);
   assert.equal(JSON.stringify(old), bytes);
-  assert.equal(migrated.schemaVersion, 17);
-  assert.equal(JSON.stringify(migrated.world), JSON.stringify(old.world));
+  assert.equal(migrated.schemaVersion, 18);
+  assert.deepEqual(migrated.world, { ...old.world, position:{x:0,y:0,z:-0},rotation:{x:0,y:0,z:-0},
+    children:old.world.children.map((child,index)=>({...child,position:{x:0,y:0,z:-0},rotation:{x:0,y:0,z:-0},
+      rules:index===1?[{...child.rules[0],then:{kind:'moveBy',dx:80,dz:-0,seconds:1,easing:'linear'}}]:child.rules})) });
   assert.equal('queued' in migrated.world.children[1].rules[0].then, false);
   const before = deserializeScene(old, name => new Node(name)), after = deserializeScene(migrated, name => new Node(name));
   runRules(before, [], true); runRules(after, [], true);
