@@ -155,7 +155,9 @@ async function captureJoint(input) {
   const before=frames(canonical),runtime=frames(loaded);
   if(oldSaved!==oldResaved||saved!==resaved||s(before)!==s(runtime))throw new Error('Joint persistence changed bytes');
   if(s(before)!==s(entry.frames))throw new Error('Frozen joint solver or contact arithmetic changed');
-  return s({surface:'joints-compound-support',sourceChart:'authored-XY-old-depth',canonicalChart:'canonical-XZ-negative-Y-depth',admission:'explicit-disposable-basis-not-production-migration',productionMigration:false,old:{raw:entry.raw,saved:oldSaved,resaved:oldResaved,runtime:oldRuntime},canonical:{saved,resaved,before,runtime},canonicalRuntimeMatch:s(oldRuntime)===s(runtime)});
+  // Public admission owns transport and must reach the unchanged independent frames.
+  if(s(oldRuntime)!==s(runtime))throw new Error('Public joint runtime differs from canonical');
+  return s({surface:'joints-compound-support',sourceChart:'authored-XY-old-depth',canonicalChart:'canonical-XZ-negative-Y-depth',admission:'shared-coordinated-production-contract',productionMigration:false,old:{raw:entry.raw,saved:oldSaved,resaved:oldResaved,runtime:oldRuntime},canonical:{saved,resaved,before,runtime},canonicalRuntimeMatch:s(oldRuntime)===s(runtime)});
 }
 
 /** Exact fixture text crosses DevTools; ordinary JSON would erase negative zero. */
@@ -166,7 +168,7 @@ test('Chromium measures joint contact persistence charts without migration',{tim
     const first=await run();await session.restart();const second=await run();
     assert.equal(first,second,'Fresh process retains every joint observation byte');
     assert.deepEqual(JSON.parse(first),JSON.parse(second),'Strict joint structure retains signed zero');
-    const expected=await readFile(new URL('./position-canonical-joints.json',import.meta.url),'utf8');
+    const expected=await readFile(new URL('./position-run46-joints-canonical.json',import.meta.url),'utf8');
     assert.equal(first+'\n',expected,'Every joint envelope and frame byte matches the observed golden');
     assert.deepEqual(JSON.parse(first),JSON.parse(expected),'Every joint numeric leaf retains both zero signs');
     console.log('JOINT_MAP_MATCH '+expected.length+' bytes; production migration remains open');
