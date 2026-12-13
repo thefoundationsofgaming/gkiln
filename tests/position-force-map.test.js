@@ -170,7 +170,9 @@ test('Chromium measures force servo persistence charts without migration',{timeo
     const first=await run();await session.restart();const second=await run();
     assert.equal(first,second,'Fresh process retains every force observation byte');
     assert.deepEqual(JSON.parse(first),JSON.parse(second),'Strict force structure retains signed zero');
-    console.log('FORCE_MEASURE_SHA256 '+createHash('sha256').update(first+'\n').digest('hex'));
-    for(let offset=0;offset<first.length;offset+=4000)console.log('FORCE_MEASURE '+offset+' '+first.slice(offset,offset+4000));
+    const expected=await readFile(new URL('./position-canonical-forces.json',import.meta.url),'utf8');
+    assert.equal(first+'\n',expected,'Every force envelope and frame byte matches the measured golden');
+    assert.deepEqual(JSON.parse(first),JSON.parse(expected),'Every force numeric leaf retains both zero signs');
+    console.log('FORCE_MAP_MATCH '+expected.length+' bytes; production migration remains open');
   });
 });
