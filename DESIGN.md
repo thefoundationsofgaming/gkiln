@@ -4736,3 +4736,24 @@ metadata from the supplied screen point and current camera view. Retirement does
 not require that inverse to succeed. The paused binding retains the admitted
 screen and targets; it does not repick targets or admit a new pointer sample.
 No claim that the entire event world record is frozen is made here.
+
+
+## December 12, 2026: bounded live modifier and mixed-history acceptance
+
+Move admission fixes the gesture kind at pointerdown. Later Alt, Shift or Meta
+samples must not silently change that kind. Control is live placement data,
+sampled on each Move and on release; release may change both position and
+Control without a preceding matching move. The run thirty-three native matrix
+checks complete graphs against the frozen original pose and current inverse,
+retaining signed depth and independent grid snapping. No zero normalization or
+tolerance is authorized.
+
+Catalog, preset, native reparent, tile geometry/layer and inspector edits now
+share a longer mounted history itinerary with recursive births. The appended
+acceptance traces do not certify every operation ordering or branched history.
+Mixed Undo/new-edit Redo invalidation, preset loading after hierarchy and tile
+changes with later recursive asset retirement, and live magnetic tie ownership
+remain explicit boundaries. No automatic migration, new-project ground or
+release is claimed. Production codec and main remain untouched; the removable
+authored-color ground may be added only to new projects when the coordinated
+migration gate is genuinely ready. Existing projects never gain a migration floor.
