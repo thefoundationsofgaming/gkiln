@@ -4844,3 +4844,26 @@ is established and no deployed live proof is attempted. Mounted CI uses isolated
 loopback documents and DOM/instrumentation, not screenshot or canvas-pixel proof.
 Live proof waits for the separately approved merge. Main and daily-report/ are
 not edited by this run.
+
+
+### December 12, 2026: run thirty-four diagnostic controls and exact tie repair
+
+The cancellation inventory adds one explicitly forced callback-entry probe. A
+temporary DevTools source breakpoint at input.js line 180 reads the real reducer
+owner keys, retained screens and target sets without changing them. The probe
+then removes its breakpoint, resumes native delivery and requires both cancelled
+contacts to retire. This is an active scheduling control, not passive evidence
+that the intermittent final-sample failure has reproduced or been repaired.
+The original eight passive cases and all twenty-four standing tripwires remain.
+
+Intermediate full checkpoints 1552, 1553 and 1554 are red with respectively three,
+ten and seven failures, all in the new magnetic cases. New-test assumptions are
+repaired, not production source: the intended Shift sample now uses DevTools bit
+eight and asserts the delivered modifier. The tilted inverse of origin 120 can
+be 119.99999999999999, so those fixtures were not exact ties. Binary origin 128
+is used instead, with an exact requested-origin assertion and literal four-unit
+and five-unit tie corrections. A trusted native-event delivery barrier replaces
+the assumption that DevTools acknowledgement implies callback delivery. It waits
+for the event, never for an expected position or guide. No tolerance or signed
+zero normalization is introduced. Closing CI and actual diagnostic observations
+remain in the build report; none of these edits asserts a repaired native flake.
