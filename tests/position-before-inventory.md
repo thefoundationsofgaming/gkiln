@@ -73,3 +73,79 @@ production snap or input defect has been demonstrated by this leg.
 Only test-only ci.yml exists. No branch deployment or deployed proof is claimed.
 Live proof waits for the separately approved merge. Main and daily-report/ are
 untouched. The standing workspace and its durable backups are not rewritten.
+
+## December 13, 2026: run thirty-six
+
+The before contract now separates raw authored envelopes, production persistence
+observations, and explicitly admitted canonical runtime observations. It is not
+production migration acceptance. No old raw envelope is normalized in place.
+
+### Frozen chart and persistence evidence
+
+- position-persistence-before.json: 8,544 UTF-8 bytes, SHA256
+  9cf0ef2f6e9b387559a739de765e76be92561a324b4f48a0673938e977c9dc96.
+- Source observations are inherited from the run thirty-five measured fixture.
+  The source raw string remains exactly 1,473 bytes with its existing hash.
+- The old save and resave envelopes remain separate exact strings. Chart labels
+  distinguish authored-XY-old-depth from canonical-XZ-negative-Y-depth.
+- Actual Chromium executes serializeScene, deserializeScene, saveWorkspace and
+  loadWorkspace with isolated injected storage. Both zero signs are probed on a
+  disposable envelope. The real editor storage is not used by that contract.
+- Run 49070508684 native diagnostics passed 47 tests, zero failures, including
+  the exact 8,544-character persistence wrapper. No fixture regeneration occurs.
+
+### Broader actual Chromium observations
+
+| Surface | Capture and frozen evidence | Measured scope | Remaining boundary |
+| --- | --- | --- | --- |
+| Nested transforms | position-nested-before.json, 13,127 bytes; measured in run 49070807796 | Root, Wall, Slider and Corner in three levels, three old authored mutations, mirrored and nonuniform scales, all local poses and affine rows, projections at pitches 0, 0.4 and -0.6 | Selected hierarchy requests, not all singular, reparent or editing paths |
+| Dynamic camera | position-camera-before.json, 5,939 bytes; measured in run 49071120264 | Seven moving-target steps, per-axis smoothing, offsets, bounds, zoom-to, move-to, follow, seeded shake and actual runtime pitches 0, 0.4 and -0.6 | Runtime pitch is explicitly written through the public mutable camera session. Authored setCameraConfig alone initializes pitch, not an in-session pitch command. No claim that the latter updates an existing session |
+| Animation and variables | position-systems-before.json; measured in run 49071553589 | Two positional tracks, five samples, play state and positional read bridge to numeric variables | No complete catalog, expression, rule scheduling or variable-to-position migration replay |
+| Movement and spawn | Same systems fixture | One timed move, one owner-local captured birth and velocity, five samples, complete sampled queue state | Spawn and move requests are retained beside the raw source, not preinstalled in a migrated authored project. No recursive birth or unused preset measured acceptance |
+| Gravity and servo | Same systems fixture | Rotated root, independent zero-depth channel, gravity with and without position servo, five samples each | Selected force/servo trajectory, not every singular, target-space, tuning or support-plane path |
+| Joint and collider | Same systems fixture | Rigid two-body link, unequal masses, five solver/contact samples, endpoint and body state, existing planar circle contact | No new stacking solver. Hinge, slider, motors, recipes and compound collider measured migration acceptance remain open |
+
+SHA256 for nested: 965d08246f862d9b5e2cfb2f5cf673e8446b37ae576211e2e86397086df7e426.
+SHA256 for camera: 32ce6ba34e9dfb29d3ed9f5ca29849428f634aa31bc30eb5fe514e0c43260d89.
+The systems fixture is 18,637 bytes, SHA256
+ a3379bbfca53c5fe3e0346298da588bed9ca63a22fcf91414399b7974cbcb31e.
+
+All runtime before captures still label their explicit disposable basis admission.
+The systems capture restarts an actual Chromium process before independent
+recapture. Queue segment IDs are process-owned and are retained literally, not
+renumbered to make a repeated same-process capture pass. No numeric normalization,
+tolerance, replacement DOM, engine dependency or oracle arithmetic change is used.
+Mandatory golden assertions compare complete fixture bytes and numeric structure.
+
+### Production startup and the still-closed migration gate
+
+A new isolated-profile diagnostic seeds the untouched original raw string, then
+starts the actual editor entry point twice in different Chromium processes. It
+uses gkilnCreation.inspect, not a manual basis shim. Poses and retained raw storage
+are selected for exact observation; an absent authored root ID is deliberately
+not compared as a process-stable identity. The editor creates a session root ID.
+The emitted canonicalRuntimeMatch is a gate observation, not a passing migration
+assertion. Green diagnostic execution does not mean migration acceptance.
+
+The pre-migration production startup observed Wall at {x:200,y:200,z:0}, whereas
+the frozen canonical before pose is {x:200,y:0,z:-200}. Whole-inventory replay
+without admission is not established. There is no zero-Z migration bit-identity
+verdict. The branch still needs a complete chart-labeled canonical persistence
+mapping, broader authored branches listed above, and production editor replay of
+the standing and broader traces in the same acceptance harness. Existing unit
+transport proofs do not replace these measured migrated-project comparisons.
+
+Therefore editor/js/project.js stays untouched at 26,079 characters and blob
+0637c1908156dd804fc3d2643aa18028870b2c60. No automatic migration, new schema
+publication or new-project ground is authored. Existing projects get no floor.
+No legacy runtime flag, compatibility engine branch or new volumetric stacking
+solver is added. The existing planar collision path remains production-owned.
+
+Only tests/position-before-traces.test.js gained tests and harness corrections.
+No pre-existing test, tripwire, passive delivery synchronization, fixture or oracle
+was removed, disabled or weakened. New harness failures and final suite counts
+are recorded in the build report rather than retroactively erased here.
+
+The workflow directory still contains only test-only ci.yml. No branch deployment
+exists there, so live proof is not attempted and waits for separately approved
+merge. Main, daily-report/, the standing source and its backups are untouched.
