@@ -2899,3 +2899,15 @@ compatibility engine path, dependency or new stacking solver ships here.
 Only test-only ci.yml was found, so no branch live proof is attempted. Main,
 daily-report/ and the immutable standing workspace remain untouched. Merge
 requires the separate owner decision after the entire contract is green.
+
+### Run thirty-eight CI evidence clarification
+
+The 24 standing repeated paused cancellation cases belong to the full suite
+in mounted-browser.test.js, not the narrower native-diagnostics job. All 24
+passed at 935aec4c1979589eda71ff53230fa931af8e1e6a in run 49081029328.
+That run reports 3355 full-suite passes, zero failures, and separately 57
+native-diagnostics passes, zero failures. The native job includes eight passive
+cancellation repetitions and one forced callback-entry ownership control.
+Neither green result closes the migration gap or the intermittent-question
+boundary by itself. This clarifies the earlier sentence about which job holds
+the standing cases; no assertion or synchronization was changed.
