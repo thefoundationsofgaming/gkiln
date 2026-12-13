@@ -143,12 +143,13 @@ async function captureSurface(original, surface, nested) {
   const {stringifyProjectData:s}=await import('/src/project-json.js');
   const {toZUpTransform,toZUpBehavior}=await import('/src/z-up-authored.js');
   const {composeWorldTransform,worldTransformAffine,projectWorldTransform}=await import('/src/transform.js');
+  const {tilemapColliders}=await import('/src/tilemap.js');
   const make=name=>new Node(name), name='canonical surface map';
   function observe(root){
     const nodes=[];
     function visit(n,parent=[1,0,0,1,0,0]){
       const m=composeWorldTransform(parent,n.transform);
-      nodes.push({name:n.name,position:{...n.transform.position},rotation:{...n.transform.rotation},scale:{...n.transform.scale},affine:[...worldTransformAffine(m)],views:[0,.4,-.6].map(pitch=>({pitch,matrix:projectWorldTransform(m,pitch)}))});
+      nodes.push({name:n.name,position:{...n.transform.position},rotation:{...n.transform.rotation},scale:{...n.transform.scale},...(n.tilemap&&{tilemap:structuredClone(n.tilemap),colliders:tilemapColliders(n).map(c=>({name:c.name,position:{...c.transform.position},rotation:{...c.transform.rotation},scale:{...c.transform.scale},shape:structuredClone(c.shape)}))}),affine:[...worldTransformAffine(m)],views:[0,.4,-.6].map(pitch=>({pitch,matrix:projectWorldTransform(m,pitch)}))});
       n.children.forEach(c=>visit(c,m));
     }
     visit(root);return nodes;
@@ -159,7 +160,17 @@ async function captureSurface(original, surface, nested) {
     n.behaviors=Object.fromEntries(Object.entries(n.behaviors??{}).map(([k,v])=>[k,toZUpBehavior(v)]));
     n.children.forEach(admit);
   }
-  const inputs=nested.frames.map(f=>({request:f.request,raw:f.raw}));
+  let inputs=nested.frames.map(f=>({request:f.request,raw:f.raw}));
+  if(surface==='tiles'){
+    const {createTilemap,paintTiles}=await import('/src/tilemap.js');
+    const old=deserializeScene(original,make),tile=createTilemap('persistence tile derivative',{columns:2,rows:2,layers:[{name:'trace',solid:true,solidTiles:[0],cells:[-1,-1,-1,-1]}]});
+    tile.id='persistence-tile';Object.assign(tile.transform,structuredClone(old.children[1].transform));old.addChild(tile);
+    // Paint old-chart data on an explicitly disposable derivative, never storage.
+    inputs=[];
+    for(const request of [['brush',0,0,0,0,0],['rectangle',0,0,0,1,1],['erase',1,0,0,1,0],['flood',0,1,0,0,1],['eyedropper',1,0,0,1,0]]){
+      const result=paintTiles(tile,'trace',...request);inputs.push({request:{args:request,result},raw:s(serializeScene(old,name))});
+    }
+  }
   const result={surface,sourceChart:'authored-XY-old-depth',canonicalChart:'canonical-XZ-negative-Y-depth',admission:'explicit-disposable-basis-not-production-migration',productionMigration:false,cases:[]};
   for(const input of inputs){
     const old=deserializeScene(input.raw,make),oldSaved=s(serializeScene(old,name));
@@ -192,4 +203,9 @@ async function surfaceCase(surface,fixture){
 
 test('Chromium maps nested canonical persistence without migration',{timeout:120000},async()=>{
   await surfaceCase('nested','./position-nested-before.json');
+});
+
+/** Freeze all five tile operation boundaries, including empty collider state. */
+test('Chromium maps tile canonical persistence without migration',{timeout:120000},async()=>{
+  await surfaceCase('tiles','./position-nested-before.json');
 });
