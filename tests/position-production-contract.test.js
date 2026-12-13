@@ -211,3 +211,24 @@ test('Chromium inventories fourteen actual old-source admission boundaries',{tim
     console.log('PRODUCTION_ADMISSION_MATCH '+expected.length+' bytes; fourteen whole-runtime rows remain open');
   });
 });
+
+/** Fold newly persisted authored rule graphs into all fourteen real-door rows. */
+test('Chromium extends fourteen real admission rows with authored animation and births',{timeout:120000},async()=>{
+  const frozen=JSON.parse(await readFile(new URL('./position-production-admission.json',import.meta.url),'utf8'));
+  const animation=JSON.parse(await readFile(new URL('./position-canonical-animation.json',import.meta.url),'utf8'));
+  const movement=JSON.parse(await readFile(new URL('./position-canonical-movement.json',import.meta.url),'utf8'));
+  const rows=frozen.rows.map(r=>({surface:r.surface,source:r.source,scope:r.scope,remaining:r.remaining,raws:r.cases.map(c=>c.raw)}));
+  const animationRow=rows.find(r=>r.surface==='Animation/variables');
+  animationRow.raws.push(animation.old.raw);animationRow.source+='; position-canonical-animation.json';animationRow.scope='original clip/variable base and persisted authored animation/read rule graph';animationRow.remaining='Equivalent old-source canonical admission and complete authored animation/variable dynamic trace';
+  const movementRow=rows.find(r=>r.surface==='Movement/births');
+  movementRow.raws.push(movement.old.raw);movementRow.source+='; position-canonical-movement.json';movementRow.scope='original base and persisted authored move/spawn rule graph';movementRow.remaining='Old authored move graph rejection and equivalent canonical owner-local birth execution';
+  assert.equal(rows.length,14);
+  await withBrowser(async session=>{
+    const run=()=>session.browser.evaluate('('+captureContract.toString()+')('+JSON.stringify(rows)+')');
+    const first=await run();await session.restart();const second=await run();
+    assert.equal(first,second,'Expanded fresh-process production observations retain every byte');
+    assert.deepEqual(JSON.parse(first),JSON.parse(second),'Expanded authored graph observations retain zero signs');
+    console.log('EXPANDED_MEASURE_SHA256 '+createHash('sha256').update(first+'\n').digest('hex'));
+    for(let offset=0;offset<first.length;offset+=4000)console.log('EXPANDED_MEASURE '+offset+' '+first.slice(offset,offset+4000));
+  });
+});
