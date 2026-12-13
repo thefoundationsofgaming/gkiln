@@ -197,6 +197,11 @@ test('Chromium passive cancellation ordering '+JSON.stringify({repetition,pitch,
       console.log('CANCELLATION_FORCED_EARLY',JSON.stringify(early));assert.equal(early.activeCount,2);
     }
     await session.browser.send('Input.dispatchTouchEvent',{type:ending==='cancel'?'touchCancel':'touchEnd',touchPoints:[]});
+    // Native completion, not protocol acknowledgement, precedes sampling.
+    // Observe trusted callbacks only; never poll an expected reducer result.
+    const delivered=()=>new Set(session.browser.protocolTrace.filter(e=>e.payload?.type==='pointercancel'&&e.payload.phase==='bubble'&&e.payload.trusted).map(e=>e.payload.id));
+    for(let i=0;i<600&&!begin.touches.every(e=>delivered().has(e.pointerId));i++)await new Promise(r=>setTimeout(r,10));
+    assert.ok(begin.touches.every(e=>delivered().has(e.pointerId)),'Both trusted cancellation callbacks were delivered');
     const end=await session.browser.evaluate('(()=>{const f=nativeTouch;f.setActive(true);const s=f.input.sampleInput(f.state.root);cancellationTrace(JSON.stringify({phase:"sample-before-unbind",activeCount:s.activeCount,events:s.events}));f.unbind();cancellationTrace(JSON.stringify({phase:"unbind-complete"}));const style={touchAction:f.canvas.style.touchAction,userSelect:f.canvas.style.userSelect};f.stop();return {s,style,before:f.before,after:f.stringifyProjectData(f.serializeScene(f.state.root)),stopped:f.input.readInput(f.state.root)};})()');
     console.log('CANCELLATION_END',JSON.stringify(end));
     assert.equal(end.s.activeCount,0);assert.equal(end.s.events.length,2);
