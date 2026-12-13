@@ -4777,3 +4777,24 @@ All authored edges remain complete data through Undo/Redo, runtime admission and
 process restart. This is bounded acceptance, not permission to infer untested
 magnetic tie ownership under simultaneous modifier and target changes. That
 remaining native boundary keeps the production migration gate closed.
+
+
+### December 12, 2026: cancellation tripwire reproduced, cause still open
+
+Run thirty-three full CI checkpoint 1545 has 3,298 tests, 3,297 pass and one
+failure, with zero cancelled, skipped or todo. The unchanged standing paused
+cancellation repetition 20 at pitch -0.6, layoutLost false and ending cancel
+observes activeCount 2 instead of 0 at mounted-browser.test.js:3698. The tripwire
+therefore reproduced the intermittent symptom. This supersedes only the earlier
+not-reproduced observation, not the exact retirement contract.
+
+The same test/runtime bytes pass in full checkpoints 1544 and 1546, each with
+3,298 pass and zero failures. The failed run has no native handler-delivery trace
+that establishes whether DevTools acknowledgement preceded delivery or whether
+a runtime cause stranded the contacts. Neither explanation is proven. The input
+reducer still deletes owned pointers synchronously when called; that source fact
+is not proof that these native callbacks ran before the failing sample. No
+production repair, retry, assertion relaxation or pre-run test edit is justified
+by the available evidence. All twenty-four tripwires remain unchanged. This
+unresolved cancellation boundary joins magnetic live tie ownership in keeping
+the migration gate closed. Closing documentation CI belongs in the build report.
