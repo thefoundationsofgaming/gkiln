@@ -1,7 +1,7 @@
 /**
- * Prospective persistence boundary, not imported by the editor or player.
+ * Coordinated persistence boundary shared by production and contract proofs.
  * Old authored envelopes transport once. Canonical publication uses schema 18.
- * This isolated contract is not automatic migration or production acceptance.
+ * Chart selection is persisted data. Runtime systems receive only native state.
  */
 import { prepareZUpAuthoredProject } from './z-up-authored.js';
 import { nativeProjectCodec } from '../editor/js/project.js';
@@ -28,7 +28,7 @@ export function admitPersistenceCandidate(source) {
 }
 
 /** Publish native state in the canonical chart, together with candidate admission.
- * No caller in production uses this until full dynamic replay is proven.
+ * The native primitive table prevents public admission from recursing here.
  * @param {object} root Native root. @param {string} name Project name.
  * @returns {object} Detached canonical envelope.
  */
