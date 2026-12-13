@@ -2370,3 +2370,66 @@ movement at frame one. First-difference diagnostics retain exact full-graph
 comparisons. No pre-run test, frozen baseline or arithmetic is edited. Final CI
 results belong in the build report; these changes do not predict green or close
 the remaining inventory, migration, deployment or separate merge gates.
+
+
+## December 12, 2026: run thirty-two cancellation and mounted inventory
+
+The exact paused native touch cancellation case from the previous leg is repeated
+in twenty-four independent browser sessions without retries. At the restored
+checkpoint, all twenty-four pass in the full 3,097-test suite with zero failures,
+cancelled, skipped or todo. The earlier failure was not reproduced. No cause or
+justified runtime source repair is established. Paused owned-pointer retirement
+is synchronous once its handler runs and has no successful-inverse admission
+gate. queueTouch still calculates nullable world metadata. Browser delivery
+ordering relative to the DevTools acknowledgement remains unproven.
+
+An intermediate edit used a truncated source-helper response and caused a syntax
+failure. Full immutable range reads restored all 382,422 original test characters
+as an exact prefix before the passing checkpoint. No original assertion, fixture,
+frozen arithmetic or signed zero remains removed or changed. The build report
+retains the bad commit, repair and actual red counts rather than concealing them.
+
+The appended real mounted acceptance inventory is bounded, with closing results
+recorded in the build report rather than predicted here:
+1. Magnetic Move: seventy-two native cases combine thresholds 0, 0.125 and 8,
+   plus threshold 1000 with Control held, square and isometric grid 7.5, pitches
+   0, 0.4 and -0.6, and changing parent translation, rotation or scale. Native
+   pointer release samples the final position and modifier. Complete graphs,
+   independent signed depth and moving-root target exclusions remain exact.
+   Zero threshold and Control disable attraction, not the grid. Positive guides
+   must remain inside the inclusive threshold. This does not certify every
+   modifier transition, threshold tie or hierarchy composition.
+2. Whole-runtime UI: six actual editor/player cases carry two held native contacts
+   across Stop or Return and replacement Play or Start before releasing them.
+   A fresh world must reject old releases, retain the retired click state,
+   accept new individual contacts and preserve authored history. The itinerary
+   also retains removal/replacement, hide/show and pointer-local capture loss.
+   Detached replacement and every asynchronous mount interleaving remain outside
+   this bounded addition.
+3. Mixed catalog and preset histories: three pitch cases add actual preset rename
+   between image rename and recursive image removal. Four exact authored edges
+   receive seven Undo/Redo visits, real editor Play and detached traces, raw/gzip
+   standalone admission and browser-process restart. Short nested birth timers
+   in this new fixture require real runtime graph growth, not inert templates.
+   This does not complete every reparent, tile, catalog, preset and edit mixture.
+
+These paths use the existing production controls, native input and shared runtime,
+not a substitute engine. No new runtime source repair is claimed by these tests.
+Inventory judgment remains insufficiently coherent for automatic migration.
+Further threshold/modifier transitions, detached whole-runtime replacement and
+further mixed authoring histories remain, as do any genuine faults exposed by CI.
+Passing a focused test or this bounded matrix does not certify a surface complete.
+
+Production editor/js/project.js stays unwired. Historical schema stepping to 18,
+whole-inventory authored vertical remap, exact before/after migration goldens and
+new-project-only removable authored-color Z=0 ground remain closed. Existing
+projects must never receive migration-authored ground or floor. Unknown-schema
+rejection, signed zero, zero-Z identity, frozen canonical arithmetic and existing
+planar support remain requirements. No compatibility engine branch, dependency or
+new volumetric stacking solver is introduced.
+
+The inspected workflow directory contains only test-only ci.yml, with no branch
+migration deployment. Live proof is not attempted. The supplied third-run
+page-realm recipe is retained, not rederived. Main is untouched and no merge is
+authorized by green CI. Live proof waits for the separately approved merge if
+main remains the deployment route.
