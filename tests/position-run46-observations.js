@@ -20,7 +20,8 @@ function expectedNode(node) {
 }
 
 for (const schemaVersion of [1,2,4,5,6,7,8,9,10,11,12,13,14,15,16,17]) {
-  const source={kind:'gkiln-project',schemaVersion,name:'Paired authored observation',
+  const source={...serializeScene(new Node('Scene'),'Paired authored observation'),
+    kind:'gkiln-project',schemaVersion,name:'Paired authored observation',
     world:{name:'Scene',position:{x:-0,y:3,z:-4},rotation:{x:0,y:-0,z:0.25},
       scale:{x:1,y:2,z:3},behaviors:[],rules:[],children:[
         {name:'Child',position:{x:-7,y:2,z:-0},rotation:{x:-0,y:0,z:0},
