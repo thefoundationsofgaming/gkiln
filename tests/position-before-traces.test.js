@@ -457,3 +457,45 @@ test('Chromium reports production startup replay chart without admission',{timeo
     assert.equal(observed.childCount,3,'Production replay must not inject an existing-project floor');
   });
 });
+
+/**
+ * Measure dormant recursive births through the unchanged production codec.
+ * Candidate payloads are labeled data, never passed off as runtime admission.
+ * Raw source and both save doors remain separate lossless strings.
+ */
+test('Chromium measures recursive birth and unused preset persistence',{timeout:120000},async()=>{
+  await withBrowser(async session=>{
+    const capture=async function(){
+      const {Node}=await import('/src/node.js');
+      const {serializeScene,deserializeScene,validateProject,snapshotNode}=await import('/editor/js/project.js');
+      const {stringifyProjectData}=await import('/src/project-json.js');
+      const {prepareZUpAuthoredProject}=await import('/src/z-up-authored.js');
+      const make=name=>{const n=new Node(name);n.id=name;return n;};
+      const rule=then=>({id:'birth-rule',when:{kind:'worldStart'},then});
+      const root=make('Recursive world'),birth=make('Captured birth'),inner=make('Inner birth');
+      Object.assign(root.transform.position,{x:-0,y:0,z:-0});
+      Object.assign(birth.transform.position,{x:7,y:-11,z:-0});
+      Object.assign(inner.transform.position,{x:-0,y:0,z:5});
+      inner.rules=[rule({kind:'moveBy',dx:-0,dy:0,seconds:1,easing:'linear'})];
+      birth.rules=[rule({kind:'spawn',template:snapshotNode(inner),x:-0,y:0,atOwner:true,space:'local'})];
+      root.rules=[rule({kind:'spawn',template:snapshotNode(birth),x:3,y:-4,atOwner:true,space:'local',initialVelocity:{x:-0,y:2,z:-0}})];
+      root.sequencePresets=[{id:'unused-birth',name:'Unused birth',actions:[{kind:'spawn',template:snapshotNode(birth),x:-0,y:0},{kind:'moveBy',dx:-0,dy:0,seconds:1,easing:'linear'}]}];
+      const source=serializeScene(root,'recursive persistence before');
+      const raw=stringifyProjectData(source);
+      const loaded=deserializeScene(raw,make),saved=stringifyProjectData(serializeScene(loaded,source.name));
+      const resaved=stringifyProjectData(serializeScene(deserializeScene(saved,make),source.name));
+      if(saved!==resaved)throw new Error('Recursive production save doors disagree');
+      if(stringifyProjectData(source)!==raw)throw new Error('Candidate preparation must not edit authored bytes');
+      const candidate=prepareZUpAuthoredProject(JSON.parse(raw));
+      if(stringifyProjectData(source)!==raw)throw new Error('Candidate preparation mutated source');
+      const zeros=value=>{const out=[];function visit(v,path){if(typeof v==='number'&&v===0)out.push({path,negative:Object.is(v,-0)});else if(v&&typeof v==='object')for(const [key,child]of Object.entries(v))visit(child,path+'.'+key);}visit(value,'$');return out;};
+      const result={sourceChart:'authored-XY-old-depth',saveChart:'authored-XY-old-depth',candidateChart:'canonical-XZ-negative-Y-depth',candidateAdmission:'prepared-payload-not-production-runtime',raw,saved,resaved,candidate,zeroSigns:{source:zeros(JSON.parse(raw)),saved:zeros(JSON.parse(saved)),resaved:zeros(JSON.parse(resaved)),candidate:zeros(candidate)}};
+      if(!result.zeroSigns.saved.some(z=>z.negative)||!result.zeroSigns.saved.some(z=>!z.negative))throw new Error('Both zero signs must remain observed');
+      return stringifyProjectData(result);
+    };
+    const run=()=>session.browser.evaluate('('+capture.toString()+')()');
+    const first=await run(),second=await run();
+    assert.equal(first,second,'Repeated recursive persistence measurement retains every byte');
+    console.log('POSITION_RECURSIVE_PERSISTENCE '+first);
+  });
+});
