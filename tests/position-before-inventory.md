@@ -260,3 +260,42 @@ Migration remains closed. editor/js/project.js is not edited. The whole map
 and coherent production replay remain required before any production cutover.
 The inspected workflow directory contains only test-only ci.yml. No branch live
 proof is authorized by that workflow, and main remains untouched.
+
+### Run thirty-eight measured native recursive execution
+
+- Fixture: position-native-recursive-before.json, 14006 UTF-8 bytes including LF.
+- SHA256: 7a123f51dd498f7b24d92d1440229085864d92693f0c357ac3e05cc60dee1ae9.
+- Measured from commit 6edcc9c3dfcb6bf9514d09460601cd5bb4190d92 in run
+  49080190851, native-diagnostics job 150973218432.
+- Exact fixture committed at af4dd31f6ad8559c825a1fdda4ea97593236203c.
+- Golden replay and actual mounted proof pass all 57 native diagnostics in
+  run 49080541668, native-diagnostics job 150974318405.
+
+This is canonical-native-XZ source and runtime, not migrated old authored data.
+The 2375-character raw, saved and resaved strings are independently retained
+and byte-identical. The unused preset retains recursive captured templates
+and both zero signs. Thirteen dt-zero/fixed-step frames record the recursive
+Birth and Leaf; frame twelve Leaf is {x:6,y:5,z:-2.666666666666667}. Every
+fixture byte and numeric leaf is compared, without tolerance or sign repair.
+Recapture uses genuinely different Chromium processes, not a module reset.
+
+Actual editor startup retains the native authored world and unused catalog
+exactly and leaves the raw source untouched. A trusted native Play click then
+produces a moving Leaf through the mounted editor; Stop leaves the authored
+world unchanged. The emitted native result is nativeStartupMatch:true,
+recursiveBirthExecuted:true, authoredUnchanged:true, oldProjectMigration:false.
+Wall-clock mounted Play is a positive execution check, not the deterministic
+frame golden; the thirteen-frame shared-pass capture is the separate golden.
+
+The new test initially used worldStart on born descendants. Production defines
+that trigger as a global first-frame edge, not a per-birth event. Only the new
+test was corrected to ordinary after triggers. Its first mounted DOM-click
+probe stalled; trusted Input.dispatchMouseEvent activation makes it pass. No
+production semantic was changed, and all pre-existing tests stay intact.
+
+The complete old-source startup diagnostic STILL emits canonicalRuntimeMatch
+false, with old Wall {x:200,y:200,z:0} versus canonical {x:200,y:0,z:-200}.
+The native positive control does not close any old-project canonical row by
+inference. Whole-inventory persistence and coherent old-source production
+replay remain open, so the migration gate remains closed at unchanged
+editor/js/project.js. No zero-Z bit-identity migration verdict is claimed.
