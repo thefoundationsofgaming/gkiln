@@ -221,3 +221,42 @@ Only new harness additions were corrected. None were removed or disabled.
 The inspected workflow directory still contains only test-only ci.yml. No branch
 deployment was proved, so live proof is not attempted. Main, daily-report/ and
 standing backups remain untouched. Merge remains a separate owner decision.
+
+## December 13, 2026: run thirty-eight source audit
+
+This audit starts at immutable branch checkpoint
+012cdcac899773589a0cc05add8461ef734ff352. It does not close the map.
+The distinction below is mandatory: an authored source, an old save/resave,
+a prepared payload, and admitted canonical runtime are four different facts.
+A native positive control is not evidence of old-project migration.
+
+| Position surface | Retained observation | Canonical persistence or production replay still required |
+| --- | --- | --- |
+| Placement and magnetic snapping | Standing placement, requests, guides and magnetic observations | Same authored input through canonical save/reload and production replay |
+| Local and inherited transforms | Standing transforms plus position-nested-before.json mutations | Persist each mutated hierarchy and compare admitted runtime after reload |
+| Camera | Standing follow plus position-camera-before.json raw source and dynamic frames | Canonical saved/resaved moving-camera envelope and production replay of commands |
+| Tile painting and tile colliders | Standing disposable tile derivative, paint operations and colliders | Authored tile derivative saved/reloaded canonically with exact runtime mapping |
+| Picking and depth ordering | Standing hits and native Canvas calls at three pitches | Replay after production load of canonical saved/resaved input |
+| Physics, gravity and servo | Standing frames plus position-systems-before.json forceServo samples | Authored force/servo inputs, canonical save/resave and production runtime mapping |
+| Animation and positional variable bridge | Systems animationVariables raw source, requests and frames | Persist requests in authored graph and replay canonical saved/resaved graph |
+| Movement and owner-local birth | Systems movementSpawn raw source with separate spawn and move requests | Persist requests as authored actions and replay canonical birth graph |
+| Joint and compound collider support | Systems jointCollider frames | Canonical persistence and old-source runtime equivalence, not only static parts |
+| Recursive captured births and unused presets | position-recursive-persistence-before.json raw source, prepared payload, old save/resave or exact rejection | Admitted canonical execution with positional leaves and all dormant preset data retained |
+| Hinge and slider motors, recipe births, compound and one-way parts | Native mechanisms raw/save/resave and frames; old mechanisms raw, prepared payload and production observation | Native round trips do not establish old-source canonical admission or equivalent traces |
+| Active angular hinge | Separate active-hinge native raw/save/resave and frames | Equivalent migrated old source, not just an already-native control |
+| Variable-conditioned position schedule | Native variable raw/save/resave and frames; rejected old variable source | Production migration admission and exact replay of old authored schedule |
+| Workspace transport and editor startup | position-persistence-before.json old raw/save/load plus explicit disposable basis; isolated startup diagnostic | Whole-inventory canonical workspace map; actual startup canonicalRuntimeMatch true |
+
+No row above is marked complete by inference from a neighboring row. The frozen
+standing source and oracle arithmetic stay unchanged. The actual source audit
+finds the native movement copier requires moveBy dx and dz, and moveTo x and z.
+The old frozen recursive leaf instead has dx and dy. Thus production rejection
+of that leaf is consistent with the current native action contract; it is not
+evidence that the frozen old graph is invalid. The whole-project migration
+boundary remains absent. A prepared payload deliberately has no schemaVersion
+and must not be republished as schema 17 to manufacture acceptance.
+
+Migration remains closed. editor/js/project.js is not edited. The whole map
+and coherent production replay remain required before any production cutover.
+The inspected workflow directory contains only test-only ci.yml. No branch live
+proof is authorized by that workflow, and main remains untouched.
