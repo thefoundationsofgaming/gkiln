@@ -149,3 +149,75 @@ are recorded in the build report rather than retroactively erased here.
 The workflow directory still contains only test-only ci.yml. No branch deployment
 exists there, so live proof is not attempted and waits for separately approved
 merge. Main, daily-report/, the standing source and its backups are untouched.
+
+## December 13, 2026: run thirty-seven
+
+This leg adds five measured fixtures, not a completed migration inventory.
+Every new capture runs in actual Chromium through the existing mounted harness.
+Every fixture is retained as exact lossless text with a final LF, plus strict
+parsed numeric comparison. No prior fixture or oracle is regenerated.
+
+| Surface | Fixture and UTF-8 bytes | Actual capture and scope | Remaining boundary |
+| --- | --- | --- | --- |
+| Recursive births and unused presets | position-recursive-persistence-before.json, 24255 | Frozen old admission, prepared candidate, production deserialize/save/resave, signed-zero path ledgers; a birth-only graph and the same graph with old positional leaves | Prepared payload is not admitted canonical runtime. The positional-leaf graph is rejected at the production preset gate |
+| Native mechanisms | position-native-mechanisms-before.json, 156598 | Four hinge/slider and motor off/on cases; real editor makeSpawnAction captures internal recipes, compound parts and one-way part; exact raw/save/resave and thirteen shared stepPlay observations | Source is already native XZ. Hinge angular response is absent here, so the separate active fixture is required. No migrated old trace claim |
+| Native variable-conditioned position | position-native-variables-before.json, 8060 | Authored condition gates, phase writes, timed move, selected-axis position write and positional variable reads across thirteen shared steps; exact production raw/save/resave | Numeric condition-driven scheduling, not arbitrary variable expressions or old-project migration. The active glide resumes after the instantaneous X write; observed bytes retain that fact |
+| Active angular hinge motor | position-active-hinge-before.json, 84318 | Two additional cases with angularResponse true, recipe birth and compound parts; final original-body angles are 0.6888662325690512 without motor and 0.6894480093719275 with motor | Already-native source, not an old-project basis admission or migration verdict |
+| Old authored mechanisms | position-old-mechanisms-before.json, 29445 | Four frozen-validator-valid old sources; separate candidate payload, actual production persistence and initial runtime poses without basis admission | Accepted old hinge and compound recipe cases remain canonicalRuntimeMatch false. Old vertical slider and variable-conditioned position cases are rejected |
+
+SHA256, in the table order:
+
+- 35767db1275e486044f10df349266111d03d9abd95d9a8ec4bbfad4b788269d1
+- 5714c3127d60eb5fc55d10a73a01423f9df67bfe828e72afba03b4153bd5d1e3
+- 41ac99030e1a3f48f3c5687ece369b5a9a1b733ff30745525a9356f908a0c1d0
+- 3fd518c88f679f16569629c3eb03285c7a661d20b8aa30eef0cda0cb1a9af9b0
+- c95ec085d676a7b3c35a1dfc594ccd8aa3956413890291dc954cb2e858a11a9a
+
+The recursive measurement was captured in Actions run 49075222758. The native
+mechanisms were measured in 49075609010, variable schedule in 49075717318,
+active hinge in 49076163582, and old mechanism map in 49076312969. Exact replay
+of all five fixtures passes the 56-test native job in run 49076575611 with zero
+failures and zero skipped tests. Full-suite close counts belong in the build report.
+
+### Precisely measured production gaps
+
+- A valid frozen old recursive graph with dormant moveBy leaves fails production
+  with Invalid sequence preset action data. The first new harness incorrectly
+  assumed production serializeScene already accepted this old action chart. It
+  was repaired to validate old input independently and record the real door.
+- The old vertical slider axis {x:0,y:1} fails the current native XZ nonzero-axis
+  check with Slider requires RIGID or SPRING mode and a finite nonzero axis.
+- The old variable-conditioned moveTo graph fails with Invalid gKILN project
+  name or world data.
+- Accepted old hinge and compound recipe envelopes retain old runtime poses,
+  not the prepared canonical poses. Their map records false, not acceptance.
+- Actual production editor startup still reports canonicalRuntimeMatch false:
+  Wall is {x:200,y:200,z:0}, expected {x:200,y:0,z:-200}. Identity remains excluded
+  from the standing startup comparison because the source has no root ID.
+
+### Closed gate and honest coverage
+
+The five new tests share the mounted Chromium harness with the standing and
+broader traces, but that is not yet one coherent migrated acceptance contract.
+Complete whole-inventory canonical persistence and old-source runtime replay
+are still missing. Recursive births and dormant presets have measured authored
+persistence, not complete canonical birth execution. The native mechanisms and
+variable schedule are positive controls, not substitutes for migrated old
+sources. No zero-Z bit-identity verdict is claimed.
+
+Therefore editor/js/project.js remains exactly 26079 characters, with schema
+publication at 98, rejection at 153, normalization at 306/308, deserializeScene
+at 312 and direct pose copy at 321. No production codec or engine change is made.
+No automatic migration, new schema, new-project ground, migrated floor, legacy
+runtime switch, compatibility engine branch, dependency or volumetric solver is
+added. Existing planar support stays untouched.
+
+All pre-existing tests, 24 cancellation tripwires, passive delivery synchronization,
+frozen oracle arithmetic and standing source bytes remain unchanged. A partial
+GitHub editor replacement was detected by immutable readback and repaired with
+an exact full-text replacement; the failed intermediate commit remains history.
+Only new harness additions were corrected. None were removed or disabled.
+
+The inspected workflow directory still contains only test-only ci.yml. No branch
+deployment was proved, so live proof is not attempted. Main, daily-report/ and
+standing backups remain untouched. Merge remains a separate owner decision.
