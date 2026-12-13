@@ -144,6 +144,8 @@ async function captureSurface(original, surface, nested) {
   const {toZUpTransform,toZUpBehavior}=await import('/src/z-up-authored.js');
   const {composeWorldTransform,worldTransformAffine,projectWorldTransform}=await import('/src/transform.js');
   const {tilemapColliders}=await import('/src/tilemap.js');
+  const {hitTouchNodes}=await import('/src/input.js');
+  const {createRenderer2D}=await import('/src/renderer2d.js');
   const make=name=>new Node(name), name='canonical surface map';
   function observe(root){
     const nodes=[];
@@ -152,7 +154,16 @@ async function captureSurface(original, surface, nested) {
       nodes.push({name:n.name,position:{...n.transform.position},rotation:{...n.transform.rotation},scale:{...n.transform.scale},...(n.tilemap&&{tilemap:structuredClone(n.tilemap),colliders:tilemapColliders(n).map(c=>({name:c.name,position:{...c.transform.position},rotation:{...c.transform.rotation},scale:{...c.transform.scale},shape:structuredClone(c.shape)}))}),affine:[...worldTransformAffine(m)],views:[0,.4,-.6].map(pitch=>({pitch,matrix:projectWorldTransform(m,pitch)}))});
       n.children.forEach(c=>visit(c,m));
     }
-    visit(root);return nodes;
+    visit(root);
+    if(surface!=='picking-depth')return nodes;
+    const picking=[{x:200,y:200},{x:150.50252531694167,y:164.64466094067262},{x:245,y:205},{x:0,y:0}].map(point=>({point,hits:hitTouchNodes(root,point,{pitch:0})}));
+    const canvas=document.createElement('canvas');canvas.width=806;canvas.height=606;document.body.append(canvas);
+    const ctx=canvas.getContext('2d'),calls=[],depth=[];
+    // Instrumentation always delegates first to the real native Canvas method.
+    for(const method of ['fillRect','arc','fill']){const native=ctx[method].bind(ctx);ctx[method]=function(...args){const value=native(...args),m=ctx.getTransform();calls.push({method,args,fill:ctx.fillStyle,matrix:[m.a,m.b,m.c,m.d,m.e,m.f]});return value;};}
+    const renderer=createRenderer2D(canvas);
+    for(const pitch of [0,.4,-.6]){calls.length=0;renderer.draw(root,{x:0,y:0,zoom:1,pitch});depth.push({pitch,calls:structuredClone(calls)});}
+    canvas.remove();return {nodes,picking,depth};
   }
   function admit(n){
     // A detached runtime control is never relabeled as migrated old input.
@@ -171,6 +182,7 @@ async function captureSurface(original, surface, nested) {
       const result=paintTiles(tile,'trace',...request);inputs.push({request:{args:request,result},raw:s(serializeScene(old,name))});
     }
   }
+  if(surface==='picking-depth')inputs=[{request:{pitches:[0,.4,-.6]},raw:original}];
   const result={surface,sourceChart:'authored-XY-old-depth',canonicalChart:'canonical-XZ-negative-Y-depth',admission:'explicit-disposable-basis-not-production-migration',productionMigration:false,cases:[]};
   for(const input of inputs){
     const old=deserializeScene(input.raw,make),oldSaved=s(serializeScene(old,name));
@@ -208,4 +220,9 @@ test('Chromium maps nested canonical persistence without migration',{timeout:120
 /** Freeze all five tile operation boundaries, including empty collider state. */
 test('Chromium maps tile canonical persistence without migration',{timeout:120000},async()=>{
   await surfaceCase('tiles','./position-nested-before.json');
+});
+
+/** Preserve post-reload picking and delegated native draw order at three pitches. */
+test('Chromium maps picking and depth persistence without migration',{timeout:120000},async()=>{
+  await surfaceCase('picking-depth','./position-nested-before.json');
 });
