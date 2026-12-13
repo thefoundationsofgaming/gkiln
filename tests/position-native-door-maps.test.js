@@ -165,7 +165,10 @@ async function measureDoors(kind,surface,nativeFile,oldSurfaces) {
     const first=await session.browser.evaluate(expression);await session.restart();const second=await session.browser.evaluate(expression);
     assert.equal(first,second,'Fresh process retains every control map byte');
     assert.deepEqual(JSON.parse(first),JSON.parse(second),'Strict structure retains every zero sign');
-    console.log('DOOR_MAP_CAPTURE '+surface+' '+first);
+    const expected=await readFile(new URL('./position-canonical-'+surface+'.json',import.meta.url),'utf8');
+    assert.equal(first+'\n',expected,'Every old and canonical control map byte matches the observed golden');
+    assert.deepEqual(JSON.parse(first),JSON.parse(expected),'Every control map numeric leaf retains both zero signs');
+    console.log('DOOR_MAP_MATCH '+surface+' '+expected.length+' bytes; dynamic old-source equivalence remains open');
   });
 }
 
