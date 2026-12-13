@@ -316,3 +316,38 @@ test('Chromium measures mutated nested before traces',{timeout:120000},async()=>
     console.log('POSITION_NESTED_CAPTURE '+first);
   });
 });
+
+/** Measure moving follow, zoom, pitch, bounds and seeded shake without a mock. */
+test('Chromium measures dynamic camera before traces',{timeout:120000},async()=>{
+  const frozen=await readFile(new URL('./z-core-baseline.test.js',import.meta.url),'utf8');
+  const original=JSON.parse(frozen.match(/const original = (".*");/)[1]);
+  await withBrowser(async session=>{
+    const capture=async function(original){
+      const {Node}=await import('/src/node.js');
+      const {deserializeScene}=await import('/editor/js/project.js');
+      const {stringifyProjectData}=await import('/src/project-json.js');
+      const {toZUpTransform,toZUpBehavior,toZUpCameraConfig,toZUpCameraAction}=await import('/src/z-up-authored.js');
+      const {toZUpVector}=await import('/src/z-up-basis.js');
+      const {setCameraConfig,updateCamera,runtimeCameraView,executeCameraAction}=await import('/src/play-camera.js');
+      const root=deserializeScene(original,name=>new Node(name));
+      function admit(n){Object.assign(n.transform,toZUpTransform(n.transform));n.behaviors=Object.fromEntries(Object.entries(n.behaviors??{}).map(([k,v])=>[k,toZUpBehavior(v)]));n.children.forEach(admit);}
+      admit(root);const target=root.children[1];
+      const authored={enabled:true,followTarget:target.id,smoothingX:.25,smoothingY:.5,offsetX:3,offsetY:-7,zoom:1,pitch:0,bounds:{minX:-100,maxX:250,minY:-100,maxY:250},shake:{strength:12,duration:.5,seed:42}};
+      setCameraConfig(root,toZUpCameraConfig({camera:authored}));
+      const requests=[{dt:0,x:150,y:164,pitch:0},{dt:1/60,x:180,y:190,pitch:.4,action:{kind:'cameraZoomTo',zoom:2,duration:.5,easing:'linear'}},{dt:.25,x:400,y:350,pitch:-.6,action:{kind:'cameraShake'}},{dt:.25,x:-300,y:-200,pitch:0},{dt:.5,x:90,y:40,pitch:.4,action:{kind:'cameraMoveTo',x:120,y:80,duration:.5,easing:'easeIn'}},{dt:.25,x:90,y:40,pitch:-.6},{dt:.25,x:90,y:40,pitch:0,action:{kind:'cameraFollow',nodeId:target.id}}];
+      const result={sourceChart:'authored-XY-old-depth',runtimeChart:'canonical-XZ-negative-Y-depth',admission:'explicit-disposable-basis-not-production-migration',rawSource:original,authored,frames:[]};
+      for(const request of requests){
+        Object.assign(target.transform.position,toZUpVector({x:request.x,y:request.y,z:-0}));
+        setCameraConfig(root,{pitch:request.pitch});
+        const accepted=request.action?executeCameraAction(root,toZUpCameraAction(request.action)):null;
+        const state=updateCamera(root,request.dt,806,606);
+        result.frames.push({request,accepted,state:structuredClone(state),view:runtimeCameraView(root,806,606)});
+      }
+      return stringifyProjectData(result);
+    };
+    const run=()=>session.browser.evaluate('('+capture.toString()+')('+JSON.stringify(original)+')');
+    const first=await run(),second=await run();
+    assert.equal(first,second,'Dynamic native camera capture must be byte deterministic');
+    console.log('POSITION_CAMERA_CAPTURE '+first);
+  });
+});
