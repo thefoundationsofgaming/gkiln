@@ -294,6 +294,27 @@ test('Chromium executes fourteen actual old-source dynamic admission rows',{time
     assert.equal(first,second,'Every old-source dynamic observation byte repeats in a fresh process');
     assert.deepEqual(JSON.parse(first),JSON.parse(second),'Old-source dynamic numeric leaves retain signed zero');
     const result=JSON.parse(first);assert.equal(result.rows.length,14);
+    // Capture raw order and strict numeric leaves before judging a replay gap.
+    if(result.rows.some(r=>r.cases.some(c=>c.dynamicError!==undefined))){
+      console.log('OLD_SOURCE_DYNAMIC_EVIDENCE '+first);
+      const differences=[];
+      function compare(a,b,path,values,orders){
+        if(Object.is(a,b))return;
+        if(a&&b&&typeof a==='object'&&typeof b==='object'){
+          const left=Object.keys(a),right=Object.keys(b);
+          if(JSON.stringify(left)!==JSON.stringify(right))orders.push({path,left,right});
+          for(const key of new Set([...left,...right])){
+            if(!Object.hasOwn(a,key)||!Object.hasOwn(b,key))values.push({path:path+'.'+key,missing:true});
+            else compare(a[key],b[key],path+'.'+key,values,orders);
+          }
+        }else values.push({path,left:Object.is(a,-0)?'-0':a,right:Object.is(b,-0)?'-0':b});
+      }
+      for(const row of result.rows)for(const [index,c] of row.cases.entries())if(c.dynamicError!==undefined){
+        const values=[],orders=[];compare(c.frames,c.replay,'frames',values,orders);
+        differences.push({surface:row.surface,index,error:c.dynamicError,values,orders});
+      }
+      console.log('OLD_SOURCE_DYNAMIC_DIFFERENCES '+JSON.stringify(differences));
+    }
     for(const row of result.rows){assert.ok(row.cases.length>0);for(const c of row.cases){
       if(!c.admission.accepted)continue;
       assert.equal(c.dynamicError,undefined,row.surface+': actual admitted Play passes must run and resave replay exactly');
