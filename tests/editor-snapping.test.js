@@ -126,15 +126,19 @@ for (const schema of [8, 9, 10]) test('old project gains defaults without snappi
   state.createVariable('score', 7); state.attachBehavior(node, { kind: 'drift', vx: 3, vy: -2 });
   state.addRule(node, { id: 'color', when: { kind: 'worldStart' }, then: { kind: 'changeColor', color: '#123456' } });
   const old = serializeScene(state.root); old.schemaVersion = schema; delete old.editorSettings;
+  // Freeze an authored XY fixture, not native data mislabeled as an old chart.
+  Object.assign(old.world.children[0], { position: { x: 13, y: -27, z: 0 },
+    rotation: { x: 0, y: 0, z: 23 * Math.PI / 180 },
+    behaviors: [{ kind: 'drift', vx: 3, vy: -2 }] });
   if (schema < 10) old.variables.forEach(v => delete v.type);
   if (schema < 9) { delete old.world.tags; delete old.world.children[0].tags; }
   const original = JSON.stringify(old), next = validateProject(old);
-  assert.equal(JSON.stringify(old), original); assert.equal(next.schemaVersion, 17);
+  assert.equal(JSON.stringify(old), original); assert.equal(next.schemaVersion, 18);
   assert.deepEqual(next.editorSettings, defaults);
   assert.deepEqual(next.world.children[0].position, { x: 13, y: 0, z: 27 });
-  assert.deepEqual(next.world.children[0].rotation, old.world.children[0].rotation);
+  assert.deepEqual(next.world.children[0].rotation, { x: 0, y: 23 * Math.PI / 180, z: -0 });
   assert.deepEqual(next.world.children[0].rules, old.world.children[0].rules);
-  assert.deepEqual(next.world.children[0].behaviors, old.world.children[0].behaviors);
+  assert.deepEqual(next.world.children[0].behaviors, [{ kind: 'drift', vx: 3, vy: 0, vz: 2 }]);
   assert.deepEqual(next.variables, [{ name: 'score', type: 'number', start: 7 }]);
   assert.deepEqual(serializeScene(deserializeScene(next, make)), next);
 });
