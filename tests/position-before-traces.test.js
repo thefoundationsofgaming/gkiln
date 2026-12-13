@@ -720,6 +720,9 @@ test('Chromium maps old authored mechanism persistence and runtime gaps',{timeou
     const run=()=>session.browser.evaluate('('+capture.toString()+')()');
     const first=await run(),second=await run();
     assert.equal(first,second,'Repeated old mechanism persistence observations retain every byte');
-    console.log('POSITION_OLD_MECHANISM_MAP '+first);
+    const expected=await readFile(new URL('./position-old-mechanisms-before.json',import.meta.url),'utf8');
+    assert.equal(first+'\n',expected,'Every old mechanism persistence byte matches the measured fixture');
+    assert.deepEqual(JSON.parse(first),JSON.parse(expected),'Every old mechanism numeric leaf retains signed zero');
+    console.log('POSITION_OLD_MECHANISM_MAP_MATCH '+expected.length);
   });
 });
