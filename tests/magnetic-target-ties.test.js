@@ -175,3 +175,49 @@ test('Chromium target tie ownership '+JSON.stringify({pitch,releaseControl}),{ti
     const end=await observe();assert.equal(end.x,releaseControl?121:124);assert.equal(end.signed,true);assert.deepEqual(end.errors,[]);assert.equal(end.begins,1);assert.ok(end.events.every(e=>e.trusted));assert.equal(end.events.filter(e=>e.type==='pointerup').length,1);
   });
 });
+
+/** Native anchor ties retain target then moving anchor order through mutations.
+ * Expected X corrections are literal geometry, not the production resolver.
+ * Vertical signed zero is checked with Object.is and never normalized.
+ */
+for(const pitch of [0,.4,-.6])for(const releaseControl of [false,true])
+test('Chromium anchor tie ownership '+JSON.stringify({pitch,releaseControl}),{timeout:120000},async()=>{
+  await withBrowser(async session=>{
+    const prepared=await session.browser.evaluate('('+async function(pitch){
+      const {createEditorState}=await import('/editor/js/editor-state.js');
+      const {createEditorUI}=await import('/editor/js/editor-ui.js');
+      const frame=document.createElement('iframe');frame.style.cssText='position:fixed;left:0;top:0;width:1000px;height:780px;border:0;z-index:99999';
+      const loaded=new Promise(resolve=>frame.addEventListener('load',resolve,{once:true}));
+      frame.srcdoc='<!doctype html><html><body style="margin:0"><div class="toolbar"><button data-tool="select">Select</button><button data-tool="move">Move</button><button data-tool="rotate">Rotate</button><button data-tool="scale">Scale</button></div><canvas id="viewport" width="806" height="606" style="display:block;width:806px;height:606px"></canvas><ul id="tree"></ul><div id="inspector"></div><div id="palette"></div><div id="tool-status"></div><div id="help"></div><div id="asset-list"></div></body></html>';
+      document.body.append(frame);await loaded;const doc=frame.contentDocument;
+      const state=createEditorState(),errors=[],events=[];let begins=0;
+      state.setEditorSettings({snapEnabled:false,nodeSnapThreshold:0});
+      const moving=state.addNode('rect',{x:100,y:100}),a=state.addNode('rect',{x:125,y:250}),b=state.addNode('rect',{x:400,y:250});
+      moving.id='moving';a.id='a-target';b.id='b-target';
+      for(const node of [moving,a,b]){node.shape.w=20;node.shape.h=20;node.transform.position.y=-0;}
+      a.shape.w=40;
+      state.selectNode(moving);
+      const api=createEditorUI(doc,state,{view:{x:0,y:0,zoom:1,pitch},error:message=>errors.push(message),beginGesture:()=>begins++});
+      state.setEditorSettings({snapEnabled:true,gridSize:1,gridType:'square',nodeSnapThreshold:6});
+      doc.querySelector('[data-tool=move]').click();
+      for(const type of ['pointerdown','pointermove','pointerup'])doc.addEventListener(type,e=>events.push({type,trusted:e.isTrusted,id:e.pointerId,ctrl:e.ctrlKey,shift:e.shiftKey}),true);
+      globalThis.tieProbe={state,moving,a,b,api,errors,events,begins:()=>begins};
+      await new Promise(requestAnimationFrame);await new Promise(requestAnimationFrame);
+      const box=doc.querySelector('#viewport').getBoundingClientRect(),outer=frame.getBoundingClientRect();
+      return {x:outer.left+box.left+100,y:outer.top+box.top+Math.cos(pitch)*100};
+    }.toString()+')('+pitch+')');
+    const send=(type,dx,dy,modifiers=0)=>session.browser.send('Input.dispatchMouseEvent',{type,x:prepared.x+dx,y:prepared.y+dy,modifiers,button:type==='mouseMoved'?'none':'left',buttons:type==='mouseReleased'?0:1,clickCount:type==='mouseMoved'?0:1});
+    const observe=()=>session.browser.evaluate('(()=>{const f=tieProbe;return {x:f.moving.transform.position.x,signed:[f.moving,f.a,f.b].every(n=>Object.is(n.transform.position.y,-0)),guides:f.state.snapGuides,errors:f.errors,begins:f.begins(),events:f.events};})()');
+    const verify=async(x,target,correction)=>{const result=await observe();assert.equal(result.x,x);assert.equal(result.signed,true);assert.deepEqual(result.errors,[]);assert.equal(result.begins,1);const guide=result.guides.find(g=>g.axis==='x');if(target){assert.equal(guide?.targetId,target);assert.equal(guide.correction,correction);}else assert.deepEqual(result.guides,[]);};
+    await send('mouseMoved',0,0);await send('mousePressed',0,0);
+    await send('mouseMoved',20,0);await verify(115,'a-target',-5);
+    await session.browser.evaluate('tieProbe.state.root.children.reverse()');
+    await send('mouseMoved',20,1,2);await verify(120,null);
+    await session.browser.evaluate('tieProbe.a.shape.w=20');
+    await send('mouseMoved',20,0);await verify(125,'a-target',5);
+    await session.browser.evaluate('tieProbe.a.shape.w=40;tieProbe.state.root.children.reverse()');
+    await send('mouseMoved',20,1,1);await verify(115,'a-target',-5);
+    await send('mouseReleased',21,0,releaseControl?2:0);
+    const end=await observe();assert.equal(end.x,releaseControl?121:125);assert.equal(end.signed,true);assert.deepEqual(end.errors,[]);assert.equal(end.begins,1);assert.ok(end.events.every(e=>e.trusted));assert.equal(end.events.filter(e=>e.type==='pointerup').length,1);
+  });
+});
