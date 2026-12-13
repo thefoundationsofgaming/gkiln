@@ -259,13 +259,13 @@ test('velocity action validation is atomic and planar absence stays absent', () 
   }
 });
 
-test('Z gravity ground and impulse roundtrip without publishing a basis migration', () => {
+test('Z gravity ground and impulse roundtrip through canonical publication without a storage rewrite', () => {
   const {world,body} = scene(3);
   body.id='body';world.gravity={x:0,y:0,z:-8};
   setGroundHeight(body,2);
   body.rules=[{id:'push-z',when:{kind:'worldStart'},then:{kind:'push',vx:0,vy:0,vz:4}}];
   const saved=serializeScene(world,'Z authored data');
-  assert.equal(saved.schemaVersion,17);
+  assert.equal(saved.schemaVersion,18);
   const loaded=deserializeScene(saved,name=>new Node(name));
   assert.equal(loaded.children[0].behaviors.physics.groundHeight,2);
   assert.equal(loaded.children[0].behaviors.drift.vz,3);
@@ -286,9 +286,9 @@ test('older project normalization invents no per-body ground data', () => {
   assert.equal(readZState(loaded.children[0]).groundHeight,undefined);
 });
 
-test('unsupported next schema remains rejected until the coherent runtime gate opens', () => {
+test('unsupported schema remains rejected after canonical publication', () => {
   const {world} = scene(0), saved=serializeScene(world);
-  saved.schemaVersion=18;
+  saved.schemaVersion=19;
   assert.throws(()=>validateProject(saved),/Unsupported/);
 });
 
