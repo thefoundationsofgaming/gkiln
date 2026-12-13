@@ -2547,3 +2547,20 @@ deployment or live proof is attempted. The supplied third-run page-realm recipe
 is retained without rederivation. Live proof waits for the separately approved
 merge while main remains the deployment route. Green branch CI is not merge
 authorization.
+
+
+### Run thirty-three continuation: mixed Undo and a new authoring branch
+
+Three further pitch cases start from the seven-edit mixed itinerary, Undo the
+inspector scale and tile-layer reorder, then rename a preset on that earlier
+edge. The abandoned Redo branch must be disabled and its control must not change
+the complete authored graph. Seven surviving edges receive thirteen Undo/Redo
+visits, recursive-birth editor/detached traces, raw/gzip standalone admission and
+process restart. This converts the specific mixed Undo/new-edit boundary named
+above, not all branched authoring histories. Closing CI remains in the report.
+
+The remaining gate boundaries are now preset loading after hierarchy and tile
+changes followed by recursive catalog retirement, and magnetic threshold tie
+ownership during live modifier/target changes. The earlier linear and newly
+branched itineraries do not certify these paths. Production migration and its
+goldens remain closed; no codec or runtime repair is inferred from tests alone.
