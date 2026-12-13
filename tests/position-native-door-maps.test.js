@@ -156,6 +156,34 @@ async function captureDoors(input) {
   return s({surface:input.surface,sourceChart:'authored-XY-old-depth',canonicalChart:'canonical-native-XZ',admission:'independent-native-controls-not-old-source-transport',productionMigration:false,dynamicOldSourceEquivalence:false,old,canonical});
 }
 
+/**
+ * Admit each exact old source through an explicitly prepared disposable payload.
+ * The temporary schema envelope exercises the native door, never production migration.
+ * Save/resave and dynamic traces must agree before this observation can freeze.
+ */
+async function captureCandidateDoors(input) {
+  const {Node}=await import('/src/node.js');
+  const {serializeScene,deserializeScene}=await import('/editor/js/project.js');
+  const {prepareZUpAuthoredProject}=await import('/src/z-up-authored.js');
+  const {stringifyProjectData:s}=await import('/src/project-json.js');
+  const {stepPlay}=await import('/src/play-step.js');
+  const {createKeyState}=await import('/src/key-state.js');
+  const {jointPoints,jointAxis,hingeAngles}=await import('/src/joints.js');
+  const {listVariables}=await import('/src/variables.js');
+  const make=name=>{const n=new Node(name);n.id=name;return n;};
+  function frames(root){const out=[];let keys=createKeyState();for(let frame=0;frame<=12;frame++){const dt=frame===0?0:1/60;keys=stepPlay(root,dt,{first:frame===0,keys,schedule:()=>{},camera:()=>{}});const nodes=[];function visit(n){nodes.push({id:n.id,name:n.name,position:{...n.transform.position},rotation:{...n.transform.rotation},scale:{...n.transform.scale},behaviors:structuredClone(n.behaviors??{})});n.children.forEach(visit);}visit(root);out.push({frame,dt,nodes,variables:listVariables(root),joints:(root.joints??[]).map(j=>({record:structuredClone(j),points:jointPoints(root,j),axis:j.kind==='SLIDER'?jointAxis(root,j):null,angles:j.kind==='HINGE'?hingeAngles(root,j):null}))});}return out;}
+  const cases=[];
+  for(const entry of input.old){const source=JSON.parse(entry.raw),candidate=prepareZUpAuthoredProject(source);const envelope=s({...candidate.payload,schemaVersion:17});
+    if(s(source)!==entry.raw)throw new Error('Old authored source changed during preparation');
+    const root=deserializeScene(envelope,make),saved=s(serializeScene(root,source.name)),loaded=deserializeScene(saved,make),resaved=s(serializeScene(loaded,source.name));
+    if(saved!==resaved)throw new Error('Prepared canonical persistence changed bytes');
+    const before=frames(root),runtime=frames(loaded);
+    if(s(before)!==s(runtime))throw new Error('Prepared canonical dynamic replay changed');
+    cases.push({source:entry.raw,candidate,envelope,saved,resaved,before,runtime});
+  }
+  return s({surface:input.surface,sourceChart:'authored-XY-old-depth',canonicalChart:'canonical-XZ-negative-Y-depth',admission:'explicit-prepared-disposable-envelope-not-production-migration',productionMigration:false,cases});
+}
+
 /** Build each control from exact committed fixture text in fresh processes. */
 async function measureDoors(kind,surface,nativeFile,oldSurfaces) {
   const nativeText=await readFile(new URL(nativeFile,import.meta.url),'utf8');
@@ -169,6 +197,12 @@ async function measureDoors(kind,surface,nativeFile,oldSurfaces) {
     assert.equal(first+'\n',expected,'Every old and canonical control map byte matches the observed golden');
     assert.deepEqual(JSON.parse(first),JSON.parse(expected),'Every control map numeric leaf retains both zero signs');
     console.log('DOOR_MAP_MATCH '+surface+' '+expected.length+' bytes; dynamic old-source equivalence remains open');
+    const candidateExpression=expression.replace('('+captureDoors.toString()+')','('+captureCandidateDoors.toString()+')');
+    const admitted=await session.browser.evaluate(candidateExpression);await session.restart();
+    const repeated=await session.browser.evaluate(candidateExpression);
+    assert.equal(admitted,repeated,'Fresh process retains every prepared canonical observation byte');
+    assert.deepEqual(JSON.parse(admitted),JSON.parse(repeated),'Prepared canonical numeric structure retains signed zero');
+    console.log('ADMITTED_MAP_CAPTURE '+surface+' '+admitted);
   });
 }
 
