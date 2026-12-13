@@ -28,15 +28,12 @@ function observe(value, seen = new WeakSet()) {
 export default async function* report(events) {
   for await (const event of events) {
     if (event.type === 'test:fail') {
-      yield 'GKILN_TRIAGE_FAILURE ' + stringifyProjectData(observe(event.data)) + '
-';
+      yield 'GKILN_TRIAGE_FAILURE ' + stringifyProjectData(observe(event.data)) + String.fromCharCode(10);
     } else if (event.type === 'test:pass') {
       yield 'GKILN_TRIAGE_PASS ' + stringifyProjectData({name:event.data.name,
-        file:event.data.file,line:event.data.line,column:event.data.column}) + '
-';
+        file:event.data.file,line:event.data.line,column:event.data.column}) + String.fromCharCode(10);
     } else if (event.type === 'test:summary' || event.type === 'test:diagnostic') {
-      yield 'GKILN_TRIAGE_SUMMARY ' + stringifyProjectData(observe(event.data)) + '
-';
+      yield 'GKILN_TRIAGE_SUMMARY ' + stringifyProjectData(observe(event.data)) + String.fromCharCode(10);
     }
   }
 }
