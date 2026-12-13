@@ -208,7 +208,10 @@ async function measureDoors(kind,surface,nativeFile,oldSurfaces) {
     const repeated=await session.browser.evaluate(candidateExpression);
     assert.equal(admitted,repeated,'Fresh process retains every prepared canonical observation byte');
     assert.deepEqual(JSON.parse(admitted),JSON.parse(repeated),'Prepared canonical numeric structure retains signed zero');
-    console.log('ADMITTED_MAP_CAPTURE '+surface+' '+admitted);
+    const admittedExpected=await readFile(new URL('./position-admitted-'+surface+'.json',import.meta.url),'utf8');
+    assert.equal(admitted+'\n',admittedExpected,'Every prepared source envelope and raw runtime byte matches its observed golden');
+    assert.deepEqual(JSON.parse(admitted),JSON.parse(admittedExpected),'Prepared runtime retains strict numeric structure and both zero signs');
+    console.log('ADMITTED_MAP_MATCH '+surface+' '+admittedExpected.length+' bytes; production migration remains open');
   });
 }
 
