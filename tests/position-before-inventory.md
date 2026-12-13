@@ -764,3 +764,72 @@ proof is attempted. Main and daily-report/ are untouched.
 
 
 
+
+### December 13, 2026: run forty-five actual production admission
+
+Public validation/publication/construction now share src/z-up-persistence-contract.js
+through the immutable native primitive table. Supported old charts validate and
+transport once; canonical 18 bypasses transport and publication writes 18.
+project.js public doors are at 393, 401 and 409. The native pose copy at 321
+now receives canonical data. The old move/preset/conditioned grammar and slider
+axis are transported before native validation, not relaxed inside the runtime.
+The frozen schema17 codecs, source fixtures, oracle arithmetic, joints and planar
+collider support remain unchanged. Sharing's supported-schema guard now passes
+both old authored and canonical data to this same public boundary.
+
+Actions 49159082125 production job 151223445647 proves all fourteen admission
+rows: 26 accepted, zero rejected, every constructed initial pose equals frozen
+canonical expectation with only constructor defaults added, exact resave and
+338 fixed Play samples per pass before/after reload. A fresh Chromium process
+repeats 415985 observation bytes, SHA256
+fb1978ce46cd23eb80da1255496268d70af01d1c151ba01d75b45cd5b7ebc33d.
+This closes each admission/runtime-initial-state subcontract below. It does not
+turn thirteen fixed self-replay samples into complete group dynamic acceptance.
+The new diagnostic deliberately emits wholeRuntimeAcceptance false on every row.
+
+| Group | Actual accepted/rejected; fixed samples per pass | Admission verdict | Whole-runtime verdict and exact remaining scope |
+| --- | --- | --- | --- |
+| Placement/snapping | 1/0; 13 | CLOSED: canonical constructed initial state and exact resave | OPEN: edited placement and snap guides through editor/js/editor-state.js:569, not exercised by fixed Play |
+| Nested transforms | 3/0; 39 | CLOSED | OPEN: edited hierarchy/reparent execution through editor/js/editor-state.js:507 |
+| Camera | 1/0; 13 | CLOSED | OPEN: authored commands and adapter replay at src/play-camera.js:242/276; fixed trace camera callback is a no-op |
+| Tiles | 5/0; 65 | CLOSED | OPEN: paint requests through editor/js/editor-state.js:105 and existing planar support equivalence |
+| Picking/depth | 1/0; 13 | CLOSED | OPEN: identical-pitch native picking and sorted draw traversal at src/renderer2d.js:89/117; fixed Play does neither |
+| Physics/gravity/servo | 2/0; 26 | CLOSED | OPEN whole-group scope: ten independent production golden steps now match exactly; universal frozen before-trace parity remains unproven |
+| Animation/variables | 2/0; 26 | CLOSED | OPEN: independent authored animation/scalar-read trajectory, not just thirteen-sample self replay |
+| Movement/births | 2/0; 26 | CLOSED, including formerly rejected move graph | OPEN whole-group scope: 76 independent production movement/birth frames and literal queue identities now match; complete inventory before-trace parity remains unproven at spawn execution src/systems/rules.js:254 |
+| Joints/compound support | 1/0; 13 | CLOSED, exact zero signs included | OPEN: complete contact/support and solver traces through src/joints.js:389/424 |
+| Recursive presets | 2/0; 26 | CLOSED, formerly rejected dx/dy preset admitted | OPEN: recursive execution and absent-transform defaults beyond fixed Play, including spawn construction at src/systems/rules.js:254 |
+| Motors/recipes | 3/0; 39 | CLOSED, old vertical slider admitted after axis transport | OPEN: complete recipe/motor trajectories through src/joints.js:195/389/424 |
+| Active hinge | 1/0; 13 | CLOSED | OPEN: independent old-source angular runtime trajectory through src/joints.js:389/424 |
+| Variable scheduling | 1/0; 13 | CLOSED, formerly rejected conditioned source admitted | OPEN: actual executed schedules and conditioned-position timing at src/systems/rules.js:346/368; fixed trace only counts callbacks |
+| Workspace startup | 1/0; 13 | CLOSED; actual mounted startup also proven | OPEN whole-group scope: complete mounted wall-clock/before-trace equivalence beyond startup |
+
+Mounted proof in tests/position-run45-startup.test.js now reports
+canonicalRuntimeMatch true, nativeStartupMatch true and sameRuntime true.
+The old Wall is {x:200,y:0,z:-200}, not the former old-chart pose. Publication
+is 18; genuine process restarts preserve exact observations and original raw
+storage. The original 1473-character schema-12 source hash remains
+beb34c1f05b5af45f188eb3a44acf340c0ca6a27bdfc817e284765f090838f8c.
+Existing workspace children remain three: no floor is added. This proof uses
+disposable profiles only, never standing workspace mutation.
+
+The migration gate remains CLOSED. All fourteen initial admission subcontracts
+close, but zero complete whole-inventory dynamic rows are promoted by inference.
+Selected force/movement goldens and startup do not prove every position-touching
+system at zero pitch. No automatic storage rewrite or new-project ground default
+is wired. The existing historical production-contract assertions still compare
+pre-cutover rejection/schema/snapshot evidence; they remain enabled and expose
+the necessary harness chart adaptation instead of being rewritten silently.
+Only the run44 canonical Wall witness changes among pre-run tests: its frozen
+canonical saved string is parsed and explicitly labeled 18 before public
+admission. Expected poses, numeric signs, fixtures and arithmetic are unchanged.
+An initial incorrect string spread was corrected in a subsequent small commit.
+
+Three unchanged passive observations remain in CI and complete successfully in
+Actions 49159082125. Magnetic telemetry and its original 5000ms shutdown deadline
+remain enabled. Passing observations do not identify either ghost's cause.
+All twenty-four tripwires remain enabled, with no added waits or sync repair.
+Branch acceptance is not green at this checkpoint; exact closing counts belong
+to the report. DESIGN/ROADMAP are append-only. Main and daily-report/ are
+untouched. Only test CI exists, so branch live proof is not attempted.
+
