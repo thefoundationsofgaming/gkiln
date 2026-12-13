@@ -787,6 +787,22 @@ test('Chromium executes native recursive positional births',{timeout:120000},asy
     const first=await run();await session.restart();const second=await run();
     assert.equal(first,second,'Native recursive bytes and poses survive a genuine fresh Chromium process');
     assert.deepEqual(JSON.parse(first),JSON.parse(second),'Every recursive numeric leaf retains signed zero');
+
+    const native=JSON.parse(first);
+    await session.browser.evaluate('localStorage.setItem("gkiln.workspace",'+JSON.stringify(native.raw)+')');
+    await session.restart();
+    const startup=await session.browser.evaluate('(async()=>{const {stringifyProjectData}=await import("/src/project-json.js");return stringifyProjectData({project:gkilnCreation.inspect().project,stored:localStorage.getItem("gkiln.workspace")});})()');
+    const observed=JSON.parse(startup),authored=JSON.parse(native.raw);
+    assert.deepEqual(observed.project.world,authored.world,'Actual editor startup retains every native recursive transform and action');
+    assert.deepEqual(observed.project.sequencePresets,authored.sequencePresets,'Actual editor startup retains unused native birth catalogs');
+    assert.equal(observed.stored,native.raw,'Mere startup retains raw source bytes');
+    const preview=await session.browser.evaluate('(async()=>{document.querySelector("#play-toggle").click();for(let i=0;i<240;i++){await new Promise(requestAnimationFrame);const s=gkilnRest.inspect(),leaf=s.nodes.find(n=>n.name==="Leaf");if(leaf&&leaf.position.x>5&&leaf.position.z< -2){document.querySelector("#play-pause").click();return {playing:s.playing,names:s.nodes.map(n=>n.name),moved:true};}}throw new Error("Mounted recursive Play did not produce a moving Leaf");})()');
+    assert.equal(preview.playing,true,'Actual Play owns a disposable scene');
+    assert.deepEqual(preview.names,['Native recursive world','Birth','Leaf']);
+    assert.equal(preview.moved,true);
+    const unchanged=await session.browser.evaluate('(async()=>{document.querySelector("#play-toggle").click();const {stringifyProjectData}=await import("/src/project-json.js");return stringifyProjectData(gkilnCreation.inspect().project.world);})()');
+    assert.deepEqual(JSON.parse(unchanged),authored.world,'Stopping mounted recursive Play preserves the authored graph');
+    console.log('POSITION_NATIVE_RECURSIVE_MOUNTED '+JSON.stringify({nativeStartupMatch:true,recursiveBirthExecuted:true,authoredUnchanged:true,oldProjectMigration:false}));
     console.log('POSITION_NATIVE_RECURSIVE_CAPTURE '+first);
   });
 });
