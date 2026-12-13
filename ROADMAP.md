@@ -3005,3 +3005,26 @@ stacking solver is introduced. Existing planar support remains untouched. Only
 test CI exists, so live proof waits for the separately approved merge. Main and
 daily-report/ remain unchanged. Closing counts belong to the build report, not
 an inferred success from a narrower native repeat.
+
+### Run forty-one paused cancellation tripwire remains open
+
+A completed full-suite check exposed a separate failure after the earlier native
+map step had passed: Actions 49096554080 test job 151024792371 closes 3366 tests,
+3365 pass, one fail, zero cancelled or skipped. Paused multi-touch retirement at
+pitch 0.4, layoutLost false and ending cancel observes activeCount 2 instead of 0
+at tests/mounted-browser.test.js 991. This is not a DevTools launch timeout.
+The original failure and full summary are preserved before instrumentation in
+position-run41-paused-cancellation-evidence.json. That original test did not log
+native delivery timing, so no cause is inferred from the assertion alone.
+
+New paused-touch-diagnostics.test.js retains all eighteen original retirement
+case assertions and deadlines in separate diagnostic repetitions. Passive event
+entry and CDP send/ack traces are logged without adding waits, changing engine
+semantics or editing the original test. Actions 49099599844 native job 151034441642
+passes 18 of 18, zero failed, cancelled or skipped. In the formerly failing case,
+trusted pointercancel and lostpointercapture entries for both pointers precede
+the successful sample with activeCount 0. The exact observation is committed as
+position-run41-paused-delivery-observation.json. A passing repeat does not explain
+the failed delivery or close passive synchronization. No cancellation fix is
+claimed. All standing tripwires remain enabled. Closing branch counts belong to
+the build report; production transport and migration remain gated.
