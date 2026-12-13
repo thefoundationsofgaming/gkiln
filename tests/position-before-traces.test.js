@@ -560,7 +560,10 @@ test('Chromium measures native joint recipe and compound production paths',{time
     const run=()=>session.browser.evaluate('('+capture.toString()+')()');
     const first=await run(),second=await run();
     assert.equal(first,second,'Repeated native mechanisms retain every observed byte');
-    console.log('POSITION_NATIVE_MECHANISMS '+first);
+    const expected=await readFile(new URL('./position-native-mechanisms-before.json',import.meta.url),'utf8');
+    assert.equal(first+'\n',expected,'Every native mechanism byte matches the measured fixture');
+    assert.deepEqual(JSON.parse(first),JSON.parse(expected),'Every numeric mechanism leaf retains signed zero');
+    console.log('POSITION_NATIVE_MECHANISMS_MATCH '+expected.length);
   });
 });
 
