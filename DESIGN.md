@@ -5203,3 +5203,19 @@ in the motor/recipe and hinge checks, while variable and recursive preparations
 pass. This is a stop, not permission to revise frozen arithmetic. Complete
 before/save-load traces are captured before any semantic repair. Independent
 native controls remain separate from this stronger experiment.
+
+### Run forty-one prepared replay diagnosis and measured follow-up
+
+The initial two prepared replay failures are fully instrumented in Actions
+49098066651. Both have zero numeric leaf differences and thirteen hinge record
+key-order differences. The new test had assumed identical insertion order for
+referenceAngle across two production constructors. That assumption is corrected,
+not the engine: strict Object.is structure is required and both raw record orders
+are retained in byte-exact goldens. The first full failure is frozen separately.
+Actions 49098512822 native job 151031021107 then passes all six early map tests.
+Same-source prepared motor/slider/recipe, active-hinge, variable and recursive
+maps are now committed and mandatory replay is wired. These use an explicit
+disposable native-door envelope after the committed preparation kernel. They do
+not change actual old-source production admission, prove every frozen before
+trace equivalent, or open the migration gate. All fourteen dynamic production
+rows remain open. The per-surface inventory records each narrower boundary.
