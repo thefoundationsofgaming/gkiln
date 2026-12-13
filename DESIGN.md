@@ -5324,3 +5324,46 @@ stacking solver is introduced. Existing planar collider support is untouched.
 The CI workflow now runs the exact audit early and retains its original three
 passive repetitions and serialized full suite. Final counts belong to the
 build report. Main and daily-report/ are unchanged; no merge or live proof.
+
+### December 13, 2026: run forty-four paired persistence candidate
+
+The shutdown tripwire now records raw process-exit events, elapsed times,
+Browser.close acknowledgement or error, process state and complete stderr
+before the unchanged graceful-shutdown assertion. Its 5000ms deadline is
+unchanged. Actions 49148708102 contract job passes 36/36 magnetic cases:
+36 exit-code-zero processes, no signal, no forced cleanup and no deadline
+observation. Request-to-exit durations range from 64.396 to 96.522ms. This is
+passing evidence, not a cause for the prior intermittent shutdown failure.
+Neither a broken test assumption nor a product defect has been established.
+No assertion, deadline, frozen source, fixture arithmetic or tripwire is removed.
+
+src/z-up-persistence-contract.js is an isolated prospective paired boundary,
+not imported by the editor or player. Candidate publication writes canonical
+schema 18. Candidate admission transports schema 17 and older once, through
+frozen authored validation, and never transports 18. Unknown schemas reject.
+The explicit private schema-17 envelope adapter exercises the current native
+validator and constructor without coordinate transport. This adapter is proof
+scaffolding, not production publication or an engine compatibility branch.
+
+The seventeen-check candidate audit passes all fourteen groups and twenty-six
+sources: exact authored initial poses, detached input, schema discrimination,
+canonical save/resave bytes and thirteen fixed Play samples per source before
+and after reload. The committed Wall witness remains {x:200,y:0,z:-200} after
+candidate save/load; zero-depth signs retain exact identity. Independent fresh
+Chromium processes additionally match the unchanged movement/birth golden for
+76 frames, including literal queue identities, and both force/servo goldens for
+five steps each. Actions 49149235878 reports 19/19 candidate checks. Raw paired
+observations precede strict comparisons; no golden is rewritten.
+
+This does not close a whole-runtime production row. project.js remains the
+original publisher/admission implementation, and joints.js is unchanged.
+The actual production grammar stops at 268/281/285 and vertical slider rejection
+at joints.js 113-117 remain. Candidate preparation admits those old forms before
+native validation, but production does not yet use it. Full edited hierarchy,
+camera adapter, paint/support, picking/draw order, contact, angular, scheduled
+callback and mounted startup equivalence are still required. Self replay is not
+before-trace equivalence. No one-time automatic migration, production schema
+change or new-project ground default is wired. Existing projects receive no
+floor. The standing schema-twelve workspace remains immutable. Main and
+daily-report/ are untouched. The original paused cancellation red remains
+unexplained; the unchanged passive three-observation workflow stays enable
