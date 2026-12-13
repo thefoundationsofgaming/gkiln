@@ -2433,3 +2433,40 @@ migration deployment. Live proof is not attempted. The supplied third-run
 page-realm recipe is retained, not rederived. Main is untouched and no merge is
 authorized by green CI. Live proof waits for the separately approved merge if
 main remains the deployment route.
+
+
+### Run thirty-two continuation: detached replacement and fixture contracts
+
+Three additional native-popup cases extend held-contact replacement to the actual
+detached receiveWorld door at pitches 0, 0.4 and -0.6. Stop and replacement occur
+before the held contacts release. A fresh graph must reject those releases,
+accept new individual contacts and retain the retired complete graph exactly.
+This extends the earlier editor/player addition; it does not certify every
+asynchronous or concurrent replacement schedule across the three doors.
+
+The magnetic checkpoint is green: 3,169 tests pass with zero failures, cancelled,
+skipped or todo, including all seventy-two new threshold/modifier cases. All
+three mixed catalog/preset birth histories pass in their first full run, but that
+run remains red on the six newly added editor/player replacement cases. The
+closing build report records full counts and the later corrected results.
+
+Those new replacement fixtures had two broken assumptions, not an established
+production fault. Their DevTools touchEnd command named the lower contact while
+asserting the upper button result. The corrected command names the upper contact;
+the exact U then UL assertions remain. Their frame interceptor also ignored
+cancelAnimationFrame. A stopped standalone loop therefore left a stale callback
+in the test queue alongside the replacement loop. The new fixture now uses
+unique negative handles and a cancellable Map while preserving the one-pending-
+frame assertion. Native platform callbacks retain their original scheduling and
+cancellation. The same ended-contact correction applies only to the new detached
+replacement cases. No pre-run test or runtime source is changed for these fixes.
+
+The full original test bytes and canon prefixes remain exact. The malformed first
+intermediate replacement is audited as 458,439 characters with retained portions,
+not misreported as a simple truncation. Its syntax failure and exact restoration
+remain in the build report. No runtime repair is claimed without evidence.
+
+Inventory and release gates above remain closed. Further threshold/modifier
+transitions and mixed reparent, tile, catalog, preset and edit histories still
+need coherent mounted acceptance. Production migration, new-project ground,
+migration goldens and branch live proof are not delivered by this continuation.
