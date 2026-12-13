@@ -164,13 +164,13 @@ test('key jump arcs lands once and repeats exactly through the production shared
   assert.equal(a.filter(s=>s.landed).length,1);assert.equal(a.at(-1).seen,1);assert.equal(a.at(-1).z,0);
 });
 
-test('Z actions and landing trigger roundtrip while the next basis schema stays rejected',()=>{
+test('Z actions and landing trigger roundtrip while the unsupported schema stays rejected after canonical publication',()=>{
   const {world,body}=scene();createVariable(world,'number',0);createVariable(world,'boolean',false,'boolean');
   const actions=[...['setZPosition','setZVelocity','setGroundHeight'].map(kind=>({kind,value:3})),{kind:'clearGroundHeight'},...['z','velocity','groundHeight','grounded'].map(field=>read(body,field,field==='grounded'?'boolean':'number'))];
   body.rules=[rule('sequence','landed',{kind:'sequence',actions})];
   const saved=serializeScene(world),loaded=deserializeScene(saved,name=>new Node(name));
-  assert.deepEqual(loaded.children[0].rules,body.rules);assert.equal(saved.schemaVersion,17);
-  const next=structuredClone(saved);next.schemaVersion=18;assert.throws(()=>validateProject(next),/Unsupported/);
+  assert.deepEqual(loaded.children[0].rules,body.rules);assert.equal(saved.schemaVersion,18);
+  const next=structuredClone(saved);next.schemaVersion=19;assert.throws(()=>validateProject(next),/Unsupported/);
   const bad=structuredClone(saved);bad.world.children[0].rules[0].then.actions[0].value=Infinity;assert.throws(()=>validateProject(bad));
 });
 
