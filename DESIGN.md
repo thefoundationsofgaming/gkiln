@@ -5370,3 +5370,48 @@ unexplained; the unchanged passive three-observation workflow stays enabled.
 
 
 
+
+## December 13, 2026: run forty-five coordinated production persistence
+
+The public project validation, publication and construction doors now use the
+shared persistence boundary. Frozen supported authored schemas transport once;
+canonical schema 18 admission never transports again. Publication writes 18.
+Native grammar and construction are exposed as an immutable primitive table,
+not a runtime chart flag. The internal schema-17 envelope adapter remains
+private scaffolding; the two frozen schema17 codecs and oracle arithmetic are
+unchanged. Old movement, recursive preset, conditioned-position and vertical
+slider sources reach native validation only after coordinated authored transport.
+Sharing, detached preview and the standalone player admit supported schema tags
+through the same boundary instead of rejecting new canonical exports.
+
+Actions 49159082125 production job 151223445647 passes the new real-door
+Chromium diagnostic: fourteen groups, twenty-six accepted source observations,
+zero rejects, exact canonical constructed initial poses and 338 fixed Play
+samples per pass before and after reload. Fresh processes repeat 415985 bytes,
+SHA256 fb1978ce46cd23eb80da1255496268d70af01d1c151ba01d75b45cd5b7ebc33d.
+The independent production replay matches 76 movement/birth frames and ten
+force/servo steps without changing fixture bytes, arithmetic or numeric signs.
+Mounted startup now proves canonicalRuntimeMatch true, nativeStartupMatch true
+and sameRuntime true. The old Wall mounts at {x:200,y:0,z:-200}; the original
+1473-character workspace stays byte-identical in disposable storage, with three
+children and no added floor. Standing workspace storage is not edited.
+
+These close admission and exact fixed save/load subcontracts for all fourteen
+groups, not all fourteen whole-runtime acceptance rows. Editing, hierarchy
+gestures, camera adapters, paint/support, picking/draw order, complete contact
+and recipe dynamics, actual schedules and universal frozen before-trace parity
+remain separate scopes in tests/position-before-inventory.md. The fixed trace
+counts schedule requests and uses a no-op camera adapter. Selected independent
+movement/force goldens do not certify every position-touching execution path.
+Historical pre-cutover snapshot tests still expose changed chart assumptions
+and branch acceptance is not green at this checkpoint. Those assertions and
+frozen snapshots are retained, not rewritten to declare success.
+
+The migration gate remains CLOSED. No automatic storage rewrite or new-project
+ground default is authored. Existing projects receive no floor. No runtime
+legacy flag, genre knowledge, dependency, planar collider change or merge is
+introduced. Main and daily-report/ remain untouched. Only test CI exists, so
+no branch live proof is attempted. Passive cancellation diagnostics, all twenty-
+four tripwires and magnetic shutdown telemetry retain their original assertions
+and deadlines. A green observation does not establish either ghost's cause.
+
