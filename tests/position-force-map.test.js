@@ -155,9 +155,11 @@ async function captureForces(input) {
     const before=frames(canonical),runtime=frames(loaded);
     if(oldSaved!==oldResaved||saved!==resaved||s(before)!==s(runtime))throw new Error('Force persistence changed bytes');
     if(s(before)!==s(entry.frames))throw new Error('Frozen force arithmetic changed');
+    // The real public door must match canonical runtime without a second rotation.
+    if(s(oldRuntime)!==s(runtime))throw new Error('Public force runtime differs from canonical');
     cases.push({servo:entry.servo,old:{raw:entry.raw,saved:oldSaved,resaved:oldResaved,runtime:oldRuntime},canonical:{saved,resaved,before,runtime},canonicalRuntimeMatch:s(oldRuntime)===s(runtime)});
   }
-  return s({surface:'physics-gravity-servo',sourceChart:'authored-XY-old-depth',canonicalChart:'canonical-XZ-negative-Y-depth',admission:'explicit-disposable-basis-not-production-migration',productionMigration:false,cases});
+  return s({surface:'physics-gravity-servo',sourceChart:'authored-XY-old-depth',canonicalChart:'canonical-XZ-negative-Y-depth',admission:'shared-coordinated-production-contract',productionMigration:false,cases});
 }
 
 /** Keep original fixture bytes intact and measure in independent processes. */
@@ -169,7 +171,7 @@ test('Chromium measures force servo persistence charts without migration',{timeo
     const first=await run();await session.restart();const second=await run();
     assert.equal(first,second,'Fresh process retains every force observation byte');
     assert.deepEqual(JSON.parse(first),JSON.parse(second),'Strict force structure retains signed zero');
-    const expected=await readFile(new URL('./position-canonical-forces.json',import.meta.url),'utf8');
+    const expected=await readFile(new URL('./position-run46-forces-canonical.json',import.meta.url),'utf8');
     assert.equal(first+'\n',expected,'Every force envelope and frame byte matches the measured golden');
     assert.deepEqual(JSON.parse(first),JSON.parse(expected),'Every force numeric leaf retains both zero signs');
     console.log('FORCE_MAP_MATCH '+expected.length+' bytes; production migration remains open');
