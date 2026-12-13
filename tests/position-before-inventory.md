@@ -644,3 +644,62 @@ passes 54/54 and captures no new failing cancellation observation. The preserved
 mounted-browser.test.js 991 failure remains unresolved, cause unknown. The
 24 standing tripwires remain enabled. Only test CI exists; live proof waits
 for separately approved deployment/merge. Main and daily-report/ are untouched.
+
+
+### December 13, 2026: run forty-three typed-contract verdicts
+
+The eighteen-check run43 authored audit is added without modifying the prior
+evidence. Actions 49143604942 passes its early audit step. For each group below,
+the measured authored pose transport is coherent with the committed canonical
+expectation, including optional absence and signed zero. The audit also visits
+recursive births and invariant scalar rule envelopes. It does not prove the
+complete dynamic contract, actual old-source canonical admission, or before-trace
+equivalence. Each whole-runtime production row is still OPEN, not a confirmed
+match and not a proven mathematical failure.
+
+| Group | Prior admitted/rejected | Authored transport | Production row and missing proof |
+| --- | --- | --- | --- |
+| Placement/snapping | 1/0 | Coherent for measured authored data | OPEN: Edited placement and snap-guide equivalence |
+| Nested transforms | 3/0 | Coherent for measured authored data | OPEN: Equivalent edited hierarchy execution |
+| Camera | 1/0 | Coherent for measured authored data | OPEN: Authored camera graph and adapter replay |
+| Tiles | 5/0 | Coherent for measured authored data | OPEN: Old-source paint operations and planar support |
+| Picking/depth | 1/0 | Coherent for measured authored data | OPEN: Picking and draw order at identical pitches |
+| Physics/gravity/servo | 2/0 | Coherent for measured authored data | OPEN: Canonical force and servo frame equivalence |
+| Animation/variables | 2/0 | Coherent for measured authored data | OPEN: Authored animation and scalar-read equivalence |
+| Movement/births | 1/1 | Coherent for measured authored data | OPEN: Move grammar and owner-local canonical births |
+| Joints/compound support | 1/0 | Coherent for measured authored data | OPEN: Signed-zero initial state and support/contact equivalence |
+| Recursive presets | 1/1 | Coherent for measured authored data | OPEN: Absent-transform defaults and recursive dx/dy execution |
+| Motors/recipes | 2/1 | Coherent for measured authored data | OPEN: Vertical slider admission and motor/recipe equivalence |
+| Active hinge | 1/0 | Coherent for measured authored data | OPEN: Equivalent old-source angular execution |
+| Variable scheduling | 0/1 | Coherent for measured authored data | OPEN: Conditioned-position admission and executed schedule |
+| Workspace startup | 1/0 | Coherent for measured authored data | OPEN: Canonical production startup and mounted wall-clock scope |
+
+The counts above remain the actual run42 observations, not new admissions. The
+new tests cover their fourteen groups and twenty-six sources but do not rerun a
+changed production fix. Unknown schemas 0, 18 and 99 still reject. The original
+workspace is schema 12, 1473 characters, SHA256
+beb34c1f05b5af45f188eb3a44acf340c0ca6a27bdfc817e284765f090838f8c.
+
+A newly committed strict witness uses position-canonical-nested.json case zero.
+Both its old raw source and existing canonical saved control publish schema 17.
+The native Wall {x:200,y:0,z:-200} becomes {x:200,y:-200,z:-0} if treated as old
+authored data again. No candidate is newly relabeled for this witness. A
+seam-only unconditional transport while serializeScene still publishes 17 is
+therefore not a coherent persistence fix. This does not prove that the requested
+coordinated cutover is impossible. The missing proof is the single-chart
+admission/save/reload contract together with exact per-system dynamic replay.
+
+No production fix is shipped: project.js remains 26079 characters and blob
+0637c1908156dd804fc3d2643aa18028870b2c60. The serializer publication at 98,
+move gate 268, preset gate 281, generic gate 285, deserialize validation 312/313
+and pose copy 321 remain. joints.js 113-117 still rejects the old vertical
+slider. Both candidate codecs are unchanged. canonicalRuntimeMatch:false is
+not promoted to true; nativeStartupMatch:true is a separate existing control.
+
+No automatic migration, schema change, ground default or floor for existing
+projects is authored. Editing, camera, native picking/draw order, planar support,
+wall-clock scope and complete before-trace identity remain unclosed. Only test
+CI exists, so no live proof is attempted. Main and daily-report/ are untouched.
+The passive diagnostic is repeated without added waits or changed deadlines.
+The original cancellation failure remains preserved and unexplained; final
+repeat and full-suite counts belong to the build report.
