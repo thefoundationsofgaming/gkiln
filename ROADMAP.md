@@ -2911,3 +2911,28 @@ cancellation repetitions and one forced callback-entry ownership control.
 Neither green result closes the migration gap or the intermittent-question
 boundary by itself. This clarifies the earlier sentence about which job holds
 the standing cases; no assertion or synchronization was changed.
+
+## December 13, 2026: run thirty-nine persistence map milestone
+
+Measured, chart-labeled canonical save/reload controls now cover four additional
+surface groups: nested transforms, painted tiles and existing planar colliders,
+picking/depth ordering, and dynamic camera configuration/commands. Four frozen
+Chromium maps total 205140 UTF-8 bytes. Native measurement passed 61 diagnostics
+with zero failures in run 49087818989, job 150997301669. Complete golden text and
+strict numeric replay are required, including both zero signs and fresh browser
+processes. Final full-suite results are recorded in the build report.
+
+This does not close production migration acceptance. All ten measured old-source
+comparisons are false, and actual old editor startup still observes Wall at
+{x:200,y:200,z:0} rather than {x:200,y:0,z:-200}. Fourteen production rows remain
+open in tests/position-before-inventory.md. The remaining work includes persisted
+placement, authored camera commands, force/servo, animation/variables, movement
+and births, joints/compound support, recursive catalogs, motors/recipes, active
+hinge, variable scheduling and whole-workspace startup under one real acceptance
+contract. Native controls must never be substituted for those old-source proofs.
+
+The next gate is still coherent old-source production replay with exact zero-Z
+identity, before changing the production codec. Automatic migration, new-project
+ground and deployment are not shipped by this leg. Existing projects receive no
+floor. Main, daily-report/, standing workspace, frozen oracle and existing tests
+stay unchanged. Merge and live proof remain separately approved future work.
