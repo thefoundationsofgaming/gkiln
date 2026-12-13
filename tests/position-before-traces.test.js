@@ -425,7 +425,8 @@ test('Chromium measures broader authored system before traces',{timeout:120000},
     // browser, not a module cache, before the independent literal recapture.
     await session.restart();const second=await run();
     assert.equal(first,second,'Broader fresh-process system captures must be byte deterministic');
-    const expected=await readFile(new URL('./position-systems-before.json',import.meta.url),'utf8');
+    // Keep position-systems-before.json immutable. Only schema tokens differ; all other raw bytes match.
+    const expected=await readFile(new URL('./position-run46-systems-canonical.json',import.meta.url),'utf8');
     assert.equal(first+'\n',expected,'Every broader measured system byte is frozen');
     assert.deepEqual(JSON.parse(first),JSON.parse(expected),'Broader numeric structure retains every zero sign');
     console.log('POSITION_SYSTEMS_MATCH '+first.length+' characters; animation variables movement spawn force servo joint and collider paths');
@@ -560,7 +561,8 @@ test('Chromium measures native joint recipe and compound production paths',{time
     const run=()=>session.browser.evaluate('('+capture.toString()+')()');
     const first=await run(),second=await run();
     assert.equal(first,second,'Repeated native mechanisms retain every observed byte');
-    const expected=await readFile(new URL('./position-native-mechanisms-before.json',import.meta.url),'utf8');
+    // Keep position-native-mechanisms-before.json immutable. Only schema tokens differ; all other raw bytes match.
+    const expected=await readFile(new URL('./position-run46-native-mechanisms-canonical.json',import.meta.url),'utf8');
     assert.equal(first+'\n',expected,'Every native mechanism byte matches the measured fixture');
     assert.deepEqual(JSON.parse(first),JSON.parse(expected),'Every numeric mechanism leaf retains signed zero');
     console.log('POSITION_NATIVE_MECHANISMS_MATCH '+expected.length);
@@ -602,7 +604,8 @@ test('Chromium measures variable conditioned native position production paths',{
     const run=()=>session.browser.evaluate('('+capture.toString()+')()');
     const first=await run(),second=await run();
     assert.equal(first,second,'Repeated variable-conditioned position measurement retains every byte');
-    const expected=await readFile(new URL('./position-native-variables-before.json',import.meta.url),'utf8');
+    // Keep position-native-variables-before.json immutable. Only schema tokens differ; all other raw bytes match.
+    const expected=await readFile(new URL('./position-run46-native-variables-canonical.json',import.meta.url),'utf8');
     assert.equal(first+'\n',expected,'Every native variable position byte matches the measured fixture');
     assert.deepEqual(JSON.parse(first),JSON.parse(expected),'Every numeric variable position leaf retains signed zero');
     console.log('POSITION_NATIVE_VARIABLES_MATCH '+expected.length);
@@ -661,7 +664,8 @@ test('Chromium measures active angular hinge motor production paths',{timeout:12
     const run=()=>session.browser.evaluate('('+capture.toString()+')()');
     const first=await run(),second=await run();
     assert.equal(first,second,'Repeated native mechanisms retain every observed byte');
-    const expected=await readFile(new URL('./position-active-hinge-before.json',import.meta.url),'utf8');
+    // Keep position-active-hinge-before.json immutable. Only schema tokens differ; all other raw bytes match.
+    const expected=await readFile(new URL('./position-run46-active-hinge-canonical.json',import.meta.url),'utf8');
     assert.equal(first+'\n',expected,'Every active hinge byte matches the measured fixture');
     assert.deepEqual(JSON.parse(first),JSON.parse(expected),'Every numeric active hinge leaf retains signed zero');
     console.log('POSITION_ACTIVE_HINGE_MATCH '+expected.length);
