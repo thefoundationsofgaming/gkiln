@@ -5293,3 +5293,34 @@ at mounted-browser.test.js 991. No input timing repair, wait, deadline change,
 removed assertion or disabled test is introduced. Only test CI is present; no
 branch deployment or live proof is claimed. Main and daily-report/ stay outside
 this run.
+
+
+### December 13, 2026: run forty-three authored-contract audit
+
+The new position-run43-contract-audit.test.js exercises all fourteen committed
+source groups and twenty-six observations with the existing basis kernel and
+authored transport. The first seventeen checks pass in Actions 49143421926.
+The added publication witness also passes in Actions 49143604942, for eighteen
+checks. These are authored-data and initial-pose proofs, not whole-runtime row
+closures. Source text, optional field absence and both zero signs are retained.
+No historical test, fixture, arithmetic, deadline or assertion is replaced.
+
+A concrete boundary witness uses the already committed nested native control,
+not a newly relabeled candidate. Both its old source and canonical saved control
+publish schema 17. Its canonical Wall position {x:200,y:0,z:-200} becomes
+{x:200,y:-200,z:-0} if the old authored transport is applied again. Thus adding
+an unconditional rotation at deserializeScene while serializeScene still
+publishes the same chart-ambiguous envelope is not a coherent save/load fix.
+This is a measured constraint on a seam-only patch, not a claim that the full
+cutover is impossible or that the basis mathematics is defective.
+
+Production project.js, joints.js and both candidate codecs remain unchanged.
+All fourteen complete old-source dynamic production rows remain open. The
+coordinated single-chart persistence boundary and adapted acceptance proof
+remain required before publication changes. Automatic migration and new-only
+removable ground are not shipped. Existing projects gain no floor. No legacy
+runtime flag, compatibility branch, genre logic, dependency or volumetric
+stacking solver is introduced. Existing planar collider support is untouched.
+The CI workflow now runs the exact audit early and retains its original three
+passive repetitions and serialized full suite. Final counts belong to the
+build report. Main and daily-report/ are unchanged; no merge or live proof.
