@@ -205,9 +205,9 @@ test('Chromium inventories fourteen actual old-source admission boundaries',{tim
     const first=await run();await session.restart();const second=await run();
     assert.equal(first,second,'Fresh processes retain every real admission observation byte');
     assert.deepEqual(JSON.parse(first),JSON.parse(second),'All admission numeric leaves retain zero signs');
-    console.log('CONTRACT_MEASURE_SHA256 '+createHash('sha256').update(first+'\n').digest('hex'));
-    const observed=JSON.parse(first);
-    console.log('PRODUCTION_ADMISSION_ROWS '+JSON.stringify(observed.rows.map(r=>({surface:r.surface,cases:r.cases.length,accepted:r.cases.filter(c=>c.production.accepted).length,matches:r.cases.filter(c=>c.production.canonicalRuntimeMatch).length,errors:r.cases.filter(c=>!c.production.accepted).map(c=>c.production.error),remaining:r.remaining}))));
-    for(let offset=0;offset<first.length;offset+=4000)console.log('CONTRACT_MEASURE '+offset+' '+first.slice(offset,offset+4000));
+    const expected=await readFile(new URL('./position-production-admission.json',import.meta.url),'utf8');
+    assert.equal(first+'\n',expected,'Every initial production admission byte matches the frozen observation');
+    assert.deepEqual(JSON.parse(first),JSON.parse(expected),'Every admission numeric leaf retains signed zero');
+    console.log('PRODUCTION_ADMISSION_MATCH '+expected.length+' bytes; fourteen whole-runtime rows remain open');
   });
 });
