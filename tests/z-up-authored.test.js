@@ -234,13 +234,13 @@ for (const [name,call] of [
   ['camera action',()=>toZUpCameraAction({kind:'cameraMoveTo',x:0,y:NaN})],
 ]) test('typed Z transport rejects invalid old '+name+' before returning output', () => assert.throws(call));
 
-test('typed Z helpers do not publish schema support or change existing default projects', () => {
+test('typed Z helpers do not change canonical publication or existing default projects', () => {
   const before=serializeScene(new Node('Scene'),'untouched');
   toZUpCameraConfig(before); toZUpClips(before.clips); toZUpTransform(before.world);
   const after=serializeScene(new Node('Scene'),'untouched');
-  assert.deepEqual(after,before); assert.equal(before.schemaVersion,17);
+  assert.deepEqual(after,before); assert.equal(before.schemaVersion,18);
   assert.equal('floor' in before,false); assert.equal('ground' in before,false);
-  assert.throws(()=>validateProject({...before,schemaVersion:18}),/Unsupported/);
+  assert.throws(()=>validateProject({...before,schemaVersion:19}),/Unsupported/);
 });
 
 import { toZUpAuthoredAction, toZUpAuthoredTree, toZUpAuthoredPresets } from '../src/z-up-authored.js';
