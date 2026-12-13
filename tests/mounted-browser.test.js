@@ -3679,6 +3679,10 @@ test('Chromium repeated paused cancellation '+JSON.stringify({repetition,pitch,l
       const view=camera.runtimeCameraView(state.root,806,606),base=composeWorldTransform([1,0,0,1,0,0],state.root.transform),m=projectWorldTransform(composeWorldTransform(base,node.transform),pitch);
       const screen={x:m[4]*view.zoom+view.x,y:m[5]*view.zoom+view.y},box=canvas.getBoundingClientRect();
       globalThis.nativeTouch={setActive:value=>{active=value;},state,node,canvas,input,camera,stop,unbind,before,stringifyProjectData,serializeScene};
+      // A DevTools acknowledgement can precede native callback delivery.
+      // Observe delivery after the production listener, without polling state.
+      nativeTouch.deliveredCancellations=new Set();
+      canvas.addEventListener('pointercancel',e=>{if(e.isTrusted)nativeTouch.deliveredCancellations.add(e.pointerId);},{passive:true});
       return {x:box.left+screen.x/2,y:box.top+screen.y/2,id:node.id};
     }.toString()+')('+pitch+')');
     await session.browser.send('Emulation.setTouchEmulationEnabled',{enabled:true,maxTouchPoints:3});
@@ -3694,6 +3698,7 @@ test('Chromium repeated paused cancellation '+JSON.stringify({repetition,pitch,l
     if(layoutLost)await session.browser.evaluate("nativeTouch.canvas.style.width='0px';nativeTouch.canvas.style.height='0px'");
     if(ending==='lost')await session.browser.evaluate('('+function(ids){const f=nativeTouch;for(const pointerId of ids)f.canvas.dispatchEvent(new PointerEvent('lostpointercapture',{pointerType:'touch',pointerId}));}.toString()+')('+JSON.stringify(begin.touches.map(e=>e.pointerId))+')');
     await session.browser.send('Input.dispatchTouchEvent',{type:ending==='cancel'?'touchCancel':'touchEnd',touchPoints:[]});
+    assert.equal(await session.browser.evaluate('(async ids=>{for(let i=0;i<600;i++){if(ids.every(id=>nativeTouch.deliveredCancellations.has(id)))return true;await new Promise(r=>setTimeout(r,10));}return false;})('+JSON.stringify(begin.touches.map(e=>e.pointerId))+')'),true,'Both trusted native cancellations must be delivered before sampling and unbinding');
     const end=await session.browser.evaluate('(()=>{const f=nativeTouch;f.setActive(true);const s=f.input.sampleInput(f.state.root);f.unbind();const style={touchAction:f.canvas.style.touchAction,userSelect:f.canvas.style.userSelect};f.stop();return {s,style,before:f.before,after:f.stringifyProjectData(f.serializeScene(f.state.root)),stopped:f.input.readInput(f.state.root)};})()');
     assert.equal(end.s.activeCount,0);assert.equal(end.s.events.length,2);
     for(const event of end.s.events){const old=begin.touches.find(e=>e.pointerId===event.pointerId);assert.equal(event.type,'end');assert.equal(event.cancelled,true);assert.deepEqual(event.screen,old.screen);assert.deepEqual(event.targets,old.targets);}
