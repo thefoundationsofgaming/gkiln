@@ -30,9 +30,12 @@ jobs:
             echo "PAUSED_TOUCH_OBSERVATION $observation"
             node --test --test-concurrency=1 tests/paused-touch-diagnostics.test.js || exit $?
           done
-      - run: node --test --test-concurrency=1 tests/position-joint-map.test.js tests/position-native-door-maps.test.js tests/position-workspace-map.test.js
-      - run: node --test --test-concurrency=1 tests/position-animation-map.test.js tests/position-movement-map.test.js
-      - run: node --test --test-concurrency=1 tests/cancellation-order.test.js tests/magnetic-target-ties.test.js tests/position-before-traces.test.js tests/position-canonical-map.test.js tests/position-placement-map.test.js tests/position-force-map.test.js tests/position-production-contract.test.js
+      - if: always()
+        run: node --test --test-concurrency=1 tests/position-joint-map.test.js tests/position-native-door-maps.test.js tests/position-workspace-map.test.js
+      - if: always()
+        run: node --test --test-concurrency=1 tests/position-animation-map.test.js tests/position-movement-map.test.js
+      - if: always()
+        run: node --test --test-concurrency=1 tests/cancellation-order.test.js tests/magnetic-target-ties.test.js tests/position-before-traces.test.js tests/position-canonical-map.test.js tests/position-placement-map.test.js tests/position-force-map.test.js tests/position-production-contract.test.js
   persistence-contract:
     runs-on: ubuntu-latest
     steps:
@@ -40,8 +43,20 @@ jobs:
       - uses: actions/setup-node@v6
         with:
           node-version: '24.x'
-      - name: Observe paired candidate without production wiring
+      - name: Observe paired persistence contract
         run: node --test --test-concurrency=1 tests/position-run44-persistence-contract.test.js tests/position-run44-frozen-replay.test.js
       - name: Observe unchanged graceful shutdown tripwire
         if: always()
         run: node --test --test-concurrency=1 tests/magnetic-target-ties.test.js
+  production-cutover:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '24.x'
+      - name: Prove public persistence doors
+        run: node --test --test-concurrency=1 tests/position-run45-production.test.js
+      - name: Compare independent production trajectories
+        if: always()
+        run: node --test --test-concurrency=1 tests/position-run45-frozen-replay.test.js
