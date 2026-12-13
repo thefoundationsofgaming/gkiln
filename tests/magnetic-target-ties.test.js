@@ -47,6 +47,16 @@ async function chromeExecutable() {
 /** Use the browser's own DevTools socket with Node built-ins only. */
 async function launchBrowser(profile) {
   const child = spawn(await chromeExecutable(), ['--headless=new', '--disable-popup-blocking', '--no-sandbox', '--disable-dev-shm-usage', '--no-first-run', '--no-default-browser-check', '--remote-debugging-port=0', '--user-data-dir=' + profile, 'about:blank'], { stdio: ['ignore', 'ignore', 'pipe'] });
+  // Observe process ownership without delaying shutdown or changing its verdict.
+  const launchedAt = performance.now(), processEvents = [];
+  const observeProcess = (event, detail = {}) => processEvents.push({
+    event, elapsedMs: performance.now() - launchedAt, pid: child.pid,
+    exitCode: child.exitCode, signalCode: child.signalCode, ...detail
+  });
+  child.on('spawn', () => observeProcess('spawn'));
+  child.on('exit', (code, signal) => observeProcess('exit', { code, signal }));
+  child.on('close', (code, signal) => observeProcess('close', { code, signal }));
+  child.on('error', error => observeProcess('error', { message: error.message }));
   const exited = once(child, 'exit');
   let output = '';
   const endpoint = await new Promise((resolve, reject) => {
@@ -97,12 +107,19 @@ async function launchBrowser(profile) {
       // A wedged DevTools target must not leave an OS process holding the profile.
       // Forced cleanup is observable as failure, never a passing restart proof.
       let forced = false;
-      const timer = setTimeout(() => { forced = true; child.kill('SIGKILL'); }, 5000);
+      observeProcess('shutdown-request', { pendingRequests: pending.size,
+        socketState: socket.readyState });
+      const timer = setTimeout(() => { forced = true;
+        observeProcess('shutdown-deadline', { pendingRequests: pending.size,
+          socketState: socket.readyState, stderr: output });
+        child.kill('SIGKILL'); }, 5000);
       try {
         if (child.exitCode === null && child.signalCode === null) {
           // Browser.close may end its transport before acknowledging the request.
           // Process exit, not that optional acknowledgement, certifies shutdown.
-          void send('Browser.close').catch(() => {});
+          void send('Browser.close').then(
+            () => observeProcess('browser-close-ack'),
+            error => observeProcess('browser-close-error', { message: error.message }));
           await exited;
         }
       } finally {
@@ -110,6 +127,10 @@ async function launchBrowser(profile) {
         for (const entry of pending.values()) { clearTimeout(entry.timer); entry.reject(new Error('Browser closed')); }
         pending.clear();
       }
+      // Raw observations precede the unchanged assertion, including on failure.
+      observeProcess('shutdown-result', { forced, stderr: output });
+      console.error('MAGNETIC_PROCESS_EXIT ' + JSON.stringify({ profile,
+        events: processEvents }));
       assert.equal(forced, false, 'Chromium must terminate gracefully before profile reuse');
     }
   };
