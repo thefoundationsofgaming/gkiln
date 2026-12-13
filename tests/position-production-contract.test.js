@@ -234,3 +234,74 @@ test('Chromium extends fourteen real admission rows with authored animation and 
     console.log('EXPANDED_ADMISSION_MATCH '+expected.length+' bytes; whole-runtime acceptance remains open');
   });
 });
+
+/**
+ * Execute frozen old sources through the real mounted editor admission module.
+ * This diagnostic keeps source admission distinct from prepared native controls.
+ * Fixed Play passes measure runtime only, not wall-clock input or draw/pick parity.
+ */
+async function captureOldSourceDynamics(text) {
+  const frozen=JSON.parse(text);
+  const {Node}=await import('/src/node.js');
+  const {deserializeScene,serializeScene}=await import('/editor/js/project.js');
+  const {stepPlay}=await import('/src/play-step.js');
+  const {createKeyState}=await import('/src/key-state.js');
+  const {listVariables,getVariable}=await import('/src/variables.js');
+  const {jointPoints,jointAxis,hingeAngles}=await import('/src/joints.js');
+  const {stringifyProjectData:s}=await import('/src/project-json.js');
+  const make=name=>new Node(name);
+  function poses(root){const out=[];function visit(n){out.push({name:n.name,position:{...n.transform.position},rotation:{...n.transform.rotation},scale:{...n.transform.scale}});n.children.forEach(visit);}visit(root);return out;}
+  function trace(root){
+    let keys=createKeyState(),scheduled=0;const frames=[];
+    // The adapters expose requests without inventing wall-clock or camera work.
+    for(let frame=0;frame<=12;frame++){
+      const dt=frame===0?0:1/60;
+      keys=stepPlay(root,dt,{first:frame===0,keys,schedule:()=>{scheduled++;},camera:()=>{}});
+      frames.push({frame,dt,nodes:poses(root),variables:listVariables(root).map(v=>({name:v.name,value:getVariable(root,v.name)})),joints:(root.joints??[]).map(j=>({record:structuredClone(j),points:jointPoints(root,j),axis:j.kind==='SLIDER'?jointAxis(root,j):null,angles:j.kind==='HINGE'?hingeAngles(root,j):null})),scheduled});
+    }
+    return frames;
+  }
+  const rows=[];
+  for(const row of frozen.rows){const cases=[];
+    for(const entry of row.cases){
+      let root,admission;
+      // Only an exception from the actual door can classify source rejection.
+      try{root=deserializeScene(entry.raw,make);admission={accepted:true};}
+      catch(error){admission={accepted:false,error:error.message};}
+      if(admission.accepted!==entry.production.accepted||(!admission.accepted&&admission.error!==entry.production.error))throw new Error('Frozen real-door verdict changed: '+row.surface);
+      if(!root){cases.push({admission});continue;}
+      const initial=poses(root),saved=s(serializeScene(root,JSON.parse(entry.raw).name));
+      if(s(initial)!==s(entry.production.runtime)||saved!==entry.production.saved)throw new Error('Frozen initial old-source bytes changed: '+row.surface);
+      const loaded=deserializeScene(saved,make);
+      if(s(serializeScene(loaded,JSON.parse(entry.raw).name))!==entry.production.resaved)throw new Error('Frozen resave bytes changed: '+row.surface);
+      let frames,replay,dynamicError;
+      // Runtime exceptions stay visible as runtime gaps, never admission rejects.
+      try{frames=trace(root);replay=trace(loaded);if(s(frames)!==s(replay))throw new Error('Old-source dynamic save/load trace differs');}
+      catch(error){dynamicError=error.message;}
+      cases.push({admission,initial,canonicalInitialMatch:s(initial)===s(entry.expectedCanonicalInitialRuntime),frames,replay,...(dynamicError!==undefined&&{dynamicError})});
+    }
+    rows.push({surface:row.surface,cases,wholeRuntimeAcceptance:false});
+  }
+  return s({scope:'real-old-source-fixed-Play-pass-diagnostic',wallClockDelivery:false,cameraAdapterExecuted:false,pickingAndDrawOrderProven:false,migrationGateOpen:false,rows});
+}
+
+/** Preserve signed zeros via exact fixture text and genuine fresh processes. */
+test('Chromium executes fourteen actual old-source dynamic admission rows',{timeout:120000},async()=>{
+  const text=await readFile(new URL('./position-production-expanded.json',import.meta.url),'utf8');
+  await withBrowser(async session=>{
+    const run=()=>session.browser.evaluate('('+captureOldSourceDynamics.toString()+')('+JSON.stringify(text)+')');
+    const first=await run();await session.restart();const second=await run();
+    assert.equal(first,second,'Every old-source dynamic observation byte repeats in a fresh process');
+    assert.deepEqual(JSON.parse(first),JSON.parse(second),'Old-source dynamic numeric leaves retain signed zero');
+    const result=JSON.parse(first);assert.equal(result.rows.length,14);
+    for(const row of result.rows){assert.ok(row.cases.length>0);for(const c of row.cases){
+      if(!c.admission.accepted)continue;
+      assert.equal(c.dynamicError,undefined,row.surface+': actual admitted Play passes must run and resave replay exactly');
+      assert.equal(c.frames.length,13);assert.equal(c.replay.length,13);
+      assert.deepEqual(c.frames,c.replay,row.surface+': no tolerance and no zero normalization');
+    }}
+    const summary=result.rows.map(row=>({surface:row.surface,cases:row.cases.map(c=>({accepted:c.admission.accepted,...(!c.admission.accepted&&{error:c.admission.error}),...(c.admission.accepted&&{canonicalInitialMatch:c.canonicalInitialMatch,frames:c.frames.length,scheduled:c.frames.at(-1).scheduled})})),wholeRuntimeAcceptance:false}));
+    console.log('OLD_SOURCE_DYNAMIC_ROWS '+JSON.stringify(summary));
+    console.log('OLD_SOURCE_DYNAMIC_SHA256 '+createHash('sha256').update(first).digest('hex')+' bytes='+first.length);
+  });
+});
