@@ -1,3 +1,4 @@
+import { admitPersistenceCandidate, publishPersistenceCandidate, decodePersistenceCandidate } from '../../src/z-up-persistence-contract.js';
 import { stringifyProjectData } from '../../src/project-json.js';
 import { Z_ACTIONS, copyZAction } from '../../src/z-state-actions.js';
 import { INPUT_TRIGGERS, copyInputTrigger, copyTouchAction } from '../../src/input.js';
@@ -94,11 +95,11 @@ export function snapshotNode(node) {
 }
 
 /** Serialize and validate the complete workspace. */
-export function serializeScene(sceneRoot, name = 'untitled') {
+function serializeNativeScene(sceneRoot, name = 'untitled') {
   const project = { ...(sceneRoot.joints !== undefined && {joints:copyJoints(sceneRoot.joints)}), ...(sceneRoot.collisionLayers !== undefined && {collisionLayers:copyCollisionLayers(sceneRoot.collisionLayers)}), ...(sceneRoot.gravity !== undefined && { gravity:copyGravity(sceneRoot.gravity) }), kind: 'gkiln-project', schemaVersion: 17, clips: copyClips(sceneRoot.clips), ui: copyUI(sceneRoot.ui), variables: listVariables(sceneRoot), editorSettings: readEditorSettings(sceneRoot), playSettings: readPlaySettings(sceneRoot), camera: readCameraConfig(sceneRoot), sounds: listSounds(sceneRoot), assets: listAssets(sceneRoot), name, ...(sceneRoot.sequencePresets !== undefined && { sequencePresets: listSequencePresets(sceneRoot) }), world: snapshotNode(sceneRoot) };
   // A removed target is equivalent to no target in the saved workspace.
   if (findCameraTarget(sceneRoot, sceneRoot.cameraTargetId)) project.cameraTargetId = sceneRoot.cameraTargetId;
-  return validateProject(project);
+  return validateNativeProject(project);
 }
 
 /** Validate and detach the envelope before a caller can replace a world.
@@ -106,7 +107,7 @@ export function serializeScene(sceneRoot, name = 'untitled') {
  * unreferenced catalogs. Clone data without JSON so invalid finite-number
  * inputs remain invalid and signed zero survives admission unchanged.
  */
-export function validateProject(project) {
+function validateNativeProject(project) {
   // Validation may normalize a tree, but must never retain an import alias.
   project = structuredClone(project);
   const camera = readCameraConfig(project?.schemaVersion >= 13 ? project : { playSettings:project?.playSettings, cameraTargetId:project?.cameraTargetId });
@@ -309,8 +310,8 @@ export function validateProject(project) {
 }
 
 /** Rebuild with a factory (name => Node), retaining engine prototypes. */
-export function deserializeScene(json, nodeFactory) {
-  const project = validateProject(typeof json === 'string' ? JSON.parse(json) : json);
+function deserializeNativeScene(json, nodeFactory) {
+  const project = validateNativeProject(typeof json === 'string' ? JSON.parse(json) : json);
   function decode(data) {
     const node = nodeFactory(data.name);
     Object.assign(node,copyCollisionFilter(data));
@@ -383,5 +384,28 @@ export function loadWorkspace(storage = globalThis.localStorage) {
  * Keep chart admission outside them so canonical state is never rotated twice.
  */
 export const nativeProjectCodec = Object.freeze({
-  validate:validateProject, serialize:serializeScene, deserialize:deserializeScene
+  validate:validateNativeProject, serialize:serializeNativeScene, deserialize:deserializeNativeScene
 });
+
+/** Admit persisted authored charts once, with canonical saves bypassing transport.
+ * @param {object} project Persisted envelope. @returns {object} Canonical data.
+ */
+export function validateProject(project) {
+  return admitPersistenceCandidate(project);
+}
+
+/** Publish only the canonical chart. Native snapshots never rotate on save.
+ * @param {object} root Live root. @param {string} name Workspace name.
+ * @returns {object} Detached canonical envelope.
+ */
+export function serializeScene(root, name = 'untitled') {
+  return publishPersistenceCandidate(root, name);
+}
+
+/** Construct only after coordinated chart admission, including dormant catalogs.
+ * @param {object|string} source Persisted envelope. @param {Function} factory Node factory.
+ * @returns {object} Native runtime root.
+ */
+export function deserializeScene(source, factory) {
+  return decodePersistenceCandidate(source, factory);
+}
