@@ -168,6 +168,9 @@ test('Chromium maps old and native workspace startup persistence',{timeout:12000
     const old=await mounted(original),canonical=await mounted(envelopes.canonical.raw);
     // Compare losslessly in Chromium, not through JSON argument re-encoding.
     const result=await session.browser.evaluate('(async()=>{const {stringifyProjectData:s}=await import("/src/project-json.js");const e=JSON.parse('+JSON.stringify(prepared)+'),o=JSON.parse('+JSON.stringify(old)+'),c=JSON.parse('+JSON.stringify(canonical)+');if(s(c.nodes)!==s(e.canonical.before))throw new Error("Native mounted startup does not match admitted poses");return s({surface:"workspace-startup",sourceChart:"authored-XY-old-depth",canonicalChart:"canonical-XZ-negative-Y-depth",admission:"explicit-disposable-basis-not-production-migration",productionMigration:false,old:{...e.old,runtime:o},canonical:{...e.canonical,runtime:c},canonicalRuntimeMatch:s(o.nodes)===s(c.nodes),nativeStartupMatch:true});})()');
-    console.log('WORKSPACE_MAP_CAPTURE '+result);
+    const expected=await readFile(new URL('./position-canonical-workspace.json',import.meta.url),'utf8');
+    assert.equal(result+'\n',expected,'Every mounted workspace envelope and pose byte matches the observed golden');
+    assert.deepEqual(JSON.parse(result),JSON.parse(expected),'Every mounted pose numeric leaf retains both zero signs');
+    console.log('WORKSPACE_MAP_MATCH '+expected.length+' bytes; nativeStartupMatch true; old-source canonicalRuntimeMatch false');
   });
 });
