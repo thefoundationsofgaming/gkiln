@@ -28,7 +28,8 @@ test('project round trip preserves the ordered scene and transforms', () => {
 
 test('validates the current project schema', () => {
   const project = serializeScene(make('Scene'));
-  assert.equal(project.schemaVersion, 17);
+  // Publication owns the canonical chart after coordinated cutover.
+  assert.equal(project.schemaVersion, 18);
   assert.deepEqual(validateProject(project), project);
 });
 
@@ -64,11 +65,13 @@ test('schema 1 imports and upgrades without inventing behaviors', () => {
   const legacy = { kind: 'gkiln-project', schemaVersion: 1, name: 'Workshop', world };
   const upgraded = validateProject(legacy);
   assert.equal(legacy.schemaVersion, 1);
-  assert.deepEqual(upgraded, { ...legacy, schemaVersion: 17, clips: [], ui: [], camera: {enabled:false,followTarget:null,smoothingX:0,smoothingY:0,smoothingZ:0,offsetX:0,offsetY:0,offsetZ:0,pitch:0,zoom:1,bounds:null,shake:{strength:8,duration:0.3,seed:1}}, editorSettings: { snapEnabled: true, gridSize: 10, rotationStep: 15, gridType: 'square', nodeSnapThreshold: 6 }, variables: [], playSettings: { cameraSmoothing: 0, defaultPlayZoom: 1 }, sounds: [], assets: [],
-    world: { ...world, tags: [], behaviors: [], rules: [], children: [{ ...child, tags: [], behaviors: [], rules: [] }] } });
+  assert.deepEqual(upgraded, { ...legacy, schemaVersion: 18, clips: [], ui: [], camera: {enabled:false,followTarget:null,smoothingX:0,smoothingY:0,smoothingZ:0,offsetX:0,offsetY:0,offsetZ:-0,pitch:0,zoom:1,bounds:null,shake:{strength:8,duration:0.3,seed:1}}, editorSettings: { snapEnabled: true, gridSize: 10, rotationStep: 15, gridType: 'square', nodeSnapThreshold: 6 }, variables: [], playSettings: { cameraSmoothing: 0, defaultPlayZoom: 1 }, sounds: [], assets: [],
+    world: { ...world, position: { x: 0, y: 0, z: -0 }, tags: [], behaviors: [], rules: [], children: [{ ...child, position: { x: 4, y: 7, z: 8 }, tags: [], behaviors: [], rules: [] }] } });
   const restored = deserializeScene(JSON.stringify(legacy), make);
   assert.equal(restored.children[0].name, child.name);
-  assert.deepEqual(restored.children[0].transform.position, child.position);
+  // Old authored Y becomes negative native Z; old depth becomes native Y.
+  assert.deepEqual(restored.children[0].transform.position, { x: 4, y: 7, z: 8 });
+  assert.deepEqual(child.position, { x: 4, y: -8, z: 7 });
   assert.equal(restored.behaviors, undefined);
   assert.equal(restored.children[0].behaviors, undefined);
 });
@@ -99,8 +102,11 @@ test('older movement projects upgrade with behaviors and no rules', () => {
     behaviors: [{ kind: 'drift', vx: 4, vy: -1 }] };
   const original = { kind: 'gkiln-project', schemaVersion: 2, name: 'Workshop', world };
   const upgraded = validateProject(original);
-  assert.equal(upgraded.schemaVersion, 17);
-  assert.deepEqual(upgraded.world, { ...world, tags: [], rules: [] });
+  assert.equal(upgraded.schemaVersion, 18);
+  // Keep the authored source raw; transport velocity and pose exactly once.
+  assert.deepEqual(upgraded.world, { ...world, position: { x: 0, y: 0, z: -0 },
+    behaviors: [{ kind: 'drift', vx: 4, vy: 0, vz: 1 }], tags: [], rules: [] });
+  assert.deepEqual(world.behaviors, [{ kind: 'drift', vx: 4, vy: -1 }]);
   assert.equal(original.world.rules, undefined);
 });
 
@@ -184,9 +190,12 @@ test('legacy asset projects acquire an empty sound library', () => {
   const { sounds, ...old } = serializeScene(make('Scene'));
   old.schemaVersion = 4;
   const upgraded = validateProject(old);
-  assert.equal(upgraded.schemaVersion, 17);
+  assert.equal(upgraded.schemaVersion, 18);
   assert.deepEqual(upgraded.sounds, []);
-  assert.deepEqual(upgraded.world, old.world);
+  // Even a default old pose transports its signed zero. Catalog absence is inert.
+  assert.deepEqual(upgraded.world, { ...old.world,
+    position: { x: 0, y: 0, z: -0 }, rotation: { x: 0, y: 0, z: -0 } });
+  assert.deepEqual(old.world.position, { x: 0, y: 0, z: 0 });
   assert.equal(old.schemaVersion, 4);
   assert.equal('sounds' in old, false);
 });
