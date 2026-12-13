@@ -2564,3 +2564,28 @@ changes followed by recursive catalog retirement, and magnetic threshold tie
 ownership during live modifier/target changes. The earlier linear and newly
 branched itineraries do not certify these paths. Production migration and its
 goldens remain closed; no codec or runtime repair is inferred from tests alone.
+
+
+### Run thirty-three continuation: loaded presets after hierarchy and tile edits
+
+Three additional pitch cases defer recursive image retirement until after native
+reparent, tile column resize, layer reorder, inspector Scale Z and loading the
+preset into the source rule for editing. Nine authored edges receive seventeen
+Undo/Redo visits, 121-frame complete editor/detached traces, all-edge standalone
+raw/gzip admission and actual process restart. The loaded action tree is checked
+against independently copied preset data. Recursive image retirement is checked
+against an independent traversal through the whole authored envelope.
+
+This narrows the concrete preset-loading boundary above. The gate judgment is
+still not coherent enough to wire production migration: the mounted matrix does
+not yet settle magnetic equal-distance target/anchor ownership while modifiers
+and target geometry/order change during the same gesture. Existing threshold
+and live-modifier cases compare the public placement path but do not isolate
+that simultaneous tie boundary. It must not be inferred from a green aggregate.
+
+The run adds 117 cases across five test knots. The full pre-run 430,330-character
+mounted file remains an exact prefix. Closing full-suite results, all immutable
+commit SHAs and any red checkpoints belong in the build report. No passing claim
+is made here before CI. No production codec, runtime source or main change is
+part of these additions. The migration, new-project ground, exact migration
+goldens, live branch proof and separate merge gates remain closed.
