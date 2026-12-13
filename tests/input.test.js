@@ -137,10 +137,14 @@ test('missing or incompatible variables fail atomically and failed conditions sp
 test('schema migration is nonmutating and round trips all authored kinds and touch copy',()=>{
   const f=fixture();for(const when of [{kind:'gamepadButton',button:0},{kind:'gamepadRelease',button:16},{kind:'gamepadAxis',axis:3,threshold:0.6,direction:-1},{kind:'touchBegin',target:'actor'},{kind:'touchEnd',target:'screen'}])rule(f,when);
   rule(f,{kind:'touchBegin',target:'screen'},{kind:'copyTouchToVariables',space:'world',xVariable:'x',yVariable:'y'});
-  const p=serializeScene(f.root);assert.equal(p.schemaVersion,17);assert.deepEqual(serializeScene(deserializeScene(p,n=>new Node(n))),p);
+  const p=serializeScene(f.root);assert.equal(p.schemaVersion,18);assert.deepEqual(serializeScene(deserializeScene(p,n=>new Node(n))),p);
   const backwards=structuredClone(p);backwards.schemaVersion=16;assert.throws(()=>validateProject(backwards));
-  f.node.rules=[];const old=serializeScene(f.root);old.schemaVersion=16;const before=JSON.stringify(old),up=validateProject(old);
-  assert.equal(up.schemaVersion,17);assert.equal(JSON.stringify(old),before);assert.deepEqual(up.world,old.world);assert.deepEqual(up.world.rules,old.world.rules);
+  f.node.rules=[];const old=serializeScene(f.root);old.schemaVersion=16;
+  // An old fixture authors its plane in XY. Do not relabel native XZ positions.
+  old.world.children[0].position={x:100,y:80,z:0};
+  const before=JSON.stringify(old),up=validateProject(old);
+  assert.equal(up.schemaVersion,18);assert.equal(JSON.stringify(old),before);assert.deepEqual(up.world,{...old.world,position:{x:0,y:0,z:-0},rotation:{x:0,y:0,z:-0},
+    children:[{...old.world.children[0],position:{x:100,y:0,z:-80},rotation:{x:0,y:0,z:-0}}]});assert.deepEqual(up.world.rules,old.world.rules);
 });
 for(const invalid of [{kind:'gamepadButton',button:17},{kind:'gamepadRelease',button:-1},{kind:'gamepadAxis',axis:4},{kind:'gamepadAxis',axis:0,threshold:0},{kind:'gamepadAxis',axis:0,threshold:2},{kind:'gamepadAxis',axis:0,direction:0},{kind:'touchBegin',target:''},{kind:'touchEnd'}])test('invalid input trigger fails closed '+JSON.stringify(invalid),()=>assert.throws(()=>copyInputTrigger(invalid)));
 test('touch copy validation rejects duplicate destinations and invalid space',()=>{
