@@ -4,14 +4,14 @@
  * This isolated contract is not automatic migration or production acceptance.
  */
 import { prepareZUpAuthoredProject } from './z-up-authored.js';
-import { validateProject, serializeScene, deserializeScene } from '../editor/js/project.js';
+import { nativeProjectCodec } from '../editor/js/project.js';
 
 /** Validate canonical data using the current native grammar, without transport.
  * The private envelope adapter is temporary proof scaffolding, not a stored save.
  * @param {object} project Canonical payload. @returns {object} Detached envelope.
  */
 function canonicalEnvelope(project) {
-  const accepted = validateProject({...project, schemaVersion:17});
+  const accepted = nativeProjectCodec.validate({...project, schemaVersion:17});
   return {...accepted, schemaVersion:18};
 }
 
@@ -33,7 +33,7 @@ export function admitPersistenceCandidate(source) {
  * @returns {object} Detached canonical envelope.
  */
 export function publishPersistenceCandidate(root, name = 'untitled') {
-  return {...serializeScene(root, name), schemaVersion:18};
+  return {...nativeProjectCodec.serialize(root, name), schemaVersion:18};
 }
 
 /** Exercise native construction after candidate admission, never before it.
@@ -43,5 +43,5 @@ export function publishPersistenceCandidate(root, name = 'untitled') {
  */
 export function decodePersistenceCandidate(source, nodeFactory) {
   const accepted = admitPersistenceCandidate(source);
-  return deserializeScene({...accepted, schemaVersion:17}, nodeFactory);
+  return nativeProjectCodec.deserialize({...accepted, schemaVersion:17}, nodeFactory);
 }
