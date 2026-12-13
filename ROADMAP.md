@@ -2976,3 +2976,32 @@ this checkpoint establishes that native delivery synchronization can never fail.
 No pre-run test is removed, disabled or edited. The workflow remains test-only,
 main and daily-report/ stay untouched, and live proof waits for the separate
 merge decision after coherent runtime, migration and adapted acceptance are green.
+
+## December 13, 2026: run forty-one capture maps and retained gates
+
+Six new chart-labeled map paths now distinguish source envelopes, persistence,
+independent native controls and mounted startup. Joint/contact, motor/recipe,
+active-hinge, variable-scheduling, recursive-preset and workspace goldens retain
+complete observation bytes. Each new test uses exact fixture text and genuine
+Chromium process recapture. Native controls are not old-project migration proof.
+The existing eight persistence-control groups remain unchanged.
+
+A stronger same-source prepared-envelope experiment initially failed two checks.
+Full Actions 49098066651 native job 151029570236 traces show zero strict numeric
+leaf differences, but thirteen hinge referenceAngle property-order differences
+per failing case. The new test's assumption that two production constructors
+insert keys in the same order was broken. The correction compares exact numeric
+structure with Object.is, preserving both raw record orders in the observations.
+The original failure is committed as position-prepared-replay-order-evidence.json.
+No frozen oracle arithmetic, fixture data, production implementation, prior test,
+assertion deadline or zero sign is changed to make this observation pass.
+
+Whole-inventory old-source dynamic production equivalence is still unproven.
+Do not wire the production basis transport, automatic migration, new defaults or
+floor policy from these controls alone. The source door and slider/grammar stops
+remain exactly where run forty diagnosed them. No existing project gets a floor.
+No legacy flag, compatibility branch, genre logic, dependency or new volumetric
+stacking solver is introduced. Existing planar support remains untouched. Only
+test CI exists, so live proof waits for the separately approved merge. Main and
+daily-report/ remain unchanged. Closing counts belong to the build report, not
+an inferred success from a narrower native repeat.
